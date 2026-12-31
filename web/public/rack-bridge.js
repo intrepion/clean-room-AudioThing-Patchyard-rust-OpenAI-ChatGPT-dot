@@ -77,3 +77,15 @@ export function declaredPathLatency(dsp,id){
  const earliest=Number(packed>>32n),latest=Number(packed&0xffffffffn);
  return {state:'known',earliest,latest,spread:latest-earliest};
 }
+
+// Advisory only: no insertion or graph edit. A source with internally mixed
+// paths or unknown buffering cannot be compensated by one exact delay.
+export function alignmentHints(dsp,model,ids,sinkId){
+ const routes=model.cables.filter(c=>c.to===sinkId&&(c.gain??1)!==0);
+ if(!routes.length)return {state:'disconnected',hints:[]};
+ const measured=routes.map(c=>({c,path:declaredPathLatency(dsp,ids.get(c.from)??0)}));
+ if(measured.some(({path})=>path.state!=='known'||path.earliest!==path.latest))return {state:'uncertain',hints:[]};
+ const max=Math.max(...measured.map(({path})=>path.latest));
+ const hints=measured.filter(({path})=>path.latest<max).map(({c,path})=>({from:c.from,out:c.out,to:c.to,in:c.in,frames:max-path.latest,withinSingleModule:max-path.latest<=16384}));
+ return {state:hints.length?'mismatch':'aligned',hints};
+}

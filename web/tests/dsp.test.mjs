@@ -3097,3 +3097,14 @@ test('declared path latency ABI distinguishes a mixed range, alignment, disconne
  assert.equal(d.patch_control(ids.get(3),641,1024),1);assert.deepEqual(declaredPathLatency(d,ids.get(4)),{state:'known',earliest:1024,latest:1024,spread:0});
  patch.nodes[1].code=code('Fractional delay');ids=compilePatch(d,patch,48000);assert.deepEqual(declaredPathLatency(d,ids.get(4)),{state:'unknown'});
 });
+
+test('manual alignment suggestions compare only exact known incoming routes and never edit the graph',async()=>{
+ const {alignmentHints}=await import('../public/rack-bridge.js'),pack=(a,b)=>(BigInt(a)<<32n)|BigInt(b),values=new Map([[1,pack(0,0)],[2,pack(1024,1024)],[3,-1n],[4,pack(0,1024)],[5,pack(20000,20000)],[6,-2n]]),dsp={patch_declared_path_latency:id=>values.get(id)??-3n},ids=new Map([...values.keys()].map(id=>[id,id]));
+ const direct={from:1,out:0,to:7,in:0},late={from:2,out:0,to:7,in:1},model={cables:[direct,late]},before=structuredClone(model);
+ assert.deepEqual(alignmentHints(dsp,model,ids,7),{state:'mismatch',hints:[{...direct,frames:1024,withinSingleModule:true}]});assert.deepEqual(model,before);
+ assert.deepEqual(alignmentHints(dsp,{cables:[direct]},ids,7),{state:'aligned',hints:[]});
+ assert.deepEqual(alignmentHints(dsp,{cables:[]},ids,7),{state:'disconnected',hints:[]});
+ for(const from of [3,4,6])assert.equal(alignmentHints(dsp,{cables:[direct,{...late,from}]},ids,7).state,'uncertain');
+ assert.deepEqual(alignmentHints(dsp,{cables:[direct,{...late,from:3,gain:0}]},ids,7),{state:'aligned',hints:[]});
+ assert.deepEqual(alignmentHints(dsp,{cables:[direct,{...late,from:5}]},ids,7).hints,[{...direct,frames:20000,withinSingleModule:false}]);
+});
