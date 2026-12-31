@@ -23,6 +23,7 @@ pub enum ModuleKind {
     Gate,
     Trigger,
     Follower,
+    SampleHold,
     Through,
     Gain,
     UnitDelay,
@@ -92,6 +93,11 @@ impl ModuleKind {
             Self::Follower => Descriptor {
                 name: "Envelope follower",
                 inputs: 1,
+                outputs: 1,
+            },
+            Self::SampleHold => Descriptor {
+                name: "Sample & hold",
+                inputs: 2,
                 outputs: 1,
             },
             Self::Through => Descriptor {

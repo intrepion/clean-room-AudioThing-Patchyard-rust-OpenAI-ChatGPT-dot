@@ -335,3 +335,35 @@ mod follower_tests {
         assert_eq!(f.sample(0.0), 0.0);
     }
 }
+
+#[derive(Debug, Clone, Default)]
+pub(crate) struct SampleHold {
+    edge: Edge,
+    held: f64,
+}
+impl SampleHold {
+    pub(crate) fn sample(&mut self, value: f64, trigger: f64) -> f64 {
+        if self.edge.update(trigger) {
+            self.held = value.clamp(-16.0, 16.0);
+        }
+        self.held
+    }
+}
+#[cfg(test)]
+mod hold_tests {
+    use super::*;
+    #[test]
+    fn sample_hold_updates_only_on_rising_edge() {
+        let mut h = SampleHold::default();
+        for (v, t, expected) in [
+            (4.0, 0.0, 0.0),
+            (0.5, 1.0, 0.5),
+            (3.0, 1.0, 0.5),
+            (2.0, 0.5, 0.5),
+            (6.0, 0.0, 0.5),
+            (-20.0, 0.6, -16.0),
+        ] {
+            assert_eq!(h.sample(v, t), expected);
+        }
+    }
+}

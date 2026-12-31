@@ -1,5 +1,5 @@
 //! Compile rack into an allocation-free, sample-clock execution plan.
-use crate::control::{Adsr, AdsrSettings, Edge, Follower, Trigger};
+use crate::control::{Adsr, AdsrSettings, Edge, Follower, SampleHold, Trigger};
 use crate::lfo::Lfo;
 use crate::noise::Noise;
 use crate::oscillator::{Oscillator, Waveform};
@@ -16,6 +16,7 @@ enum State {
     Gate(Edge),
     Trigger(Trigger),
     Follower(Follower),
+    SampleHold(SampleHold),
     Through,
     Gain {
         current: f64,
@@ -71,6 +72,7 @@ impl RenderPlan {
                     ModuleKind::Gate => State::Gate(Edge::default()),
                     ModuleKind::Trigger => State::Trigger(Trigger::default()),
                     ModuleKind::Follower => State::Follower(Follower::new(f64::from(sample_rate))),
+                    ModuleKind::SampleHold => State::SampleHold(SampleHold::default()),
                     ModuleKind::Through => State::Through,
                     ModuleKind::Gain => State::Gain {
                         current: 1.0,
@@ -268,6 +270,7 @@ impl RenderPlan {
                 }
                 State::Trigger(trigger) => trigger.sample(input, self.rate),
                 State::Follower(follower) => follower.sample(input),
+                State::SampleHold(hold) => hold.sample(input, inputs[1]),
                 State::Noise(noise) => noise.sample(),
                 State::Through => input,
                 State::Gain {
@@ -650,6 +653,39 @@ mod tests {
         plan.set_constant(cv, 0.0);
         plan.sample();
         assert_eq!(plan.values[plan.index[&follower]], 0.0);
+    }
+
+    #[test]
+    fn sample_hold_has_distinct_data_and_clock_ports() {
+        let mut rack = Rack::default();
+        let value = rack.add(ModuleKind::Constant).unwrap();
+        let clock = rack.add(ModuleKind::Constant).unwrap();
+        let hold = rack.add(ModuleKind::SampleHold).unwrap();
+        connect(&mut rack, value, hold);
+        rack.connect(Cable {
+            source: Port {
+                node: clock,
+                index: 0,
+            },
+            destination: Port {
+                node: hold,
+                index: 1,
+            },
+        })
+        .unwrap();
+        let mut plan = RenderPlan::compile(&rack, 48000).unwrap();
+        for (v, t, want) in [
+            (2.0, 0.0, 0.0),
+            (2.0, 1.0, 2.0),
+            (5.0, 1.0, 2.0),
+            (5.0, 0.0, 2.0),
+            (5.0, 1.0, 5.0),
+        ] {
+            plan.set_constant(value, v);
+            plan.set_constant(clock, t);
+            plan.sample();
+            assert_eq!(plan.values[plan.index[&hold]], want);
+        }
     }
 
     #[test]

@@ -21,7 +21,7 @@ One implementation branch, one PR only after v0.256. Each numbered item is a tes
 - [x] v0.17.0 — ADSR envelope
 - [x] v0.18.0 — trigger and gate
 - [x] v0.19.0 — envelope follower
-- [ ] v0.20.0 — sample and hold
+- [x] v0.20.0 — sample and hold
 - [ ] v0.21.0 — slew limiter
 - [ ] v0.22.0 — attenuverter and offset
 - [ ] v0.23.0 — quantizer
