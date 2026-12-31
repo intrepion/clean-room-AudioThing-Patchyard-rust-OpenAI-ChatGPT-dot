@@ -465,6 +465,54 @@ fn bend_octaves(value: u16, range: f64) -> f64 {
     };
     normalized * range / 12.0
 }
+
+/// Channel-local RPN 0,0 pitch-bend sensitivity. Null/other RPNs and NRPN
+/// selection never change bend range; unsupported data is ignored.
+#[derive(Debug, Clone, Copy)]
+struct RpnBend {
+    msb: u8,
+    lsb: u8,
+}
+impl Default for RpnBend {
+    fn default() -> Self {
+        Self { msb: 127, lsb: 127 }
+    }
+}
+impl RpnBend {
+    fn control(&mut self, controller: u8, value: u8, current: f64) -> Result<Option<f64>, ()> {
+        match controller {
+            101 => {
+                self.msb = value;
+                Ok(None)
+            }
+            100 => {
+                self.lsb = value;
+                Ok(None)
+            }
+            98 | 99 => {
+                *self = Self::default();
+                Ok(None)
+            }
+            6 | 38 if self.msb == 0 && self.lsb == 0 => {
+                let semitones = current.floor();
+                let cents = ((current - semitones) * 100.).round();
+                let range = if controller == 6 {
+                    f64::from(value) + cents / 100.
+                } else if value <= 99 {
+                    semitones + f64::from(value) / 100.
+                } else {
+                    return Err(());
+                };
+                if (0.0..=48.).contains(&range) {
+                    Ok(Some(range))
+                } else {
+                    Err(())
+                }
+            }
+            _ => Err(()),
+        }
+    }
+}
 /// Last-note priority, bounded held notes on a selected channel.
 #[derive(Debug, Clone)]
 pub(crate) struct MidiMono {
@@ -478,6 +526,7 @@ pub(crate) struct MidiMono {
     pitch: f64,
     bend: u16,
     bend_range: f64,
+    rpn: RpnBend,
     tuning: Tuning,
     degree_offset: f64,
 }
@@ -494,6 +543,7 @@ impl Default for MidiMono {
             pitch: 0.0,
             bend: 8192,
             bend_range: 2.0,
+            rpn: RpnBend::default(),
             tuning: Tuning::default(),
             degree_offset: 0.0,
         }
@@ -505,6 +555,7 @@ impl MidiMono {
         self.physical.fill(false);
         self.sustain = false;
         self.sostenuto = false;
+        self.rpn = RpnBend::default();
         self.captured.fill(false);
         self.pitch = 0.;
         self.bend = 8192;
@@ -515,6 +566,7 @@ impl MidiMono {
             self.physical.fill(false);
             self.sustain = false;
             self.sostenuto = false;
+            self.rpn = RpnBend::default();
             self.captured.fill(false);
             self.pitch = 0.0;
         }
@@ -553,6 +605,7 @@ impl MidiMono {
         self.physical.fill(false);
         self.sustain = false;
         self.sostenuto = false;
+        self.rpn = RpnBend::default();
         self.captured.fill(false);
         self.pitch = 0.0;
         self.bend = 8192;
@@ -637,6 +690,24 @@ impl MidiMono {
             self.sostenuto = down;
             self.release_deferred();
             return true;
+        }
+        if let MidiEvent::ControlChange {
+            channel,
+            controller,
+            value,
+        } = event
+        {
+            if channel != self.channel {
+                return false;
+            }
+            return match self.rpn.control(controller, value, self.bend_range) {
+                Ok(Some(range)) => {
+                    self.bend_range = range;
+                    true
+                }
+                Ok(None) => true,
+                Err(()) => false,
+            };
         }
         let key = match event {
             MidiEvent::NoteOn { key, .. } | MidiEvent::NoteOff { key, .. } => key,
@@ -852,6 +923,7 @@ pub(crate) struct PolySynth {
     sostenuto: [bool; 16],
     bend: [u16; 16],
     bend_range: [f64; 16],
+    rpn: [RpnBend; 16],
     zone: MpeZone,
     timbre: [u8; 16],
     tuning: Tuning,
@@ -863,6 +935,7 @@ impl PolySynth {
         self.voices.fill(PolyVoice::default());
         self.sustain.fill(false);
         self.sostenuto.fill(false);
+        self.rpn.fill(RpnBend::default());
         self.bend = [8192; 16];
         self.channel_pressure = [0; 16];
         self.timbre = [0; 16];
@@ -883,6 +956,7 @@ impl PolySynth {
             sostenuto: [false; 16],
             bend: [8192; 16],
             bend_range: [2.0; 16],
+            rpn: [RpnBend::default(); 16],
             zone: MpeZone::Off,
             timbre: [0; 16],
             tuning: Tuning::default(),
@@ -896,6 +970,7 @@ impl PolySynth {
         }
         self.sustain[channel as usize] = false;
         self.sostenuto[channel as usize] = false;
+        self.rpn[channel as usize] = RpnBend::default();
         for voice in &mut self.voices[..self.limit] {
             voice.sostenuto_mask &= !(1u16 << channel);
             if voice.key.is_some_and(|key| key.channel == channel) {
@@ -963,6 +1038,7 @@ impl PolySynth {
         self.zone = zone;
         self.sustain.fill(false);
         self.sostenuto.fill(false);
+        self.rpn.fill(RpnBend::default());
         self.bend = [8192; 16];
         self.channel_pressure = [0; 16];
         self.timbre = [0; 16];
@@ -1189,7 +1265,21 @@ impl PolySynth {
                 self.release_deferred();
                 true
             }
-            MidiEvent::ControlChange { .. } => false,
+            MidiEvent::ControlChange {
+                channel,
+                controller,
+                value,
+            } => {
+                let ch = channel as usize;
+                match self.rpn[ch].control(controller, value, self.bend_range[ch]) {
+                    Ok(Some(range)) => {
+                        self.bend_range[ch] = range;
+                        true
+                    }
+                    Ok(None) => true,
+                    Err(()) => false,
+                }
+            }
             MidiEvent::Timbre { channel, value } => {
                 if self.zone == MpeZone::Off {
                     return false;
@@ -1782,5 +1872,40 @@ mod sostenuto_tests {
             value: 0
         }));
         assert_eq!(p.active(), 0);
+    }
+}
+
+#[cfg(test)]
+mod rpn_bend_tests {
+    use super::*;
+    #[test]
+    fn rpn_bend_sensitivity_is_channel_local_bounded_and_null_selection_safe() {
+        let mut m = MidiMono::default();
+        let mut p = PolySynth::new(8000);
+        let cc = |channel, controller, value| MidiEvent::ControlChange {
+            channel,
+            controller,
+            value,
+        };
+        assert!(!m.event(cc(0, 6, 12)));
+        assert!(!p.event(cc(1, 6, 12)));
+        for (controller, value) in [(101, 0), (100, 0), (6, 12), (38, 50)] {
+            assert!(m.event(cc(0, controller, value)));
+            assert!(p.event(cc(1, controller, value)));
+        }
+        assert_eq!(m.bend_range, 12.5);
+        assert_eq!(p.bend_range[1], 12.5);
+        assert_eq!(p.bend_range[0], 2.);
+        assert!(!m.event(cc(0, 6, 48)));
+        assert!(!p.event(cc(1, 38, 100)));
+        assert_eq!(m.bend_range, 12.5);
+        assert_eq!(p.bend_range[1], 12.5);
+        assert!(m.event(cc(0, 101, 127)));
+        assert!(!m.event(cc(0, 6, 2)));
+        assert_eq!(m.bend_range, 12.5);
+        assert!(p.event(cc(1, 99, 0)));
+        assert!(!p.event(cc(1, 6, 2)));
+        p.recover();
+        assert!(!p.event(cc(1, 38, 0)));
     }
 }

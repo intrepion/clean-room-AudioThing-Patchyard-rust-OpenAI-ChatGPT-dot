@@ -481,3 +481,5 @@ The fixed 2,048-sample spectrum supports periodic Hann, rectangular, Hamming, an
 - Typed MIDI channel mode CC123 releases physical keys according to sustain/envelope policy; CC120 immediately silences the addressed channel (MPE master applies to the zone) without affecting unrelated channels. Native queued input and authored numerical WASM events use the same typed route; actual disconnect/failure recovery remains a distinct explicit state clear.
 
 - Sostenuto CC66 captures only keys physically down at the pedal's rising edge. Later note-ons do not inherit a polyphonic capture; master/member captures remain independent in an MPE zone, and sustain can independently retain released voices. Recovery clears both pedal modes.
+
+- RPN 0,0 bend sensitivity honors channel-local MSB/LSB and data entry (semitones and cents, 0–48 semitones). Null RPN and NRPN selection prevent unintended range changes, invalid or out-of-range values leave the previous setting intact, and reconnect recovery clears selectors without changing an authored range. No physical devices are accessed for regression tests.
