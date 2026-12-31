@@ -99,3 +99,14 @@ Omarchy ARM64, uninstrumented release, serial with no concurrent build or browse
 | 16 | 7.291 µs | 7.458 µs | 12.291 µs | 32.124 µs | 74.992 ms |
 
 16-voice p99 was 0.46% of the 2.667 ms block deadline. Combined process CPU 0.117 s, elapsed 0.121 s, and peak RSS 10,416 KiB. This is synthetic graph-render cost, not device latency or a worst-case realtime guarantee.
+
+### Pattern and cellular sequencing (v0.199.0)
+
+Omarchy ARM64, release, serial and otherwise idle. Run `cargo build --locked --release -p signalweft-dsp --example sequencer_bench && target/release/examples/sequencer_bench`. Four nodes: mathematical pulse clock, authored two-bank pattern with ratchets, probability and independent lane divisions, seeded cellular grid, and stereo monitor. 512-block warmup and 10,000 measured 128-frame blocks at 48 kHz. No musical recording or audio device.
+
+| Clock rate | p50 | p95 | p99 | Maximum | Total |
+|---|---:|---:|---:|---:|---:|
+| 40 Hz | 3.458 µs | 3.708 µs | 3.917 µs | 29.916 µs | 35.824 ms |
+| 2,000 Hz | 4.124 µs | 4.375 µs | 4.708 µs | 28.291 µs | 42.425 ms |
+
+Stress-clock p99 uses 0.18% of the 2.667 ms block deadline. Both runs together consumed 0.081 s process CPU, 0.083 s elapsed, and 10,848 KiB peak RSS. This is a deterministic synthetic render benchmark, not an audio device latency measurement.
