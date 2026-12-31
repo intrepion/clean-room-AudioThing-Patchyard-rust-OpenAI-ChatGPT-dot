@@ -1100,3 +1100,25 @@ fn quadrature_controls_validate_frequency_reset_and_amplitude() {
         assert!(validate(&invalid.to_string()).is_err(), "{id}");
     }
 }
+
+#[test]
+fn fm_signed_offset_and_fourth_reset_socket_validate_without_relaxing_other_nodes() {
+    let mut base = patch("FM offset");
+    base["patch"]["nodes"][0]["code"] = json!(code(ModuleKind::FrequencyModulation));
+    base["patch"]["nodes"][0]["controls"] = json!({"422":-1000,"21":0.25});
+    base["patch"]["next"] = json!(4);
+    base["patch"]["nodes"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"id":3,"code":code(ModuleKind::Constant),"x":0,"y":120,"controls":{"4":1}}));
+    base["patch"]["cables"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"from":3,"out":0,"to":1,"in":3}));
+    assert!(validate(&base.to_string()).is_ok());
+    base["patch"]["macros"][0]["mappings"] =
+        json!([{"id":1,"parameter":422,"from":-1000,"to":1000}]);
+    assert!(validate(&base.to_string()).is_ok());
+    base["patch"]["nodes"][0]["code"] = json!(code(ModuleKind::Sine));
+    assert!(validate(&base.to_string()).is_err());
+}

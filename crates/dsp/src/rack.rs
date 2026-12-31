@@ -685,7 +685,7 @@ impl ModuleKind {
             },
             Self::FrequencyModulation => Descriptor {
                 name: "Frequency modulation oscillator",
-                inputs: 3,
+                inputs: 4,
                 outputs: 1,
             },
             Self::HardSync => Descriptor {

@@ -752,6 +752,15 @@ impl RenderPlan {
         osc.set_morph(value, None)
     }
 
+    pub fn set_fm_offset(&mut self, id: NodeId, value: f64) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        let State::Oscillator(osc) = &mut self.steps[i].state else {
+            return false;
+        };
+        osc.set_fm_offset(value, None)
+    }
     pub fn set_fm_depth(&mut self, id: NodeId, value: f64) -> bool {
         let Some(&i) = self.index.get(&id) else {
             return false;
@@ -1306,6 +1315,7 @@ impl RenderPlan {
             (State::Oscillator(o), 0) => o.smooth_frequency(value, self.rate),
             (State::Oscillator(o), 1) => o.smooth_width(value, self.rate),
             (State::Oscillator(o), 12) => o.set_morph(value, Some(self.rate)),
+            (State::Oscillator(o), 422) => o.set_fm_offset(value, Some(self.rate)),
             (State::Oscillator(o), 13) => o.set_fm_depth(value, Some(self.rate)),
             (State::Oscillator(o), 14..=15) => {
                 o.set_phase_control(parameter, value, Some(self.rate))
@@ -2333,6 +2343,7 @@ impl RenderPlan {
                         1.0
                     };
                     osc.set_aux(inputs[2]);
+                    osc.set_fm_reset(inputs[3]);
                     osc.sample(self.rate, input) * amplitude
                 }
                 State::Constant(value) => value.tick(),

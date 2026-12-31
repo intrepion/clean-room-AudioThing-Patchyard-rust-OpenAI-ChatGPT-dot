@@ -1234,3 +1234,23 @@ fn diffusion_preflight_charges_worst_case_state_before_allocation() {
         Err(signalweft_dsp::rack::RackError::ResourceLimit)
     ));
 }
+
+#[test]
+fn fm_offset_and_reset_controls_only_apply_to_frequency_modulation() {
+    use ModuleKind::*;
+    let mut rack = Rack::default();
+    let fm = rack.add(FrequencyModulation).unwrap();
+    let sine = rack.add(Sine).unwrap();
+    let out = rack.add(StereoOutput).unwrap();
+    rack.connect(edge(fm, 0, out, 0)).unwrap();
+    let mut plan = RenderPlan::compile(&rack, 48000).unwrap();
+    assert!(plan.set_fm_offset(fm, -1000.));
+    assert!(plan.smooth_control(fm, 422, 1000.));
+    assert!(plan.set_reset_phase(fm, 0.25));
+    for id in [sine, out] {
+        assert!(!plan.set_fm_offset(id, 1.));
+        assert!(!plan.smooth_control(id, 422, 1.));
+    }
+    assert!(!plan.set_fm_offset(fm, f64::NAN));
+    assert!(!plan.smooth_control(fm, 422, 20001.));
+}

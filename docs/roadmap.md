@@ -278,7 +278,7 @@ The first 128 milestones remain an internal checkpoint. Use documented capabilit
 - [x] v0.265.0 — seeded optional dither and bounded error feedback for bit reduction
 - [x] v0.266.0 — subharmonic divider with hysteretic crossing and silence detection
 - [x] v0.267.0 — quadrature oscillator with independent sine/cosine outputs
-- [ ] v0.268.0 — through-zero linear frequency modulation and negative phase-step regression
+- [x] v0.268.0 — through-zero linear frequency modulation and negative phase-step regression
 - [ ] v0.269.0 — bounded original/user-authored wavetable frame import and interpolation
 - [ ] v0.270.0 — continuous analytic oscillator waveform morph with phase consistency
 - [ ] v0.271.0 — stereo delay ducking with external or internal detector

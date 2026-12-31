@@ -97,7 +97,7 @@ const panels={
  'Sub oscillator':[frequency,slider(20,'Octaves down',1,3,.01,1),resetPhase],
  'Additive oscillator':[frequency,slider(16,'Partials',1,16,.1,8),resetPhase],
  'Hard sync oscillator':[frequency],
- 'Frequency modulation oscillator':[frequency,slider(13,'FM depth',0,2000,1,100,' Hz')],
+ 'Frequency modulation oscillator':[frequency,slider(13,'FM depth',0,2000,1,100,' Hz'),slider(422,'Signed Hz offset',-20000,20000,1,0,' Hz'),resetPhase],
  'Phase modulation oscillator':[frequency,slider(14,'Phase offset',-1,1,.01,0,' cycles'),slider(15,'PM depth',0,4,.01,.25,' cycles')],
  'Wavetable oscillator':[frequency,slider(12,'Wave morph',0,1,.01,0)],
  'Saw oscillator':[frequency],

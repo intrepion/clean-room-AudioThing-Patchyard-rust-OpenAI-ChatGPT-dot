@@ -1354,3 +1354,19 @@ test('quadrature oscillator stores phase and amplitude controls without playback
  await page.getByRole('button',{name:'Import patch'}).click();await expect(page.locator('#file-status')).toContainText('Patch imported');
  await expect(page.getByRole('slider',{name:'Quadrature oscillator reset phase'})).toHaveValue('0.25');await expect(page.locator('#status')).toHaveText('Silent');
 });
+
+test('FM signed offset and independent reset phase survive patch roundtrip',async({page})=>{
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Silent');
+ await page.getByRole('searchbox',{name:'Search modules'}).fill('Frequency modulation oscillator');
+ await page.getByRole('button',{name:'Add Frequency modulation oscillator',exact:true}).click();
+ await page.getByRole('slider',{name:'Frequency modulation oscillator signed Hz offset'}).fill('-1000');
+ await page.getByRole('slider',{name:'Frequency modulation oscillator reset phase'}).fill('.25');
+ await page.locator('#patch-file summary').click();
+ const downloaded=page.waitForEvent('download');await page.getByRole('button',{name:'Download patch'}).click();
+ const file=await downloaded,stream=await file.createReadStream();let data='';for await(const c of stream)data+=c.toString();
+ expect(JSON.parse(data).patch.nodes.find(n=>n.code===59).controls).toMatchObject({422:-1000,21:.25});
+ await page.getByRole('slider',{name:'Frequency modulation oscillator signed Hz offset'}).fill('0');
+ await page.getByLabel('Choose patch file').setInputFiles({name:'fm-offset.json',mimeType:'application/json',buffer:Buffer.from(data)});
+ await page.getByRole('button',{name:'Import patch'}).click();await expect(page.locator('#file-status')).toContainText('Patch imported');
+ await expect(page.getByRole('slider',{name:'Frequency modulation oscillator signed Hz offset'})).toHaveValue('-1000');await expect(page.locator('#status')).toHaveText('Silent');
+});

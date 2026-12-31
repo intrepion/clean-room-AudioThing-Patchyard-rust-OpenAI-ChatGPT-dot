@@ -116,6 +116,7 @@ pub(crate) struct Oscillator {
     morph: Ramp,
     sync: Option<SyncState>,
     fm_depth: Ramp,
+    fm_offset: Ramp,
     pm_depth: Ramp,
     phase_offset: Ramp,
     partials: Ramp,
@@ -137,6 +138,7 @@ impl Oscillator {
             morph: Ramp::new(0.0),
             sync: (waveform == Waveform::HardSync).then(SyncState::default),
             fm_depth: Ramp::new(100.0),
+            fm_offset: Ramp::new(0.),
             pm_depth: Ramp::new(0.25),
             phase_offset: Ramp::new(0.0),
             partials: Ramp::new(8.0),
@@ -193,6 +195,27 @@ impl Oscillator {
         true
     }
 
+    pub(crate) fn set_fm_offset(&mut self, value: f64, rate: Option<f64>) -> bool {
+        if self.waveform != Waveform::FrequencyModulation || !(-20000. ..=20000.).contains(&value) {
+            return false;
+        }
+        if let Some(rate) = rate {
+            self.fm_offset.target(value, rate);
+        } else {
+            self.fm_offset.set_now(value);
+        }
+        true
+    }
+    pub(crate) fn set_fm_reset(&mut self, gate: f64) {
+        if self.waveform != Waveform::FrequencyModulation {
+            return;
+        }
+        let high = gate.is_finite() && gate >= 0.5;
+        if high && !self.reset_high {
+            self.phase = self.reset_phase;
+        }
+        self.reset_high = high;
+    }
     pub(crate) fn set_fm_depth(&mut self, value: f64, rate: Option<f64>) -> bool {
         if self.waveform != Waveform::FrequencyModulation || !(0.0..=2000.0).contains(&value) {
             return false;
@@ -277,7 +300,9 @@ impl Oscillator {
 
     /// The target phase is sampled on the next rising edge, not while held.
     pub(crate) fn set_reset_phase(&mut self, value: f64) -> bool {
-        if !self.supports_reset() || !(0.0..=1.0).contains(&value) {
+        if !(self.supports_reset() || self.waveform == Waveform::FrequencyModulation)
+            || !(0.0..=1.0).contains(&value)
+        {
             return false;
         }
         self.reset_phase = value.fract();
@@ -314,7 +339,14 @@ impl Oscillator {
         } else if self.waveform == Waveform::FrequencyModulation {
             // Signed Hz deviation, not octave modulation. Through-zero motion
             // naturally reverses the phase accumulator.
-            (hz / rate + self.aux.clamp(-1.0, 1.0) * self.fm_depth.tick() / rate).clamp(-0.45, 0.45)
+            let step = hz / rate + self.aux.clamp(-1.0, 1.0) * self.fm_depth.tick() / rate;
+            let offset = self.fm_offset.tick();
+            (if offset == 0. {
+                step
+            } else {
+                step + offset / rate
+            })
+            .clamp(-0.45, 0.45)
         } else {
             (hz / rate).min(0.45)
         };
@@ -626,6 +658,43 @@ mod tests {
             fm.sample(rate, 0.0);
         }
         assert_eq!(fm.fm_depth.current(), 0.0);
+    }
+
+    #[test]
+    fn through_zero_offset_and_independent_reset_preserve_signed_clock() {
+        let mut fm = Oscillator::new(Waveform::FrequencyModulation);
+        let rate = 48000.;
+        assert!(fm.set_frequency(1000., rate));
+        assert!(fm.set_fm_depth(500., None));
+        assert!(fm.set_fm_offset(-1000., None));
+        assert!(fm.set_reset_phase(0.25));
+        fm.set_aux(-1.);
+        fm.set_fm_reset(1.);
+        for i in 0..96 {
+            fm.set_fm_reset(1.);
+            let expected = (TAU * (0.25 - f64::from(i) * 500. / rate)).sin();
+            assert!((fm.sample(rate, 0.) - expected).abs() < 1e-12);
+        }
+        fm.set_aux(0.);
+        let phase = fm.phase;
+        for _ in 0..50 {
+            assert_eq!(fm.sample(rate, 0.), (phase * TAU).sin());
+            assert_eq!(fm.phase, phase);
+        }
+        fm.set_fm_reset(0.);
+        fm.set_fm_reset(1.);
+        assert!((fm.sample(rate, 0.) - 1.).abs() < 1e-12);
+        assert!(fm.set_fm_offset(0., Some(rate)));
+        let prior = fm.phase;
+        for _ in 0..240 {
+            fm.sample(rate, 0.);
+        }
+        assert_eq!(fm.fm_offset.current(), 0.);
+        assert_ne!(fm.phase, prior);
+        for bad in [-20001., 20001., f64::NAN] {
+            assert!(!fm.set_fm_offset(bad, None));
+        }
+        assert!(!Oscillator::new(Waveform::Sine).set_fm_offset(0., None));
     }
 
     #[test]

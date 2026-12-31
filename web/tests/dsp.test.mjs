@@ -2122,3 +2122,15 @@ test('quadrature oscillator outputs independent sine and cosine without implicit
  }
  assert.equal(dsp.patch_control_live(ids.get(2),419,500),0);
 });
+
+test('through-zero FM signed offset freezes and reverses with independent reset gate',async()=>{
+ const {instance}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url))),dsp=instance.exports;
+ const modules=catalog(dsp),code=name=>modules.find(m=>m.name===name).code;
+ const patch={nodes:[{id:1,code:code('Stereo audio input')},{id:2,code:59,controls:{0:1000,13:500,21:.25,422:-1000}},{id:3,code:code('Stereo monitor')}],cables:[{from:1,out:0,to:2,in:2},{from:1,out:1,to:2,in:3},{from:2,out:0,to:3,in:0}]};
+ const ids=compilePatch(dsp,patch,48000);dsp.patch_level(.1);for(let i=0;i<8192;i++)assert.equal(dsp.patch_input_frame(0,0),0);
+ const id=ids.get(2);
+ for(let i=0;i<96;i++){const want=.1*Math.sin(2*Math.PI*(.25-i*500/48000));assert.ok(Math.abs(dsp.patch_input_frame(-1,1)-want)<1e-7);}
+ const prior=dsp.patch_input_frame(0,1);for(let i=0;i<30;i++)assert.equal(dsp.patch_input_frame(0,1),prior);
+ dsp.patch_input_frame(0,0);assert.ok(Math.abs(dsp.patch_input_frame(0,1)-.1)<1e-7);
+ assert.equal(dsp.patch_control_live(id,422,0),1);assert.equal(dsp.patch_control(id,422,20001),0);
+});
