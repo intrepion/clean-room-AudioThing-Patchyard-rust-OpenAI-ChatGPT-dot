@@ -1,5 +1,6 @@
 //! Deterministic integer phase accumulator; no drift from repeatedly rounding beat lengths.
 const MICRO: u64 = 1_000_000;
+pub const MAX_TEMPO_EVENTS: usize = 128;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TransportPosition {
     pub rendered_frames: u64,
@@ -20,6 +21,8 @@ pub(crate) struct Transport {
     tempo_micro: u64,
     pending: bool,
     epoch: u64,
+    events: [(u64, u64); MAX_TEMPO_EVENTS],
+    event_count: usize,
 }
 impl Transport {
     pub(crate) fn new(rate: u32) -> Self {
@@ -34,6 +37,8 @@ impl Transport {
             tempo_micro: 120 * MICRO,
             pending: true,
             epoch: 0,
+            events: [(0, 0); MAX_TEMPO_EVENTS],
+            event_count: 0,
         }
     }
     pub(crate) fn set_tempo(&mut self, bpm: f64) -> bool {
@@ -42,6 +47,27 @@ impl Transport {
         }
         self.tempo_micro = (bpm * MICRO as f64).round() as u64;
         true
+    }
+    /// Absolute render-frame changes, consumed before that sample's clock tick.
+    /// Insertion happens outside the sample callback; the queue never allocates.
+    pub(crate) fn schedule(&mut self, frame: u64, bpm: f64) -> bool {
+        if !(20.0..=300.0).contains(&bpm)
+            || frame < self.position.rendered_frames
+            || self.event_count == MAX_TEMPO_EVENTS
+        {
+            return false;
+        }
+        let Err(index) = self.events[..self.event_count].binary_search_by_key(&frame, |e| e.0)
+        else {
+            return false;
+        };
+        self.events.copy_within(index..self.event_count, index + 1);
+        self.events[index] = (frame, (bpm * MICRO as f64).round() as u64);
+        self.event_count += 1;
+        true
+    }
+    pub(crate) fn clear_scheduled(&mut self) {
+        self.event_count = 0;
     }
     pub(crate) fn tempo(&self) -> f64 {
         self.tempo_micro as f64 / MICRO as f64
@@ -80,6 +106,11 @@ impl Transport {
         self.position
     }
     pub(crate) fn tick(&mut self) -> ClockFrame {
+        if self.event_count > 0 && self.events[0].0 == self.position.rendered_frames {
+            self.tempo_micro = self.events[0].1;
+            self.events.copy_within(1..self.event_count, 0);
+            self.event_count -= 1;
+        }
         let frame = ClockFrame {
             position: self.position,
             beat_pulse: self.position.playing && self.pending,
@@ -101,6 +132,39 @@ impl Transport {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn scheduled_tempo_changes_integrate_exactly_at_absolute_frames() {
+        let mut t = Transport::new(8000);
+        assert!(t.schedule(300, 60.));
+        assert!(t.schedule(100, 180.));
+        assert!(!t.schedule(100, 90.));
+        assert!(!t.schedule(5, f64::NAN));
+        t.play(true);
+        for i in 0..500 {
+            t.tick();
+            assert_eq!(
+                t.tempo(),
+                if i < 100 {
+                    120.
+                } else if i < 300 {
+                    180.
+                } else {
+                    60.
+                }
+            );
+        }
+        assert_eq!(t.position().phase_numerator, 60_000_000_000);
+        assert!(!t.schedule(499, 90.));
+        for i in 500..628 {
+            assert!(t.schedule(i, 120.));
+        }
+        assert!(!t.schedule(628, 120.));
+        t.clear_scheduled();
+        assert!(t.schedule(500, 90.));
+        t.play(false);
+        t.tick();
+        assert_eq!(t.tempo(), 90.);
+    }
     #[test]
     fn clock_has_exact_integer_phase_and_pause_resume_reset() {
         let mut t = Transport::new(8000);

@@ -1138,6 +1138,15 @@ impl RenderPlan {
     pub fn set_tempo(&mut self, bpm: f64) -> bool {
         self.transport.set_tempo(bpm)
     }
+    pub fn schedule_tempo_change(&mut self, frame: u64, bpm: f64) -> bool {
+        self.transport.schedule(frame, bpm)
+    }
+    pub fn clear_tempo_changes(&mut self) {
+        self.transport.clear_scheduled();
+    }
+    pub fn transport_tempo(&self) -> f64 {
+        self.transport.tempo()
+    }
     pub fn transport_position(&self) -> TransportPosition {
         self.transport.position()
     }

@@ -30,6 +30,21 @@ struct Patch {
     cables: Vec<Edge>,
     macros: Vec<Macro>,
     automation: Vec<Point>,
+    #[serde(default, deserialize_with = "present")]
+    transport: Option<TransportConfig>,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct TransportConfig {
+    bpm: f64,
+    playing: bool,
+    changes: Vec<TempoChange>,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct TempoChange {
+    ms: u32,
+    bpm: f64,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -384,6 +399,22 @@ pub fn validate(raw: &str) -> Result<Metadata, &'static str> {
         }
     }
     let mut points = Vec::new();
+    if let Some(t) = p.transport {
+        let _playing = t.playing;
+        if !(20.0..=300.0).contains(&t.bpm) || t.changes.len() > 128 {
+            return Err("invalid transport timeline");
+        }
+        let mut prior = None;
+        for event in t.changes {
+            if event.ms > 600000
+                || prior.is_some_and(|v| event.ms <= v)
+                || !(20.0..=300.0).contains(&event.bpm)
+            {
+                return Err("invalid tempo change");
+            }
+            prior = Some(event.ms);
+        }
+    }
     for point in p.automation {
         if point.slot >= 4
             || !finite(point.seconds, 0.0, 600.0)

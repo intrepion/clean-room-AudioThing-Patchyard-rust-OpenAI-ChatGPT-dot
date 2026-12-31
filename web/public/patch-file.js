@@ -1,4 +1,5 @@
 import {copyPatch} from './snapshots.js';
+import {validateTransport} from './rack-bridge.js';
 import {validSampleReference,acceptsSampleKind} from './sample-file.js';
 export const SCHEMA='signalweft.patch';
 export const VERSION=1;
@@ -34,8 +35,9 @@ export function decodePatch(text,modules,validate){
  requireShape(object(doc,['schema','version','metadata','patch'])&&doc.schema===SCHEMA&&doc.version===VERSION,'Unsupported patch schema or version');
  requireShape(object(doc.metadata,['name','tags'])&&typeof doc.metadata.name==='string'&&Array.isArray(doc.metadata.tags)&&doc.metadata.tags.length<=12&&doc.metadata.tags.every(t=>typeof t==='string'),'Invalid patch metadata');
  const metadata=patchMetadata(doc.metadata.name,doc.metadata.tags),p=doc.patch;
- requireShape(object(p,['next','nodes','cables','macros','automation'])&&integer(p.next,1,1_000_000_000)&&Array.isArray(p.nodes)&&p.nodes.length<=256&&Array.isArray(p.cables)&&p.cables.length<=1024,'Invalid rack size or structure');
+ requireShape(object(p,['next','nodes','cables','macros','automation','transport'],['next','nodes','cables','macros','automation'])&&integer(p.next,1,1_000_000_000)&&Array.isArray(p.nodes)&&p.nodes.length<=256&&Array.isArray(p.cables)&&p.cables.length<=1024,'Invalid rack size or structure');
  const patch={next:p.next,nodes:[],cables:[],macros:newMacros(),automation:[]};
+ if(Object.hasOwn(p,'transport')){validateTransport(p.transport);patch.transport=structuredClone(p.transport);}
  const ids=new Map();
  for(const n of p.nodes){
   requireShape(object(n,['id','code','x','y','hz','controls','asset'],['id','code','x','y'])&&integer(n.id,1,p.next-1)&&!ids.has(n.id)&&integer(n.code,0,modules.length-1)&&modules[n.code]?.code===n.code&&integer(n.x,0,8192)&&integer(n.y,0,8192),'Invalid or duplicate module');

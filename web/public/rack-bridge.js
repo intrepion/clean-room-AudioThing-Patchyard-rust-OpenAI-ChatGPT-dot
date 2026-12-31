@@ -7,6 +7,16 @@ export function catalog(dsp){
     inputs:dsp.module_inputs(code),outputs:dsp.module_outputs(code),stereoIn:Boolean(dsp.module_stereo_inputs(code)),stereoOut:Boolean(dsp.module_stereo_outputs(code))
   }));
 }
+export function validateTransport(transport){
+ if(transport===undefined)return;
+ if(!transport||Object.getPrototypeOf(transport)!==Object.prototype||Object.keys(transport).length!==3||
+ !Number.isFinite(transport.bpm)||transport.bpm<20||transport.bpm>300||typeof transport.playing!=='boolean'||!Array.isArray(transport.changes)||transport.changes.length>128)throw Error('Invalid transport timeline');
+ let prior=-1;
+ for(const change of transport.changes){
+  if(!change||Object.getPrototypeOf(change)!==Object.prototype||Object.keys(change).length!==2||!Number.isInteger(change.ms)||change.ms<0||change.ms>600000||change.ms<=prior||!Number.isFinite(change.bpm)||change.bpm<20||change.bpm>300)throw Error('Invalid tempo change');
+  prior=change.ms;
+ }
+}
 export function compilePatch(dsp,model,rate){
   if(!dsp.patch_reset(rate))throw Error('Unsupported sample rate');
   const ids=new Map();
@@ -31,5 +41,10 @@ export function compilePatch(dsp,model,rate){
   }
   if(!dsp.patch_compile())throw Error('Patch exceeds engine resource limits');
   for(const n of model.nodes)applyNodeControls(dsp,ids.get(n.id),n);
+  validateTransport(model.transport);
+  if(model.transport){
+   if(!dsp.patch_transport_tempo(model.transport.bpm)||!dsp.patch_transport_play(Number(model.transport.playing)))throw Error('Invalid transport controls');
+   for(const change of model.transport.changes)if(!dsp.patch_transport_schedule(Math.round(change.ms*rate/1000),change.bpm))throw Error('Invalid tempo event');
+  }
   return ids;
 }

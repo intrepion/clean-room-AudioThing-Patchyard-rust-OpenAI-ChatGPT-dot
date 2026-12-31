@@ -369,6 +369,46 @@ pub extern "C" fn patch_recorder_sample(id: u32, frame: usize, channel: usize) -
     })
 }
 #[unsafe(no_mangle)]
+pub extern "C" fn patch_transport_tempo(bpm: f64) -> u32 {
+    PATCH.with(|p| {
+        u32::from(
+            p.borrow_mut()
+                .plan
+                .as_mut()
+                .is_some_and(|v| v.set_tempo(bpm)),
+        )
+    })
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn patch_transport_play(playing: u32) -> u32 {
+    if playing > 1 {
+        return 0;
+    }
+    PATCH.with(|p| {
+        let mut p = p.borrow_mut();
+        let Some(v) = p.plan.as_mut() else {
+            return 0;
+        };
+        v.play_transport(playing == 1);
+        1
+    })
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn patch_transport_schedule(frame: u32, bpm: f64) -> u32 {
+    PATCH.with(|p| {
+        u32::from(
+            p.borrow_mut()
+                .plan
+                .as_mut()
+                .is_some_and(|v| v.schedule_tempo_change(u64::from(frame), bpm)),
+        )
+    })
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn patch_transport_current_tempo() -> f64 {
+    PATCH.with(|p| p.borrow().plan.as_ref().map_or(0., |v| v.transport_tempo()))
+}
+#[unsafe(no_mangle)]
 pub extern "C" fn patch_frequency(id: u32, hz: f64) -> u32 {
     let Some(id) = NodeId::from_raw(id) else {
         return 0;
