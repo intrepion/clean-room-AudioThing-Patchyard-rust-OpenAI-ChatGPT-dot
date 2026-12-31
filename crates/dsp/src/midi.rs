@@ -1218,17 +1218,17 @@ impl PolySynth {
                 let zone = self.zone;
                 let release = self.release;
                 for voice in &mut self.voices[..self.limit] {
-                    if let Some(key) = voice.key {
-                        if key.channel == channel || master && zone.member(key.channel) {
-                            if mode == 120 {
-                                *voice = PolyVoice::default();
-                            } else if voice.held {
-                                voice.physical = false;
-                                if voice.sostenuto_mask == 0
-                                    && !Self::sustained(&pedals, zone, key.channel)
-                                {
-                                    Self::release_voice(voice, release);
-                                }
+                    if let Some(key) = voice.key
+                        && (key.channel == channel || master && zone.member(key.channel))
+                    {
+                        if mode == 120 {
+                            *voice = PolyVoice::default();
+                        } else if voice.held {
+                            voice.physical = false;
+                            if voice.sostenuto_mask == 0
+                                && !Self::sustained(&pedals, zone, key.channel)
+                            {
+                                Self::release_voice(voice, release);
                             }
                         }
                     }

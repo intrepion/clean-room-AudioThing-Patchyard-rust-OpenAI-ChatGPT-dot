@@ -8,7 +8,7 @@ import os
 
 root=Path(__file__).resolve().parent.parent/"crates/dsp"
 mutants=[
- ('midi.rs', 'if mode == 120 {\n                                *voice = PolyVoice::default();', 'if mode == 123 {\n                                *voice = PolyVoice::default();', 'polyphonic channel sound-off distinction'),
+ ('midi.rs', 'if mode == 120 {\n                            *voice = PolyVoice::default();', 'if mode == 123 {\n                            *voice = PolyVoice::default();', 'polyphonic channel sound-off distinction'),
  ('midi.rs', 'if down && !self.sostenuto {', 'if down && self.sostenuto {', 'sostenuto rising edge capture'),
  ('midi.rs', '6 | 38 if self.msb == 0 && self.lsb == 0 => {', '6 | 38 if self.msb == 0 || self.lsb == 0 => {', 'RPN exact selector pair'),
  ('midi.rs', 'self.priority = value as u8;', 'self.priority = 0;', 'authored monophonic note priority'),
