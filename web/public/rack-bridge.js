@@ -17,6 +17,7 @@ export function compilePatch(dsp,model,rate){
   }
   for(const c of model.cables){
     if(!dsp.patch_connect(ids.get(c.from)||0,c.out,ids.get(c.to)||0,c.in))throw Error('Invalid connection or feedback without delay');
+    if(!dsp.patch_gain(ids.get(c.from),c.out,ids.get(c.to),c.in,c.gain??1))throw Error('Invalid cable gain');
   }
   if(!dsp.patch_compile())throw Error('Patch exceeds engine resource limits');
   for(const n of model.nodes)if(n.hz!==undefined&&!dsp.patch_frequency(ids.get(n.id),n.hz))throw Error('Invalid oscillator frequency');

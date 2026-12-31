@@ -407,6 +407,7 @@ pub enum RackError {
     Cycle,
     InvalidSampleRate,
     ResourceLimit,
+    InvalidValue,
 }
 
 pub const MAX_NODES: usize = 256;
@@ -427,7 +428,7 @@ pub struct Cable {
 #[derive(Debug, Clone, Default)]
 pub struct Rack {
     nodes: BTreeMap<NodeId, ModuleKind>,
-    cables: BTreeSet<Cable>,
+    cables: BTreeMap<Cable, f64>,
     next_id: u32,
 }
 
@@ -445,7 +446,7 @@ impl Rack {
     pub fn remove(&mut self, id: NodeId) -> Result<ModuleKind, RackError> {
         let kind = self.nodes.remove(&id).ok_or(RackError::UnknownNode)?;
         self.cables
-            .retain(|c| c.source.node != id && c.destination.node != id);
+            .retain(|c, _| c.source.node != id && c.destination.node != id);
         Ok(kind)
     }
 
@@ -459,13 +460,13 @@ impl Rack {
         {
             return Err(RackError::InvalidPort);
         }
-        if self.cables.contains(&cable) {
+        if self.cables.contains_key(&cable) {
             return Err(RackError::DuplicateCable);
         }
         if self.cables.len() >= MAX_CABLES {
             return Err(RackError::Full);
         }
-        self.cables.insert(cable);
+        self.cables.insert(cable, 1.0);
         if self.order().is_err() {
             self.cables.remove(&cable);
             return Err(RackError::Cycle);
@@ -476,7 +477,7 @@ impl Rack {
     /// Stable Kahn ordering; deterministic even when multiple sources are ready.
     pub fn order(&self) -> Result<Vec<NodeId>, RackError> {
         let mut degree: BTreeMap<_, usize> = self.nodes.keys().map(|&id| (id, 0)).collect();
-        for cable in &self.cables {
+        for cable in self.cables.keys() {
             if self.kind(cable.destination.node) == Some(ModuleKind::UnitDelay) {
                 continue;
             }
@@ -491,7 +492,7 @@ impl Rack {
         let mut order = Vec::with_capacity(self.nodes.len());
         while let Some(id) = ready.pop_first() {
             order.push(id);
-            for cable in self.cables.iter().filter(|c| {
+            for cable in self.cables.keys().filter(|c| {
                 c.source.node == id && self.kind(c.destination.node) != Some(ModuleKind::UnitDelay)
             }) {
                 let d = degree
@@ -510,7 +511,7 @@ impl Rack {
     }
 
     pub fn disconnect(&mut self, cable: Cable) -> Result<(), RackError> {
-        if self.cables.remove(&cable) {
+        if self.cables.remove(&cable).is_some() {
             Ok(())
         } else {
             Err(RackError::UnknownCable)
@@ -518,7 +519,18 @@ impl Rack {
     }
 
     pub fn cables(&self) -> impl Iterator<Item = Cable> + '_ {
-        self.cables.iter().copied()
+        self.cables.keys().copied()
+    }
+
+    pub fn cable_gain(&self, cable: Cable) -> Option<f64> {
+        self.cables.get(&cable).copied()
+    }
+    pub fn set_cable_gain(&mut self, cable: Cable, gain: f64) -> Result<(), RackError> {
+        if !gain.is_finite() || !(-2.0..=2.0).contains(&gain) {
+            return Err(RackError::InvalidValue);
+        }
+        *self.cables.get_mut(&cable).ok_or(RackError::UnknownCable)? = gain;
+        Ok(())
     }
 
     pub fn kind(&self, id: NodeId) -> Option<ModuleKind> {

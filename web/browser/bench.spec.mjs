@@ -47,3 +47,15 @@ test('click sockets to create and remove visible cables; reject invalid duplicat
  await page.getByRole('button',{name:'Disconnect Sine oscillator 1 output 1 → Gain / mute 3 input 1',exact:true}).click();
  await expect(page.locator('.wires path')).toHaveCount(2);
 });
+test('cable gain and polarity controls persist across rack re-render',async({page})=>{
+ await page.goto('/');await expect(page.locator('#status')).toHaveText('Silent');
+ await page.locator('.wire-list summary').click();
+ const control=page.getByRole('slider',{name:'Cable gain Sine oscillator 1 output 1 → Stereo monitor 2 input 2',exact:true});
+ await control.fill('-0.5');await expect(control).toHaveValue('-0.5');
+ await expect(page.locator('.wires path[data-cable="1-0-2-1"]')).toHaveAttribute('stroke','#f09da5');
+ await page.getByRole('button',{name:'Select Sine oscillator 1'}).click();
+ await expect(control).toHaveValue('-0.5');
+ await page.getByRole('button',{name:'Enable audio'}).click();await expect(page.locator('#status')).toHaveText('Monitoring');
+ await control.fill('0');await expect(page.locator('#status')).toHaveText('Monitoring');
+ await page.getByRole('button',{name:'Stop audio'}).click();
+});

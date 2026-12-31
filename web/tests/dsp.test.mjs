@@ -40,3 +40,13 @@ test('actual compiled rack WASM renders deterministic stereo at 44.1 and 48 kHz'
     assert.throws(()=>compilePatch(a,model,rate),/Invalid connection/);
   }
 });
+test('signed cable levels apply in the actual WASM stereo graph',async()=>{
+ const bytes=await readFile(new URL('../public/generated/dsp.wasm',import.meta.url));
+ const {instance}=await WebAssembly.instantiate(bytes);
+ const dsp=instance.exports,model=newRack(catalog(dsp));
+ model.cables[1].gain=-1;
+ const ids=compilePatch(dsp,model,48000);dsp.patch_level(.1);
+ for(let i=0;i<1024;i++){const left=dsp.patch_left();assert.equal(left+dsp.patch_right(),0);}
+ assert.equal(dsp.patch_gain(ids.get(1),0,ids.get(2),1,0),1);
+ for(let i=0;i<1024;i++){dsp.patch_left();assert.equal(dsp.patch_right(),0);}
+});

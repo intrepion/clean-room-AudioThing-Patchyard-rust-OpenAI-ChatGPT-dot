@@ -205,3 +205,40 @@ mod patch_tests {
         assert!(peak > 0.08 && peak <= 0.1);
     }
 }
+#[unsafe(no_mangle)]
+pub extern "C" fn patch_gain(
+    source: u32,
+    source_port: u32,
+    dest: u32,
+    dest_port: u32,
+    gain: f64,
+) -> u32 {
+    let (Some(source), Some(dest), Ok(source_port), Ok(dest_port)) = (
+        NodeId::from_raw(source),
+        NodeId::from_raw(dest),
+        u8::try_from(source_port),
+        u8::try_from(dest_port),
+    ) else {
+        return 0;
+    };
+    let cable = Cable {
+        source: Port {
+            node: source,
+            index: source_port,
+        },
+        destination: Port {
+            node: dest,
+            index: dest_port,
+        },
+    };
+    PATCH.with(|p| {
+        let mut p = p.borrow_mut();
+        if p.rack.set_cable_gain(cable, gain).is_err() {
+            return 0;
+        }
+        if let Some(plan) = p.plan.as_mut() {
+            return u32::from(plan.set_cable_gain(cable, gain));
+        }
+        1
+    })
+}

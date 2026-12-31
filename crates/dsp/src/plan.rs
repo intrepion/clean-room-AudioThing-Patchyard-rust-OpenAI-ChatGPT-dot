@@ -14,7 +14,7 @@ use crate::modulation::{CHORUS_SECONDS, Chorus, FLANGER_SECONDS, Flanger, Phaser
 use crate::noise::Noise;
 use crate::nonlinear::{Crusher, ShapeMode, Shaper};
 use crate::oscillator::{Oscillator, Waveform};
-use crate::rack::{ModuleKind, NodeId, Rack, RackError};
+use crate::rack::{Cable, ModuleKind, NodeId, Rack, RackError};
 use crate::reverb::Reverb;
 use crate::sequencer::{ArpMode, Arpeggiator, Sequence, StepOrder, euclidean_mask};
 use crate::transport::{Division, Transport, TransportPosition};
@@ -83,7 +83,7 @@ enum State {
 #[derive(Debug, Clone)]
 struct Step {
     state: State,
-    sources: Vec<(usize, usize, usize)>,
+    sources: Vec<(usize, usize, usize, f64)>,
     amplitude_connected: bool,
 }
 
@@ -218,10 +218,11 @@ impl RenderPlan {
                             usize::from(c.destination.index),
                             index[&c.source.node],
                             usize::from(c.source.index),
+                            rack.cable_gain(c).unwrap_or(1.0),
                         )
                     })
                     .collect::<Vec<_>>();
-                let amplitude_connected = sources.iter().any(|&(port, _, _)| port == 1);
+                let amplitude_connected = sources.iter().any(|&(port, _, _, _)| port == 1);
                 Ok(Step {
                     state,
                     sources,
@@ -890,6 +891,31 @@ impl RenderPlan {
         }
     }
 
+    pub fn set_cable_gain(&mut self, cable: Cable, gain: f64) -> bool {
+        if !gain.is_finite() || !(-2.0..=2.0).contains(&gain) {
+            return false;
+        }
+        let (Some(&source), Some(&dest)) = (
+            self.index.get(&cable.source.node),
+            self.index.get(&cable.destination.node),
+        ) else {
+            return false;
+        };
+        let Some(entry) = self.steps[dest]
+            .sources
+            .iter_mut()
+            .find(|(port, i, src, _)| {
+                *port == usize::from(cable.destination.index)
+                    && *i == source
+                    && *src == usize::from(cable.source.index)
+            })
+        else {
+            return false;
+        };
+        entry.3 = gain;
+        true
+    }
+
     pub fn set_noise_seed(&mut self, id: NodeId, seed: u64) -> bool {
         let Some(&i) = self.index.get(&id) else {
             return false;
@@ -929,12 +955,13 @@ impl RenderPlan {
         let bpm = self.transport.tempo();
         for (index, step) in self.steps.iter_mut().enumerate() {
             let mut inputs = [0.0; 4];
-            for &(port, i, source_port) in &step.sources {
-                inputs[port] += if source_port == 0 {
-                    self.values[i]
-                } else {
-                    self.secondary[i]
-                };
+            for &(port, i, source_port, gain) in &step.sources {
+                inputs[port] += gain
+                    * if source_port == 0 {
+                        self.values[i]
+                    } else {
+                        self.secondary[i]
+                    };
             }
             self.secondary[index] = 0.0;
             let input = inputs[0];
@@ -1080,11 +1107,13 @@ impl RenderPlan {
                 *memory = step
                     .sources
                     .iter()
-                    .map(|&(_, i, port)| {
-                        if port == 0 {
-                            self.values[i]
-                        } else {
-                            self.secondary[i]
+                    .map(|&(_, i, port, gain)| {
+                        gain * {
+                            if port == 0 {
+                                self.values[i]
+                            } else {
+                                self.secondary[i]
+                            }
                         }
                     })
                     .sum::<f64>()
@@ -1122,7 +1151,7 @@ impl RenderPlan {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::rack::{Cable, Port};
+    use crate::rack::Port;
     use std::f64::consts::TAU;
 
     fn connect(rack: &mut Rack, a: NodeId, b: NodeId) {
@@ -2447,6 +2476,47 @@ mod tests {
         assert!(a.iter().any(|v| v.abs() > 0.15));
         plan.midi_event(poly, MidiEvent::parse(&[0x80, 69, 0]).unwrap());
         assert_eq!(plan.active_voices(poly), Some(1));
+    }
+
+    #[test]
+    fn per_cable_signed_gain_sums_before_processing_and_changes_live() {
+        let mut rack = Rack::default();
+        let a = rack.add(ModuleKind::Constant).unwrap();
+        let b = rack.add(ModuleKind::Constant).unwrap();
+        let out = rack.add(ModuleKind::Through).unwrap();
+        let first = Cable {
+            source: Port { node: a, index: 0 },
+            destination: Port {
+                node: out,
+                index: 0,
+            },
+        };
+        let second = Cable {
+            source: Port { node: b, index: 0 },
+            destination: Port {
+                node: out,
+                index: 0,
+            },
+        };
+        rack.connect(first).unwrap();
+        rack.connect(second).unwrap();
+        rack.set_cable_gain(second, -0.5).unwrap();
+        assert_eq!(
+            rack.set_cable_gain(first, f64::NAN),
+            Err(RackError::InvalidValue)
+        );
+        let mut plan = RenderPlan::compile(&rack, 48000).unwrap();
+        plan.set_constant(a, 0.5);
+        plan.set_constant(b, 0.5);
+        plan.sample();
+        assert_eq!(plan.values[plan.index[&out]], 0.25);
+        assert!(plan.set_cable_gain(second, -1.0));
+        plan.sample();
+        assert_eq!(plan.values[plan.index[&out]], 0.0);
+        assert!(plan.set_cable_gain(first, 0.0));
+        plan.sample();
+        assert_eq!(plan.values[plan.index[&out]], -0.5);
+        assert!(!plan.set_cable_gain(second, 3.0));
     }
 
     #[test]
