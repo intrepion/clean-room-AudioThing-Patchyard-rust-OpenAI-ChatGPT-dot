@@ -1040,7 +1040,7 @@ impl RenderPlan {
             (State::Oscillator(o), 20) => o.set_sub_octaves(value, Some(self.rate)),
             (State::Oscillator(o), 21) => o.set_reset_phase(value),
             (State::Oscillator(o), 22..=23) => o.set_unison(parameter, value, Some(self.rate)),
-            (State::PolySample(p), 201) => p.control(parameter, value, true),
+            (State::PolySample(p), 201 | 203 | 204) => p.control(parameter, value, true),
             (State::StereoBalance(balance), 191..=193) => balance.control(parameter, value, true),
             (State::StereoMatrix(matrix), 24..=27) => {
                 matrix.control(parameter, value, Some(self.rate))
@@ -2036,7 +2036,11 @@ impl RenderPlan {
                     inputs[0] + inputs[1]
                 }
                 State::PolySample(p) => {
-                    let [l, r] = p.sample(input, !step.sources.is_empty(), self.rate as u32);
+                    let [l, r] = p.sample(
+                        [input, inputs[1], inputs[2]],
+                        step.sources.iter().any(|(port, _, _, _)| *port == 0),
+                        self.rate as u32,
+                    );
                     self.secondary[index] = r;
                     l
                 }

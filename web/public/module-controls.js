@@ -10,7 +10,7 @@ const envelopeControls=[{id:41,label:"Loop while gate held",value:0,toggle:true,
 const adsrControls=[slider(43,"Attack curve",0,1,.01,0),slider(44,"Release curve",0,1,.01,0),slider(45,"Attack",0,30,.001,.01," s"),slider(46,"Decay",0,30,.001,.2," s"),slider(47,"Sustain",0,1,.01,.65),slider(48,"Release",0,30,.001,.3," s")].map(c=>({...c,restart:true}));
 const gateControls=[{...slider(55,"Gate threshold",.01,1,.01,.5),restart:true},{...slider(56,"Gate hysteresis",0,1,.01,0),restart:true}];
 const panels={
- "Polyphonic WAV sampler":[{...slider(200,"Voice limit",1,16,1,4),integer:true,restart:true},slider(201,"Level",0,1,.01,1)],
+ "Polyphonic WAV sampler":[{...slider(200,"Voice limit",1,16,1,4),integer:true,restart:true},slider(201,"Level",0,1,.01,1),{...slider(202,"Equal slices",1,64,1,1),integer:true,restart:true},slider(203,"Pitch (+ input 2 octaves)",-24,24,.01,0," semitones"),slider(204,"Slice position (+ input 3 CV)",0,1,.001,0)],
  "WAV sample player":[{id:194,label:"Loop",value:0,toggle:true,restart:true},...[
  slider(195,"Loop point A",0,1,.001,0),slider(196,"Loop point B",0,1,.001,1),slider(197,"Loop overlap fraction",0,.25,.001,0)].map(c=>({...c,restart:true})),{id:198,label:"Reverse playback",value:0,toggle:true,restart:true},{...slider(199,"Retrigger (0 restart, 1 ignore active, 2 toggle)",0,2,1,0),integer:true,restart:true}],
  "Stereo balance / bass mono":[slider(191,"Balance",-1,1,.01,0),slider(192,"Bass crossover",20,400,1,120," Hz"),slider(193,"Bass mono",0,1,.01,0)],

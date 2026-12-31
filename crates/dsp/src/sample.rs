@@ -415,11 +415,15 @@ impl Player {
 }
 
 const MAX_SAMPLE_VOICES: usize = 16;
+const PITCH_UNITS: u64 = 65536;
 #[derive(Debug, Clone, Copy, Default)]
 struct SampleVoice {
     active: bool,
     position: u64,
     born: u64,
+    start: usize,
+    end: usize,
+    advance: u64,
 }
 /// One immutable shared source, a fixed voice pool, deterministic oldest-voice stealing.
 #[derive(Debug, Clone)]
@@ -432,6 +436,9 @@ pub(crate) struct PolySample {
     started: bool,
     rate: f64,
     level: crate::ramp::Ramp,
+    slices: usize,
+    pitch: f64,
+    slice_bias: f64,
 }
 impl PolySample {
     pub(crate) fn new(rate: u32) -> Self {
@@ -444,6 +451,9 @@ impl PolySample {
             started: false,
             rate: f64::from(rate),
             level: crate::ramp::Ramp::new(1.),
+            slices: 1,
+            pitch: 0.,
+            slice_bias: 0.,
         }
     }
     fn reset(&mut self) {
@@ -474,17 +484,33 @@ impl PolySample {
                 }
                 true
             }
+            202 if !live && (1.0..=64.0).contains(&value) && value.fract() == 0. => {
+                self.slices = value as usize;
+                true
+            }
+            203 if (-24.0..=24.0).contains(&value) => {
+                self.pitch = value;
+                true
+            }
+            204 if (0.0..=1.0).contains(&value) => {
+                self.slice_bias = value;
+                true
+            }
             _ => false,
         }
     }
-    pub(crate) fn sample(&mut self, gate: f64, connected: bool, rate: u32) -> [f64; 2] {
+    pub(crate) fn sample(
+        &mut self,
+        [gate, pitch, slice]: [f64; 3],
+        connected: bool,
+        rate: u32,
+    ) -> [f64; 2] {
         let Some(buffer) = self.buffer.as_ref() else {
             return [0.; 2];
         };
-        let den = u64::from(rate);
-        let end = buffer.frames.len() as u64 * den;
+        let den = u64::from(rate) * PITCH_UNITS;
         for voice in &mut self.voices[..self.limit] {
-            if voice.position >= end {
+            if voice.position >= (voice.end - voice.start) as u64 * den {
                 voice.active = false;
             }
         }
@@ -500,10 +526,29 @@ impl PolySample {
                         .max_by_key(|(_, v)| self.epoch.wrapping_sub(v.born))
                         .map_or(0, |(i, _)| i)
                 });
+            let n = buffer.frames.len();
+            let count = self.slices.min(n);
+            let cv = if slice.is_finite() { slice } else { 0. };
+            let selected = (((self.slice_bias + cv).clamp(0., 1.) * count as f64).floor() as usize)
+                .min(count - 1);
+            let start = selected * n / count;
+            let end = (selected + 1) * n / count;
+            let cv_pitch = if pitch.is_finite() {
+                pitch.clamp(-4., 4.)
+            } else {
+                0.
+            };
+            let octaves = (self.pitch / 12. + cv_pitch).clamp(-4., 4.);
+            let advance = (f64::from(buffer.rate) * PITCH_UNITS as f64 * octaves.exp2())
+                .round()
+                .max(1.) as u64;
             self.voices[index] = SampleVoice {
                 active: true,
                 position: 0,
                 born: self.epoch,
+                start,
+                end,
+                advance,
             };
             self.epoch = self.epoch.wrapping_add(1);
             self.started = true;
@@ -514,14 +559,18 @@ impl PolySample {
             if !voice.active {
                 continue;
             }
-            let index = (voice.position / den) as usize;
+            let index = voice.start + (voice.position / den) as usize;
             let fraction = (voice.position % den) as f64 / den as f64;
             let a = buffer.frames[index];
-            let b = buffer.frames.get(index + 1).copied().unwrap_or([0.; 2]);
+            let b = if index + 1 < voice.end {
+                buffer.frames[index + 1]
+            } else {
+                [0.; 2]
+            };
             for c in 0..2 {
                 sum[c] += f64::from(a[c]) + (f64::from(b[c]) - f64::from(a[c])) * fraction;
             }
-            voice.position += u64::from(buffer.rate);
+            voice.position += voice.advance;
         }
         let gain = self.level.tick() / self.limit as f64;
         sum.map(|x| x * gain)
@@ -592,7 +641,7 @@ mod tests {
             (1., 0.5),
             (0., 0.5),
         ] {
-            assert_eq!(p.sample(gate, true, 8000), [expected; 2]);
+            assert_eq!(p.sample([gate, 0., 0.], true, 8000), [expected; 2]);
         }
         assert_eq!(p.voices[..2].iter().filter(|v| v.active).count(), 2);
         assert_eq!(p.voices[0].born, 2);
@@ -601,14 +650,36 @@ mod tests {
         assert!(!p.control(200, 2., true));
         assert!(p.control(201, 0., true));
         for _ in 0..40 {
-            p.sample(1., true, 8000);
+            p.sample([1., 0., 0.], true, 8000);
         }
-        assert_eq!(p.sample(1., true, 8000), [0.; 2]);
+        assert_eq!(p.sample([1., 0., 0.], true, 8000), [0.; 2]);
         assert!(p.control(200, 1., false));
         assert!(p.control(201, 1., false));
         p.load(SampleBuffer::from_wav(&data).unwrap());
-        assert_eq!(p.sample(0., false, 16000), [0.25; 2]);
-        assert_eq!(p.sample(0., false, 16000), [0.375; 2]);
+        assert_eq!(p.sample([0.; 3], false, 16000), [0.25; 2]);
+        assert_eq!(p.sample([0.; 3], false, 16000), [0.375; 2]);
+    }
+    #[test]
+    fn slice_selection_and_pitch_are_latched_per_trigger_and_never_read_adjacent_slice() {
+        let mut p = PolySample::new(8000);
+        assert!(p.control(200, 1., false));
+        assert!(p.control(202, 2., false));
+        let data = wave(1, 8000, &[0, 4096, 8192, 12288, 16384, 20480, 24576, 28672]);
+        p.load(SampleBuffer::from_wav(&data).unwrap());
+        assert_eq!(p.sample([1., 1., 0.75], true, 8000), [0.5; 2]);
+        assert_eq!(p.sample([1., -1., 0.], true, 8000), [0.75; 2]);
+        assert_eq!(p.sample([0., 0., 0.], true, 8000), [0.; 2]);
+        assert_eq!(p.sample([1., 0., 0.], true, 16000), [0.; 2]);
+        for expected in [0.0625, 0.125, 0.1875, 0.25, 0.3125, 0.375, 0.1875, 0.] {
+            assert_eq!(p.sample([1., 4., 1.], true, 16000), [expected; 2]);
+        }
+        assert!(p.control(203, 12., true));
+        assert!(p.control(204, 1., true));
+        p.sample([0.; 3], true, 8000);
+        assert_eq!(p.sample([1., 0., 0.], true, 8000), [0.5; 2]);
+        assert_eq!(p.sample([1., 0., 0.], true, 8000), [0.75; 2]);
+        assert!(!p.control(202, 65., false));
+        assert!(!p.control(202, 2.5, false));
     }
     #[test]
     fn strict_pcm_decode_and_bounded_chunks() {

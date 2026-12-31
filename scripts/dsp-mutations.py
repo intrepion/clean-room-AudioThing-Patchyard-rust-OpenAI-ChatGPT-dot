@@ -11,7 +11,7 @@ mutants=[
  ("lib.rs","!(0.0..=0.2).contains(&gain)","!(0.0..=0.3).contains(&gain)","monitor ceiling"),
  ("ramp.rs","self.current = self.target;","self.current += self.delta * 0.5;","ramp exact endpoint"),
  ("sample.rs","if frames > MAX_SAMPLE_FRAMES {","if frames > MAX_SAMPLE_FRAMES + 1 {","sample frame limit"),
- ("sample.rs","connected && high && !self.held","connected && high && self.held","sample rising edge"),
+ ("sample.rs","if (connected && high && !self.held) || (!connected && !self.started) {\n            match (self.settings.retrigger, self.active) {","if (connected && high && self.held) || (!connected && !self.started) {\n            match (self.settings.retrigger, self.active) {","sample rising edge"),
  ("sample.rs","self.position += u64::from(buffer.rate);","self.position += u64::from(rate);","source-rate interpolation"),
  ("plan.rs","let side = (inputs[0] - inputs[1]) * 0.5 * width.tick();","let side = (inputs[0] - inputs[1]) * 0.5 * (width.tick()*0.0+1.0);","width control"),
  ("rack.rs","self.cables = original;","drop(original);","transaction rollback"),
