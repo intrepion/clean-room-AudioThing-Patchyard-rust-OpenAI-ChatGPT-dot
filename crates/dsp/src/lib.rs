@@ -24,6 +24,7 @@ mod oscillator;
 mod pattern;
 pub mod plan;
 mod probe;
+pub mod processor;
 pub mod rack;
 mod ramp;
 mod reverb;

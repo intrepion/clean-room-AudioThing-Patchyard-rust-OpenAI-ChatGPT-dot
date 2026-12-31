@@ -172,6 +172,9 @@ impl AudioOutput {
     pub fn meter(&self) -> Option<signalweft_dsp::meter::MeterReading> {
         self.meter.read()
     }
+    pub fn processor_metrics(&self) -> Option<signalweft_dsp::processor::ProcessorReading> {
+        self.meter.read_processor()
+    }
     pub fn failed(&self) -> bool {
         self.failed.load(Ordering::Relaxed)
     }
@@ -247,6 +250,7 @@ fn build<T: SizedSample + FromSample<f32>>(
                 data.fill(T::from_sample(0.0));
                 return;
             }
+            let started = std::time::Instant::now();
             if let Some((reader, target)) = &mut midi
                 && !reader.drain(&mut plan, *target)
             {
@@ -255,9 +259,16 @@ fn build<T: SizedSample + FromSample<f32>>(
                 return;
             }
             write_frames(data, channels, || plan.sample_stereo());
-            frames += data.len() / channels;
+            let count = data.len() / channels;
+            if let Ok(count) = u32::try_from(count) {
+                plan.observe_processor_block(
+                    count,
+                    Some(u64::try_from(started.elapsed().as_nanos()).unwrap_or(u64::MAX)),
+                );
+            }
+            frames += count;
             if frames >= window {
-                meter.publish(plan.take_meter());
+                meter.publish(plan.take_meter(), plan.processor_reading());
                 frames = 0;
             }
         },

@@ -1783,3 +1783,16 @@ test('self-contained patch bundle pins synthetic PCM bytes and rejects missing o
  await assert.rejects(()=>exportPatchBundle(module,modules,imported.patch,meta,[]),/missing/);
  await assert.rejects(()=>exportPatchBundle(module,modules,m,meta,[{id:999,bytes}]),/target/);
 });
+
+test('processor block counters accept actual frames and distinguish measured and unavailable timing',async()=>{
+ const {instance}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url)));
+ const dsp=instance.exports;compilePatch(dsp,newRack(catalog(dsp)),48000);
+ assert.equal(dsp.patch_processor_block(1,-1),0);
+ for(let i=0;i<128;i++)dsp.patch_left();
+ assert.equal(dsp.patch_processor_block(128,-1),1);
+ for(let i=0;i<64;i++)dsp.patch_left();
+ assert.equal(dsp.patch_processor_block(64,2000000),1);
+ assert.equal(dsp.patch_processor_block(0,NaN),0);
+ assert.equal(dsp.patch_processor_block(1,0),0);
+ assert.deepEqual(Array.from({length:9},(_,i)=>dsp.patch_processor_metric(i)),[192,2,64,128,1,2000000,2000000,1333333,1]);
+});

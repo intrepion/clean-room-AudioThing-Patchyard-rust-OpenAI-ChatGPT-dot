@@ -943,3 +943,24 @@ fn processor_bypass_preserves_dry_mono_and_independent_stereo_and_rejects_feedba
     assert_eq!(UnitDelay.bypass_channels(), 0);
     assert_eq!(GraphRecorder.bypass_channels(), 0);
 }
+
+#[test]
+fn processor_metrics_follow_exact_rendered_frames_and_host_blocks() {
+    let mut rack = Rack::default();
+    rack.add(ModuleKind::StereoOutput).unwrap();
+    let mut p = RenderPlan::compile(&rack, 48000).unwrap();
+    assert!(!p.observe_processor_block(1, None));
+    p.render_stereo(&mut [[0.; 2]; 128]);
+    p.render(&mut [0.; 64]);
+    for _ in 0..32 {
+        p.sample_stereo();
+    }
+    assert!(p.observe_processor_block(32, Some(1_000_000)));
+    assert!(!p.observe_processor_block(1, None));
+    assert_eq!(
+        p.processor_reading().fields(),
+        [224, 3, 32, 128, 1, 1_000_000, 1_000_000, 666_666, 1]
+    );
+    assert!(p.reset_io_state());
+    assert_eq!(p.processor_reading().blocks, 0);
+}

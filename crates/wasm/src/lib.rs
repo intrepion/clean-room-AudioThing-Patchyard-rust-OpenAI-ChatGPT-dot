@@ -852,6 +852,45 @@ pub extern "C" fn spectrum_peak_amplitude() -> f64 {
     ANALYZER.with(|a| a.borrow().peak.map_or(0.0, |p| p.amplitude))
 }
 
+/// Host block accounting. Negative duration denotes unavailable timing.
+#[unsafe(no_mangle)]
+pub extern "C" fn patch_processor_block(frames: u32, elapsed_ns: f64) -> u32 {
+    let time = if elapsed_ns == -1.0 {
+        None
+    } else {
+        if !elapsed_ns.is_finite()
+            || !(0.0..=9_007_199_254_740_991.0).contains(&elapsed_ns)
+            || elapsed_ns.fract() != 0.0
+        {
+            return 0;
+        }
+        Some(elapsed_ns as u64)
+    };
+    PATCH.with(|p| {
+        u32::from(
+            p.borrow_mut()
+                .plan
+                .as_mut()
+                .is_some_and(|plan| plan.observe_processor_block(frames, time)),
+        )
+    })
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn patch_processor_metric(index: u32) -> f64 {
+    PATCH.with(|p| {
+        p.borrow()
+            .plan
+            .as_ref()
+            .and_then(|plan| {
+                plan.processor_reading()
+                    .fields()
+                    .get(index as usize)
+                    .copied()
+            })
+            .unwrap_or(0) as f64
+    })
+}
+
 /// Snapshot and reset the engine's pre-monitor measurement, independently of output volume.
 #[unsafe(no_mangle)]
 pub extern "C" fn patch_take_meter() -> f64 {

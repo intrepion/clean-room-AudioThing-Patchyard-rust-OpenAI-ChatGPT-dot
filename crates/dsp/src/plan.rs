@@ -176,6 +176,7 @@ pub struct RenderPlan {
     monitor: f64,
     target: f64,
     meter: Meter,
+    processor: crate::processor::ProcessorReading,
 }
 
 impl RenderPlan {
@@ -471,6 +472,7 @@ impl RenderPlan {
             monitor: 0.0,
             target: 0.0,
             meter: Meter::default(),
+            processor: crate::processor::ProcessorReading::default(),
         })
     }
 
@@ -490,6 +492,7 @@ impl RenderPlan {
         self.midi_count = 0;
         self.monitor = 0.0;
         self.meter = Meter::default();
+        self.processor = crate::processor::ProcessorReading::default();
         true
     }
 
@@ -2427,14 +2430,35 @@ impl RenderPlan {
         self.meter.take()
     }
 
+    pub fn processor_reading(&self) -> crate::processor::ProcessorReading {
+        self.processor
+    }
+    /// Host block reports are bounded by the actual samples advanced by this plan.
+    pub fn observe_processor_block(&mut self, frames: u32, elapsed_ns: Option<u64>) -> bool {
+        let available = self
+            .transport
+            .position()
+            .rendered_frames
+            .saturating_sub(self.processor.frames);
+        if u64::from(frames) > available {
+            return false;
+        }
+        self.processor.record(frames, self.rate as u32, elapsed_ns)
+    }
     pub fn render_stereo(&mut self, output: &mut [[f32; 2]]) {
         output
             .iter_mut()
             .for_each(|frame| *frame = self.sample_stereo());
+        if let Ok(frames) = u32::try_from(output.len()) {
+            self.observe_processor_block(frames, None);
+        }
     }
 
     pub fn render(&mut self, output: &mut [f32]) {
         output.iter_mut().for_each(|v| *v = self.sample());
+        if let Ok(frames) = u32::try_from(output.len()) {
+            self.observe_processor_block(frames, None);
+        }
     }
 }
 

@@ -14,7 +14,7 @@ class SignalVoice extends AudioWorkletProcessor {
       if(data.retire===true){this.retired=true;return;}
       if(data.meter){
         const frames=this.dsp.patch_take_meter();
-        if(data.meter==='read')this.port.postMessage({meterGeneration:data.meterGeneration,meter:{frames,peak:[this.dsp.patch_meter(0,0),this.dsp.patch_meter(1,0)],rms:[this.dsp.patch_meter(0,1),this.dsp.patch_meter(1,1)],clipped:[this.dsp.patch_meter(0,2),this.dsp.patch_meter(1,2)]}});
+        if(data.meter==='read')this.port.postMessage({meterGeneration:data.meterGeneration,meter:{frames,peak:[this.dsp.patch_meter(0,0),this.dsp.patch_meter(1,0)],rms:[this.dsp.patch_meter(0,1),this.dsp.patch_meter(1,1)],clipped:[this.dsp.patch_meter(0,2),this.dsp.patch_meter(1,2)]},processor:Array.from({length:9},(_,i)=>this.dsp.patch_processor_metric(i))});
       }
       if(data.gain!==undefined)this.dsp.patch_level(data.gain);
       if(data.cable){const c=data.cable;this.dsp.patch_gain(this.ids.get(c.from)||0,c.out,this.ids.get(c.to)||0,c.in,c.gain);}
@@ -27,7 +27,7 @@ class SignalVoice extends AudioWorkletProcessor {
     if(this.retired)return false;
     const channels=outputs[0];
     if(!channels?.length)return true;
-    const source=inputs[0];
+    const source=inputs[0],started=globalThis.performance?.now?.();
     for(let i=0;i<channels[0].length;i++){
       while(this.nextEvent<this.automation.length&&this.automation[this.nextEvent].frame===this.frame){
         const controls=this.automation[this.nextEvent++].controls;
@@ -40,6 +40,9 @@ class SignalVoice extends AudioWorkletProcessor {
       channels[0][i]=left;
       if(channels.length>1)channels[1][i]=right;
     }
+    const end=globalThis.performance?.now?.();
+    const elapsed=Number.isFinite(started)&&Number.isFinite(end)&&end>started?Math.round((end-started)*1e6):-1;
+    this.dsp.patch_processor_block(channels[0].length,elapsed);
     return true;
   }
 }

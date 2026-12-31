@@ -220,6 +220,7 @@ struct App {
     editor: Editor,
     cursor: Point,
     last_meter_draw: std::time::Instant,
+    last_processor_title: std::time::Instant,
 }
 impl ApplicationHandler<UserEvent> for App {
     fn user_event(&mut self, _loop_: &ActiveEventLoop, event: UserEvent) {
@@ -486,6 +487,20 @@ impl ApplicationHandler<UserEvent> for App {
         loop_.set_control_flow(if self.audio.is_some() {
             let now = std::time::Instant::now();
             let interval = std::time::Duration::from_millis(50);
+            if now.duration_since(self.last_processor_title) >= std::time::Duration::from_secs(1) {
+                self.last_processor_title = now;
+                if let Some(g) = self.graphics.as_ref()
+                    && let Some(m) = self
+                        .audio
+                        .as_ref()
+                        .and_then(audio::AudioOutput::processor_metrics)
+                {
+                    g.window.set_title(&format!(
+                        "Signalweft • audio on • {} frames / {} blocks • {}–{} frames/block",
+                        m.frames, m.blocks, m.min_block_frames, m.max_block_frames
+                    ));
+                }
+            }
             if now.duration_since(self.last_meter_draw) >= interval {
                 self.last_meter_draw = now;
                 if let Some(g) = self.graphics.as_ref() {
@@ -660,6 +675,7 @@ fn main() -> Result<()> {
         editor: Editor::default(),
         cursor: Point::new(0., 0.),
         last_meter_draw: std::time::Instant::now(),
+        last_processor_title: std::time::Instant::now(),
     };
     loop_.run_app(&mut app)?;
     if let Some(error) = app.error {

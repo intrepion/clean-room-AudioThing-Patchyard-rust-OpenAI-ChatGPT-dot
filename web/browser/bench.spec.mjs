@@ -1053,3 +1053,10 @@ test('explicit bundle export and import restores verified session WAV without st
  await page.getByLabel('Choose patch bundle',{exact:true}).setInputFiles({name:'bundle.json',mimeType:'application/json',buffer:Buffer.from(data)});await page.getByRole('button',{name:'Restore bundle',exact:true}).click();
  await expect(page.locator('#bundle-status')).toContainText('1 verified WAVs');await page.locator('#sample-player summary').click();await expect(page.locator('#sample-status')).toContainText('Attached Bundled WAV');await expect(page.locator('#status')).toHaveText('Silent');
 });
+
+test('muted worklet reports aggregate processor blocks and frame sizes without audio logging',async({page})=>{
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Silent');await page.locator('#measure summary').click();
+ await page.getByRole('button',{name:'Enable audio'}).click();await expect(page.locator('#status')).toHaveText('Monitoring');
+ await expect(page.locator('#processor-status')).toContainText(/\d+ rendered frames · [1-9]\d* blocks · \d+–\d+ frames\/block/);
+ await page.getByRole('button',{name:'Stop audio'}).click();await expect(page.locator('#processor-status')).toHaveText('Silent');
+});
