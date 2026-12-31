@@ -110,14 +110,13 @@ import SwiftUI
     }
     private var playbackActive:Bool {if case .playing=playback{return true};return false}
     private var status:String {
-        switch playback {case .idle:return "Silent";case .starting:return "Starting";case .playing(let rate):return "Monitoring at \(rate) Hz";case .failed(let message):return "Audio unavailable: "+message}
+        switch playback {case .idle:return "Silent";case .starting:return "Starting";case .playing(let rate):return "Monitoring at \(rate) Hz";case .interrupted(let event):return event.message+". Tap Enable audio to reconnect.";case .failed(let message):return "Audio unavailable: "+message}
     }
     private func toggle() {
         if playbackActive{stop();return}
         let driver=IOSAudioDriver()
         let player=PlaybackController(driver:driver)
         player.didChange={playback=$0}
-        driver.interruption={ [weak player] in player?.interrupted() }
         controller=player
         let patch=scene
         player.start(makeEngine:{rate in patch.makeEngine(rate:rate)})
