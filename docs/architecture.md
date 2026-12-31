@@ -9,3 +9,8 @@ The reference is the publicly documented workflow of a modular instrument/effect
 * DAW integration: evaluate open plugin standards (CLAP/VST3 and AU/AUv3 where supported), separate optional host/plugin adapters; isolate untrusted plugins and never automatically scan or execute user-installed binaries. Review licenses before adopting dependencies.
 * Test generated isolated signals, not copied music. No bundled third-party preset audio. Audio output defaults to silent; enforce limits, explicit input permission and safe feedback topology. Test DSP with numerical tolerances across architectures, deterministic repeatability within one binary, golden independent analytic fixtures, mutation, performance and integration checks.
 * Keep core dependency count and CPU/memory usage low. Benchmark allocation-free callbacks, p50/p95/p99/max render times, underruns, memory, package sizes and dependency counts; compare against a documented machine/sample rate/block-size workload. Do not claim parity or real-time support until measured.
+
+## DSP acceptance when connecting the rack to AudioWorklet
+- Compare exact deterministic impulse/feedback sequences at 44.1 and 48 kHz across arbitrary partition sizes (including non-power-of-two blocks).
+- Respect the actual output buffer length each callback, not a fixed assumption of 128 frames. Validate rendered samples via an offline/muted test rather than merely observing the UI status. Keep monitor disabled by default and verify output bounds.
+- Measure compiled plan CPU/block-tail latency and allocated memory separately from the original single-voice WASM bench. A passing browser test does not establish native plugin-host compatibility.
