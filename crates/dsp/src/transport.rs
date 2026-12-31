@@ -26,12 +26,20 @@ pub(crate) struct Transport {
 }
 impl Transport {
     pub(crate) fn new(rate: u32) -> Self {
+        Self::with_denominator(u64::from(rate) * 60 * MICRO)
+    }
+    /// Only the fixed host I/O path uses fractional sample rates.
+    /// The phase denominator is rounded once, not at each block or beat.
+    pub(crate) fn for_host_rate(rate: f64) -> Self {
+        Self::with_denominator((rate * 60.0 * MICRO as f64).round() as u64)
+    }
+    fn with_denominator(denominator: u64) -> Self {
         Self {
             position: TransportPosition {
                 rendered_frames: 0,
                 beat: 0,
                 phase_numerator: 0,
-                phase_denominator: u64::from(rate) * 60 * MICRO,
+                phase_denominator: denominator,
                 playing: false,
             },
             tempo_micro: 120 * MICRO,

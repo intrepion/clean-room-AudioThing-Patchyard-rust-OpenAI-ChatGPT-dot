@@ -941,6 +941,35 @@ impl RenderPlan {
         })
     }
 
+    /// Prepare only the fixed stereo host effect at a wider, fractional rate.
+    /// No arbitrary rack can bypass the general engine's integer rate limits.
+    /// This graph has no rate-dependent module storage; only the monitor
+    /// smoother and internal phase clock need the actual host rate.
+    pub fn compile_host_stereo(rate: f64) -> Result<Self, RackError> {
+        if !rate.is_finite() || !(1_000.0..=768_000.0).contains(&rate) {
+            return Err(RackError::InvalidSampleRate);
+        }
+        let mut rack = Rack::default();
+        let source = rack.add(ModuleKind::StereoInput)?;
+        let destination = rack.add(ModuleKind::StereoOutput)?;
+        for index in 0..2 {
+            rack.connect(Cable {
+                source: crate::rack::Port {
+                    node: source,
+                    index,
+                },
+                destination: crate::rack::Port {
+                    node: destination,
+                    index,
+                },
+            })?;
+        }
+        let mut plan = Self::compile(&rack, 48_000)?;
+        plan.rate = rate;
+        plan.transport = Transport::for_host_rate(rate);
+        Ok(plan)
+    }
+
     /// Reset a pure I/O routing graph without allocating or disturbing its gain target.
     /// Stateful modules require their own reset semantics; reject them atomically.
     pub fn reset_io_state(&mut self) -> bool {
@@ -953,7 +982,7 @@ impl RenderPlan {
         }
         self.values.fill(0.0);
         self.secondary.fill(0.0);
-        self.transport = Transport::new(self.rate as u32);
+        self.transport = Transport::for_host_rate(self.rate);
         self.midi_count = 0;
         self.monitor = 0.0;
         self.meter = Meter::default();
@@ -3969,6 +3998,43 @@ impl RenderPlan {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn wider_fractional_host_rates_are_fixed_route_only() {
+        for rate in [f64::NAN, f64::INFINITY, 999.99, 768_001.0] {
+            assert!(matches!(
+                RenderPlan::compile_host_stereo(rate),
+                Err(RackError::InvalidSampleRate)
+            ));
+        }
+        assert!(matches!(
+            RenderPlan::compile(&Rack::default(), 768_000),
+            Err(RackError::InvalidSampleRate)
+        ));
+        for rate in [1_000.0, 1234.5678, 48_000.0, 768_000.0] {
+            let mut plan = RenderPlan::compile_host_stereo(rate).unwrap();
+            assert!(plan.set_monitor(0.2));
+            plan.play_transport(true);
+            let expected = (0.2 / (rate * 0.005)) as f32;
+            assert_eq!(plan.sample_stereo_input([1.0, -1.0]), [expected, -expected]);
+            let clock = plan.transport_position();
+            assert_eq!(
+                clock.phase_denominator,
+                (rate * 60_000_000.0).round() as u64
+            );
+            assert_eq!(clock.phase_numerator, 120_000_000);
+            assert!(plan.reset_io_state());
+            assert_eq!(
+                plan.transport_position().phase_denominator,
+                clock.phase_denominator
+            );
+            assert_eq!(plan.sample_stereo_input([1.0, -1.0]), [expected, -expected]);
+            assert_eq!(
+                plan.sample_stereo_input([f32::NAN, f32::INFINITY]),
+                [0.0; 2]
+            );
+        }
+    }
+
     use super::*;
     use crate::rack::Port;
     use std::f64::consts::TAU;

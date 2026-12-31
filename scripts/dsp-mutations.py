@@ -8,6 +8,8 @@ import os
 
 root=Path(__file__).resolve().parent.parent/"crates/dsp"
 mutants=[
+ ('plan.rs', 'plan.rate = rate;', 'plan.rate = rate.round();', 'fixed host fractional gain rate'),
+ ('transport.rs', '(rate * 60.0 * MICRO as f64).round() as u64', '(rate.round() * 60.0 * MICRO as f64).round() as u64', 'fixed host fractional phase denominator'),
  ('plan.rs', 'earliest: a.min(c),', 'earliest: a.max(c),', 'declared earliest path bound'),
  ('dynamics.rs', '(f64::from(rate) * LOOKAHEAD_SECONDS).round() as u64', '(f64::from(rate) * LOOKAHEAD_SECONDS).floor() as u64', 'lookahead fractional frame rounding'),
  ('delay.rs', '(self.decay * self.right_decay_ratio).clamp(0.05, 10.)', 'self.decay', 'independent right string decay'),

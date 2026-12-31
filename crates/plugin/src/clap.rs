@@ -73,11 +73,22 @@ fn host_snapshot(event: &clap_event_transport) -> Option<HostSnapshot> {
     {
         return None;
     }
-    let tempo = (event.flags & CLAP_TRANSPORT_HAS_TEMPO != 0).then_some(event.tempo);
+    // The fixed stereo effect is not tempo-dependent. Accept finite positive
+    // host tempos outside our internal clock range without dropping audio.
+    // Only the internal diagnostic clock is bounded; malformed metadata
+    // still rejects the complete block before any parameter mutation.
+    let tempo = if event.flags & CLAP_TRANSPORT_HAS_TEMPO != 0 {
+        if !event.tempo.is_finite() || event.tempo <= 0.0 || !event.tempo_inc.is_finite() {
+            return None;
+        }
+        Some(event.tempo.clamp(20.0, 300.0))
+    } else {
+        None
+    };
     let transport = HostTransport {
         tempo,
         increment: if tempo.is_some() {
-            event.tempo_inc
+            event.tempo_inc.clamp(-280.0, 280.0)
         } else {
             0.0
         },

@@ -1,9 +1,5 @@
 //! Host-independent stereo effect contract. The host owns all audio I/O.
-use signalweft_dsp::{
-    plan::RenderPlan,
-    rack::{Cable, ModuleKind, Port, Rack},
-    transport::TransportPosition,
-};
+use signalweft_dsp::{plan::RenderPlan, transport::TransportPosition};
 
 pub mod discovery;
 pub mod host_route;
@@ -84,17 +80,10 @@ impl PluginCore {
         true
     }
     pub fn activate(&mut self, rate: f64, min: u32, max: u32) -> bool {
-        if self.phase != Phase::Initialized
-            || !rate.is_finite()
-            || rate.fract() != 0.0
-            || !(8000.0..=384000.0).contains(&rate)
-            || min == 0
-            || min > max
-            || max > MAX_FRAMES
-        {
+        if self.phase != Phase::Initialized || min == 0 || min > max || max > MAX_FRAMES {
             return false;
         }
-        let Some(mut plan) = route(rate as u32) else {
+        let Ok(mut plan) = RenderPlan::compile_host_stereo(rate) else {
             return false;
         };
         if !plan.set_monitor(self.gain) {
@@ -240,23 +229,6 @@ impl PluginCore {
     }
 }
 
-fn route(rate: u32) -> Option<RenderPlan> {
-    let mut rack = Rack::default();
-    let input = rack.add(ModuleKind::StereoInput).ok()?;
-    let output = rack.add(ModuleKind::StereoOutput).ok()?;
-    for index in 0..2 {
-        rack.connect(Cable {
-            source: Port { node: input, index },
-            destination: Port {
-                node: output,
-                index,
-            },
-        })
-        .ok()?;
-    }
-    RenderPlan::compile(&rack, rate).ok()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -270,7 +242,7 @@ mod tests {
         let mut core = PluginCore::default();
         assert!(!core.start() && !core.activate(48000.0, 1, 64) && !core.set_gain(0.1));
         assert!(core.init() && !core.init());
-        for rate in [f64::NAN, f64::INFINITY, 0.0, 48000.5, 384001.0] {
+        for rate in [f64::NAN, f64::INFINITY, 0.0, 999.9, 768001.0] {
             assert!(!core.activate(rate, 1, 64));
         }
         assert!(!core.activate(48000.0, 0, 1));
@@ -286,6 +258,31 @@ mod tests {
         assert!(core.deactivate() && !core.deactivate() && !core.reset());
         assert_eq!(core.phase(), Phase::Initialized);
     }
+    #[test]
+    fn fixed_route_uses_exact_fractional_rate_for_gain_and_clock() {
+        for rate in [1234.5678, 44_100.0, 48_000.5, 768_000.0] {
+            let mut core = PluginCore::default();
+            assert!(core.init() && core.activate(rate, 1, 128) && core.start());
+            assert!(core.set_gain(0.2));
+            assert!(core.set_transport(120.0, true));
+            let expected = (0.2 / (rate * 0.005)) as f32;
+            assert_eq!(core.sample([1.0, -1.0]), [expected, -expected]);
+            let position = core.transport_position().unwrap();
+            assert_eq!(
+                position.phase_denominator,
+                (rate * 60_000_000.0).round() as u64
+            );
+            assert_eq!(position.phase_numerator, 120_000_000);
+            assert!(core.reset());
+            assert_eq!(
+                core.transport_position().unwrap().phase_denominator,
+                position.phase_denominator
+            );
+            assert_eq!(core.sample([1.0, -1.0]), [expected, -expected]);
+            assert!(core.stop() && core.deactivate());
+        }
+    }
+
     #[test]
     fn silent_default_stereo_and_reset_preserve_gain() {
         let mut core = running();

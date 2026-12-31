@@ -174,6 +174,11 @@ int main(int argc,char **argv) {
     for(int j=0;j<256;j++) assert(out_left[j]==0 && out_right[j]==0);
     assert(out_left[767]>.1f && out_left[N-1]<out_left[767]);
     assert(params->get_value(p,1,&value) && value==0);
+    // Valid host tempos outside the bounded internal clock must not drop audio.
+    transport.tempo=480;seek.tempo=12;
+    p->reset(p);assert(p->process(p,&block)==CLAP_PROCESS_CONTINUE);
+    assert(out_left[767]>.1f && out_left[N-1]<out_left[767]);
+    transport.tempo=120;seek.tempo=90;
     // Invalid event ordering or malformed snapshot rejects the entire block/automation list.
     mixed.event[0]=&on.header; mixed.event[1]=&zero.header;
     assert(p->process(p,&block)==CLAP_PROCESS_ERROR);
