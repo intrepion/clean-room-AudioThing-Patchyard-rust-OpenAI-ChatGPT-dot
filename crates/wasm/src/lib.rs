@@ -520,6 +520,35 @@ pub extern "C" fn sample_preview_seam_prepare(
     })
 }
 #[unsafe(no_mangle)]
+pub extern "C" fn sample_preview_resample_prepare(
+    start: usize,
+    end: usize,
+    mode: u32,
+    reverse: u32,
+    target: u32,
+    prepared: u32,
+) -> usize {
+    if reverse > 1 || prepared > 1 {
+        PATCH.with(|p| {
+            let mut p = p.borrow_mut();
+            p.dc_preview = None;
+            p.dc_stats = [f32::NAN; 3];
+        });
+        return 0;
+    }
+    PATCH.with(|p| {
+        let mut p = p.borrow_mut();
+        let source = if prepared == 1 {
+            p.dc_preview.as_ref()
+        } else {
+            p.sample_preview.as_ref()
+        };
+        let copy = source.and_then(|b| b.resample_copy([start, end], mode, reverse == 1, target));
+        p.dc_preview = copy;
+        p.dc_preview.as_ref().map_or(0, |b| b.frames())
+    })
+}
+#[unsafe(no_mangle)]
 pub extern "C" fn sample_preview_dc_stat(index: usize) -> f32 {
     PATCH.with(|p| p.borrow().dc_stats.get(index).copied().unwrap_or(f32::NAN))
 }

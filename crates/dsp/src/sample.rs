@@ -459,6 +459,58 @@ impl SampleBuffer {
             frames: frames.into(),
         })
     }
+    /// Deterministic offline rate conversion, never in the render callback.
+    /// Upsampling uses linear interpolation; reduction averages exact source
+    /// frame overlap (a box low-pass, not a mastering-grade bandlimited filter).
+    pub fn resample_copy(
+        &self,
+        range: [usize; 2],
+        mode: u32,
+        reverse: bool,
+        target: u32,
+    ) -> Option<Self> {
+        let [start, end] = range;
+        if mode > 4 || start >= end || end > self.frames.len() || !(8000..=192000).contains(&target)
+        {
+            return None;
+        }
+        let n = (end - start) as u64;
+        let src = u64::from(self.rate);
+        let dst = u64::from(target);
+        let count = ((n * dst + src / 2) / src).max(1);
+        if count > MAX_SAMPLE_FRAMES as u64 {
+            return None;
+        }
+        let frame = |i: u64| self.transform_frame(start, end, i.min(n - 1) as usize, reverse, mode);
+        let mut out = Vec::with_capacity(count as usize);
+        for i in 0..count {
+            let left = i * src;
+            if dst >= src {
+                let index = left / dst;
+                let frac = (left % dst) as f64 / dst as f64;
+                let a = frame(index);
+                let b = frame(index + 1);
+                out.push(std::array::from_fn(|c| {
+                    (f64::from(a[c]) * (1. - frac) + f64::from(b[c]) * frac) as f32
+                }));
+            } else {
+                let right = ((i + 1) * src).min(n * dst);
+                let mut sum = [0.0_f64; 2];
+                for j in left / dst..right.div_ceil(dst) {
+                    let weight = right.min((j + 1) * dst) - left.max(j * dst);
+                    let x = frame(j);
+                    for c in 0..2 {
+                        sum[c] += f64::from(x[c]) * weight as f64;
+                    }
+                }
+                out.push(sum.map(|x| (x / (right - left) as f64) as f32));
+            }
+        }
+        Some(Self {
+            rate: target,
+            frames: out.into(),
+        })
+    }
     pub fn range_peak_fades(
         &self,
         start: usize,
@@ -1864,5 +1916,45 @@ mod sample_seam_tests {
         assert!(s.seam_copy([0, 6], 0, false, 0).is_none());
         assert!(s.seam_copy([0, 6], 0, false, 4).is_none());
         assert_eq!(s.frames(), 6);
+    }
+}
+
+#[cfg(test)]
+mod sample_resample_tests {
+    use super::*;
+    #[test]
+    fn exact_linear_upsampling_area_reduction_and_boundaries() {
+        let s = SampleBuffer {
+            rate: 48000,
+            frames: vec![[0., 0.], [0.5, -0.5], [1., -1.], [0.5, -0.5]].into(),
+        };
+        let up = s.resample_copy([0, 4], 0, false, 96000).unwrap();
+        assert_eq!(up.rate(), 96000);
+        assert_eq!(up.frames(), 8);
+        assert_eq!(up.frame(1), Some([0.25, -0.25]));
+        assert_eq!(up.frame(3), Some([0.75, -0.75]));
+        assert_eq!(up.frame(7), Some([0.5, -0.5]));
+        let down = s.resample_copy([0, 4], 0, false, 24000).unwrap();
+        assert_eq!(down.frames(), 2);
+        assert_eq!(down.frame(0), Some([0.25, -0.25]));
+        assert_eq!(down.frame(1), Some([0.75, -0.75]));
+        let fractional = s.resample_copy([0, 3], 0, false, 32000).unwrap();
+        assert!((fractional.frame(0).unwrap()[0] - 1. / 6.).abs() < 1e-6);
+        assert!((fractional.frame(1).unwrap()[0] - 5. / 6.).abs() < 1e-6);
+        let tiny = s.resample_copy([1, 2], 1, true, 8000).unwrap();
+        assert_eq!(tiny.frames(), 1);
+        assert_eq!(tiny.frame(0), Some([-0.5, 0.5]));
+        assert!(s.resample_copy([0, 4], 0, false, 7999).is_none());
+        let large = SampleBuffer {
+            rate: 8000,
+            frames: vec![[0.; 2]; MAX_SAMPLE_FRAMES].into(),
+        };
+        assert!(
+            large
+                .resample_copy([0, MAX_SAMPLE_FRAMES], 0, false, 192000)
+                .is_none()
+        );
+        assert_eq!(s.frames(), 4);
+        assert_eq!(s.rate(), 48000);
     }
 }

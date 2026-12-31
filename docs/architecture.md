@@ -347,3 +347,5 @@ The fixed 2,048-sample spectrum supports periodic Hann, rectangular, Hamming, an
 - Sample DC correction measures the selected range in f64, then prepares a bounded offline f32 buffer with shared protective scaling. Preview and export reuse the corrected buffer, avoiding repeated range scans per waveform bin. No render callback allocation or source mutation is introduced.
 
 - Authored seam edits use bounded linear overlap-add on an explicit offline copy. Preview and export reuse the prepared float buffer, retaining the exact source sample rate and removing exactly the requested number of frames.
+
+- Offline sample rate conversion uses bounded integer frame coordinates, linear upsampling, and area-weighted reduction. Preview and canonical WAV export share the exact output rate and frame count; no render callback resampling allocations are introduced.

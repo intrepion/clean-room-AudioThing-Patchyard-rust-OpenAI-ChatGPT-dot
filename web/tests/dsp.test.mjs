@@ -2669,3 +2669,12 @@ test('sample loop seam preview and export share exact overlap and retained frame
  const out=preview.edit(0,6,false,0,0,false,0,false,2);assert.equal(out.length,60);const v2=new DataView(out.buffer);assert.deepEqual([0,1,2,3].map(i=>v2.getInt16(44+4*i,true)),[16384,24576,16384,8192]);
  assert.throws(()=>preview.edit(0,6,false,0,0,false,0,false,4),/loop seam/);assert.throws(()=>preview.edit(0,6,false,3,2,false,0,false,2),/Fade lengths/);assert.equal(v.getInt16(44,true),0);
 });
+
+test('sample rate conversion has exact preview length and a new WAV rate without altering source',async()=>{
+ const module=await WebAssembly.compile(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url))),{openSamplePreview}=await import('../public/sample-file.js'),{wavHeader}=await import('../public/bounce.js');
+ const bytes=wavHeader(4,48000),v=new DataView(bytes.buffer);[0,16384,8192,16384].forEach((n,i)=>{v.setInt16(44+4*i,n,true);v.setInt16(46+4*i,-n,true);});
+ const sample=openSamplePreview(module,bytes),down=sample.preview(0,4,false,4,0,0,false,0,false,0,24000);
+ assert.equal(down.editedFrames,2);assert.equal(down.editedRate,24000);assert.deepEqual(down.channels[0],[[.25,.25],[.375,.375]]);
+ const out=sample.edit(0,4,false,0,0,false,0,false,0,24000),w=new DataView(out.buffer);assert.equal(w.getUint32(24,true),24000);assert.equal(out.length,52);assert.equal(w.getInt16(44,true),8192);assert.equal(w.getInt16(48,true),12288);
+ assert.equal(v.getUint32(24,true),48000);assert.equal(sample.preview(0,4,false,4).editedFrames,4);assert.throws(()=>sample.edit(0,4,false,0,0,false,0,false,0,7999),/target sample rate/);
+});
