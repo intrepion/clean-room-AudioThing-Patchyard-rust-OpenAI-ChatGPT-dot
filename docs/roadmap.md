@@ -388,7 +388,7 @@ The first 128 milestones remain an internal checkpoint. Use documented capabilit
 - [x] v0.374.0 — native reference-rate cycle with exact limiter rounding
 - [x] v0.375.0 — shared mobile buffering query ABI with distinct status values
 - [x] v0.376.0 — Swift typed buffering ABI and authored identity mapping
-- [ ] v0.377.0 — native iOS inspector and reference picker with host checks
+- [x] v0.377.0 — native iOS inspector and reference picker with host checks
 - [ ] v0.378.0 — Kotlin JNI typed buffering query and numerical host checks
 - [ ] v0.379.0 — Android inspector selection and reference-rate presentation
 - [ ] v0.380.0 — device-independent exact native buffering verification probe

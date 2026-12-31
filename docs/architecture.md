@@ -463,3 +463,5 @@ The fixed 2,048-sample spectrum supports periodic Hann, rectangular, Hamming, an
 - The mobile C ABI exposes the same declared algorithmic buffering metadata and a stopped/exclusive selected-node query. It shares the packed range encoding with WASM; unknown, disconnected, and invalid remain distinct. It is not called in the render callback, and synthetic native tests verify actual graph changes and invalid handles.
 
 - Swift wraps the shared declared-buffering ABI with typed known/unknown/disconnected/unavailable values. Scene diagnostics compile a temporary stopped engine and use its explicit authored-ID-to-engine-ID mapping, so deleted nodes and nonconsecutive scene IDs cannot select the wrong path. Host smoke tests cover both the real ABI and scene mapping without opening audio.
+
+- The iOS rack view offers an explicit selected-module buffering inspection and three reference-rate choices, disabled during starting or active playback. Its status clearly reports authored module identity and declared values, not device latency. The shared scene and presentation strings have host smoke coverage; actual iOS UI/device validation remains separate.

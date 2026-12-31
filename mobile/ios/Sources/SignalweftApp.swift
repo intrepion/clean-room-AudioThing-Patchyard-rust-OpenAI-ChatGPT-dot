@@ -13,6 +13,7 @@ import SwiftUI
     @State private var pending:(UInt32,UInt8)?
     @State private var dragOrigin:SIMD2<Float>?
     @State private var feedback="Select a module or add one from the catalog."
+    @State private var bufferingRate:UInt32=48000
     private let catalog=RackEngine.descriptors()
 
     var body: some View {
@@ -85,6 +86,19 @@ import SwiftUI
                         }
                     }.disabled(!scene.cables.contains{$0.to==selected.id})
                     Button("Remove module",role:.destructive){edit {$0.remove(selected.id)}}
+                }
+                VStack(alignment:.leading,spacing:6) {
+                    Text("Declared buffering").font(.caption.bold())
+                    Picker("Buffering reference rate",selection:$bufferingRate) {
+                        Text("44.1 kHz").tag(UInt32(44100))
+                        Text("48 kHz").tag(UInt32(48000))
+                        Text("96 kHz").tag(UInt32(96000))
+                    }.pickerStyle(.segmented)
+                    Button("Inspect declared buffering") {
+                        guard !playbackActive,playback != .starting,let id=scene.selected else{return}
+                        feedback="Module \(id): "+scene.inspectBuffering(id,rate:bufferingRate).description(rate:bufferingRate)
+                    }.disabled(scene.selected==nil || playbackActive || playback == .starting)
+                    Text("Reference-rate graph buffering only; unknown paths are not assumed zero.").font(.caption2)
                 }
                 Text(feedback).font(.caption).accessibilityLabel("Patch status: "+feedback)
                 Divider()

@@ -34,6 +34,10 @@
         precondition(inspect.connect(SceneCable(from:1,output:0,to:band,input:0)))
         precondition(inspect.inspectBuffering(band) == .known(earliest:1024,latest:1024))
         precondition(inspect.inspectBuffering(removed) == .unavailable)
+        precondition(inspect.inspectBuffering(band).description(rate:48000)=="Declared 1024–1024 frames at 48000 Hz")
+        precondition(DeclaredBuffering.unknown.description(rate:48000)=="Declared buffering unknown")
+        precondition(DeclaredBuffering.disconnected.description(rate:48000)=="No connected audio path")
+        precondition(DeclaredBuffering.unavailable.description(rate:48000)=="Buffering unavailable")
         print("Swift rack geometry and transactional touch editor verified: \(initial.count) vertices, ports, cables, selection, and GPU layout")
     }
 }
