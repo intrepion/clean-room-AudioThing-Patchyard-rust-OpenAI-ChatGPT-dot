@@ -665,3 +665,24 @@ test('granular and stereo room effects roundtrip authored control settings witho
  await expect(page.getByRole('checkbox',{name:'Stereo network reverb freeze tail'})).toBeChecked();
  await expect(page.locator('#status')).toHaveText('Silent');
 });
+
+test('explicit graph buffer capture attaches to a sampler while silent and never persists',async({page})=>{
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Silent');
+ const search=page.getByRole('searchbox',{name:'Search modules'});
+ for(const name of ['Constant control','Graph buffer recorder','WAV sample player']){
+  await search.fill(name);await page.getByRole('button',{name:'Add '+name,exact:true}).click();
+ }
+ await page.getByRole('slider',{name:'Constant control value'}).fill('.25');
+ await page.getByRole('button',{name:'Constant control 3 output 1',exact:true}).click();
+ await page.getByRole('button',{name:'Graph buffer recorder 4 input 1',exact:true}).click();
+ await page.getByRole('checkbox',{name:'WAV sample player loop'}).check();
+ await page.getByRole('checkbox',{name:'WAV sample player reverse playback'}).check();
+ await page.locator('#sample-player summary').click();
+ await page.getByLabel('Capture duration (seconds)').fill('.01');
+ await page.getByRole('button',{name:'Capture graph into sampler'}).click();
+ await expect(page.locator('#capture-status')).toContainText('Captured and attached in session memory');
+ await expect(page.locator('#sample-status')).toContainText('Graph buffer capture.wav');
+ await expect(page.locator('#status')).toHaveText('Silent');
+ await page.reload();await page.locator('#sample-player summary').click();
+ await expect(page.locator('#sample-status')).toHaveText('No sample attached.');
+});

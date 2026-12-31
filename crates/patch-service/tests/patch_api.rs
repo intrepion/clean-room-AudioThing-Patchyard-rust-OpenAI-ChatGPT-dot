@@ -469,3 +469,31 @@ fn granular_room_spring_and_linked_compressor_controls_validate_patch_and_macro_
         assert!(validate(&p.to_string()).is_err(), "{kind:?} {id}");
     }
 }
+
+#[test]
+fn limiter_gate_balance_and_sample_controls_validate_ranges_and_automation() {
+    for (kind, id, low, high, allowed, invalid) in [
+        (ModuleKind::MultibandLimiter, 177, 20., 800., true, 801.),
+        (ModuleKind::MultibandLimiter, 182, 0.01, 1., false, 0.),
+        (ModuleKind::MultibandLimiter, 184, 0., 1., false, 0.5),
+        (ModuleKind::NoiseGate, 186, 0., 0.95, true, 1.),
+        (ModuleKind::NoiseGate, 187, 0., 1., false, 1.1),
+        (ModuleKind::StereoBalance, 191, -1., 1., true, 1.1),
+        (ModuleKind::StereoBalance, 193, 0., 1., true, -0.1),
+        (ModuleKind::SamplePlayer, 194, 0., 1., false, 0.5),
+        (ModuleKind::SamplePlayer, 197, 0., 0.25, false, 0.26),
+        (ModuleKind::SamplePlayer, 198, 0., 1., false, 0.5),
+        (ModuleKind::SamplePlayer, 199, 0., 2., false, 1.5),
+    ] {
+        let mut p = patch("Dynamics and sample controls");
+        p["patch"]["nodes"][0]["code"] = json!(code(kind));
+        p["patch"]["nodes"][0].as_object_mut().unwrap().remove("hz");
+        p["patch"]["nodes"][0]["controls"] = json!({id.to_string():high});
+        assert!(validate(&p.to_string()).is_ok(), "{kind:?} {id}");
+        p["patch"]["macros"][0]["mappings"] = json!([{"id":1,"parameter":id,"from":low,"to":high}]);
+        assert_eq!(validate(&p.to_string()).is_ok(), allowed);
+        p["patch"]["macros"][0]["mappings"] = json!([]);
+        p["patch"]["nodes"][0]["controls"][id.to_string()] = json!(invalid);
+        assert!(validate(&p.to_string()).is_err());
+    }
+}

@@ -374,8 +374,8 @@ impl MultibandLimiter {
         }
     }
     fn limited(&mut self, i: usize, x: f64) -> f64 {
-        let estimate = self.estimators[i].sample(x);
         if self.estimate {
+            let estimate = self.estimators[i].sample(x);
             self.limiters[i].sample_peak(x, estimate)
         } else {
             self.limiters[i].sample(x)

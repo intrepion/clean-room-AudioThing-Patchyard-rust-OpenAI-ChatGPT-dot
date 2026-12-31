@@ -224,6 +224,8 @@ struct LoopSettings {
     a: f64,
     b: f64,
     fade: f64,
+    reverse: bool,
+    retrigger: u8,
 }
 impl Default for LoopSettings {
     fn default() -> Self {
@@ -232,6 +234,8 @@ impl Default for LoopSettings {
             a: 0.,
             b: 1.,
             fade: 0.,
+            reverse: false,
+            retrigger: 0,
         }
     }
 }
@@ -287,6 +291,10 @@ impl Player {
             195 if (0.0..=1.0).contains(&value) => self.settings.a = value,
             196 if (0.0..=1.0).contains(&value) => self.settings.b = value,
             197 if (0.0..=0.25).contains(&value) => self.settings.fade = value,
+            198 if value == 0. || value == 1. => self.settings.reverse = value == 1.,
+            199 if (0.0..=2.0).contains(&value) && value.fract() == 0. => {
+                self.settings.retrigger = value as u8
+            }
             _ => return false,
         }
         self.reset_voice();
@@ -299,11 +307,18 @@ impl Player {
     fn read_region(&self, buffer: &SampleBuffer, position: u64, den: u64) -> [f64; 2] {
         let index = (position / den) as usize;
         let f = (position % den) as f64 / den as f64;
-        let a = buffer.frames[self.start + index];
-        let b = if self.start + index + 1 < self.end {
-            buffer.frames[self.start + index + 1]
+        let source = |i| {
+            if self.settings.reverse {
+                self.end - 1 - i
+            } else {
+                self.start + i
+            }
+        };
+        let a = buffer.frames[source(index)];
+        let b = if index + 1 < self.end - self.start {
+            buffer.frames[source(index + 1)]
         } else if self.settings.enabled && self.overlap == 0 {
-            buffer.frames[self.start]
+            buffer.frames[source(0)]
         } else if self.settings.enabled {
             a
         } else {
@@ -315,24 +330,29 @@ impl Player {
         let Some(buffer) = self.buffer.as_ref() else {
             return [0.0; 2];
         };
+        let den = u64::from(rate);
+        let length = (self.end - self.start) as u64 * den;
+        let overlap = self.overlap as u64 * den;
+        if !self.settings.enabled && self.position >= length {
+            self.active = false;
+        }
         let high = gate.is_finite() && gate >= 0.5;
         if (connected && high && !self.held) || (!connected && !self.started) {
-            self.active = true;
-            self.position = 0;
-            self.started = true;
+            match (self.settings.retrigger, self.active) {
+                (1, true) => {}
+                (2, true) => self.active = false,
+                _ => {
+                    self.active = true;
+                    self.position = 0;
+                    self.started = true;
+                }
+            }
         }
         self.held = high;
         if !self.active {
             return [0.; 2];
         }
-        let den = u64::from(rate);
-        let length = (self.end - self.start) as u64 * den;
-        let overlap = self.overlap as u64 * den;
         if self.position >= length {
-            if !self.settings.enabled {
-                self.active = false;
-                return [0.; 2];
-            }
             self.position = overlap + (self.position - length) % (length - overlap);
         }
         let mut value = self.read_region(buffer, self.position, den);
@@ -417,6 +437,42 @@ mod tests {
         ] {
             assert_eq!(p.sample(0., false, 8000), [expected; 2]);
         }
+    }
+    #[test]
+    fn reverse_interpolation_loop_and_explicit_retrigger_policies() {
+        let buffer = SampleBuffer::from_wav(&wave(1, 8000, &[0, 8192, 16384, 24576])).unwrap();
+        let mut p = Player::default();
+        assert!(p.control(198, 1.));
+        p.load(buffer.clone());
+        for expected in [0.75, 0.625, 0.5, 0.375, 0.25, 0.125, 0., 0., 0.] {
+            assert_eq!(p.sample(0., false, 16000), [expected; 2]);
+        }
+        assert!(p.control(194, 1.));
+        assert!(p.control(195, 0.25));
+        assert!(p.control(196, 0.75));
+        for expected in [0.5, 0.25, 0.5, 0.25] {
+            assert_eq!(p.sample(0., false, 8000), [expected; 2]);
+        }
+        assert!(p.control(194, 0.));
+        assert!(p.control(199, 1.));
+        p.load(buffer.clone());
+        for (gate, expected) in [(1., 0.75), (0., 0.5), (1., 0.25), (0., 0.), (1., 0.75)] {
+            assert_eq!(p.sample(gate, true, 8000), [expected; 2]);
+        }
+        assert!(p.control(199, 2.));
+        p.load(buffer);
+        for (gate, expected) in [
+            (1., 0.75),
+            (0., 0.5),
+            (1., 0.),
+            (1., 0.),
+            (0., 0.),
+            (1., 0.75),
+        ] {
+            assert_eq!(p.sample(gate, true, 8000), [expected; 2]);
+        }
+        assert!(!p.control(199, 1.5));
+        assert!(!p.control(198, 0.1));
     }
     #[test]
     fn mono_interpolation_one_shot_and_edge_retrigger() {

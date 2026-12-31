@@ -1259,3 +1259,46 @@ test('explicit graph recorder capture is bounded, offline, cancellable, and reje
  const controller=new AbortController();
  await assert.rejects(captureGraphWav(module,model,{recorderId:2,seconds:.2,signal:controller.signal,onProgress:()=>controller.abort()}),/cancelled/);
 });
+
+test('lookahead multiband limiter, noise-gate hold and bass mono use exact WASM controls',async()=>{
+ const {instance}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url)));
+ const dsp=instance.exports,code=name=>catalog(dsp).find(m=>m.name===name).code;
+ assert.equal(code('Multiband lookahead limiter'),98);
+ assert.equal(code('Noise gate / hold'),99);
+ assert.equal(code('Stereo balance / bass mono'),100);
+ const model={nodes:[{id:1,code:code('Stereo audio input')},{id:2,code:98,controls:{182:1,183:0}},{id:3,code:code('Stereo monitor')}],cables:[{from:1,out:0,to:2,in:0},{from:2,out:0,to:3,in:0}]};
+ compilePatch(dsp,model,8000);dsp.patch_level(.1);
+ for(let i=0;i<1000;i++)dsp.patch_input_frame(0,0);
+ for(let i=0;i<150;i++)assert.ok(Math.abs(dsp.patch_input_frame(i===0?.25:0,0)-(i===80?.025:0))<1e-7);
+ model.nodes[1]={id:2,code:99,controls:{185:.5,186:.2,187:.001,188:0,189:0}};
+ compilePatch(dsp,model,8000);dsp.patch_level(.1);
+ for(let i=0;i<1000;i++)dsp.patch_input_frame(0,0);
+ assert.equal(dsp.patch_input_frame(.45,0),0);
+ assert.ok(Math.abs(dsp.patch_input_frame(.5,0)-.05)<1e-7);
+ for(let i=0;i<8;i++)assert.ok(Math.abs(dsp.patch_input_frame(.25,0)-.025)<1e-7);
+ assert.equal(dsp.patch_input_frame(.25,0),0);
+ model.nodes[1]={id:2,code:100,controls:{193:1}};
+ model.cables.push({from:1,out:1,to:2,in:1},{from:2,out:1,to:3,in:1});
+ compilePatch(dsp,model,8000);dsp.patch_level(.1);
+ for(let i=0;i<2000;i++)dsp.patch_input_frame(.25,-.25);
+ assert.ok(Math.abs(dsp.patch_input_frame(.25,-.25))<1e-7);
+ assert.ok(Math.abs(dsp.patch_right())<1e-7);
+});
+
+test('sample loop and reverse settings survive actual WASM PCM attachment',async()=>{
+ const {instance}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url)));
+ const dsp=instance.exports,code=name=>catalog(dsp).find(m=>m.name===name).code;
+ const {wavHeader}=await import('../public/bounce.js');
+ const bytes=wavHeader(4,48000),view=new DataView(bytes.buffer);
+ [0,8192,16384,24576].forEach((v,i)=>{view.setInt16(44+i*4,v,true);view.setInt16(46+i*4,-v,true);});
+ const model={nodes:[{id:1,code:code('WAV sample player'),controls:{194:1,195:.25,196:.75,198:1,199:0}},{id:2,code:code('Stereo monitor')}],cables:[{from:1,out:0,to:2,in:0},{from:1,out:1,to:2,in:1}]};
+ const ids=compilePatch(dsp,model,48000);dsp.patch_level(.1);
+ for(let i=0;i<4096;i++)dsp.patch_left();
+ attachSample(dsp,ids,{id:1,bytes});
+ for(const x of [.5,.25,.5,.25,.5,.25]){
+  assert.ok(Math.abs(dsp.patch_left()-.1*x)<1e-7);
+  assert.ok(Math.abs(dsp.patch_right()+.1*x)<1e-7);
+ }
+ assert.equal(dsp.patch_control_live(ids.get(1),198,0),0);
+ assert.equal(dsp.patch_control(ids.get(1),199,1.5),0);
+});

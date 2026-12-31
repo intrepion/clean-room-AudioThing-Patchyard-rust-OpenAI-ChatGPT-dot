@@ -22,6 +22,10 @@ mutants=[
  ("reverb.rs","let injection = if self.frozen {","let injection = if !self.frozen {","reverb wet input isolation"),
  ("spring.rs","let y = delayed - g * x;","let y = delayed + g * x;","spring allpass energy"),
  ("dynamics.rs","let peak = if self.external {","let peak = if !self.external {","explicit stereo sidechain"),
+ ("dynamics.rs","peak = peak.max((b + t * (slope + t * (quad + t * cube))).abs());","peak = peak.min((b + t * (slope + t * (quad + t * cube))).abs());","intersample peak estimate"),
+ ("dynamics.rs","self.remaining -= 1;","self.remaining = 0;","gate hold duration"),
+ ("sample.rs","if self.active || !(1..=self.frames.len()).contains(&frames) {","if self.active || (1..=self.frames.len()).contains(&frames) {","capture duration guard"),
+ ("sample.rs","self.end - 1 - i","self.start + i","reverse sample traversal"),
 ]
 with tempfile.TemporaryDirectory(prefix="signalweft-dsp-mutations-") as tmp:
     path=Path(tmp)

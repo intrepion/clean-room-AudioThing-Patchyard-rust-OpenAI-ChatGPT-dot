@@ -362,7 +362,7 @@ pub extern "C" fn patch_control(id: u32, parameter: u32, value: f64) -> u32 {
             139..=144 => plan.set_wow_control(id, parameter, value),
             145..=146 => plan.set_freeze_control(id, parameter, value),
             147..=149 => plan.set_pitch_shift_control(id, parameter, value),
-            194..=197 => plan.set_sample_player_control(id, parameter, value),
+            194..=199 => plan.set_sample_player_control(id, parameter, value),
             191..=193 => plan.set_stereo_balance_control(id, parameter, value),
             185..=190 => plan.set_noise_gate_control(id, parameter, value),
             177..=184 => plan.set_multiband_limiter_control(id, parameter, value),

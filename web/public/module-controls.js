@@ -11,7 +11,7 @@ const adsrControls=[slider(43,"Attack curve",0,1,.01,0),slider(44,"Release curve
 const gateControls=[{...slider(55,"Gate threshold",.01,1,.01,.5),restart:true},{...slider(56,"Gate hysteresis",0,1,.01,0),restart:true}];
 const panels={
  "WAV sample player":[{id:194,label:"Loop",value:0,toggle:true,restart:true},...[
- slider(195,"Loop point A",0,1,.001,0),slider(196,"Loop point B",0,1,.001,1),slider(197,"Loop overlap fraction",0,.25,.001,0)].map(c=>({...c,restart:true}))],
+ slider(195,"Loop point A",0,1,.001,0),slider(196,"Loop point B",0,1,.001,1),slider(197,"Loop overlap fraction",0,.25,.001,0)].map(c=>({...c,restart:true})),{id:198,label:"Reverse playback",value:0,toggle:true,restart:true},{...slider(199,"Retrigger (0 restart, 1 ignore active, 2 toggle)",0,2,1,0),integer:true,restart:true}],
  "Stereo balance / bass mono":[slider(191,"Balance",-1,1,.01,0),slider(192,"Bass crossover",20,400,1,120," Hz"),slider(193,"Bass mono",0,1,.01,0)],
  "Noise gate / hold":[slider(185,"Threshold",.001,1,.001,.05),slider(186,"Hysteresis",0,.95,.01,.2),{...slider(187,"Hold",0,1,.001,.05," s"),restart:true},{...slider(188,"Attack",0,2,.001,.005," s"),restart:true},{...slider(189,"Release",0,2,.001,.1," s"),restart:true},slider(190,"Closed gain",0,1,.01,0)],
  "Multiband lookahead limiter":[slider(177,"Low crossover",20,800,1,250," Hz"),slider(178,"High crossover",1200,3200,1,2000," Hz"),...["Low","Mid","High","Output"].map((n,i)=>({...slider(179+i,n+" ceiling",.01,1,.01,i===3?.95:1),restart:true})),{...slider(183,"Release",0,2,.001,.08," s"),restart:true},{id:184,label:"Intersample peak estimate",value:1,toggle:true,restart:true}],

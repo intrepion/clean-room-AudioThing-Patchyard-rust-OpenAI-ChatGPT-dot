@@ -93,6 +93,8 @@ fn control(kind: ModuleKind, id: u32) -> Option<(f64, f64, bool)> {
         (MultiTap, 120 | 122 | 124 | 126) => Some((1.0, 2000.0, true)),
         (MultiTap, 121 | 123 | 125 | 127) => Some((-1.0, 1.0, true)),
         (SamplePlayer, 194..=196) => Some((0., 1., false)),
+        (SamplePlayer, 198) => Some((0., 1., false)),
+        (SamplePlayer, 199) => Some((0., 2., false)),
         (SamplePlayer, 197) => Some((0., 0.25, false)),
         (StereoBalance, 191) => Some((-1., 1., true)),
         (StereoBalance, 192) => Some((20., 400., true)),
@@ -282,10 +284,10 @@ pub fn validate(raw: &str) -> Result<Metadata, &'static str> {
             let (min, max, _) = control(kind, id).ok_or("unknown control")?;
             if id.to_string() != key
                 || !finite(value, min, max)
-                || (matches!(id, 3 | 17 | 41 | 156 | 170 | 176 | 184 | 194)
+                || (matches!(id, 3 | 17 | 41 | 156 | 170 | 176 | 184 | 194 | 198)
                     && value != 0.0
                     && value != 1.0)
-                || (matches!(id, 29 | 32 | 42 | 64 | 69 | 80 | 98 | 130..=134 | 155)
+                || (matches!(id, 29 | 32 | 42 | 64 | 69 | 80 | 98 | 130..=134 | 155 | 199)
                     && value.fract() != 0.0)
             {
                 return Err("invalid control");
