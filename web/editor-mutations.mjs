@@ -6,6 +6,7 @@ import {join} from 'node:path';
 import {spawnSync} from 'node:child_process';
 const dir=mkdtempSync(join(tmpdir(),'signalweft-editor-mutants-'));
 const cases=[
+ ['rack-selection.js',"mode!=='adjacent'","mode==='adjacent'",'authored graph selection traverses','directed selection traversal depth'],
  ["spectral-inspection.js", "readings.push({peakBin:c.peakBin", "readings.push({...c,peakBin:c.peakBin", "aggregate band reports allowlist", "aggregate report field allowlist"],
  ["spectral-inspection.js", "firstBin=Math.ceil(lowHz/binHz)", "firstBin=Math.floor(lowHz/binHz)", "spectral band selection reports", "exact spectral lower-bin bound"],
  ["spectral-inspection.js", "project((l-r)/2)", "project((l+r)/2)", "phase scope projects aligned", "phase scope axis isolation"],

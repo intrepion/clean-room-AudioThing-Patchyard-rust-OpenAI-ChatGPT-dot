@@ -3169,3 +3169,26 @@ test('batched buffering ABI copies stable node IDs and matches every individual 
  assert.equal(d.patch_control(ids.get(2),641,64),1);const b=readDeclaredLatencySnapshot(d);assert.deepEqual(declaredPathLatency(d,ids.get(3),b),{state:'known',earliest:64,latest:64,spread:0});assert.equal(declaredPathLatency(d,ids.get(3),a).latest,32);
  d.patch_reset(48000);assert.equal(readDeclaredLatencySnapshot(d).size,0);
 });
+
+import {graphSelection} from '../public/rack-selection.js';
+test('authored graph selection traverses bounded directed connections without mutating the patch',()=>{
+ const model={nodes:[4,2,1,3,9].map(id=>({id})),cables:[{from:1,to:2},{from:1,to:3},{from:2,to:4},{from:3,to:4}]};
+ const before=JSON.stringify(model);
+ assert.deepEqual(graphSelection(model,[4],'upstream'),[4,2,1,3]);
+ assert.deepEqual(graphSelection(model,[1],'downstream'),[4,2,1,3]);
+ assert.deepEqual(graphSelection(model,[2],'adjacent'),[4,2,1]);
+ assert.deepEqual(graphSelection(model,[2],'connected'),[4,2,1,3]);
+ assert.deepEqual(graphSelection(model,[9],'connected'),[9]);
+ assert.deepEqual(graphSelection(model,[4,9],'upstream'),[4,2,1,3,9]);
+ assert.equal(JSON.stringify(model),before);
+ const cycle=structuredClone(model);cycle.cables.push({from:4,to:1});
+ assert.deepEqual(graphSelection(cycle,[1],'downstream'),[4,2,1,3]);
+ for(const bad of [[],[1,1],[100],null,Array(257).fill(1)])assert.equal(graphSelection(model,bad,'upstream'),null);
+ assert.equal(graphSelection(model,[1],'invalid'),null);
+ assert.equal(graphSelection({...model,nodes:null},[1],'upstream'),null);
+ assert.equal(graphSelection({...model,nodes:Array(257).fill({id:1})},[1],'upstream'),null);
+ assert.equal(graphSelection({...model,cables:null},[1],'upstream'),null);
+ assert.equal(graphSelection({...model,cables:Array(1025).fill({from:1,to:2})},[1],'upstream'),null);
+ assert.equal(graphSelection({...model,nodes:[{id:1},{id:1}]},[1],'upstream'),null);
+ for(const cable of [{from:100,to:1},{from:1,to:100}])assert.equal(graphSelection({...model,cables:[cable]},[1],'upstream'),null);
+});
