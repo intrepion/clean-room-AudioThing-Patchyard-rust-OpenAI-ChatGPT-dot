@@ -173,3 +173,20 @@ test('automation points compile to ordered sample-clock events and reject duplic
  assert.deepEqual(events.map(e=>e.controls[0].value),[330,385]);
  assert.throws(()=>compileAutomation(model,modules,0),/sample rate/);
 });
+import {captureSnapshot,deleteSnapshot,snapshotDifference} from '../public/snapshots.js';
+test('named session snapshots are immutable, independent, and bounded',async()=>{
+ const bytes=await readFile(new URL('../public/generated/dsp.wasm',import.meta.url));const {instance}=await WebAssembly.instantiate(bytes);
+ const modules=catalog(instance.exports),model=newRack(modules);model.macros=newMacros();model.automation=[];
+ addMapping(model,modules,0,{id:1,parameter:0,from:220,to:440});addPoint(model,{slot:0,seconds:1,value:.5});
+ const snapshots=[];assert.ok(captureSnapshot(snapshots,model,' First '));
+ assert.equal(captureSnapshot(snapshots,model,'first'),false);
+ assert.equal(snapshotDifference(snapshots[0],model).changed,0);
+ applyMacro(model,modules,0,1);model.cables[0].gain=-1;model.automation[0].value=.9;
+ const diff=snapshotDifference(snapshots[0],model);assert.equal(diff.changed,1);assert.ok(diff.connectionsChanged&&diff.macrosChanged&&diff.automationChanged);
+ assert.equal(snapshots[0].patch.nodes[0].hz,220);
+ assert.equal(snapshots[0].patch.automation[0].value,.5);
+ assert.throws(()=>{snapshots[0].patch.nodes[0].hz=9;},TypeError);
+ for(let i=1;i<16;i++)assert.ok(captureSnapshot(snapshots,model,'Variant '+i));
+ assert.equal(captureSnapshot(snapshots,model,'Over limit'),false);
+ assert.equal(deleteSnapshot(snapshots,16),false);assert.ok(deleteSnapshot(snapshots,0));assert.equal(snapshots.length,15);
+});

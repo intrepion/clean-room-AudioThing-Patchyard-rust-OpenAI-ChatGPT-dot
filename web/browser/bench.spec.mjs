@@ -228,3 +228,12 @@ test('macro automation renders at exact sample positions in actual offline workl
  await page.getByLabel('Time (seconds)').fill('.05');await page.getByLabel('Macro value (0–1)').fill('.8');
  await page.getByRole('button',{name:'Add automation point'}).click();await expect(page.locator('#automation-points')).toContainText('Macro 1 at 0.05 s → 80%');
 });
+test('snapshot capture compares current rack and removes a named variation',async({page})=>{
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Silent');
+ await page.locator('#snapshots summary').click();await page.getByLabel('Snapshot name').fill('Original');await page.getByRole('button',{name:'Capture snapshot'}).click();
+ await expect(page.locator('#snapshot-list')).toContainText('Matches current patch.');
+ await page.locator('#pitch').fill('440');
+ await expect(page.locator('#snapshot-list')).toContainText('1 module changes');
+ await page.getByLabel('Snapshot name').fill('ORIGINAL');await page.getByRole('button',{name:'Capture snapshot'}).click();await expect(page.locator('#snapshot-list li')).toHaveCount(1);
+ await page.getByRole('button',{name:'Delete snapshot Original'}).click();await expect(page.locator('#snapshot-list li')).toHaveCount(0);
+});
