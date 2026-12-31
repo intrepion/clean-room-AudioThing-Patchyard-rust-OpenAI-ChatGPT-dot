@@ -149,6 +149,7 @@ pub enum ModuleKind {
     AsymmetricSlew,
     StereoCrossfade,
     DualSampleHold,
+    RandomScaleStep,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -294,6 +295,7 @@ impl ModuleKind {
         Self::AsymmetricSlew,
         Self::StereoCrossfade,
         Self::DualSampleHold,
+        Self::RandomScaleStep,
     ];
     /// Dry bypass paths, independent of modulation/sidechain sockets. A unit
     /// feedback delay, source, sink, recorder, or channel-format converter
@@ -450,6 +452,11 @@ impl ModuleKind {
     }
     pub const fn descriptor(self) -> Descriptor {
         match self {
+            Self::RandomScaleStep => Descriptor {
+                name: "Clocked random scale step",
+                inputs: 2,
+                outputs: 2,
+            },
             Self::DualSampleHold => Descriptor {
                 name: "Dual sample and hold",
                 inputs: 4,

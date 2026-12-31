@@ -450,3 +450,133 @@ mod trigger_tests {
         assert_eq!(t.rate.current(), 2.0);
     }
 }
+
+/// Seeded random rank of an original author-selected semitone mask, held until
+/// a clock edge. Reset is deterministic and takes precedence over clock.
+#[derive(Debug, Clone)]
+pub(crate) struct RandomScaleStep {
+    seed: u16,
+    noise: Noise,
+    degrees: [u8; 12],
+    count: u8,
+    root: i8,
+    octaves: u8,
+    held: u8,
+    clock: crate::control::Edge,
+    reset: crate::control::Edge,
+}
+impl Default for RandomScaleStep {
+    fn default() -> Self {
+        Self {
+            seed: 1,
+            noise: Self::seeded(1),
+            degrees: std::array::from_fn(|i| i as u8),
+            count: 12,
+            root: 0,
+            octaves: 1,
+            held: 0,
+            clock: Default::default(),
+            reset: Default::default(),
+        }
+    }
+}
+impl RandomScaleStep {
+    fn seeded(seed: u16) -> Noise {
+        Noise::new(0x9e3779b97f4a7c15 ^ u64::from(seed))
+    }
+    fn restart(&mut self) {
+        self.noise = Self::seeded(self.seed);
+        self.held = self.degrees[0];
+    }
+    pub(crate) fn control(&mut self, id: u32, value: f64) -> bool {
+        if !value.is_finite() || value.fract() != 0. {
+            return false;
+        }
+        match id {
+            502 if (0. ..=65535.).contains(&value) => self.seed = value as u16,
+            503 if (1. ..=4095.).contains(&value) => {
+                self.count = 0;
+                let mask = value as u16;
+                for degree in 0..12u8 {
+                    if mask & (1 << degree) != 0 {
+                        self.degrees[self.count as usize] = degree;
+                        self.count += 1;
+                    }
+                }
+            }
+            504 if (-24. ..=24.).contains(&value) => self.root = value as i8,
+            505 if (1. ..=4.).contains(&value) => self.octaves = value as u8,
+            _ => return false,
+        }
+        self.restart();
+        true
+    }
+    pub(crate) fn sample(&mut self, clock: f64, reset: f64) -> [f64; 2] {
+        let rise = self.clock.update(clock);
+        let reset_rise = self.reset.update(reset);
+        let pulse = if reset_rise {
+            self.restart();
+            false
+        } else if rise {
+            let total = self.count * self.octaves;
+            let rank = (((self.noise.sample() + 1.) * 0.5 * f64::from(total)) as u8).min(total - 1);
+            self.held = self.degrees[(rank % self.count) as usize] + 12 * (rank / self.count);
+            true
+        } else {
+            false
+        };
+        [
+            (f64::from(self.root) + f64::from(self.held)) / 12.,
+            f64::from(pulse),
+        ]
+    }
+}
+#[cfg(test)]
+mod random_scale_step_tests {
+    use super::*;
+    #[test]
+    fn exact_seeded_rank_mask_and_reset_precedence() {
+        let mut s = RandomScaleStep::default();
+        for (id, v) in [(502, 77.), (503, 145.), (504, -12.), (505, 2.)] {
+            assert!(s.control(id, v));
+        }
+        let mut reference = 0x9e3779b97f4a7c15u64 ^ 77;
+        let steps = [0., 4., 7., 12., 16., 19.];
+        let mut sequence = Vec::new();
+        for _ in 0..64 {
+            let _ = s.sample(0., 0.);
+            reference ^= reference << 13;
+            reference ^= reference >> 7;
+            reference ^= reference << 17;
+            let rank = (((reference >> 11) as f64 / (1u64 << 53) as f64) * 6.) as usize;
+            let want = (steps[rank] - 12.) / 12.;
+            assert_eq!(s.sample(1., 0.), [want, 1.]);
+            assert_eq!(s.sample(1., 0.), [want, 0.]);
+            sequence.push(want);
+        }
+        assert_eq!(s.sample(0., 0.)[1], 0.);
+        assert_eq!(s.sample(1., 1.), [-1., 0.]);
+        assert_eq!(s.sample(1., 1.), [-1., 0.]);
+        for want in sequence {
+            let _ = s.sample(0., 0.);
+            assert_eq!(s.sample(1., 0.), [want, 1.]);
+        }
+        for (id, v) in [
+            (502, -1.),
+            (502, 65536.),
+            (503, 0.),
+            (503, 4096.),
+            (504, -25.),
+            (505, 5.),
+            (505, 1.5),
+            (999, 0.),
+        ] {
+            assert!(!s.control(id, v));
+            assert!(!s.control(id, f64::NAN));
+        }
+        assert!(s.control(503, 2048.));
+        assert!(s.control(505, 1.));
+        assert_eq!(s.sample(0., 0.), [-1. / 12., 0.]);
+        assert_eq!(s.sample(1., 0.), [-1. / 12., 1.]);
+    }
+}

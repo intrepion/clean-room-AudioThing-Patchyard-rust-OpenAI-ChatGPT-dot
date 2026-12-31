@@ -1621,3 +1621,19 @@ test('dual sample and hold shared trigger and initial A/B values roundtrip silen
  await page.getByRole('button',{name:'Import patch'}).click();await expect(page.locator('#file-status')).toContainText('Patch imported');
  await expect(page.getByRole('checkbox',{name:'Dual sample and hold shared trigger (input 3)'})).toBeChecked();await expect(page.locator('#status')).toHaveText('Silent');
 });
+
+test('clocked random scale step integer seed mask and span roundtrip silently',async({page})=>{
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Silent');
+ await page.getByRole('searchbox',{name:'Search modules'}).fill('Clocked random scale step');
+ await page.getByRole('button',{name:'Add Clocked random scale step',exact:true}).click();
+ await page.getByRole('slider',{name:'Clocked random scale step seed'}).fill('77');
+ await page.getByRole('slider',{name:'Clocked random scale step semitone bitmask'}).fill('145');
+ await page.getByRole('slider',{name:'Clocked random scale step octaves'}).fill('2');
+ await page.locator('#patch-file summary').click();const downloaded=page.waitForEvent('download');await page.getByRole('button',{name:'Download patch'}).click();
+ const file=await downloaded,stream=await file.createReadStream();let data='';for await(const c of stream)data+=c.toString();
+ expect(JSON.parse(data).patch.nodes.find(n=>n.code===134).controls).toMatchObject({502:77,503:145,505:2});
+ await page.getByRole('slider',{name:'Clocked random scale step seed'}).fill('12');
+ await page.getByLabel('Choose patch file').setInputFiles({name:'random-step.json',mimeType:'application/json',buffer:Buffer.from(data)});
+ await page.getByRole('button',{name:'Import patch'}).click();await expect(page.locator('#file-status')).toContainText('Patch imported');
+ await expect(page.getByRole('slider',{name:'Clocked random scale step seed'})).toHaveValue('77');await expect(page.locator('#status')).toHaveText('Silent');
+});

@@ -2310,3 +2310,13 @@ test('dual sample and hold independently or jointly captures both values on risi
   assert.equal(dsp.patch_control_live(ids.get(2),499,1),0);
  }
 });
+
+test('clocked random scale step deterministically replays bounded pitch CV after reset',async()=>{
+ const {instance}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url))),dsp=instance.exports;
+ const modules=catalog(dsp),code=name=>modules.find(m=>m.name===name).code;assert.equal(code('Clocked random scale step'),134);
+ const patch={nodes:[{id:1,code:code('Stereo audio input')},{id:2,code:134,controls:{502:77,503:145,504:-12,505:2}},{id:3,code:code('Stereo monitor')}],cables:[{from:1,out:0,to:2,in:0},{from:1,out:1,to:2,in:1},{from:2,out:0,to:3,in:0},{from:2,out:1,to:3,in:1}]};
+ const ids=compilePatch(dsp,patch,48000);dsp.patch_level(.1);for(let i=0;i<8192;i++)dsp.patch_input_frame(0,0);
+ const sequence=()=>Array.from({length:64},()=>{dsp.patch_input_frame(0,0);const pitch=dsp.patch_input_frame(1,0);assert.ok(Math.abs(dsp.patch_right()-.1)<1e-7);assert.equal(dsp.patch_input_frame(1,0),pitch);assert.equal(dsp.patch_right(),0);assert.ok([0,4,7,12,16,19].some(n=>Math.abs(pitch-.1*(n-12)/12)<1e-7));return pitch;});
+ const first=sequence();dsp.patch_input_frame(0,0);assert.ok(Math.abs(dsp.patch_input_frame(1,1)+.1)<1e-7);assert.equal(dsp.patch_right(),0);assert.deepEqual(sequence(),first);
+ assert.equal(dsp.patch_control(ids.get(2),503,0),0);assert.equal(dsp.patch_control_live(ids.get(2),502,18),0);
+});

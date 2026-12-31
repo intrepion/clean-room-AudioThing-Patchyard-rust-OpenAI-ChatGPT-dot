@@ -1501,3 +1501,28 @@ fn dual_hold_presets_validate_shared_mode_and_initial_values() {
     base["patch"]["macros"][0]["mappings"] = json!([{"id":1,"parameter":499,"from":0,"to":1}]);
     assert!(validate(&base.to_string()).is_err());
 }
+
+#[test]
+fn random_scale_step_has_nonempty_mask_bounded_seed_and_integer_root_span() {
+    let mut base = patch("Clocked random scale step");
+    base["patch"]["nodes"][0]["code"] = json!(code(ModuleKind::RandomScaleStep));
+    base["patch"]["nodes"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("hz");
+    base["patch"]["nodes"][0]["controls"] = json!({"502":77,"503":145,"504":-12,"505":2});
+    assert!(validate(&base.to_string()).is_ok());
+    for (id, v) in [
+        ("502", 65536.),
+        ("503", 0.),
+        ("503", 1.5),
+        ("504", -25.),
+        ("505", 4.01),
+    ] {
+        let mut invalid = base.clone();
+        invalid["patch"]["nodes"][0]["controls"][id] = json!(v);
+        assert!(validate(&invalid.to_string()).is_err(), "{id}");
+    }
+    base["patch"]["macros"][0]["mappings"] = json!([{"id":1,"parameter":502,"from":0,"to":1}]);
+    assert!(validate(&base.to_string()).is_err());
+}

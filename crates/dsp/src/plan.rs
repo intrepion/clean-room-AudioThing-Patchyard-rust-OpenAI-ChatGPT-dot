@@ -35,7 +35,7 @@ use crate::modulation::{
     PitchShift, ROTARY_SECONDS, RingMod, Rotary, StereoChorus, StereoPhaser, StereoTremoloPan,
     WOW_FLUTTER_SECONDS, WowFlutter,
 };
-use crate::noise::{Noise, PinkNoise, RandomTrigger, RandomVoltage};
+use crate::noise::{Noise, PinkNoise, RandomScaleStep, RandomTrigger, RandomVoltage};
 use crate::nonlinear::{Amp, Crusher, ShapeMode, Shaper, StereoExciter, Tape};
 use crate::oscillator::{AnalyticMorph, Oscillator, QuadratureOscillator, Waveform};
 use crate::pattern::PatternSequencer;
@@ -161,6 +161,7 @@ enum State {
     AsymmetricSlew(AsymmetricSlew),
     StereoCrossfade(StereoCrossfade),
     DualSampleHold(DualSampleHold),
+    RandomScaleStep(RandomScaleStep),
     Limiter(Limiter),
     MultibandLimiter(Box<MultibandLimiter>),
     NoiseGate(NoiseGate),
@@ -485,6 +486,9 @@ impl RenderPlan {
                     ModuleKind::RingMod => State::RingMod(RingMod::default()),
                     ModuleKind::DcBlock => State::DcBlock(DcBlock::new(sample_rate)),
                     ModuleKind::Math => State::Math(MathMode::default()),
+                    ModuleKind::RandomScaleStep => {
+                        State::RandomScaleStep(RandomScaleStep::default())
+                    }
                     ModuleKind::DualSampleHold => State::DualSampleHold(DualSampleHold::default()),
                     ModuleKind::StereoCrossfade => {
                         State::StereoCrossfade(StereoCrossfade::new(sample_rate))
@@ -1186,6 +1190,20 @@ impl RenderPlan {
             return false;
         };
         spring.control(parameter, value, false)
+    }
+    pub fn set_random_scale_step_control(
+        &mut self,
+        id: NodeId,
+        parameter: u32,
+        value: f64,
+    ) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        let State::RandomScaleStep(c) = &mut self.steps[i].state else {
+            return false;
+        };
+        c.control(parameter, value)
     }
     pub fn set_dual_sample_hold_control(&mut self, id: NodeId, parameter: u32, value: f64) -> bool {
         let Some(&i) = self.index.get(&id) else {
@@ -2814,6 +2832,11 @@ impl RenderPlan {
                     let [l, r] = reverb.sample([input, inputs[1]]);
                     self.secondary[index] = r;
                     l
+                }
+                State::RandomScaleStep(c) => {
+                    let [pitch, pulse] = c.sample(input, inputs[1]);
+                    self.secondary[index] = pulse;
+                    pitch
                 }
                 State::DualSampleHold(c) => {
                     let [a, b] = c.sample(inputs);
