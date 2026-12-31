@@ -2535,3 +2535,12 @@ test('bulk cable appearance changes selected identities only and undoes atomical
  await expect(page.getByRole('combobox',{name:'Cable color '+right,exact:true})).toHaveValue('mint');await expect(page.locator('#summary')).toHaveText('2 modules · 2 cables');
  await page.getByRole('button',{name:'Undo',exact:true}).click();await expect(page.getByRole('textbox',{name:'Signal label '+right,exact:true})).toHaveValue('');await expect(page.getByRole('combobox',{name:'Cable color '+right,exact:true})).toHaveValue('auto');await expect(page.locator('#status')).toHaveText('Silent');
 });
+
+test('bulk signed cable gain rejects out of range without partial edits and supports undo',async({page})=>{
+ await page.goto('./');await page.locator('.wire-list summary').click();const left='Sine oscillator 1 output 1 → Stereo monitor 2 input 1',right='Sine oscillator 1 output 1 → Stereo monitor 2 input 2';
+ const gainL=page.getByRole('spinbutton',{name:'Exact cable gain '+left,exact:true}),gainR=page.getByRole('spinbutton',{name:'Exact cable gain '+right,exact:true});
+ await gainR.fill('1.5');await gainR.press('Enter');await page.getByRole('checkbox',{name:'Select cable '+right,exact:true}).check();await page.getByRole('checkbox',{name:'Select cable '+left,exact:true}).check();
+ await page.getByLabel('Signed gain multiplier').fill('2');await page.getByRole('button',{name:'Scale selected gains'}).click();await expect(page.locator('#bulk-gain-status')).toContainText('rejected');await expect(gainL).toHaveValue('1');await expect(gainR).toHaveValue('1.5');
+ await page.getByRole('button',{name:'Invert selected polarity'}).click();await expect(gainL).toHaveValue('-1');await expect(gainR).toHaveValue('-1.5');
+ await page.getByRole('button',{name:'Undo',exact:true}).click();await expect(gainL).toHaveValue('1');await expect(gainR).toHaveValue('1.5');await expect(page.locator('#status')).toHaveText('Silent');
+});

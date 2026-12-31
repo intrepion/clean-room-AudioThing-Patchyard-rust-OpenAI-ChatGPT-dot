@@ -3267,7 +3267,7 @@ test('minimap geometry is letterboxed, zoom independent, and bounded',()=>{
  assert.equal(centeredScroll(null,1,1,1,1,1),null);assert.equal(centeredScroll(t,1,1,0,1,1),null);assert.equal(centeredScroll(t,1,1,1,Infinity,1),null);
 });
 
-import {cableTable,cableKey,CABLE_PAGE_SIZE,bulkCableMetadata} from '../public/cable-table.js';
+import {cableTable,cableKey,CABLE_PAGE_SIZE,bulkCableMetadata,bulkCableGain} from '../public/cable-table.js';
 test('cable table matches names and labels with stable keys and bounded pages',()=>{
  const catalog=[{code:1,name:'Signal source'},{code:2,name:'Gain stage'}];
  const model={nodes:[{id:1,code:1},...Array.from({length:35},(_,i)=>({id:i+2,code:2}))],cables:Array.from({length:35},(_,i)=>({from:1,out:0,to:i+2,in:0,...(i===30?{label:'Blue pulse'}:{})}))};
@@ -3295,4 +3295,14 @@ test('bulk cable metadata is atomic, preserves gain and routing, and supports ex
  for(const bad of [null,[],[keys[0],keys[0]],['missing'],Array(1025).fill(keys[0])])assert.equal(bulkCableMetadata(model,bad,{label:'a'}),null);
  for(const cables of [null,Array(1025).fill(model.cables[0]),[model.cables[0],model.cables[0]]])assert.equal(bulkCableMetadata({cables},[keys[0]],{label:'a'}),null);
  for(const edits of [null,[],1,{}, {foo:1},{label:3},{label:'x'.repeat(65)},{color:1},{color:'unknown'}])assert.equal(bulkCableMetadata(model,chosen,edits),null);
+});
+
+test('bulk cable gain scales signed values exactly with atomic bound and canonical zero',()=>{
+ const model={cables:[{from:1,out:0,to:2,in:0,gain:-.5,color:'mint'},{from:1,out:0,to:2,in:1,gain:0,label:'R'},{from:1,out:0,to:3,in:0},{from:1,out:0,to:4,in:0,gain:1.5}]};
+ const keys=model.cables.map(cableKey),before=JSON.stringify(model);
+ const after=bulkCableGain(model,keys.slice(0,3),-2);
+ assert.deepEqual(after.map(c=>c.gain),[1,0,-2,1.5]);assert.deepEqual(after.map(cableKey),keys);assert.equal(after[0].color,'mint');assert.equal(after[1].label,'R');assert.equal(JSON.stringify(model),before);
+ assert.equal(bulkCableGain(model,keys,2),null);assert.equal(bulkCableGain(model,[],1),null);
+ for(const factor of [NaN,Infinity,'1',2.001,-3])assert.equal(bulkCableGain(model,[keys[0]],factor),null);
+ assert.equal(bulkCableGain({cables:[{...model.cables[0],gain:Infinity}]},[keys[0]],1),null);
 });

@@ -41,3 +41,18 @@ export function bulkCableMetadata(model,keys,edits){
   return next;
  });
 }
+
+// Detached exact signed scaling. A single out-of-range value rejects the
+// entire operation; unselected edges and presentation are unchanged.
+export function bulkCableGain(model,keys,factor){
+ const selected=selectedCableKeys(model,keys);
+ if(!selected||typeof factor!=='number'||!Number.isFinite(factor)||Math.abs(factor)>2)return null;
+ const result=[];
+ for(const c of model.cables){
+  if(!selected.has(cableKey(c))){result.push(c);continue;}
+  const gain=(c.gain??1)*factor;
+  if(!Number.isFinite(gain)||Math.abs(gain)>2)return null;
+  result.push({...c,gain:gain===0?0:gain});
+ }
+ return result;
+}
