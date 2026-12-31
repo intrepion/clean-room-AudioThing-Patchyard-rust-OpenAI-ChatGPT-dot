@@ -2247,3 +2247,9 @@ test('stereo spectral bin shift authors signed integer displacement silently',as
  await page.goto('./');await page.getByRole('searchbox',{name:'Search modules'}).fill('Stereo spectral bin shift');await page.getByRole('button',{name:'Add Stereo spectral bin shift',exact:true}).click();await page.getByRole('slider',{name:'Stereo spectral bin shift shift (fft bins)'}).fill('-5');
  await page.locator('#patch-file summary').click();const downloaded=page.waitForEvent('download');await page.getByRole('button',{name:'Download patch'}).click();const file=await downloaded,stream=await file.createReadStream();let data='';for await(const c of stream)data+=c.toString();expect(JSON.parse(data).patch.nodes.some(n=>n.controls?.[628]===-5)).toBe(true);await expect(page.locator('#status')).toHaveText('Silent');
 });
+
+test('spectral delay authors independent band hop counts and feedback silently',async({page})=>{
+ await page.goto('./');await page.getByRole('searchbox',{name:'Search modules'}).fill('Stereo three-band spectral delay');await page.getByRole('button',{name:'Add Stereo three-band spectral delay',exact:true}).click();
+ await page.getByRole('slider',{name:'Stereo three-band spectral delay low delay (hops)'}).fill('2');await page.getByRole('slider',{name:'Stereo three-band spectral delay high delay (hops)'}).fill('8');await page.getByRole('slider',{name:'Stereo three-band spectral delay mid feedback'}).fill('-.25');
+ await page.locator('#patch-file summary').click();const downloaded=page.waitForEvent('download');await page.getByRole('button',{name:'Download patch'}).click();const file=await downloaded,stream=await file.createReadStream();let data='';for await(const c of stream)data+=c.toString();expect(JSON.parse(data).patch.nodes.some(n=>n.controls?.[632]===2&&n.controls?.[634]===8&&n.controls?.[636]===-.25)).toBe(true);await expect(page.locator('#status')).toHaveText('Silent');
+});

@@ -467,6 +467,21 @@ fn recent_module_control_dispatch_validates_native_plan_targets_and_live_policy(
             ],
         ),
         (
+            StereoSpectralDelay,
+            RenderPlan::set_spectral_delay_control,
+            &[
+                (630, 500., false),
+                (631, 4000., false),
+                (632, 2., false),
+                (633, 4., false),
+                (634, 8., false),
+                (635, 0.5, false),
+                (636, -0.25, false),
+                (637, 0., false),
+                (638, 0.5, true),
+            ],
+        ),
+        (
             StereoSpectralShift,
             RenderPlan::set_spectral_shift_control,
             &[(628, -5., false), (629, 0.5, true)],

@@ -1063,3 +1063,170 @@ mod bin_shift_tests {
         }
     }
 }
+
+const SPECTRAL_DELAY_SLOTS: usize = 17;
+/// Independent stereo spectral delay histories with bounded per-band feedback.
+#[derive(Debug, Clone)]
+pub(crate) struct StereoSpectralDelay {
+    rate: f64,
+    crossovers: [f64; 2],
+    band: [usize; STFT_SIZE],
+    delay: [usize; 3],
+    feedback: [f64; 3],
+    stft: [Stft; 2],
+    history: [Box<[[Complex; STFT_SIZE]]>; 2],
+    slot: usize,
+    dry: [[f64; 2]; STFT_SIZE],
+    cursor: usize,
+    mix: crate::ramp::Ramp,
+}
+impl StereoSpectralDelay {
+    pub(crate) fn storage_bytes() -> usize {
+        std::mem::size_of::<Self>()
+            + 2 * SPECTRAL_DELAY_SLOTS * STFT_SIZE * std::mem::size_of::<Complex>()
+    }
+    pub(crate) fn new(rate: f64) -> Self {
+        let mut s = Self {
+            rate,
+            crossovers: [500., 4000.],
+            band: [0; STFT_SIZE],
+            delay: [0; 3],
+            feedback: [0.; 3],
+            stft: std::array::from_fn(|_| Stft::new()),
+            history: std::array::from_fn(|_| {
+                vec![[ZERO; STFT_SIZE]; SPECTRAL_DELAY_SLOTS].into_boxed_slice()
+            }),
+            slot: 0,
+            dry: [[0.; 2]; STFT_SIZE],
+            cursor: 0,
+            mix: crate::ramp::Ramp::new(1.),
+        };
+        s.update_bands();
+        s
+    }
+    fn update_bands(&mut self) {
+        let low = self.crossovers[0]
+            .min(self.crossovers[1])
+            .min(self.rate / 2.);
+        let high = self.crossovers[0]
+            .max(self.crossovers[1])
+            .min(self.rate / 2.);
+        for (i, b) in self.band.iter_mut().enumerate() {
+            let hz = i.min(STFT_SIZE - i) as f64 * self.rate / STFT_SIZE as f64;
+            *b = if hz < low {
+                0
+            } else if hz < high {
+                1
+            } else {
+                2
+            };
+        }
+    }
+    pub(crate) fn control(&mut self, id: u32, value: f64, live: bool) -> bool {
+        match id {
+            630..=631 if !live && (0.0..=192000.).contains(&value) => {
+                self.crossovers[(id - 630) as usize] = value;
+                self.update_bands();
+                true
+            }
+            632..=634 if !live && (0.0..=16.).contains(&value) && value.fract() == 0. => {
+                self.delay[(id - 632) as usize] = value as usize;
+                true
+            }
+            635..=637 if !live && (-0.9..=0.9).contains(&value) => {
+                self.feedback[(id - 635) as usize] = value;
+                true
+            }
+            638 if (0.0..=1.).contains(&value) => {
+                if live {
+                    self.mix.target(value, self.rate);
+                } else {
+                    self.mix.set_now(value);
+                }
+                true
+            }
+            _ => false,
+        }
+    }
+    pub(crate) fn sample(&mut self, input: [f64; 2]) -> [f64; 2] {
+        let input = input.map(|x| {
+            if x.is_finite() {
+                x.clamp(-16., 16.)
+            } else {
+                0.
+            }
+        });
+        let mix = self.mix.tick();
+        let dry = self.dry[self.cursor];
+        self.dry[self.cursor] = input;
+        self.cursor = (self.cursor + 1) % STFT_SIZE;
+        let slot = self.slot;
+        let hop = self.stft[0].frame + 1 == STFT_HOP;
+        let band = &self.band;
+        let delays = self.delay;
+        let feedback = self.feedback;
+        let wet = std::array::from_fn::<_, 2, _>(|c| {
+            let history = &mut self.history[c];
+            self.stft[c].sample_with(input[c], |bins| {
+                for (i, bin) in bins.iter_mut().enumerate() {
+                    let k = band[i];
+                    let d = delays[k];
+                    let input = *bin;
+                    if d == 0 {
+                        history[slot][i] = input;
+                        continue;
+                    }
+                    let past = (slot + SPECTRAL_DELAY_SLOTS - d) % SPECTRAL_DELAY_SLOTS;
+                    let delayed = history[past][i];
+                    history[slot][i] = Complex {
+                        re: (input.re + feedback[k] * delayed.re).clamp(-16384., 16384.),
+                        im: (input.im + feedback[k] * delayed.im).clamp(-16384., 16384.),
+                    };
+                    *bin = delayed;
+                }
+            })
+        });
+        if hop {
+            self.slot = (self.slot + 1) % SPECTRAL_DELAY_SLOTS;
+        }
+        std::array::from_fn(|c| (dry[c] * (1. - mix) + wet[c] * mix).clamp(-16., 16.))
+    }
+}
+#[cfg(test)]
+mod spectral_delay_tests {
+    use super::*;
+    #[test]
+    fn spectral_delay_exact_hops_and_feedback_without_aliasing() {
+        let mut s = StereoSpectralDelay::new(48000.);
+        for p in 632..=634 {
+            assert!(s.control(p, 1., false));
+        }
+        for p in 635..=637 {
+            assert!(s.control(p, 0.5, false));
+        }
+        for i in 0..STFT_SIZE * 4 {
+            let x = if i == 0 { [0.5, -0.25] } else { [0.; 2] };
+            let y = s.sample(x);
+            let expected = if i >= STFT_SIZE + STFT_HOP && (i - STFT_SIZE).is_multiple_of(STFT_HOP)
+            {
+                0.5 * 0.5_f64.powi(((i - STFT_SIZE) / STFT_HOP - 1) as i32)
+            } else {
+                0.
+            };
+            assert!(
+                (y[0] - expected).abs() < 1e-10,
+                "{i}: {} vs {expected}",
+                y[0]
+            );
+            assert!((y[1] + expected * 0.5).abs() < 1e-10);
+        }
+        assert_eq!(s.band[0], 0);
+        assert_eq!(s.band[24], 1);
+        assert_eq!(s.band[STFT_SIZE - 24], 1);
+        assert_eq!(s.band[STFT_HOP], 2);
+        assert!(!s.control(632, 16.5, false));
+        assert!(!s.control(635, 1., false));
+        assert!(!s.control(632, 1., true));
+        assert!(StereoSpectralDelay::storage_bytes() > 500_000);
+    }
+}

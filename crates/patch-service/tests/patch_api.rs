@@ -2153,3 +2153,20 @@ fn spectral_bin_shift_requires_integer_bounded_displacement() {
     base["patch"]["nodes"][0]["controls"] = json!({"628":5.5});
     assert!(validate(&base.to_string()).is_err());
 }
+
+#[test]
+fn spectral_delay_rejects_fractional_hops_and_unbounded_feedback() {
+    let mut base = patch("Spectral delay");
+    base["patch"]["nodes"][0]["code"] = json!(code(ModuleKind::StereoSpectralDelay));
+    base["patch"]["nodes"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("hz");
+    base["patch"]["nodes"][0]["controls"] =
+        json!({"632":2,"633":4,"634":8,"635":0.5,"636":-0.25,"637":0,"638":0.5});
+    assert!(validate(&base.to_string()).is_ok());
+    base["patch"]["nodes"][0]["controls"] = json!({"632":1.5});
+    assert!(validate(&base.to_string()).is_err());
+    base["patch"]["nodes"][0]["controls"] = json!({"635":1});
+    assert!(validate(&base.to_string()).is_err());
+}

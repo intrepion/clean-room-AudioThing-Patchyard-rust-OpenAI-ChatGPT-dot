@@ -2932,3 +2932,11 @@ test('spectral bin shift retains odd-bin phase advance across WASM hops',async()
  const ids=compilePatch(dsp,model,48000);dsp.patch_level(.1);let a=0,b=0;for(let i=0;i<8192;i++){const x=.5*Math.sin(2*Math.PI*32*i/1024),l=dsp.patch_input_frame(x,-x);if(i>=4096){a+=l*Math.sin(2*Math.PI*37*i/1024);b+=l*Math.cos(2*Math.PI*37*i/1024);}}
  assert.ok(Math.abs(Math.hypot(a,b)*2/4096-.05)<.003);assert.equal(dsp.patch_control(ids.get(2),628,1.5),0);
 });
+
+test('spectral delay adds whole hops and exact bounded feedback to base latency',async()=>{
+ const {instance}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url))),dsp=instance.exports,code=name=>catalog(dsp).find(m=>m.name===name).code;
+ const model={nodes:[{id:1,code:code('Stereo audio input')},{id:2,code:code('Stereo three-band spectral delay'),controls:{632:1,633:1,634:1,635:.5,636:.5,637:.5}},{id:3,code:code('Stereo monitor')}],cables:[{from:1,out:0,to:2,in:0},{from:1,out:1,to:2,in:1},{from:2,out:0,to:3,in:0},{from:2,out:1,to:3,in:1}]};
+ const ids=compilePatch(dsp,model,48000);dsp.patch_level(.1);for(let i=0;i<4096;i++)dsp.patch_input_frame(0,0);
+ for(let i=0;i<3072;i++){const x=i===0?.5:0;const y=dsp.patch_input_frame(x,-x*.5);const expected=i>=1536&&(i-1024)%512===0?.05*Math.pow(.5,(i-1024)/512-1):0;assert.ok(Math.abs(y-expected)<1e-7);assert.ok(Math.abs(dsp.patch_right()+expected*.5)<1e-7);}
+ assert.equal(dsp.patch_control(ids.get(2),632,1.5),0);
+});
