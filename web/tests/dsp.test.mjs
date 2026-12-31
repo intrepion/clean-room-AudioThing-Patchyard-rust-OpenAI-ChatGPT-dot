@@ -2678,3 +2678,18 @@ test('sample rate conversion has exact preview length and a new WAV rate without
  const out=sample.edit(0,4,false,0,0,false,0,false,0,24000),w=new DataView(out.buffer);assert.equal(w.getUint32(24,true),24000);assert.equal(out.length,52);assert.equal(w.getInt16(44,true),8192);assert.equal(w.getInt16(48,true),12288);
  assert.equal(v.getUint32(24,true),48000);assert.equal(sample.preview(0,4,false,4).editedFrames,4);assert.throws(()=>sample.edit(0,4,false,0,0,false,0,false,0,7999),/target sample rate/);
 });
+
+test('optional cubic playback uses bounded shape-preserving interpolation in both samplers',async()=>{
+ const module=await WebAssembly.compile(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url))),{wavHeader}=await import('../public/bounce.js');
+ for(const [kind,param,extra] of [['WAV sample player',580,{}],['Polyphonic WAV sampler',581,{200:1}]]){
+  for(const cubic of [0,1]){
+   const dsp=new WebAssembly.Instance(module).exports,code=name=>catalog(dsp).find(m=>m.name===name).code,bytes=wavHeader(4,48000),view=new DataView(bytes.buffer);view.setUint32(24,12000,true);view.setUint32(28,48000,true);
+   [0,0,16384,16384].forEach((v,i)=>{view.setInt16(44+i*4,v,true);view.setInt16(46+i*4,-v,true);});
+   const model={nodes:[{id:1,code:code(kind),controls:{...extra,[param]:cubic}},{id:2,code:code('Stereo monitor')}],cables:[{from:1,out:0,to:2,in:0},{from:1,out:1,to:2,in:1}]};
+   const ids=compilePatch(dsp,model,48000);dsp.patch_level(.1);for(let i=0;i<4096;i++)dsp.patch_left();attachSample(dsp,ids,{id:1,bytes});
+   for(let i=0;i<5;i++)assert.equal(dsp.patch_left(),0);
+   const expected=.1*(cubic?.078125:.125);assert.ok(Math.abs(dsp.patch_left()-expected)<1e-7);assert.ok(Math.abs(dsp.patch_right()+expected)<1e-7);
+   assert.equal(dsp.patch_control_live(ids.get(1),param,1),0);assert.equal(dsp.patch_control(ids.get(1),param,.5),0);
+  }
+ }
+});

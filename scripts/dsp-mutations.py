@@ -8,6 +8,7 @@ import os
 
 root=Path(__file__).resolve().parent.parent/"crates/dsp"
 mutants=[
+ ('sample.rs', 'let m = slope(a - p, b - a);', 'let m = b - a;', 'shape-preserving cubic slope'),
  ('sample.rs', 'let weight = right.min((j + 1) * dst) - left.max(j * dst);', 'let weight = dst;', 'sample area-weighted reduction'),
  ('sample.rs', 'tail[0] * (1. - t) + head[0] * t', 'tail[0] * t + head[0] * (1. - t)', 'sample seam overlap endpoints'),
  ('sample.rs', '[x[0] - mean[0], x[1] - mean[1]]', '[x[0] + mean[0], x[1] - mean[1]]', 'sample DC subtraction'),

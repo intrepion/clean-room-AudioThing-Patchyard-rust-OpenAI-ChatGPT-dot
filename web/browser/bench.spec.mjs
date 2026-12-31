@@ -2064,3 +2064,14 @@ test('sample rate conversion previews new frame count and exports explicit local
  await page.getByLabel('Choose PCM WAV').setInputFiles({name:'numeric-resample.wav',mimeType:'audio/wav',buffer:bytes});await page.getByRole('button',{name:'Attach sample'}).click();await page.getByLabel('Output sample rate (Hz)').fill('24000');await expect(page.locator('#sample-edit-status')).toContainText('2 frames at 24000 Hz');await page.getByRole('button',{name:'Apply sample edit'}).click();await expect(page.locator('#sample-edit-status')).toContainText('Edited 2 frames');
  await page.locator('#patch-file summary').click();const downloaded=page.waitForEvent('download');await page.getByRole('button',{name:'Export patch and attached WAVs'}).click();const file=await downloaded,stream=await file.createReadStream(),chunks=[];for await(const c of stream)chunks.push(c);const wav=Buffer.from(JSON.parse(Buffer.concat(chunks).toString()).media[0].wav,'base64');expect(wav.readUInt32LE(24)).toBe(24000);expect(wav.readInt16LE(44)).toBe(8192);expect(wav.readInt16LE(48)).toBe(12288);expect(bytes.readUInt32LE(24)).toBe(48000);await expect(page.locator('#status')).toHaveText('Silent');
 });
+
+test('both sample modules retain optional cubic mode in silent patch export',async({page})=>{
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Silent');
+ for(const kind of ['WAV sample player','Polyphonic WAV sampler']){
+  await page.getByRole('searchbox',{name:'Search modules'}).fill(kind);
+  await page.getByRole('button',{name:'Add '+kind,exact:true}).click();
+  await page.getByRole('checkbox',{name:kind+' cubic interpolation'}).check();
+ }
+ await page.locator('#patch-file summary').click();const downloaded=page.waitForEvent('download');await page.getByRole('button',{name:'Download patch'}).click();const file=await downloaded,stream=await file.createReadStream();let data='';for await(const c of stream)data+=c.toString();
+ const nodes=JSON.parse(data).patch.nodes;expect(nodes.some(n=>n.controls?.[580]===1)).toBe(true);expect(nodes.some(n=>n.controls?.[581]===1)).toBe(true);await expect(page.locator('#status')).toHaveText('Silent');
+});

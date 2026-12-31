@@ -1925,3 +1925,22 @@ fn stereo_agc_bounded_target_gain_timing_and_sidechain_controls() {
     base["patch"]["macros"][0]["mappings"] = json!([{"id":1,"parameter":578,"from":0,"to":1}]);
     assert!(validate(&base.to_string()).is_ok());
 }
+
+#[test]
+fn optional_sample_cubic_control_is_boolean_and_non_macro() {
+    for (kind, id) in [
+        (ModuleKind::SamplePlayer, 580),
+        (ModuleKind::PolySample, 581),
+    ] {
+        let mut base = patch("Cubic sample");
+        base["patch"]["nodes"][0]["code"] = json!(code(kind));
+        base["patch"]["nodes"][0]
+            .as_object_mut()
+            .unwrap()
+            .remove("hz");
+        base["patch"]["nodes"][0]["controls"] = json!({(id.to_string()):1});
+        assert!(validate(&base.to_string()).is_ok());
+        base["patch"]["nodes"][0]["controls"] = json!({(id.to_string()):0.5});
+        assert!(validate(&base.to_string()).is_err());
+    }
+}

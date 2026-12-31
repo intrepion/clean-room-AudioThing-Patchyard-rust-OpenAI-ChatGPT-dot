@@ -397,6 +397,7 @@ fn control(kind: ModuleKind, id: u32) -> Option<(f64, f64, bool)> {
         (PolySample, 204) => Some((0., 1., true)),
         (PolySample, 201) => Some((0., 1., true)),
         (SamplePlayer, 194..=196) => Some((0., 1., false)),
+        (SamplePlayer, 580) | (PolySample, 581) => Some((0., 1., false)),
         (SamplePlayer, 198) => Some((0., 1., false)),
         (SamplePlayer, 199) => Some((0., 2., false)),
         (SamplePlayer, 197) => Some((0., 0.25, false)),
@@ -640,6 +641,8 @@ pub fn validate(raw: &str) -> Result<Metadata, &'static str> {
                         | 545
                         | 563
                         | 579
+                        | 580
+                        | 581
                 ) && value != 0.0
                     && value != 1.0)
                 || (matches!(

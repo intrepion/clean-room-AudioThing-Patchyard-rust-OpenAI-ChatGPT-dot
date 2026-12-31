@@ -788,6 +788,23 @@ impl Default for LoopSettings {
         }
     }
 }
+/// Shape-preserving cubic Hermite interpolation, with harmonic mean slopes.
+/// A zero or sign-changing slope becomes zero, preventing overshoot.
+fn cubic_sample(p: [f32; 2], a: [f32; 2], b: [f32; 2], q: [f32; 2], t: f64) -> [f64; 2] {
+    let slope = |a: f64, b: f64| if a * b > 0. { 2. * a * b / (a + b) } else { 0. };
+    let t2 = t * t;
+    let t3 = t2 * t;
+    std::array::from_fn(|c| {
+        let [p, a, b, q] = [p[c], a[c], b[c], q[c]].map(f64::from);
+        let m = slope(a - p, b - a);
+        let n = slope(b - a, q - b);
+        ((2. * t3 - 3. * t2 + 1.) * a
+            + (t3 - 2. * t2 + t) * m
+            + (-2. * t3 + 3. * t2) * b
+            + (t3 - t2) * n)
+            .clamp(a.min(b), a.max(b))
+    })
+}
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Player {
     buffer: Option<SampleBuffer>,
@@ -799,6 +816,7 @@ pub(crate) struct Player {
     start: usize,
     end: usize,
     overlap: usize,
+    cubic: bool,
 }
 impl Player {
     pub(crate) fn load(&mut self, buffer: SampleBuffer) {
@@ -836,6 +854,7 @@ impl Player {
     }
     pub(crate) fn control(&mut self, id: u32, value: f64) -> bool {
         match id {
+            580 if value == 0. || value == 1. => self.cubic = value == 1.,
             194 if value == 0. || value == 1. => self.settings.enabled = value == 1.,
             195 if (0.0..=1.0).contains(&value) => self.settings.a = value,
             196 if (0.0..=1.0).contains(&value) => self.settings.b = value,
@@ -873,7 +892,25 @@ impl Player {
         } else {
             [0.; 2]
         };
-        [0, 1].map(|c| f64::from(a[c]) + (f64::from(b[c]) - f64::from(a[c])) * f)
+        if self.cubic && f != 0. {
+            let len = (self.end - self.start) as i64;
+            let read = |i: i64| {
+                if self.settings.enabled && self.overlap == 0 {
+                    buffer.frames[source(i.rem_euclid(len) as usize)]
+                } else if i < 0 {
+                    buffer.frames[source(0)]
+                } else if i < len {
+                    buffer.frames[source(i as usize)]
+                } else if self.settings.enabled {
+                    buffer.frames[source((len - 1) as usize)]
+                } else {
+                    [0.; 2]
+                }
+            };
+            cubic_sample(read(index as i64 - 1), a, b, read(index as i64 + 2), f)
+        } else {
+            [0, 1].map(|c| f64::from(a[c]) + (f64::from(b[c]) - f64::from(a[c])) * f)
+        }
     }
     pub(crate) fn sample(&mut self, gate: f64, connected: bool, rate: u32) -> [f64; 2] {
         let Some(buffer) = self.buffer.as_ref() else {
@@ -941,6 +978,7 @@ pub(crate) struct PolySample {
     slices: usize,
     pitch: f64,
     slice_bias: f64,
+    cubic: bool,
 }
 impl PolySample {
     pub(crate) fn new(rate: u32) -> Self {
@@ -956,6 +994,7 @@ impl PolySample {
             slices: 1,
             pitch: 0.,
             slice_bias: 0.,
+            cubic: false,
         }
     }
     fn reset(&mut self) {
@@ -973,6 +1012,11 @@ impl PolySample {
     }
     pub(crate) fn control(&mut self, id: u32, value: f64, live: bool) -> bool {
         match id {
+            581 if !live && (value == 0. || value == 1.) => {
+                self.cubic = value == 1.;
+                self.reset();
+                true
+            }
             200 if !live && (1.0..=16.0).contains(&value) && value.fract() == 0. => {
                 self.limit = value as usize;
                 self.reset();
@@ -1069,8 +1113,21 @@ impl PolySample {
             } else {
                 [0.; 2]
             };
+            let value = if self.cubic && fraction != 0. {
+                let p = buffer.frames[index.saturating_sub(1).max(voice.start)];
+                let q = if index + 2 < voice.end {
+                    buffer.frames[index + 2]
+                } else {
+                    [0.; 2]
+                };
+                cubic_sample(p, a, b, q, fraction)
+            } else {
+                std::array::from_fn(|c| {
+                    f64::from(a[c]) + (f64::from(b[c]) - f64::from(a[c])) * fraction
+                })
+            };
             for c in 0..2 {
-                sum[c] += f64::from(a[c]) + (f64::from(b[c]) - f64::from(a[c])) * fraction;
+                sum[c] += value[c];
             }
             voice.position += voice.advance;
         }
@@ -1956,5 +2013,56 @@ mod sample_resample_tests {
         );
         assert_eq!(s.frames(), 4);
         assert_eq!(s.rate(), 48000);
+    }
+}
+
+#[cfg(test)]
+mod cubic_playback_tests {
+    use super::*;
+    #[test]
+    fn bounded_shape_preserving_cubic_and_default_linear() {
+        let buffer = SampleBuffer {
+            rate: 12000,
+            frames: vec![[0.; 2], [0.; 2], [0.5, -0.5], [0.5, -0.5]].into(),
+        };
+        let mut linear = Player::default();
+        let mut cubic = Player::default();
+        linear.load(buffer.clone());
+        cubic.load(buffer.clone());
+        assert!(cubic.control(580, 1.));
+        assert!(!cubic.control(580, 0.5));
+        for _ in 0..5 {
+            assert_eq!(linear.sample(0., false, 48000), [0.; 2]);
+            assert_eq!(cubic.sample(0., false, 48000), [0.; 2]);
+        }
+        assert_eq!(linear.sample(0., false, 48000), [0.125, -0.125]);
+        assert_eq!(cubic.sample(0., false, 48000), [0.078125, -0.078125]);
+        let mut poly = PolySample::new(48000);
+        poly.load(buffer.clone());
+        assert!(poly.control(200, 1., false));
+        assert!(poly.control(581, 1., false));
+        assert!(!poly.control(581, 0., true));
+        for _ in 0..5 {
+            assert_eq!(poly.sample([0.; 3], false, 48000), [0.; 2]);
+        }
+        assert_eq!(poly.sample([0.; 3], false, 48000), [0.078125, -0.078125]);
+        assert!(cubic.control(194, 1.));
+        assert!(cubic.control(198, 1.));
+        for i in 0usize..64 {
+            let x = cubic.sample(0., false, 48000);
+            assert!((0.0..=0.5).contains(&x[0]));
+            assert_eq!(x[0], -x[1]);
+            if i.is_multiple_of(4) {
+                assert_eq!(x, buffer.frames[3 - i / 4 % 4].map(f64::from));
+            }
+        }
+        let mut sliced = PolySample::new(48000);
+        sliced.load(buffer);
+        assert!(sliced.control(200, 1., false));
+        assert!(sliced.control(202, 2., false));
+        assert!(sliced.control(581, 1., false));
+        for _ in 0..12 {
+            assert_eq!(sliced.sample([0.; 3], false, 48000), [0.; 2]);
+        }
     }
 }
