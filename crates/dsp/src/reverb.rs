@@ -1,5 +1,7 @@
 //! Four-line orthogonal feedback network with independent stereo injection.
 use crate::{delay::DelayLine, ramp::Ramp};
+use std::f64::consts::TAU;
+const MODULATION_SECONDS: f64 = 0.004;
 const EARLY_SECONDS: f64 = 0.05;
 const EARLY_TAPS: [(f64, f64, f64); 4] = [
     (0.007, 0.23, 0.0),
@@ -43,7 +45,10 @@ pub(crate) struct Reverb {
     early_level: Ramp,
     absorption: Ramp,
     early_memory: [f64; 2],
-    diffusion: f64,
+    diffusion: Ramp,
+    mod_depth: Ramp,
+    mod_rate: Ramp,
+    phase: f64,
     diffusers: [Allpass; 4],
     frozen: bool,
 }
@@ -59,6 +64,7 @@ impl Reverb {
     pub(crate) fn storage_bytes(rate: u32) -> usize {
         TIMES
             .into_iter()
+            .map(|t| t + MODULATION_SECONDS)
             .chain(DIFFUSE_TIMES)
             .map(|seconds| DelayLine::capacity(rate, seconds) * std::mem::size_of::<f32>())
             .sum::<usize>()
@@ -66,7 +72,7 @@ impl Reverb {
     }
     pub(crate) fn new(rate: u32) -> Self {
         let mut s = Self {
-            lines: TIMES.map(|t| DelayLine::new(rate, t)),
+            lines: TIMES.map(|t| DelayLine::new(rate, t + MODULATION_SECONDS)),
             distances: TIMES.map(|t| (t * f64::from(rate)).round()),
             damping: 0.2,
             memory: [0.0; 4],
@@ -79,7 +85,10 @@ impl Reverb {
             early_level: Ramp::new(0.0),
             absorption: Ramp::new(0.0),
             early_memory: [0.0; 2],
-            diffusion: 0.0,
+            diffusion: Ramp::new(0.0),
+            mod_depth: Ramp::new(0.0),
+            mod_rate: Ramp::new(0.17),
+            phase: 0.0,
             diffusers: DIFFUSE_TIMES.map(|t| Allpass::new(rate, t)),
             frozen: false,
         };
@@ -88,7 +97,7 @@ impl Reverb {
     }
     pub(crate) fn configure(&mut self, decay: f64, damping: f64, mix: f64) -> bool {
         if !decay.is_finite()
-            || !(0.1..=10.0).contains(&decay)
+            || !(0.1..=30.0).contains(&decay)
             || !damping.is_finite()
             || !(0.0..=0.99).contains(&damping)
             || !mix.is_finite()
@@ -113,7 +122,9 @@ impl Reverb {
             160 if !live => return self.configure(value, self.damping, self.mix.current()),
             161 if !live => return self.configure(self.decay, value, self.mix.current()),
             162 if (0.0..=1.0).contains(&value) => &mut self.mix,
-            163 if !live => return self.set_diffusion(value),
+            163 if (0.0..=1.0).contains(&value) => &mut self.diffusion,
+            164 if (0.0..=4.0).contains(&value) => &mut self.mod_depth,
+            165 if (0.03..=2.0).contains(&value) => &mut self.mod_rate,
             _ => return false,
         };
         if live {
@@ -127,7 +138,7 @@ impl Reverb {
         if !value.is_finite() || !(0.0..=1.0).contains(&value) {
             return false;
         }
-        self.diffusion = value;
+        self.diffusion.set_now(value);
         true
     }
     pub(crate) fn set_frozen(&mut self, frozen: bool) {
@@ -154,9 +165,20 @@ impl Reverb {
         let b = self.diffusers[1].sample(a);
         let c = self.diffusers[2].sample(if self.frozen { 0.0 } else { r });
         let d = self.diffusers[3].sample(c);
-        let in_l = l * (1.0 - self.diffusion) + b * self.diffusion;
-        let in_r = r * (1.0 - self.diffusion) + d * self.diffusion;
-        let wet: [f64; 4] = std::array::from_fn(|i| self.lines[i].read(self.distances[i]));
+        let diffusion = self.diffusion.tick();
+        let in_l = l * (1.0 - diffusion) + b * diffusion;
+        let in_r = r * (1.0 - diffusion) + d * diffusion;
+        let depth = self.mod_depth.tick() * 0.001 * self.rate;
+        let speed = self.mod_rate.tick();
+        let offsets = if depth > 0.0 && !self.frozen {
+            let (sin, cos) = (TAU * self.phase).sin_cos();
+            [sin, cos, -sin, -cos].map(|x| x * depth)
+        } else {
+            [0.0; 4]
+        };
+        self.phase = (self.phase + speed / self.rate).fract();
+        let wet: [f64; 4] =
+            std::array::from_fn(|i| self.lines[i].read(self.distances[i] + offsets[i]));
         for (i, v) in wet.into_iter().enumerate() {
             self.memory[i] +=
                 (v - self.memory[i]) * if self.frozen { 1.0 } else { 1.0 - self.damping };
@@ -243,8 +265,49 @@ mod tests {
         assert!((b[28][0] - 0.23 * 0.25).abs() < 1e-12);
         assert!((b[29][0] - 0.23 * 0.25 * 0.75).abs() < 1e-12);
         assert!(!room.control(157, 1.0, true));
-        assert!(!room.control(160, 20., false));
+        assert!(!room.control(160, 31., false));
         assert!(!room.control(159, 1., true));
+    }
+    #[test]
+    fn modulated_diffuse_long_tail_is_deterministic_and_bounded() {
+        let mut short = Reverb::new(8000);
+        short.configure(0.8, 0.0, 1.0);
+        let mut long = short.clone();
+        assert!(long.control(160, 20., false));
+        assert!(long.control(163, 0.8, true));
+        assert!(long.control(164, 3., true));
+        assert!(long.control(165, 0.5, true));
+        let mut twin = long.clone();
+        let mut early = 0.;
+        let mut late = 0.;
+        let mut short_late = 0.;
+        for i in 0..48000 {
+            let input = if i == 0 { [1., 0.] } else { [0.; 2] };
+            let x = long.sample(input);
+            assert_eq!(x, twin.sample(input));
+            assert!(x.iter().all(|v| v.is_finite() && v.abs() <= 16.));
+            let y = short.sample(input);
+            let energy = |v: [f64; 2]| v.iter().map(|x| x * x).sum::<f64>();
+            if i < 8000 {
+                early += energy(x);
+            }
+            if i > 32000 {
+                late += energy(x);
+                short_late += energy(y);
+            }
+        }
+        assert!(early > 0.01 && late > 1e-6 && late < early);
+        assert!(late > 10000. * short_late);
+        let mut a = Reverb::new(8000);
+        let mut b = a.clone();
+        assert!(b.control(164, 4., false));
+        let count = (0..4000)
+            .filter(|i| {
+                let input = if *i == 0 { [1., 0.] } else { [0.; 2] };
+                a.sample(input) != b.sample(input)
+            })
+            .count();
+        assert!(count > 1000);
     }
     #[test]
     fn stereo_impulse_reverberates_and_decays() {
