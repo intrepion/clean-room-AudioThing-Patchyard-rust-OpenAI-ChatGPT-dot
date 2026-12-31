@@ -5,6 +5,7 @@ pub(crate) enum ShapeMode {
     Rational,
     Cubic,
     Arctan,
+    Diode(f64),
     Fold,
 }
 #[derive(Debug, Clone)]
@@ -47,8 +48,10 @@ impl Shaper {
             }
             18 => self.configure(value, self.mix),
             19 => self.configure(self.drive, value),
-            98 if !matches!(self.mode, ShapeMode::Fold)
-                && (0.0..=3.0).contains(&value)
+            98 if matches!(
+                self.mode,
+                ShapeMode::Soft | ShapeMode::Rational | ShapeMode::Cubic | ShapeMode::Arctan
+            ) && (0.0..=3.0).contains(&value)
                 && value.fract() == 0.0 =>
             {
                 self.mode = match value as u8 {
@@ -57,6 +60,10 @@ impl Shaper {
                     3 => ShapeMode::Arctan,
                     _ => ShapeMode::Soft,
                 };
+                true
+            }
+            99 if matches!(self.mode, ShapeMode::Diode(_)) && (-1.0..=1.0).contains(&value) => {
+                self.mode = ShapeMode::Diode(value);
                 true
             }
             _ => false,
@@ -85,6 +92,10 @@ fn shape(mode: ShapeMode, drive: f64, mix: f64, dry: f64) -> f64 {
         ShapeMode::Cubic => {
             let clipped = x.clamp(-1.5, 1.5);
             clipped * (1.0 - 4.0 * clipped * clipped / 27.0)
+        }
+        ShapeMode::Diode(asymmetry) => {
+            let headroom = 1.0 - 0.75 * (if x >= 0.0 { asymmetry } else { -asymmetry }).max(0.0);
+            -headroom * (-x.abs() / headroom).exp_m1() * x.signum()
         }
         ShapeMode::Arctan => std::f64::consts::FRAC_2_PI * (std::f64::consts::FRAC_PI_2 * x).atan(),
         // Reflect a linear signal at alternating +/-1 limits, including negative input.
@@ -199,6 +210,35 @@ mod tests {
             assert!(!shaper.control(98, value, 48000.0));
         }
         assert!(!Shaper::new(ShapeMode::Fold).control(98, 1.0, 48000.0));
+    }
+
+    #[test]
+    fn diode_mirror_asymmetry_preserves_small_signal_slope_and_distinct_knees() {
+        let mut d = Shaper::new(ShapeMode::Diode(0.5));
+        assert!(d.control(99, 1.0, 48000.0));
+        let positive = d.sample(1.0);
+        let negative = d.sample(-1.0);
+        assert!((positive - 0.25 * (1.0 - (-4.0_f64).exp())).abs() < 1e-12);
+        assert!((negative + (1.0 - (-1.0_f64).exp())).abs() < 1e-12);
+        assert!(positive < -negative);
+        assert!(d.control(99, -1.0, 48000.0));
+        assert_eq!(d.sample(1.0), -negative);
+        assert_eq!(d.sample(-1.0), -positive);
+        for asym in [-1.0, 0.0, 1.0] {
+            assert!(d.control(99, asym, 48000.0));
+            assert!((d.sample(1e-7) / 1e-7 - 1.0).abs() < 1e-6);
+            for i in -100..=100 {
+                assert!(d.sample(f64::from(i)).abs() <= 1.0);
+            }
+        }
+        assert!(!d.control(99, 1.1, 48000.0));
+        assert!(!d.control(98, 1.0, 48000.0));
+        assert!(!Shaper::new(ShapeMode::Soft).control(99, 0.5, 48000.0));
+        assert!(d.control(17, 1.0, 48000.0));
+        for _ in 0..128 {
+            d.sample(-0.5);
+        }
+        assert!((d.sample(-0.5) - shape(ShapeMode::Diode(1.0), 1.0, 1.0, -0.5)).abs() < 1e-12);
     }
 
     #[test]

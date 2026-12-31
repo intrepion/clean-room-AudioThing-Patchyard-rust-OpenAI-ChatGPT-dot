@@ -29,6 +29,7 @@ const panels={
  "Random trigger":[...randomControls,slider(30,"Chance",0,1,.01,.5),slider(31,"Pulse width",1,20,1,2," ms")],
  "Soft waveshaper":[...shaper,{...slider(98,"Curve (0 tanh, 1 rational, 2 cubic, 3 arctan)",0,3,1,0),integer:true,restart:true}],
  "Wavefolder":shaper,
+ "Asymmetric diode shaper":[...shaper,{...slider(99,"Asymmetry",-1,1,.01,.5),restart:true}],
  'Sine oscillator':[frequency,resetPhase],
  'Unison oscillator':[frequency,slider(22,'Voices',1,7,.1,3),slider(23,'Detune',0,100,1,12,' cents')],
  'Sub oscillator':[frequency,slider(20,'Octaves down',1,3,.01,1),resetPhase],

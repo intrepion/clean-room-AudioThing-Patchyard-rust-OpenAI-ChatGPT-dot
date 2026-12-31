@@ -2198,7 +2198,7 @@ checksum = "f8fadd59c855ef2080decdef8ff161eb6661b86933c9d82e5ba29dc602a55aba"
 
 [[package]]
 name = "signalweft-desktop"
-version = "0.161.0"
+version = "0.162.0"
 dependencies = [
  "cpal",
  "midir",
@@ -2210,18 +2210,18 @@ dependencies = [
 
 [[package]]
 name = "signalweft-dsp"
-version = "0.161.0"
+version = "0.162.0"
 
 [[package]]
 name = "signalweft-mobile"
-version = "0.161.0"
+version = "0.162.0"
 dependencies = [
  "signalweft-dsp",
 ]
 
 [[package]]
 name = "signalweft-patch-service"
-version = "0.161.0"
+version = "0.162.0"
 dependencies = [
  "axum",
  "buffa",
@@ -2240,7 +2240,7 @@ dependencies = [
 
 [[package]]
 name = "signalweft-plugin"
-version = "0.161.0"
+version = "0.162.0"
 dependencies = [
  "clap-sys",
  "signalweft-dsp",
@@ -2248,7 +2248,7 @@ dependencies = [
 
 [[package]]
 name = "signalweft-wasm"
-version = "0.161.0"
+version = "0.162.0"
 dependencies = [
  "signalweft-dsp",
 ]

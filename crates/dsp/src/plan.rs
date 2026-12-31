@@ -275,6 +275,7 @@ impl RenderPlan {
                     ModuleKind::Chorus => State::Chorus(Chorus::new(sample_rate)),
                     ModuleKind::Flanger => State::Flanger(Flanger::new(sample_rate)),
                     ModuleKind::Phaser => State::Phaser(Phaser::new(sample_rate)),
+                    ModuleKind::DiodeShaper => State::Shaper(Shaper::new(ShapeMode::Diode(0.5))),
                     ModuleKind::Waveshape => State::Shaper(Shaper::new(ShapeMode::Soft)),
                     ModuleKind::Wavefold => State::Shaper(Shaper::new(ShapeMode::Fold)),
                     ModuleKind::Crusher => State::Crusher(Crusher::default()),

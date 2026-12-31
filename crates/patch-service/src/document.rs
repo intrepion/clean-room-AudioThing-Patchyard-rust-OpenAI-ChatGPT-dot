@@ -90,10 +90,11 @@ fn control(kind: ModuleKind, id: u32) -> Option<(f64, f64, bool)> {
             | PhaseModulation | Additive | Sub | Unison,
             0,
         ) => Some((40.0, 2000.0, true)),
+        (DiodeShaper, 99) => Some((-1.0, 1.0, false)),
         (Waveshape, 98) => Some((0.0, 3.0, false)),
-        (Waveshape | Wavefold, 17) => Some((0.0, 1.0, false)),
-        (Waveshape | Wavefold, 18) => Some((0.1, 20.0, false)),
-        (Waveshape | Wavefold, 19) => Some((0.0, 1.0, false)),
+        (Waveshape | Wavefold | DiodeShaper, 17) => Some((0.0, 1.0, false)),
+        (Waveshape | Wavefold | DiodeShaper, 18) => Some((0.1, 20.0, false)),
+        (Waveshape | Wavefold | DiodeShaper, 19) => Some((0.0, 1.0, false)),
         (Adsr | DualEnvelope | SegmentEnvelope, 55) | (DualEnvelope, 57) => {
             Some((0.01, 1.0, false))
         }
