@@ -72,3 +72,72 @@ mod tests {
         assert!((soft.sample(1.0) - 4.0_f64.tanh()).abs() < 1e-12);
     }
 }
+
+#[derive(Debug, Clone)]
+pub(crate) struct Crusher {
+    levels: f64,
+    period: u16,
+    remaining: u16,
+    held: f64,
+    mix: f64,
+}
+impl Default for Crusher {
+    fn default() -> Self {
+        Self {
+            levels: 127.0,
+            period: 4,
+            remaining: 0,
+            held: 0.0,
+            mix: 1.0,
+        }
+    }
+}
+impl Crusher {
+    pub(crate) fn configure(&mut self, bits: u8, period: u16, mix: f64) -> bool {
+        if !(2..=24).contains(&bits)
+            || !(1..=1024).contains(&period)
+            || !mix.is_finite()
+            || !(0.0..=1.0).contains(&mix)
+        {
+            return false;
+        }
+        self.levels = f64::from((1u32 << (bits - 1)) - 1);
+        self.period = period;
+        self.remaining = 0;
+        self.mix = mix;
+        true
+    }
+    pub(crate) fn sample(&mut self, input: f64) -> f64 {
+        let dry = input.clamp(-16.0, 16.0);
+        if self.remaining == 0 {
+            self.held = (dry.clamp(-1.0, 1.0) * self.levels).round() / self.levels;
+            self.remaining = self.period;
+        }
+        self.remaining -= 1;
+        dry * (1.0 - self.mix) + self.held * self.mix
+    }
+}
+#[cfg(test)]
+mod crusher_tests {
+    use super::*;
+    #[test]
+    fn exact_hold_steps_and_signed_quantization() {
+        let mut c = Crusher::default();
+        assert!(c.configure(3, 3, 1.0));
+        assert!(!c.configure(1, 3, 1.0));
+        assert!(!c.configure(3, 0, 1.0));
+        for (x, want) in [
+            (0.2, 1.0 / 3.0),
+            (1.0, 1.0 / 3.0),
+            (-1.0, 1.0 / 3.0),
+            (-0.6, -2.0 / 3.0),
+            (0.0, -2.0 / 3.0),
+            (0.0, -2.0 / 3.0),
+            (10.0, 1.0),
+        ] {
+            assert_eq!(c.sample(x), want);
+        }
+        assert!(c.configure(24, 1, 0.0));
+        assert_eq!(c.sample(0.123456789), 0.123456789);
+    }
+}

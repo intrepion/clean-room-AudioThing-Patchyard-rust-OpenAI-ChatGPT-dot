@@ -9,7 +9,7 @@ use crate::meter::{Meter, MeterReading};
 use crate::mixer::Mixer;
 use crate::modulation::{CHORUS_SECONDS, Chorus, FLANGER_SECONDS, Flanger, Phaser};
 use crate::noise::Noise;
-use crate::nonlinear::{ShapeMode, Shaper};
+use crate::nonlinear::{Crusher, ShapeMode, Shaper};
 use crate::oscillator::{Oscillator, Waveform};
 use crate::rack::{ModuleKind, NodeId, Rack, RackError};
 use std::collections::BTreeMap;
@@ -54,6 +54,7 @@ enum State {
     Flanger(Flanger),
     Phaser(Phaser),
     Shaper(Shaper),
+    Crusher(Crusher),
 }
 
 #[derive(Debug, Clone)]
@@ -143,6 +144,7 @@ impl RenderPlan {
                     ModuleKind::Phaser => State::Phaser(Phaser::new(sample_rate)),
                     ModuleKind::Waveshape => State::Shaper(Shaper::new(ShapeMode::Soft)),
                     ModuleKind::Wavefold => State::Shaper(Shaper::new(ShapeMode::Fold)),
+                    ModuleKind::Crusher => State::Crusher(Crusher::default()),
                     ModuleKind::Mixer => State::Mixer(Mixer::default()),
                     ModuleKind::MonoSplit => State::MonoSplit,
                     ModuleKind::MonoMerge => State::MonoMerge,
@@ -454,6 +456,16 @@ impl RenderPlan {
         shaper.configure(drive, mix)
     }
 
+    pub fn set_crusher(&mut self, id: NodeId, bits: u8, period: u16, mix: f64) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        let State::Crusher(crusher) = &mut self.steps[i].state else {
+            return false;
+        };
+        crusher.configure(bits, period, mix)
+    }
+
     pub fn set_noise_seed(&mut self, id: NodeId, seed: u64) -> bool {
         let Some(&i) = self.index.get(&id) else {
             return false;
@@ -551,6 +563,7 @@ impl RenderPlan {
                 State::Flanger(flanger) => flanger.sample(input),
                 State::Phaser(phaser) => phaser.sample(input),
                 State::Shaper(shaper) => shaper.sample(input),
+                State::Crusher(crusher) => crusher.sample(input),
                 State::Chorus(chorus) => {
                     let [l, r] = chorus.sample(input);
                     self.secondary[index] = r;
@@ -1509,6 +1522,28 @@ mod tests {
         plan.sample();
         assert_eq!(plan.values[plan.index[&b]], 0.5);
         assert!((plan.values[plan.index[&a]] - 1.5_f64.tanh()).abs() < 1e-12);
+    }
+
+    #[test]
+    fn crusher_plan_holds_quantized_level_across_render_partitions() {
+        let mut rack = Rack::default();
+        let sine = rack.add(ModuleKind::Sine).unwrap();
+        let c = rack.add(ModuleKind::Crusher).unwrap();
+        let out = rack.add(ModuleKind::Output).unwrap();
+        connect(&mut rack, sine, c);
+        connect(&mut rack, c, out);
+        let mut plan = RenderPlan::compile(&rack, 48000).unwrap();
+        assert!(plan.set_crusher(c, 4, 7, 1.0));
+        plan.set_monitor(0.2);
+        let mut twin = plan.clone();
+        let mut a = [0.0; 1024];
+        let mut b = [0.0; 1024];
+        plan.render(&mut a);
+        for block in b.chunks_mut(13) {
+            twin.render(block);
+        }
+        assert_eq!(a, b);
+        assert!(a.iter().any(|v| v.abs() > 0.1));
     }
 
     #[test]

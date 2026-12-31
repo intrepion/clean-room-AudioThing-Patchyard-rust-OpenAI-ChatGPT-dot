@@ -48,6 +48,7 @@ pub enum ModuleKind {
     Phaser,
     Waveshape,
     Wavefold,
+    Crusher,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -227,6 +228,11 @@ impl ModuleKind {
             },
             Self::Wavefold => Descriptor {
                 name: "Wavefolder",
+                inputs: 1,
+                outputs: 1,
+            },
+            Self::Crusher => Descriptor {
+                name: "Sample / bit reducer",
                 inputs: 1,
                 outputs: 1,
             },
