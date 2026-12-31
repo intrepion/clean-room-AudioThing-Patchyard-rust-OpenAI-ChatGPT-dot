@@ -367,3 +367,55 @@ mod hold_tests {
         }
     }
 }
+
+/// Asymmetric linear slew rates in signal units per second.
+#[derive(Debug, Clone)]
+pub(crate) struct Slew {
+    rise: f64,
+    fall: f64,
+    value: f64,
+}
+impl Default for Slew {
+    fn default() -> Self {
+        Self {
+            rise: 10.0,
+            fall: 10.0,
+            value: 0.0,
+        }
+    }
+}
+impl Slew {
+    pub(crate) fn configure(&mut self, rise: f64, fall: f64) -> bool {
+        if ![rise, fall]
+            .into_iter()
+            .all(|v| v.is_finite() && (0.001..=384000.0).contains(&v))
+        {
+            return false;
+        }
+        self.rise = rise;
+        self.fall = fall;
+        true
+    }
+    pub(crate) fn sample(&mut self, input: f64, rate: f64) -> f64 {
+        self.value +=
+            (input.clamp(-16.0, 16.0) - self.value).clamp(-self.fall / rate, self.rise / rate);
+        self.value
+    }
+}
+#[cfg(test)]
+mod slew_tests {
+    use super::*;
+    #[test]
+    fn asymmetric_ramps_stop_at_target_without_overshoot() {
+        let mut s = Slew::default();
+        assert!(s.configure(4000.0, 2000.0));
+        assert!(!s.configure(0.0, 2000.0));
+        assert!(!s.configure(4000.0, f64::NAN));
+        for e in [0.5, 1.0, 1.1, 1.1] {
+            assert!((s.sample(1.1, 8000.0) - e).abs() < 1e-12);
+        }
+        for e in [0.85, 0.6, 0.35, 0.1, 0.0, 0.0] {
+            assert!((s.sample(0.0, 8000.0) - e).abs() < 1e-12);
+        }
+    }
+}

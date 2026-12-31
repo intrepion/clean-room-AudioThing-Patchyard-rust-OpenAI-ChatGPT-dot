@@ -24,6 +24,7 @@ pub enum ModuleKind {
     Trigger,
     Follower,
     SampleHold,
+    Slew,
     Through,
     Gain,
     UnitDelay,
@@ -98,6 +99,11 @@ impl ModuleKind {
             Self::SampleHold => Descriptor {
                 name: "Sample & hold",
                 inputs: 2,
+                outputs: 1,
+            },
+            Self::Slew => Descriptor {
+                name: "Slew limiter",
+                inputs: 1,
                 outputs: 1,
             },
             Self::Through => Descriptor {

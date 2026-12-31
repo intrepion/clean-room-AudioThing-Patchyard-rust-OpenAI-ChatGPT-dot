@@ -1,5 +1,5 @@
 //! Compile rack into an allocation-free, sample-clock execution plan.
-use crate::control::{Adsr, AdsrSettings, Edge, Follower, SampleHold, Trigger};
+use crate::control::{Adsr, AdsrSettings, Edge, Follower, SampleHold, Slew, Trigger};
 use crate::lfo::Lfo;
 use crate::noise::Noise;
 use crate::oscillator::{Oscillator, Waveform};
@@ -17,6 +17,7 @@ enum State {
     Trigger(Trigger),
     Follower(Follower),
     SampleHold(SampleHold),
+    Slew(Slew),
     Through,
     Gain {
         current: f64,
@@ -73,6 +74,7 @@ impl RenderPlan {
                     ModuleKind::Trigger => State::Trigger(Trigger::default()),
                     ModuleKind::Follower => State::Follower(Follower::new(f64::from(sample_rate))),
                     ModuleKind::SampleHold => State::SampleHold(SampleHold::default()),
+                    ModuleKind::Slew => State::Slew(Slew::default()),
                     ModuleKind::Through => State::Through,
                     ModuleKind::Gain => State::Gain {
                         current: 1.0,
@@ -212,6 +214,16 @@ impl RenderPlan {
         follower.configure(attack, release, self.rate)
     }
 
+    pub fn set_slew(&mut self, id: NodeId, rise: f64, fall: f64) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        let State::Slew(slew) = &mut self.steps[i].state else {
+            return false;
+        };
+        slew.configure(rise, fall)
+    }
+
     pub fn set_noise_seed(&mut self, id: NodeId, seed: u64) -> bool {
         let Some(&i) = self.index.get(&id) else {
             return false;
@@ -271,6 +283,7 @@ impl RenderPlan {
                 State::Trigger(trigger) => trigger.sample(input, self.rate),
                 State::Follower(follower) => follower.sample(input),
                 State::SampleHold(hold) => hold.sample(input, inputs[1]),
+                State::Slew(slew) => slew.sample(input, self.rate),
                 State::Noise(noise) => noise.sample(),
                 State::Through => input,
                 State::Gain {
@@ -685,6 +698,23 @@ mod tests {
             plan.set_constant(clock, t);
             plan.sample();
             assert_eq!(plan.values[plan.index[&hold]], want);
+        }
+    }
+
+    #[test]
+    fn routed_slew_has_rate_independent_ramp_duration() {
+        let mut rack = Rack::default();
+        let cv = rack.add(ModuleKind::Constant).unwrap();
+        let slew = rack.add(ModuleKind::Slew).unwrap();
+        connect(&mut rack, cv, slew);
+        for rate in [8000, 48000] {
+            let mut plan = RenderPlan::compile(&rack, rate).unwrap();
+            assert!(plan.set_slew(slew, 2.0, 4.0));
+            plan.set_constant(cv, 1.0);
+            for _ in 0..rate / 4 {
+                plan.sample();
+            }
+            assert!((plan.values[plan.index[&slew]] - 0.5).abs() < 1e-10);
         }
     }
 
