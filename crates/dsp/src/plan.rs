@@ -4,6 +4,7 @@ use crate::control::{
 };
 use crate::filter::{Filter, FilterMode};
 use crate::lfo::Lfo;
+use crate::mixer::Mixer;
 use crate::noise::Noise;
 use crate::oscillator::{Oscillator, Waveform};
 use crate::rack::{ModuleKind, NodeId, Rack, RackError};
@@ -38,12 +39,13 @@ enum State {
     },
     Output,
     StereoOutput,
+    Mixer(Mixer),
 }
 
 #[derive(Debug, Clone)]
 struct Step {
     state: State,
-    sources: Vec<(usize, usize)>,
+    sources: Vec<(usize, usize, usize)>,
     amplitude_connected: bool,
 }
 
@@ -52,6 +54,7 @@ pub struct RenderPlan {
     steps: Vec<Step>,
     index: BTreeMap<NodeId, usize>,
     values: Vec<f64>,
+    secondary: Vec<f64>,
     rate: f64,
     bpm: f64,
     monitor: f64,
@@ -106,13 +109,20 @@ impl RenderPlan {
                     ModuleKind::UnitDelay => State::UnitDelay { memory: 0.0 },
                     ModuleKind::Output => State::Output,
                     ModuleKind::StereoOutput => State::StereoOutput,
+                    ModuleKind::Mixer => State::Mixer(Mixer::default()),
                 };
                 let sources = rack
                     .cables()
                     .filter(|c| c.destination.node == id)
-                    .map(|c| (usize::from(c.destination.index), index[&c.source.node]))
+                    .map(|c| {
+                        (
+                            usize::from(c.destination.index),
+                            index[&c.source.node],
+                            usize::from(c.source.index),
+                        )
+                    })
                     .collect::<Vec<_>>();
-                let amplitude_connected = sources.iter().any(|&(port, _)| port == 1);
+                let amplitude_connected = sources.iter().any(|&(port, _, _)| port == 1);
                 Ok(Step {
                     state,
                     sources,
@@ -122,6 +132,7 @@ impl RenderPlan {
             .collect::<Result<Vec<_>, RackError>>()?;
         Ok(Self {
             values: vec![0.0; steps.len()],
+            secondary: vec![0.0; steps.len()],
             steps,
             index,
             rate: f64::from(sample_rate),
@@ -301,6 +312,16 @@ impl RenderPlan {
         filter.set_resonance(q)
     }
 
+    pub fn set_mixer_channel(&mut self, id: NodeId, channel: usize, level: f64, pan: f64) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        let State::Mixer(mixer) = &mut self.steps[i].state else {
+            return false;
+        };
+        mixer.configure(channel, level, pan)
+    }
+
     pub fn set_noise_seed(&mut self, id: NodeId, seed: u64) -> bool {
         let Some(&i) = self.index.get(&id) else {
             return false;
@@ -337,10 +358,15 @@ impl RenderPlan {
     pub fn sample_stereo(&mut self) -> [f32; 2] {
         let mut output = [0.0; 2];
         for (index, step) in self.steps.iter_mut().enumerate() {
-            let mut inputs = [0.0; 2];
-            for &(port, i) in &step.sources {
-                inputs[port] += self.values[i];
+            let mut inputs = [0.0; 4];
+            for &(port, i, source_port) in &step.sources {
+                inputs[port] += if source_port == 0 {
+                    self.values[i]
+                } else {
+                    self.secondary[i]
+                };
             }
+            self.secondary[index] = 0.0;
             let input = inputs[0];
             self.values[index] = match &mut step.state {
                 State::Oscillator(osc) => {
@@ -385,6 +411,11 @@ impl RenderPlan {
                     (input * *current).clamp(-16.0, 16.0)
                 }
                 State::UnitDelay { memory } => *memory,
+                State::Mixer(mixer) => {
+                    let [l, r] = mixer.sample(inputs);
+                    self.secondary[index] = r;
+                    l
+                }
                 State::StereoOutput => {
                     output[0] += inputs[0];
                     output[1] += inputs[1];
@@ -403,7 +434,13 @@ impl RenderPlan {
                 *memory = step
                     .sources
                     .iter()
-                    .map(|&(_, i)| self.values[i])
+                    .map(|&(_, i, port)| {
+                        if port == 0 {
+                            self.values[i]
+                        } else {
+                            self.secondary[i]
+                        }
+                    })
                     .sum::<f64>()
                     .clamp(-1.0, 1.0)
                     * 0.5;
@@ -994,6 +1031,47 @@ mod tests {
         assert!((a[4095][1] + 0.15).abs() < 1e-6);
         let [l, r] = plan.sample_stereo();
         assert!((twin.sample() - (l + r) * 0.5).abs() < 1e-8);
+    }
+
+    #[test]
+    fn mixer_outputs_have_independently_addressable_ports() {
+        let mut rack = Rack::default();
+        let l = rack.add(ModuleKind::Constant).unwrap();
+        let r = rack.add(ModuleKind::Constant).unwrap();
+        let mixer = rack.add(ModuleKind::Mixer).unwrap();
+        let out = rack.add(ModuleKind::StereoOutput).unwrap();
+        connect(&mut rack, l, mixer);
+        rack.connect(Cable {
+            source: Port { node: r, index: 0 },
+            destination: Port {
+                node: mixer,
+                index: 3,
+            },
+        })
+        .unwrap();
+        connect(&mut rack, mixer, out);
+        rack.connect(Cable {
+            source: Port {
+                node: mixer,
+                index: 1,
+            },
+            destination: Port {
+                node: out,
+                index: 1,
+            },
+        })
+        .unwrap();
+        let mut plan = RenderPlan::compile(&rack, 48000).unwrap();
+        assert!(plan.set_mixer_channel(mixer, 0, 1.0, -1.0));
+        assert!(plan.set_mixer_channel(mixer, 3, 0.5, 1.0));
+        assert!(!plan.set_mixer_channel(out, 0, 1.0, 0.0));
+        plan.set_constant(l, 0.25);
+        plan.set_constant(r, -0.5);
+        plan.set_monitor(0.2);
+        let mut frames = [[0.0; 2]; 4096];
+        plan.render_stereo(&mut frames);
+        assert!((frames[4095][0] - 0.05).abs() < 1e-6);
+        assert!((frames[4095][1] + 0.05).abs() < 1e-6);
     }
 
     #[test]

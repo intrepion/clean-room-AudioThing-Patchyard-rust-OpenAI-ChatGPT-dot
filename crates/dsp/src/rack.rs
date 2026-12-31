@@ -36,6 +36,7 @@ pub enum ModuleKind {
     UnitDelay,
     Output,
     StereoOutput,
+    Mixer,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -157,6 +158,11 @@ impl ModuleKind {
                 name: "One-sample feedback delay",
                 inputs: 1,
                 outputs: 1,
+            },
+            Self::Mixer => Descriptor {
+                name: "Four-channel stereo mixer",
+                inputs: 4,
+                outputs: 2,
             },
             Self::StereoOutput => Descriptor {
                 name: "Stereo monitor",

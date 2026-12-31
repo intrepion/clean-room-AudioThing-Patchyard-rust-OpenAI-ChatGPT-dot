@@ -5,6 +5,7 @@ use std::f64::consts::TAU;
 pub mod control;
 mod filter;
 mod lfo;
+mod mixer;
 mod noise;
 mod oscillator;
 pub mod plan;
