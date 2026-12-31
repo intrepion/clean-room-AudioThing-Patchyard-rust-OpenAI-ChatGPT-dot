@@ -1978,3 +1978,19 @@ fn ping_pong_mode_is_discrete_and_sample_player_only() {
     base["patch"]["nodes"][0]["code"] = json!(code(ModuleKind::PolySample));
     assert!(validate(&base.to_string()).is_err());
 }
+
+#[test]
+fn sample_gated_release_validates_boolean_and_bounded_duration() {
+    let mut base = patch("Gate release");
+    base["patch"]["nodes"][0]["code"] = json!(code(ModuleKind::SamplePlayer));
+    base["patch"]["nodes"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("hz");
+    base["patch"]["nodes"][0]["controls"] = json!({"584":1,"585":250});
+    assert!(validate(&base.to_string()).is_ok());
+    base["patch"]["nodes"][0]["controls"] = json!({"584":0.5,"585":250});
+    assert!(validate(&base.to_string()).is_err());
+    base["patch"]["nodes"][0]["controls"] = json!({"584":1,"585":2001});
+    assert!(validate(&base.to_string()).is_err());
+}

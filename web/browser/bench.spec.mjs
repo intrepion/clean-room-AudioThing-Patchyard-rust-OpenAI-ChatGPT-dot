@@ -2090,3 +2090,10 @@ test('sample ping-pong loop toggle persists with authored loop mode silently',as
  await page.locator('#patch-file summary').click();const downloaded=page.waitForEvent('download');await page.getByRole('button',{name:'Download patch'}).click();const file=await downloaded,stream=await file.createReadStream();let data='';for await(const c of stream)data+=c.toString();
  expect(JSON.parse(data).patch.nodes.some(n=>n.controls?.[194]===1&&n.controls?.[583]===1)).toBe(true);await expect(page.locator('#status')).toHaveText('Silent');
 });
+
+test('sample falling gate release mode and time roundtrip silently',async({page})=>{
+ await page.goto('./');await page.getByRole('searchbox',{name:'Search modules'}).fill('WAV sample player');await page.getByRole('button',{name:'Add WAV sample player',exact:true}).click();
+ await page.getByRole('checkbox',{name:'WAV sample player release on falling gate'}).check();await page.getByRole('slider',{name:'WAV sample player gate release'}).fill('250');
+ await page.locator('#patch-file summary').click();const downloaded=page.waitForEvent('download');await page.getByRole('button',{name:'Download patch'}).click();const file=await downloaded,stream=await file.createReadStream();let data='';for await(const c of stream)data+=c.toString();
+ expect(JSON.parse(data).patch.nodes.some(n=>n.controls?.[584]===1&&n.controls?.[585]===250)).toBe(true);await expect(page.locator('#status')).toHaveText('Silent');
+});

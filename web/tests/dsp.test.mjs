@@ -2715,3 +2715,14 @@ test('ping-pong sampled loop reflects its own endpoints in WASM',async()=>{
  for(const x of [0,.25,.5,.75,.5,.25,0,.25]){assert.ok(Math.abs(dsp.patch_left()-.1*x)<1e-7);assert.ok(Math.abs(dsp.patch_right()+.1*x)<1e-7);}
  assert.equal(dsp.patch_control_live(ids.get(1),583,0),0);assert.equal(dsp.patch_control(ids.get(1),583,.5),0);
 });
+
+test('sample gated release counts exact frames and never changes the unconnected default',async()=>{
+ const module=await WebAssembly.compile(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url))),{wavHeader}=await import('../public/bounce.js');
+ const dsp=new WebAssembly.Instance(module).exports,code=name=>catalog(dsp).find(m=>m.name===name).code,bytes=wavHeader(16,48000),view=new DataView(bytes.buffer);view.setUint32(24,8000,true);view.setUint32(28,32000,true);
+ for(let i=0;i<16;i++){view.setInt16(44+i*4,16384,true);view.setInt16(46+i*4,-8192,true);}
+ const model={nodes:[{id:1,code:code('WAV sample player'),controls:{194:1,584:1,585:.5}},{id:2,code:code('Stereo monitor')},{id:3,code:code('Constant control'),controls:{4:0}}],cables:[{from:1,out:0,to:2,in:0},{from:1,out:1,to:2,in:1},{from:3,out:0,to:1,in:0}]};
+ const ids=compilePatch(dsp,model,8000);dsp.patch_level(.1);for(let i=0;i<4096;i++)dsp.patch_left();attachSample(dsp,ids,{id:1,bytes});
+ assert.equal(dsp.patch_control(ids.get(3),4,1),1);assert.ok(Math.abs(dsp.patch_left()-.05)<1e-7);
+ assert.equal(dsp.patch_control(ids.get(3),4,0),1);for(const gain of [.75,.5,.25,0,0]){assert.ok(Math.abs(dsp.patch_left()-.05*gain)<1e-7);assert.ok(Math.abs(dsp.patch_right()+.025*gain)<1e-7);}
+ assert.equal(dsp.patch_control_live(ids.get(1),584,0),0);
+});

@@ -820,6 +820,10 @@ pub(crate) struct Player {
     pitch: f64,
     advance: u64,
     ping_pong: bool,
+    gated_release: bool,
+    release_ms: f64,
+    release_total: u64,
+    release_left: u64,
 }
 impl Player {
     pub(crate) fn load(&mut self, buffer: SampleBuffer) {
@@ -840,6 +844,8 @@ impl Player {
         self.active = false;
         self.held = false;
         self.started = false;
+        self.release_total = 0;
+        self.release_left = 0;
     }
     fn update_region(&mut self) {
         let n = self.frames();
@@ -869,6 +875,8 @@ impl Player {
     }
     pub(crate) fn control(&mut self, id: u32, value: f64) -> bool {
         match id {
+            584 if value == 0. || value == 1. => self.gated_release = value == 1.,
+            585 if (0.0..=2000.).contains(&value) => self.release_ms = value,
             583 if value == 0. || value == 1. => self.ping_pong = value == 1.,
             582 if (-24.0..=24.0).contains(&value) => {
                 self.pitch = value;
@@ -941,6 +949,18 @@ impl Player {
             [0, 1].map(|c| f64::from(a[c]) + (f64::from(b[c]) - f64::from(a[c])) * f)
         }
     }
+    fn apply_release(&mut self, value: [f64; 2]) -> [f64; 2] {
+        if self.release_left == 0 {
+            return value;
+        }
+        self.release_left -= 1;
+        let gain = self.release_left as f64 / self.release_total as f64;
+        if self.release_left == 0 {
+            self.active = false;
+            self.release_total = 0;
+        }
+        value.map(|x| x * gain)
+    }
     pub(crate) fn sample(&mut self, gate: f64, connected: bool, rate: u32) -> [f64; 2] {
         let Some(buffer) = self.buffer.as_ref() else {
             return [0.0; 2];
@@ -960,7 +980,22 @@ impl Player {
                     self.active = true;
                     self.position = 0;
                     self.started = true;
+                    self.release_left = 0;
+                    self.release_total = 0;
                 }
+            }
+        }
+        if connected
+            && self.gated_release
+            && self.held
+            && !high
+            && self.active
+            && self.release_left == 0
+        {
+            self.release_total = (self.release_ms * f64::from(rate) / 1000.).round() as u64;
+            self.release_left = self.release_total;
+            if self.release_total == 0 {
+                self.active = false;
             }
         }
         self.held = high;
@@ -970,14 +1005,15 @@ impl Player {
         if self.settings.enabled && self.ping_pong {
             let span = length - den;
             if span == 0 {
-                return self.read_region(buffer, 0, den);
+                let value = self.read_region(buffer, 0, den);
+                return self.apply_release(value);
             }
             let period = span * 2;
             self.position %= period;
             let reflected = self.position.min(period - self.position);
             let value = self.read_region(buffer, reflected, den);
             self.position += self.advance;
-            return value;
+            return self.apply_release(value);
         }
         if self.position >= length {
             self.position = overlap + (self.position - length) % (length - overlap);
@@ -990,7 +1026,7 @@ impl Player {
             value = [0, 1].map(|c| value[c] * (1. - f) + next[c] * f);
         }
         self.position += self.advance;
-        value
+        self.apply_release(value)
     }
 }
 
@@ -2187,5 +2223,46 @@ mod ping_pong_tests {
         assert!(!p.control(583, 0.5));
         assert!(p.control(583, 0.));
         assert_eq!(p.frames(), 5);
+    }
+}
+
+#[cfg(test)]
+mod sample_gate_release_tests {
+    use super::*;
+    #[test]
+    fn falling_gate_applies_exact_release_and_retrigger_cancels_it() {
+        let b = SampleBuffer {
+            rate: 8000,
+            frames: vec![[0.5, -0.25]; 16].into(),
+        };
+        let mut p = Player::default();
+        p.load(b.clone());
+        assert!(p.control(194, 1.));
+        assert!(p.control(584, 1.));
+        assert!(p.control(585, 0.5));
+        assert_eq!(p.sample(1., true, 8000), [0.5, -0.25]);
+        for gain in [0.75, 0.5, 0.25, 0., 0.] {
+            assert_eq!(p.sample(0., true, 8000), [0.5 * gain, -0.25 * gain]);
+        }
+        assert_eq!(p.sample(1., true, 8000), [0.5, -0.25]);
+        assert_eq!(p.sample(0., true, 8000), [0.375, -0.1875]);
+        assert_eq!(p.sample(1., true, 8000), [0.5, -0.25]);
+        assert!(p.control(199, 1.));
+        assert_eq!(p.sample(1., true, 8000), [0.5, -0.25]);
+        assert_eq!(p.sample(0., true, 8000), [0.375, -0.1875]);
+        assert_eq!(p.sample(1., true, 8000), [0.25, -0.125]);
+        assert_eq!(p.sample(0., true, 8000), [0.125, -0.0625]);
+        assert!(p.control(199, 0.));
+        assert!(p.control(583, 1.));
+        assert_eq!(p.sample(1., true, 8000), [0.5, -0.25]);
+        assert_eq!(p.sample(0., true, 8000), [0.375, -0.1875]);
+        assert!(p.control(585, 0.));
+        assert_eq!(p.sample(1., true, 8000), [0.5, -0.25]);
+        assert_eq!(p.sample(0., true, 8000), [0.; 2]);
+        p.load(b);
+        assert_eq!(p.sample(0., false, 8000), [0.5, -0.25]);
+        assert_eq!(p.sample(0., false, 8000), [0.5, -0.25]);
+        assert!(!p.control(584, 0.5));
+        assert!(!p.control(585, 2001.));
     }
 }
