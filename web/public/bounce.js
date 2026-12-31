@@ -1,6 +1,7 @@
 import {catalog,compilePatch} from './rack-bridge.js';
 import {compileAutomation} from './automation.js';
-import {attachSample,verifySampleReferences} from './sample-file.js';
+import {encodePatch} from './patch-file.js';
+import {attachSample,verifySampleReferences,fingerprintSample} from './sample-file.js';
 const RATES=[44100,48000,96000];
 export function wavHeader(frames,rate){
  if(!Number.isInteger(frames)||frames<1||frames>30*96000||!RATES.includes(rate))throw Error('Invalid WAV dimensions');
@@ -42,6 +43,25 @@ export async function renderWav(module,patch,{seconds=1,rate=48000,gain=.1,signa
  }
  if(signal?.aborted)throw Error('Render cancelled');
  return data;
+}
+
+export async function sha256Hex(bytes){
+ const digest=await crypto.subtle.digest('SHA-256',bytes);
+ return Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('');
+}
+// Deterministic receipt of the exact patch, engine bytes, settings, attached
+// media fingerprints, and finished WAV. No file path or wall-clock timestamp.
+export async function renderWavWithReceipt(module,engineSha256,patch,metadata,options={}){
+ if(typeof engineSha256!=='string'||!/^[0-9a-f]{64}$/.test(engineSha256))throw Error('Invalid engine fingerprint');
+ const {seconds=1,rate=48000,gain=.1,signal,sampleAsset}=options;
+ const patchText=encodePatch(patch,metadata);
+ const assets=Array.isArray(sampleAsset)?sampleAsset:sampleAsset?[sampleAsset]:[];
+ const bytes=await renderWav(module,patch,options);
+ const media=await Promise.all(assets.map(async a=>({id:a.id,...await fingerprintSample(a.bytes)})));
+ media.sort((a,b)=>a.id-b.id);
+ const receipt={schema:'signalweft.render-receipt',version:1,engineSha256,patchSha256:await sha256Hex(new TextEncoder().encode(patchText)),wavSha256:await sha256Hex(bytes),settings:{seconds,rate,gain,frames:Math.round(seconds*rate),channels:2,format:'PCM16 LE'},media,wavBytes:bytes.length};
+ if(signal?.aborted)throw Error('Render cancelled');
+ return {bytes,receipt};
 }
 
 // Explicit offline graph buffer capture; the caller decides whether to attach

@@ -1068,3 +1068,14 @@ test('graph resource budget shows logical capacities in a silent authored graph'
  await page.getByRole('searchbox',{name:'Search modules'}).fill('Stereo delay');await page.getByRole('button',{name:'Add Stereo delay',exact:true}).click();
  await expect(page.locator('#graph-budget-status')).toContainText('3/256 nodes');await expect(page.locator('#graph-budget-status')).not.toContainText('0.00/32 MiB');
 });
+
+test('offline render receipt is an explicit deterministic local download tied to WAV hash',async({page})=>{
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Silent');await page.locator('#bounce summary').click();
+ await page.getByLabel('Duration (seconds)',{exact:true}).fill('.02');await page.getByLabel('Prepare reproducibility receipt',{exact:true}).check();
+ const audioDownload=page.waitForEvent('download');await page.getByRole('button',{name:'Render WAV',exact:true}).click();const wav=await audioDownload,stream=await wav.createReadStream(),parts=[];for await(const p of stream)parts.push(p);
+ const data=Buffer.concat(parts);
+ await expect(page.locator('#bounce-status')).toContainText('Reproducibility receipt is ready');
+ const receiptDownload=page.waitForEvent('download');await page.getByRole('button',{name:'Download render receipt'}).click();const f=await receiptDownload,s=await f.createReadStream();let raw='';for await(const p of s)raw+=p.toString();
+ const receipt=JSON.parse(raw),{createHash}=await import('node:crypto');expect(receipt.wavSha256).toBe(createHash('sha256').update(data).digest('hex'));expect(receipt.settings.frames).toBe(960);expect(receipt.engineSha256).toMatch(/^[a-f0-9]{64}$/);
+ await expect(page.locator('#status')).toHaveText('Silent');
+});

@@ -1806,3 +1806,16 @@ test('WASM graph budget reports actual caps, sample attachment frames, and bypas
  const {wavHeader}=await import('../public/bounce.js');attachSample(d,ids,{id:2,bytes:wavHeader(32,48000)});assert.equal(read()[6],32);
  assert.equal(d.patch_bypass(ids.get(1),0),1);assert.equal(read()[10],0);
 });
+
+import {renderWavWithReceipt,sha256Hex} from '../public/bounce.js';
+test('offline render receipt binds exact engine, authored patch, settings, attached media, and bytes deterministically',async()=>{
+ const engine=await readFile(new URL('../public/generated/dsp.wasm',import.meta.url)),module=await WebAssembly.compile(engine),dsp=new WebAssembly.Instance(module).exports;
+ const patch=newRack(catalog(dsp));patch.macros=newMacros();patch.automation=[];
+ const meta={name:'Synthetic probe',tags:['fixture']},hash=await sha256Hex(engine);
+ const options={seconds:.01234,rate:44100,gain:.1};
+ const a=await renderWavWithReceipt(module,hash,patch,meta,options),b=await renderWavWithReceipt(module,hash,patch,meta,options);
+ assert.deepEqual(a,b);assert.equal(a.receipt.engineSha256,hash);assert.equal(a.receipt.wavSha256,await sha256Hex(a.bytes));assert.equal(a.receipt.patchSha256,await sha256Hex(new TextEncoder().encode(encodePatch(patch,meta))));
+ assert.equal(a.receipt.settings.frames,Math.round(options.seconds*options.rate));assert.equal(a.receipt.wavBytes,a.bytes.length);assert.deepEqual(a.receipt.media,[]);
+ const changed=await renderWavWithReceipt(module,hash,patch,meta,{...options,gain:.05});assert.notEqual(changed.receipt.wavSha256,a.receipt.wavSha256);
+ await assert.rejects(()=>renderWavWithReceipt(module,'bad',patch,meta,options),/fingerprint/);
+});

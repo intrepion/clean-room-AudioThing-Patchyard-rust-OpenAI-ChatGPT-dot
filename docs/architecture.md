@@ -211,3 +211,7 @@ Shared Rust counters record completed blocks, rendered frames, minimum/maximum b
 ## Graph budget diagnostics (v0.226)
 
 The render plan exposes its actual node/cable counts, exact storage category charged to the 32 MiB compiler cap, logical sample frames and effective IR taps against their caps, bypass count, and sample rate. This is explicitly not total allocator or process RSS. Browser preview compiles at 48 kHz without monitoring; playback shows the actual worklet rate and cached graph budget. Native device description includes compiled graph counts and capped storage. Timed block load divides measured processing duration by the corresponding timed subset of block deadlines; if a host clock is unavailable, no CPU utilization is invented.
+
+## Offline reproducibility receipts (v0.227)
+
+An optional, separately downloadable deterministic receipt identifies the exact WASM bytes loaded by the browser, canonical authored patch, rendered WAV, settings, actual frame count, channel/encoding format, and sorted fingerprints of user-attached media. SHA-256 is computed locally; the receipt contains neither filenames nor sample bytes nor timestamps. Rendering preserves sample-clock behavior, cancellation, and no device input. The regular local WAV export does not require a receipt.
