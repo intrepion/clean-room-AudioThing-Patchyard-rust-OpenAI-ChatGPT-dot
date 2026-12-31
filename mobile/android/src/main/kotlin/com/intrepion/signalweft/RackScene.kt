@@ -39,20 +39,29 @@ data class RackScene(
     }
 
     /** Rebuild on a detached engine; caller retains ownership. */
-    fun configure(engine: RackEngine): Boolean {
-        if (!engine.clear()) return false
+    fun configure(engine: RackEngine): Boolean = configureMapped(engine) != null
+    private fun configureMapped(engine: RackEngine): Map<Int,Int>? {
+        if (!engine.clear()) return null
         val ids = mutableMapOf<Int, Int>()
         for (node in nodes) {
-            if (ids.containsKey(node.id)) return false
-            ids[node.id] = engine.add(node.module.code) ?: return false
+            if (ids.containsKey(node.id)) return null
+            ids[node.id] = engine.add(node.module.code) ?: return null
         }
         for (edge in cables) {
-            val from = ids[edge.from] ?: return false
-            val to = ids[edge.to] ?: return false
-            if (!engine.connect(from, edge.output, to, edge.input)) return false
+            val from = ids[edge.from] ?: return null
+            val to = ids[edge.to] ?: return null
+            if (!engine.connect(from, edge.output, to, edge.input)) return null
         }
-        return true
+        return ids
     }
+    fun inspectBuffering(sceneId:Int,rate:Int=48000): DeclaredBuffering =
+        runCatching {
+            RackEngine(rate).use { engine ->
+                val ids=configureMapped(engine) ?: return@use DeclaredBuffering.Unavailable
+                val id=ids[sceneId] ?: return@use DeclaredBuffering.Unavailable
+                engine.declaredBuffering(id)
+            }
+        }.getOrDefault(DeclaredBuffering.Unavailable)
 
     private fun verified(): RackScene? = RackEngine(48000).use { if (configure(it)) this else null }
 

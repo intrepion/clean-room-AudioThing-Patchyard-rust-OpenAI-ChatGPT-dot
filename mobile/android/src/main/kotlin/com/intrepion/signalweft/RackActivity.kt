@@ -25,6 +25,8 @@ class RackActivity : Activity() {
     private val player = PlaybackController { AndroidAudioSink(applicationContext) }
     private val handler = Handler(Looper.getMainLooper())
     private var pending: Pair<Int, Int>? = null
+    private var bufferingRate=48000
+    private var bufferingButton:Button?=null
     private val poll = object : Runnable {
         override fun run() {
             refreshPlayback()
@@ -92,9 +94,24 @@ class RackActivity : Activity() {
     }
     private fun refreshSelection() {
         controls.removeAllViews()
+        bufferingButton=null
         val node = scene.selected?.let { scene.node(it) }
         selectedLabel.text = node?.let { "${it.module.name} · ${it.id}" } ?: "Select a module"
         if (node == null) return
+        val buffering=TextView(this).apply {text="Select a reference rate and inspect declared buffering.";accessibilityLiveRegion=android.view.View.ACCESSIBILITY_LIVE_REGION_POLITE}
+        val rateButton=button("Buffering reference: $bufferingRate Hz") {
+            val rates=listOf(44100,48000,96000)
+            choose("Buffering reference rate",rates.map { "$it Hz" }) { index ->
+                bufferingRate=rates[index];refreshSelection()
+            }
+        }
+        controls.addView(rateButton)
+        bufferingButton=button("Inspect declared buffering") {
+            if(player.state==PlaybackState.PLAYING||player.state==PlaybackState.STARTING)return@button
+            buffering.text="Module ${node.id}: "+scene.inspectBuffering(node.id,bufferingRate).description(bufferingRate)
+        }.apply {isEnabled=player.state!=PlaybackState.PLAYING&&player.state!=PlaybackState.STARTING}
+        controls.addView(bufferingButton)
+        controls.addView(buffering)
         if (node.module.outputs > 0) controls.addView(button("Choose output") {
             choose("Output socket", (1..node.module.outputs).map { "Output $it" }) {
                 pending = node.id to it; status.text = "Choose the destination module and input."
@@ -129,6 +146,7 @@ class RackActivity : Activity() {
     private fun refreshPlayback() {
         val active = player.state == PlaybackState.PLAYING || player.state == PlaybackState.STARTING
         toggle.text = if (active) "Stop audio" else "Enable audio"
+        bufferingButton?.isEnabled=!active
         status.text = when (player.state) {
             PlaybackState.PLAYING -> "Monitoring"
             PlaybackState.STARTING -> "Starting audio"

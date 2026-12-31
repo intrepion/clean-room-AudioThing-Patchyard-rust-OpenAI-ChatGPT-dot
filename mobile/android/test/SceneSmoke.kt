@@ -34,5 +34,17 @@ fun main() {
         check((0 until 777).any { abs(buffer.getFloat(it*8)) > .05 })
         check((0 until 777).all { buffer.getFloat(it*8+4) == 0f })
     }
+    var inspect=RackScene.starter(catalog)
+    inspect=inspect.add(catalog.single { it.name=="Gain / mute" })!!
+    val removed=inspect.selected!!
+    inspect=inspect.remove(removed)!!
+    inspect=inspect.add(catalog.single { it.name=="Stereo spectral band" })!!
+    val band=inspect.selected!!
+    check(band>removed && inspect.inspectBuffering(band)==DeclaredBuffering.Disconnected)
+    inspect=inspect.connect(SceneCable(1,0,band,0))!!
+    check(inspect.inspectBuffering(band)==DeclaredBuffering.Known(1024,1024))
+    check(inspect.inspectBuffering(removed)==DeclaredBuffering.Unavailable)
+    check(inspect.inspectBuffering(band,1)==DeclaredBuffering.Unavailable)
+    check(inspect.inspectBuffering(band).description(48000)=="Declared 1024–1024 frames at 48000 Hz")
     println("Kotlin native rack geometry and transactional edits verified: selection, named ports, bounds, rejection, removal, and actual edited rendering")
 }

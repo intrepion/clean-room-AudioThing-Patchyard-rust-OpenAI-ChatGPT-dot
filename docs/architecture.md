@@ -467,3 +467,5 @@ The fixed 2,048-sample spectrum supports periodic Hann, rectangular, Hamming, an
 - The iOS rack view offers an explicit selected-module buffering inspection and three reference-rate choices, disabled during starting or active playback. Its status clearly reports authored module identity and declared values, not device latency. The shared scene and presentation strings have host smoke coverage; actual iOS UI/device validation remains separate.
 
 - Android's JNI bridge and typed Kotlin engine now expose the same stopped-only declared buffering query and static reference-rate metadata. Host smoke tests verify all four result states, native 221/480-frame lookahead, and actual graph transitions. No Android device or audio driver is opened by this bridge test.
+
+- Android's scene inspector builds a detached engine, resolves stable authored IDs through the real mapping, and closes it after the query. The native activity exposes explicit 44.1/48/96 kHz reference selection and a stopped-only selected-module button. Host smoke tests cover IDs with holes and exact declared values; physical Android UI/device validation remains unclaimed.
