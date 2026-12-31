@@ -5,7 +5,7 @@ const base=import.meta.env.BASE_URL;
 <html lang="en">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Signalweft · Modular rack</title><link rel="icon" href={base+"icon.svg"}><link rel="manifest" href={base+"manifest.webmanifest"}></head>
 <body data-base={base}>
-<header><div class="brand">SIGNAL<span>WEFT</span><small> / MODULAR AUDIO</small></div><small>MODULAR AUDIO / 0.188.0</small></header>
+<header><div class="brand">SIGNAL<span>WEFT</span><small> / MODULAR AUDIO</small></div><small>MODULAR AUDIO / 0.189.0</small></header>
 <main>
 <div class="top"><div><div class="eyebrow">01 / PATCH WORKSPACE</div><h1>Modular rack</h1><p>Patch independent modules into a signal chain. Audio starts only when enabled.</p></div><div class="monitor"><label for="level">Monitor <output id="percent">25%</output></label><input id="level" type="range" min="0" max="100" value="25"><button id="toggle" disabled>Enable audio</button><span id="status" role="status">Loading engine…</span></div></div>
 <div class="workspace">
@@ -406,7 +406,8 @@ function refreshDemos(){
  }));
 }
 function discardSample(){captureAbort?.abort();sampleAsset=undefined;sampleGeneration++;}
-const acceptsWav=(name:string)=>name==='WAV sample player'||name==='WAV impulse convolver';
+const isSampler=(name:string)=>name==='WAV sample player'||name==='Polyphonic WAV sampler';
+const acceptsWav=(name:string)=>isSampler(name)||name==='WAV impulse convolver';
 function refreshSample(){
  if(sampleAsset&&!model.nodes.some((n:any)=>n.id===sampleAsset!.id&&meta(n.code).name===sampleAsset!.kind))discardSample();
  const field=by('sample-target') as HTMLSelectElement,old=field.value;
@@ -417,7 +418,7 @@ function refreshSample(){
  (by('sample-clear') as HTMLButtonElement).disabled=!sampleAsset;
  by('sample-status').textContent=sampleAsset?'Attached '+sampleAsset.name+' to module '+sampleAsset.id+'. Session only.':'No sample attached.';
  const editor=by('sample-editor');
- (editor as HTMLElement).hidden=!sampleAsset||sampleAsset.kind!=='WAV sample player';
+ (editor as HTMLElement).hidden=!sampleAsset||!isSampler(sampleAsset.kind);
  if((editor as HTMLElement).hidden){samplePreview=previewAsset=undefined;}
  else if(previewAsset!==sampleAsset){
   try{
@@ -430,8 +431,8 @@ function refreshSample(){
  }
  for(const [fieldId,kind] of [['capture-recorder','Graph buffer recorder'],['capture-player','WAV sample player']]){
   const select=by(fieldId) as HTMLSelectElement,prior=select.value;
-  const choices=model.nodes.filter((n:any)=>meta(n.code).name===kind);
-  select.replaceChildren(...choices.map((n:any)=>{const o=el('option',kind+' '+n.id) as HTMLOptionElement;o.value=String(n.id);return o;}));
+  const choices=model.nodes.filter((n:any)=>fieldId==='capture-player'?isSampler(meta(n.code).name):meta(n.code).name===kind);
+  select.replaceChildren(...choices.map((n:any)=>{const o=el('option',meta(n.code).name+' '+n.id) as HTMLOptionElement;o.value=String(n.id);return o;}));
   if(choices.some((n:any)=>String(n.id)===prior))select.value=prior;
  }
  (by('capture-start') as HTMLButtonElement).disabled=Boolean(captureAbort)||!(by('capture-recorder') as HTMLSelectElement).value||!(by('capture-player') as HTMLSelectElement).value;
@@ -486,7 +487,7 @@ by('sample-form').addEventListener('submit',async e=>{
 by('capture-form').addEventListener('submit',async e=>{
  e.preventDefault();if(captureAbort)return;
  const recorderId=Number((by('capture-recorder') as HTMLSelectElement).value),id=Number((by('capture-player') as HTMLSelectElement).value);
- const original=model,target=model.nodes.find((n:any)=>n.id===id&&meta(n.code).name==='WAV sample player');
+ const original=model,target=model.nodes.find((n:any)=>n.id===id&&isSampler(meta(n.code).name));
  if(!target||!recorderId)return;
  const controller=new AbortController();captureAbort=controller;
  const generation=++sampleGeneration;
@@ -494,7 +495,7 @@ by('capture-form').addEventListener('submit',async e=>{
  try{
   const bytes=await captureGraphWav(module,structuredClone(model),{recorderId,seconds:Number((by('capture-seconds') as HTMLInputElement).value),signal:controller.signal,sampleAsset,onProgress:(v:number)=>{by('capture-status').textContent='Capturing offline '+Math.round(100*v)+'%';}});
   if(controller.signal.aborted||generation!==sampleGeneration||model!==original||!model.nodes.includes(target))throw Error('Capture cancelled or target changed.');
-  const draft={id,bytes,name:'Graph buffer capture.wav',kind:'WAV sample player'};
+  const draft={id,bytes,name:'Graph buffer capture.wav',kind:meta(target.code).name};
   const check=new WebAssembly.Instance(module).exports;attachSample(check,compilePatch(check,model,48000),draft);
   await stop();
   if(controller.signal.aborted||generation!==sampleGeneration||model!==original||!model.nodes.includes(target))throw Error('Capture cancelled or target changed.');

@@ -337,6 +337,11 @@ fn recent_module_control_dispatch_validates_native_plan_targets_and_live_policy(
             &[(147, 7.0, true), (148, 45.0, false), (149, 0.6, true)],
         ),
         (
+            PolySample,
+            RenderPlan::set_poly_sample_control,
+            &[(200, 8., false), (201, 0.8, true)],
+        ),
+        (
             SamplePlayer,
             RenderPlan::set_sample_player_control,
             &[

@@ -195,7 +195,7 @@ The first 128 milestones remain an internal checkpoint. Use documented capabilit
 - [x] v0.186.0 — loop points and crossfaded boundaries
 - [x] v0.187.0 — sample playback reverse and retrigger
 - [x] v0.188.0 — sample waveform trim and normalize preview
-- [ ] v0.189.0 — sampler polyphony and voice limits
+- [x] v0.189.0 — sampler polyphony and voice limits
 - [ ] v0.190.0 — slice trigger and pitch mapping
 - [ ] v0.191.0 — sample asset reference integrity and missing-file handling
 - [ ] v0.192.0 — large media library search and bounded memory

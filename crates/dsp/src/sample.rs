@@ -414,6 +414,120 @@ impl Player {
     }
 }
 
+const MAX_SAMPLE_VOICES: usize = 16;
+#[derive(Debug, Clone, Copy, Default)]
+struct SampleVoice {
+    active: bool,
+    position: u64,
+    born: u64,
+}
+/// One immutable shared source, a fixed voice pool, deterministic oldest-voice stealing.
+#[derive(Debug, Clone)]
+pub(crate) struct PolySample {
+    buffer: Option<SampleBuffer>,
+    voices: [SampleVoice; MAX_SAMPLE_VOICES],
+    limit: usize,
+    epoch: u64,
+    held: bool,
+    started: bool,
+    rate: f64,
+    level: crate::ramp::Ramp,
+}
+impl PolySample {
+    pub(crate) fn new(rate: u32) -> Self {
+        Self {
+            buffer: None,
+            voices: [SampleVoice::default(); MAX_SAMPLE_VOICES],
+            limit: 4,
+            epoch: 0,
+            held: false,
+            started: false,
+            rate: f64::from(rate),
+            level: crate::ramp::Ramp::new(1.),
+        }
+    }
+    fn reset(&mut self) {
+        self.voices.fill(SampleVoice::default());
+        self.epoch = 0;
+        self.held = false;
+        self.started = false;
+    }
+    pub(crate) fn load(&mut self, buffer: SampleBuffer) {
+        self.buffer = Some(buffer);
+        self.reset();
+    }
+    pub(crate) fn frames(&self) -> usize {
+        self.buffer.as_ref().map_or(0, SampleBuffer::frames)
+    }
+    pub(crate) fn control(&mut self, id: u32, value: f64, live: bool) -> bool {
+        match id {
+            200 if !live && (1.0..=16.0).contains(&value) && value.fract() == 0. => {
+                self.limit = value as usize;
+                self.reset();
+                true
+            }
+            201 if (0.0..=1.0).contains(&value) => {
+                if live {
+                    self.level.target(value, self.rate);
+                } else {
+                    self.level.set_now(value);
+                }
+                true
+            }
+            _ => false,
+        }
+    }
+    pub(crate) fn sample(&mut self, gate: f64, connected: bool, rate: u32) -> [f64; 2] {
+        let Some(buffer) = self.buffer.as_ref() else {
+            return [0.; 2];
+        };
+        let den = u64::from(rate);
+        let end = buffer.frames.len() as u64 * den;
+        for voice in &mut self.voices[..self.limit] {
+            if voice.position >= end {
+                voice.active = false;
+            }
+        }
+        let high = gate.is_finite() && gate >= 0.5;
+        if (connected && high && !self.held) || (!connected && !self.started) {
+            let index = self.voices[..self.limit]
+                .iter()
+                .position(|v| !v.active)
+                .unwrap_or_else(|| {
+                    self.voices[..self.limit]
+                        .iter()
+                        .enumerate()
+                        .max_by_key(|(_, v)| self.epoch.wrapping_sub(v.born))
+                        .map_or(0, |(i, _)| i)
+                });
+            self.voices[index] = SampleVoice {
+                active: true,
+                position: 0,
+                born: self.epoch,
+            };
+            self.epoch = self.epoch.wrapping_add(1);
+            self.started = true;
+        }
+        self.held = high;
+        let mut sum = [0.; 2];
+        for voice in &mut self.voices[..self.limit] {
+            if !voice.active {
+                continue;
+            }
+            let index = (voice.position / den) as usize;
+            let fraction = (voice.position % den) as f64 / den as f64;
+            let a = buffer.frames[index];
+            let b = buffer.frames.get(index + 1).copied().unwrap_or([0.; 2]);
+            for c in 0..2 {
+                sum[c] += f64::from(a[c]) + (f64::from(b[c]) - f64::from(a[c])) * fraction;
+            }
+            voice.position += u64::from(buffer.rate);
+        }
+        let gain = self.level.tick() / self.limit as f64;
+        sum.map(|x| x * gain)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -461,6 +575,40 @@ mod tests {
         let silent = SampleBuffer::from_wav(&source.edited_wav(3, 4, true).unwrap()).unwrap();
         assert_eq!(silent.frames[0], [0.; 2]);
         assert_eq!(source.frames(), 4);
+    }
+    #[test]
+    fn polyphonic_sampler_overlaps_voices_and_steals_oldest_at_limit() {
+        let data = wave(1, 8000, &[8192, 16384, 24576, 16384, 8192, 0, 0, 0]);
+        let mut p = PolySample::new(8000);
+        assert!(p.control(200, 2., false));
+        p.load(SampleBuffer::from_wav(&data).unwrap());
+        assert_eq!(p.frames(), 8);
+        for (gate, expected) in [
+            (0., 0.),
+            (1., 0.125),
+            (0., 0.25),
+            (1., 0.5),
+            (0., 0.5),
+            (1., 0.5),
+            (0., 0.5),
+        ] {
+            assert_eq!(p.sample(gate, true, 8000), [expected; 2]);
+        }
+        assert_eq!(p.voices[..2].iter().filter(|v| v.active).count(), 2);
+        assert_eq!(p.voices[0].born, 2);
+        assert_eq!(p.voices[1].born, 1);
+        assert!(!p.control(200, 17., false));
+        assert!(!p.control(200, 2., true));
+        assert!(p.control(201, 0., true));
+        for _ in 0..40 {
+            p.sample(1., true, 8000);
+        }
+        assert_eq!(p.sample(1., true, 8000), [0.; 2]);
+        assert!(p.control(200, 1., false));
+        assert!(p.control(201, 1., false));
+        p.load(SampleBuffer::from_wav(&data).unwrap());
+        assert_eq!(p.sample(0., false, 16000), [0.25; 2]);
+        assert_eq!(p.sample(0., false, 16000), [0.375; 2]);
     }
     #[test]
     fn strict_pcm_decode_and_bounded_chunks() {

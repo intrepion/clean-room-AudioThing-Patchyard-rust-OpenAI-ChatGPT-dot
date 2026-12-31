@@ -30,7 +30,7 @@ use crate::probe::{Impulse, Sweep};
 use crate::rack::{Cable, ModuleKind, NodeId, Rack, RackError};
 use crate::ramp::Ramp;
 use crate::reverb::Reverb;
-use crate::sample::{GraphRecorder, MAX_SAMPLE_FRAMES, Player, SampleBuffer};
+use crate::sample::{GraphRecorder, MAX_SAMPLE_FRAMES, Player, PolySample, SampleBuffer};
 use crate::sequencer::{ArpMode, Arpeggiator, Sequence, StepOrder, euclidean_mask};
 use crate::spring::Spring;
 use crate::transport::{Division, Transport, TransportPosition};
@@ -91,6 +91,7 @@ enum State {
     StereoBalance(StereoBalance),
     GraphRecorder(GraphRecorder),
     SamplePlayer(Player),
+    PolySample(Box<PolySample>),
     Mixer(Mixer),
     MonoSplit,
     MonoMerge,
@@ -344,6 +345,9 @@ impl RenderPlan {
                     }
                     ModuleKind::StereoMatrix => State::StereoMatrix(StereoMatrix::default()),
                     ModuleKind::StereoWidth => State::StereoWidth(Ramp::new(1.0)),
+                    ModuleKind::PolySample => {
+                        State::PolySample(Box::new(PolySample::new(sample_rate)))
+                    }
                     ModuleKind::SamplePlayer => State::SamplePlayer(Player::default()),
                     ModuleKind::Chorus => State::Chorus(Chorus::new(sample_rate)),
                     ModuleKind::Flanger => State::Flanger(Flanger::new(sample_rate)),
@@ -580,17 +584,24 @@ impl RenderPlan {
             .enumerate()
             .filter_map(|(i, step)| match &step.state {
                 State::SamplePlayer(p) if i != index => Some(p.frames()),
+                State::PolySample(p) if i != index => Some(p.frames()),
                 _ => None,
             })
             .sum();
         if other + buffer.frames() > MAX_SAMPLE_FRAMES {
             return false;
         }
-        let State::SamplePlayer(player) = &mut self.steps[index].state else {
-            return false;
-        };
-        player.load(buffer);
-        true
+        match &mut self.steps[index].state {
+            State::SamplePlayer(player) => {
+                player.load(buffer);
+                true
+            }
+            State::PolySample(player) => {
+                player.load(buffer);
+                true
+            }
+            _ => false,
+        }
     }
 
     /// Mid/side width: 0 mono, 1 original stereo, 2 widened.
@@ -996,6 +1007,15 @@ impl RenderPlan {
         };
         player.control(parameter, value)
     }
+    pub fn set_poly_sample_control(&mut self, id: NodeId, parameter: u32, value: f64) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        let State::PolySample(p) = &mut self.steps[i].state else {
+            return false;
+        };
+        p.control(parameter, value, false)
+    }
     /// Live automation ramps continuous controls for 5 ms. Initial patch setup can
     /// still use the immediate setters. Gain and mute already smooth the output.
     pub fn smooth_control(&mut self, id: NodeId, parameter: u32, value: f64) -> bool {
@@ -1020,6 +1040,7 @@ impl RenderPlan {
             (State::Oscillator(o), 20) => o.set_sub_octaves(value, Some(self.rate)),
             (State::Oscillator(o), 21) => o.set_reset_phase(value),
             (State::Oscillator(o), 22..=23) => o.set_unison(parameter, value, Some(self.rate)),
+            (State::PolySample(p), 201) => p.control(parameter, value, true),
             (State::StereoBalance(balance), 191..=193) => balance.control(parameter, value, true),
             (State::StereoMatrix(matrix), 24..=27) => {
                 matrix.control(parameter, value, Some(self.rate))
@@ -2013,6 +2034,11 @@ impl RenderPlan {
                 State::MidSideDecode => {
                     self.secondary[index] = inputs[0] - inputs[1];
                     inputs[0] + inputs[1]
+                }
+                State::PolySample(p) => {
+                    let [l, r] = p.sample(input, !step.sources.is_empty(), self.rate as u32);
+                    self.secondary[index] = r;
+                    l
                 }
                 State::SamplePlayer(player) => {
                     let [l, r] = player.sample(input, !step.sources.is_empty(), self.rate as u32);
