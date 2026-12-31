@@ -419,6 +419,18 @@ fn recent_module_control_dispatch_validates_native_plan_targets_and_live_policy(
             &[(344, -0.5, false), (345, 19., false)],
         ),
         (
+            Crusher,
+            RenderPlan::set_crusher_control,
+            &[
+                (409, 4., false),
+                (410, 3., false),
+                (411, 0.7, false),
+                (412, 1., false),
+                (413, 42., false),
+                (414, 0.5, false),
+            ],
+        ),
+        (
             StereoExciter,
             RenderPlan::set_stereo_exciter_control,
             &[

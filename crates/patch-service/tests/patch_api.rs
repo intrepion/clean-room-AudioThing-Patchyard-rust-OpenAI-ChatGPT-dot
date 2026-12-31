@@ -1035,3 +1035,28 @@ fn exciter_controls_require_binary_matching_and_bounded_harmonic_controls() {
         assert!(validate(&invalid.to_string()).is_err(), "{id}");
     }
 }
+
+#[test]
+fn crusher_controls_require_integral_bits_hold_and_seed() {
+    let mut base = patch("Reducer");
+    base["patch"]["nodes"][0]["code"] = json!(code(ModuleKind::Crusher));
+    base["patch"]["nodes"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("hz");
+    base["patch"]["nodes"][0]["controls"] =
+        json!({"409":8,"410":4,"411":1,"412":1,"413":42,"414":0.8});
+    assert!(validate(&base.to_string()).is_ok());
+    for (id, v) in [
+        ("409", 2.5),
+        ("410", 1.5),
+        ("411", 1.1),
+        ("412", 0.5),
+        ("413", 0.5),
+        ("414", 1.1),
+    ] {
+        let mut invalid = base.clone();
+        invalid["patch"]["nodes"][0]["controls"][id] = json!(v);
+        assert!(validate(&invalid.to_string()).is_err(), "{id}");
+    }
+}

@@ -2084,3 +2084,16 @@ test('harmonic exciter adds selected harmonics and preserves exact dry bypass wi
  assert.ok(Math.abs(dsp.patch_input_frame(.2,-.3)-.02)<1e-7);assert.ok(Math.abs(dsp.patch_right()+.03)<1e-7);
  assert.equal(dsp.patch_control(id,407,.5),0);assert.equal(dsp.patch_control_live(id,405,.1),0);
 });
+
+test('bit reducer preparation controls preserve exact holds and optional bounded error feedback',async()=>{
+ const {instance}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url))),dsp=instance.exports;
+ const modules=catalog(dsp),code=name=>modules.find(m=>m.name===name).code;
+ const patch={nodes:[{id:1,code:code('Stereo audio input')},{id:2,code:code('Sample / bit reducer'),controls:{409:3,410:3,411:1,412:0,413:1,414:0}},{id:3,code:code('Stereo monitor')}],cables:[{from:1,out:0,to:2,in:0},{from:2,out:0,to:3,in:0}]};
+ const ids=compilePatch(dsp,patch,48000);dsp.patch_level(.1);for(let i=0;i<8193;i++)dsp.patch_input_frame(0,0);
+ const id=ids.get(2);
+ for(const [x,want] of [[.2,1/3],[1,1/3],[-1,1/3],[-.6,-2/3],[0,-2/3],[0,-2/3]])assert.ok(Math.abs(dsp.patch_input_frame(x,0)-want*.1)<1e-7);
+ assert.equal(dsp.patch_control(id,410,1),1);assert.equal(dsp.patch_control(id,414,1),1);
+ let sum=0;for(let i=0;i<1000;i++)sum+=dsp.patch_input_frame(.2,0);
+ assert.ok(Math.abs(sum/1000-.02)<1e-6);
+ assert.equal(dsp.patch_control(id,412,.5),0);assert.equal(dsp.patch_control(id,413,.5),0);assert.equal(dsp.patch_control_live(id,414,.5),0);
+});

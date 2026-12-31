@@ -1605,6 +1605,15 @@ impl RenderPlan {
         shaper.configure(drive, mix)
     }
 
+    pub fn set_crusher_control(&mut self, id: NodeId, parameter: u32, value: f64) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        let State::Crusher(c) = &mut self.steps[i].state else {
+            return false;
+        };
+        c.control(parameter, value)
+    }
     pub fn set_crusher(&mut self, id: NodeId, bits: u8, period: u16, mix: f64) -> bool {
         let Some(&i) = self.index.get(&id) else {
             return false;

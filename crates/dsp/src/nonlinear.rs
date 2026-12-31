@@ -541,20 +541,30 @@ mod tests {
 
 #[derive(Debug, Clone)]
 pub(crate) struct Crusher {
+    bits: u8,
     levels: f64,
     period: u16,
     remaining: u16,
     held: f64,
     mix: f64,
+    dither: bool,
+    noise: crate::noise::Noise,
+    feedback: f64,
+    error: f64,
 }
 impl Default for Crusher {
     fn default() -> Self {
         Self {
+            bits: 8,
             levels: 127.0,
             period: 4,
             remaining: 0,
             held: 0.0,
             mix: 1.0,
+            dither: false,
+            noise: crate::noise::Noise::new(1),
+            feedback: 0.,
+            error: 0.,
         }
     }
 }
@@ -567,16 +577,65 @@ impl Crusher {
         {
             return false;
         }
+        self.bits = bits;
         self.levels = f64::from((1u32 << (bits - 1)) - 1);
+        self.error = 0.;
         self.period = period;
         self.remaining = 0;
         self.mix = mix;
         true
     }
+    pub(crate) fn control(&mut self, id: u32, value: f64) -> bool {
+        match id {
+            409 if (2. ..=24.).contains(&value) && value.fract() == 0. => {
+                self.configure(value as u8, self.period, self.mix)
+            }
+            410 if (1. ..=1024.).contains(&value) && value.fract() == 0. => {
+                self.configure(self.bits, value as u16, self.mix)
+            }
+            411 if (0. ..=1.).contains(&value) => self.configure(self.bits, self.period, value),
+            412 if value == 0. || value == 1. => {
+                self.dither = value == 1.;
+                self.error = 0.;
+                self.remaining = 0;
+                true
+            }
+            413 if (0. ..=65535.).contains(&value) && value.fract() == 0. => {
+                self.noise = crate::noise::Noise::new(value as u64);
+                self.error = 0.;
+                self.remaining = 0;
+                true
+            }
+            414 if (0. ..=1.).contains(&value) => {
+                self.feedback = value;
+                self.error = 0.;
+                self.remaining = 0;
+                true
+            }
+            _ => false,
+        }
+    }
     pub(crate) fn sample(&mut self, input: f64) -> f64 {
         let dry = input.clamp(-16.0, 16.0);
         if self.remaining == 0 {
-            self.held = (dry.clamp(-1.0, 1.0) * self.levels).round() / self.levels;
+            // TPDF dither in units of one quantization step. The optional
+            // previous residual cannot exceed half a step, even on overload.
+            if !self.dither && self.feedback == 0. {
+                self.held = (dry.clamp(-1.0, 1.0) * self.levels).round() / self.levels;
+                self.error = 0.;
+            } else {
+                let noise = if self.dither {
+                    (self.noise.sample() + self.noise.sample()) * 0.5
+                } else {
+                    0.
+                };
+                let quantizer =
+                    (dry.clamp(-1., 1.) * self.levels + self.feedback * self.error + noise)
+                        .clamp(-self.levels, self.levels);
+                let code = quantizer.round();
+                self.error = (quantizer - code).clamp(-0.5, 0.5);
+                self.held = code / self.levels;
+            }
             self.remaining = self.period;
         }
         self.remaining -= 1;
@@ -586,6 +645,81 @@ impl Crusher {
 #[cfg(test)]
 mod crusher_tests {
     use super::*;
+    #[test]
+    fn disabled_dither_feedback_retains_legacy_bit_pattern_including_signed_zero() {
+        let mut c = Crusher::default();
+        assert!(c.configure(8, 1, 1.));
+        for x in [-0.0_f64, -1e-12, 0., 1e-12, -0.5, 1.0, -2.] {
+            let dry = x.clamp(-16., 16.);
+            let legacy = dry * 0. + (dry.clamp(-1., 1.) * 127.).round() / 127.;
+            assert_eq!(c.sample(x).to_bits(), legacy.to_bits());
+        }
+    }
+    #[test]
+    fn optional_tpdf_seed_is_reproducible_and_drawn_only_on_hold_updates() {
+        let mut a = Crusher::default();
+        assert!(a.configure(4, 3, 1.));
+        assert!(a.control(412, 1.));
+        assert!(a.control(413, 42.));
+        let mut b = a.clone();
+        let mut c = a.clone();
+        assert!(c.control(413, 43.));
+        let mut sum = 0.;
+        let mut differences = 0;
+        let mut nonzero = 0;
+        for _ in 0..16000 {
+            let x = a.sample(0.);
+            let y = b.sample(0.);
+            let z = c.sample(0.);
+            assert_eq!(x, y);
+            differences += usize::from(x != z);
+            nonzero += usize::from(x != 0.);
+            sum += x;
+            assert!(x.abs() <= 1. / 7.);
+            for _ in 0..2 {
+                assert_eq!(a.sample(1.), x);
+                assert_eq!(b.sample(-1.), y);
+                assert_eq!(c.sample(0.), z);
+            }
+        }
+        assert!(differences > 1000 && nonzero > 1000 && sum.abs() / 16000. < 0.002);
+        assert!(a.control(412, 0.));
+        assert_eq!(a.sample(0.), 0.);
+    }
+    #[test]
+    fn error_feedback_reduces_dc_quantization_bias_and_never_accumulates_overload() {
+        let mut c = Crusher::default();
+        assert!(c.configure(3, 1, 1.));
+        let mut raw = c.clone();
+        assert!(c.control(414, 1.));
+        let mut sum = 0.;
+        let mut raw_sum = 0.;
+        for _ in 0..1000 {
+            sum += c.sample(0.2);
+            raw_sum += raw.sample(0.2);
+            assert!(c.error.abs() <= 0.5);
+        }
+        assert!((sum / 1000. - 0.2).abs() < 1e-6);
+        assert!((raw_sum / 1000. - 0.2).abs() > 0.1);
+        for _ in 0..1000 {
+            assert_eq!(c.sample(100.), 1.);
+            assert_eq!(c.sample(-100.), -1.);
+        }
+        for (id, v) in [
+            (409, 2.5),
+            (410, 0.),
+            (411, 1.1),
+            (412, 0.5),
+            (413, 65536.),
+            (414, 1.1),
+            (999, 1.),
+        ] {
+            assert!(!c.control(id, v));
+            assert!(!c.control(id, f64::NAN));
+        }
+        assert!(c.control(411, 0.));
+        assert_eq!(c.sample(0.123), 0.123);
+    }
     #[test]
     fn exact_hold_steps_and_signed_quantization() {
         let mut c = Crusher::default();

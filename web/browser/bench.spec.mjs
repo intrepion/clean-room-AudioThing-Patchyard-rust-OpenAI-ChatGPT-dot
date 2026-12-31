@@ -1305,3 +1305,20 @@ test('harmonic exciter level matching and wet mix survive a silent patch roundtr
  await page.getByRole('button',{name:'Import patch'}).click();await expect(page.locator('#file-status')).toContainText('Patch imported');
  await expect(page.getByRole('checkbox',{name:'Stereo harmonic exciter match wet level'})).not.toBeChecked();await expect(page.locator('#status')).toHaveText('Silent');
 });
+
+test('bit reducer optional seeded dither and error feedback roundtrip without playback',async({page})=>{
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Silent');
+ await page.getByRole('searchbox',{name:'Search modules'}).fill('Sample / bit reducer');
+ await page.getByRole('button',{name:'Add Sample / bit reducer',exact:true}).click();
+ await page.getByRole('checkbox',{name:'Sample / bit reducer enable triangular dither'}).check();
+ await page.getByRole('slider',{name:'Sample / bit reducer dither seed'}).fill('42');
+ await page.getByRole('slider',{name:'Sample / bit reducer error feedback'}).fill('.8');
+ await page.locator('#patch-file summary').click();
+ const downloaded=page.waitForEvent('download');await page.getByRole('button',{name:'Download patch'}).click();
+ const file=await downloaded,stream=await file.createReadStream();let data='';for await(const c of stream)data+=c.toString();
+ expect(JSON.parse(data).patch.nodes.find(n=>n.id===3).controls).toMatchObject({412:1,413:42,414:.8});
+ await page.getByRole('checkbox',{name:'Sample / bit reducer enable triangular dither'}).uncheck();
+ await page.getByLabel('Choose patch file').setInputFiles({name:'crusher.json',mimeType:'application/json',buffer:Buffer.from(data)});
+ await page.getByRole('button',{name:'Import patch'}).click();await expect(page.locator('#file-status')).toContainText('Patch imported');
+ await expect(page.getByRole('checkbox',{name:'Sample / bit reducer enable triangular dither'})).toBeChecked();await expect(page.locator('#status')).toHaveText('Silent');
+});
