@@ -1,0 +1,153 @@
+//! Bounded Scala .scl interval text parser. No filesystem or external scale catalog.
+//! Supports positive, strictly ascending ratio/integer/cents intervals and an explicit period.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TuningError {
+    TooLarge,
+    MissingDescription,
+    InvalidCount,
+    InvalidInterval,
+    InvalidOrder,
+    ExtraInterval,
+}
+#[derive(Debug, Clone)]
+pub struct Tuning {
+    degrees: [f64; 128],
+    count: usize,
+    period: f64,
+}
+impl Default for Tuning {
+    fn default() -> Self {
+        let mut degrees = [0.0; 128];
+        for (i, v) in degrees[..12].iter_mut().enumerate() {
+            *v = i as f64 / 12.0;
+        }
+        Self {
+            degrees,
+            count: 12,
+            period: 1.0,
+        }
+    }
+}
+impl Tuning {
+    pub fn parse_scala(text: &str) -> Result<Self, TuningError> {
+        if text.len() > 65536 {
+            return Err(TuningError::TooLarge);
+        }
+        let mut lines = text
+            .lines()
+            .map(|line| line.split('!').next().unwrap_or("").trim())
+            .filter(|line| !line.is_empty());
+        lines.next().ok_or(TuningError::MissingDescription)?;
+        let count = lines
+            .next()
+            .and_then(|line| line.parse::<usize>().ok())
+            .filter(|n| (1..=128).contains(n))
+            .ok_or(TuningError::InvalidCount)?;
+        let mut degrees = [0.0; 128];
+        let mut previous = 0.0;
+        for slot in degrees[1..count]
+            .iter_mut()
+            .map(Some)
+            .chain(std::iter::once(None))
+        {
+            let token = lines
+                .next()
+                .and_then(|line| line.split_whitespace().next())
+                .ok_or(TuningError::InvalidInterval)?;
+            let value = if token.contains('.') {
+                token
+                    .parse::<f64>()
+                    .map_err(|_| TuningError::InvalidInterval)?
+                    / 1200.0
+            } else {
+                let (a, b) = token.split_once('/').unwrap_or((token, "1"));
+                let a = a
+                    .parse::<u64>()
+                    .ok()
+                    .filter(|&v| v > 0)
+                    .ok_or(TuningError::InvalidInterval)?;
+                let b = b
+                    .parse::<u64>()
+                    .ok()
+                    .filter(|&v| v > 0)
+                    .ok_or(TuningError::InvalidInterval)?;
+                (a as f64 / b as f64).log2()
+            };
+            if !value.is_finite() || !(0.0..=4.0).contains(&value) {
+                return Err(TuningError::InvalidInterval);
+            }
+            if value <= previous {
+                return Err(TuningError::InvalidOrder);
+            }
+            if let Some(slot) = slot {
+                *slot = value;
+            }
+            previous = value;
+        }
+        if lines.next().is_some() {
+            return Err(TuningError::ExtraInterval);
+        }
+        Ok(Self {
+            degrees,
+            count,
+            period: previous,
+        })
+    }
+    pub fn degrees(&self) -> usize {
+        self.count
+    }
+    /// A4 (MIDI 69) is the reference degree with 440 Hz; integer periods repeat above and below.
+    pub fn octave_cv(&self, note: u8) -> Option<f64> {
+        if note >= 128 {
+            return None;
+        }
+        let offset = i32::from(note) - 69;
+        let count = self.count as i32;
+        Some(
+            f64::from(offset.div_euclid(count)) * self.period
+                + self.degrees[offset.rem_euclid(count) as usize],
+        )
+    }
+    pub fn frequency(&self, note: u8) -> Option<f64> {
+        self.octave_cv(note)
+            .map(|cv| 440.0 * cv.exp2())
+            .filter(|x| x.is_finite())
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn mixed_ratio_cents_and_negative_degrees() {
+        let text = "! original synthetic fixture\nTest three degrees\n3\n200.0 ! cents comment\n3/2 ratio\n2\n";
+        let tuning = Tuning::parse_scala(text).unwrap();
+        assert_eq!(tuning.degrees(), 3);
+        assert_eq!(tuning.frequency(69), Some(440.0));
+        assert!((tuning.frequency(70).unwrap() - 440.0 * 2.0_f64.powf(1.0 / 6.0)).abs() < 1e-10);
+        assert!((tuning.frequency(71).unwrap() - 660.0).abs() < 1e-10);
+        assert_eq!(tuning.frequency(72), Some(880.0));
+        assert_eq!(tuning.frequency(66), Some(220.0));
+        assert!((tuning.frequency(68).unwrap() - 330.0).abs() < 1e-10);
+    }
+    #[test]
+    fn invalid_scale_is_rejected_and_default_is_equal_temperament() {
+        for input in [
+            "",
+            "desc\n0",
+            "desc\n129",
+            "desc\n2\n3/2\n",
+            "desc\n1\n0/1",
+            "desc\n1\n2/0",
+            "desc\n2\n2\n3/2",
+            "desc\n1\nNaN.0",
+            "desc\n1\n2\n3/2",
+        ] {
+            assert!(Tuning::parse_scala(input).is_err());
+        }
+        let t = Tuning::default();
+        assert_eq!(t.frequency(69), Some(440.0));
+        assert_eq!(t.frequency(57), Some(220.0));
+        assert_eq!(t.frequency(81), Some(880.0));
+        assert_eq!(t.frequency(128), None);
+    }
+}

@@ -1,4 +1,5 @@
 //! Host-independent MIDI events. This module never opens devices or sends external messages.
+use crate::tuning::Tuning;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct NoteId {
     pub channel: u8,
@@ -89,6 +90,7 @@ pub(crate) struct MidiMono {
     pitch: f64,
     bend: u16,
     bend_range: f64,
+    tuning: Tuning,
 }
 impl Default for MidiMono {
     fn default() -> Self {
@@ -99,10 +101,20 @@ impl Default for MidiMono {
             pitch: 0.0,
             bend: 8192,
             bend_range: 2.0,
+            tuning: Tuning::default(),
         }
     }
 }
 impl MidiMono {
+    pub(crate) fn set_tuning(&mut self, tuning: Tuning) {
+        self.tuning = tuning;
+        if self.len > 0 {
+            self.pitch = self
+                .tuning
+                .octave_cv(self.held[self.len - 1])
+                .unwrap_or(0.0);
+        }
+    }
     pub(crate) fn set_channel(&mut self, channel: u8) -> bool {
         if channel >= 16 {
             return false;
@@ -147,11 +159,10 @@ impl MidiMono {
             self.len += 1;
         }
         if self.len > 0 {
-            self.pitch = NoteId {
-                channel: self.channel,
-                note: self.held[self.len - 1],
-            }
-            .octave_cv();
+            self.pitch = self
+                .tuning
+                .octave_cv(self.held[self.len - 1])
+                .unwrap_or(0.0);
         }
         true
     }
@@ -336,6 +347,7 @@ pub(crate) struct PolySynth {
     bend_range: [f64; 16],
     zone: MpeZone,
     timbre: [u8; 16],
+    tuning: Tuning,
     age: u64,
 }
 impl PolySynth {
@@ -354,7 +366,16 @@ impl PolySynth {
             bend_range: [2.0; 16],
             zone: MpeZone::Off,
             timbre: [0; 16],
+            tuning: Tuning::default(),
             age: 0,
+        }
+    }
+    pub(crate) fn set_tuning(&mut self, tuning: Tuning) {
+        self.tuning = tuning;
+        for v in &mut self.voices[..self.limit] {
+            if let Some(key) = v.key {
+                v.frequency = self.tuning.frequency(key.note).unwrap_or(0.0);
+            }
         }
     }
     pub(crate) fn set_mpe_zone(&mut self, zone: MpeZone) -> bool {
@@ -468,7 +489,7 @@ impl PolySynth {
                 self.voices[i] = PolyVoice {
                     key: Some(key),
                     phase: 0.0,
-                    frequency: 440.0 * key.octave_cv().exp2(),
+                    frequency: self.tuning.frequency(key.note).unwrap_or(0.0),
                     modulation: VoiceModulation::default(),
                     lfo_phase: 0.0,
                     velocity,
@@ -821,6 +842,32 @@ mod poly_tests {
         assert!(!p.set_mpe_zone(MpeZone::Lower(0)));
         assert!(p.event(on(13, 69)));
         assert!(!p.event(on(12, 69)));
+    }
+
+    #[test]
+    fn scala_tuning_changes_active_voice_frequency_without_resetting_phase() {
+        let mut p = PolySynth::new(48000);
+        p.set_count(1);
+        p.event(on(0, 70));
+        p.sample();
+        let phase = p.voices[0].phase;
+        let tuning = Tuning::parse_scala(
+            "Testing two degrees
+2
+3/2
+2
+",
+        )
+        .unwrap();
+        p.set_tuning(tuning.clone());
+        assert_eq!(p.voices[0].phase, phase);
+        assert!((p.voices[0].frequency - 660.0).abs() < 1e-10);
+        p.sample();
+        assert!((p.voices[0].phase - phase - 660.0 / 48000.0).abs() < 1e-12);
+        let mut mono = MidiMono::default();
+        mono.event(on(0, 70));
+        mono.set_tuning(tuning);
+        assert!((mono.sample()[0] - 1.5_f64.log2()).abs() < 1e-12);
     }
 
     #[test]

@@ -18,6 +18,7 @@ use crate::rack::{ModuleKind, NodeId, Rack, RackError};
 use crate::reverb::Reverb;
 use crate::sequencer::{ArpMode, Arpeggiator, Sequence, StepOrder, euclidean_mask};
 use crate::transport::{Division, Transport, TransportPosition};
+use crate::tuning::Tuning;
 use crate::utility::{DcBlock, MathMode};
 use std::collections::BTreeMap;
 
@@ -75,7 +76,7 @@ enum State {
     StepGate(Box<Sequence>),
     PitchSequence(Box<Sequence>),
     Arpeggiator(Arpeggiator),
-    MidiMono(MidiMono),
+    MidiMono(Box<MidiMono>),
     PolySynth(Box<PolySynth>),
 }
 
@@ -195,7 +196,7 @@ impl RenderPlan {
                     ModuleKind::StepGate => State::StepGate(Box::default()),
                     ModuleKind::PitchSequence => State::PitchSequence(Box::default()),
                     ModuleKind::Arpeggiator => State::Arpeggiator(Arpeggiator::default()),
-                    ModuleKind::MidiMono => State::MidiMono(MidiMono::default()),
+                    ModuleKind::MidiMono => State::MidiMono(Box::default()),
                     ModuleKind::PolySynth => {
                         State::PolySynth(Box::new(PolySynth::new(sample_rate)))
                     }
@@ -870,6 +871,23 @@ impl RenderPlan {
             return false;
         };
         poly.set_mpe_zone(zone)
+    }
+
+    pub fn set_midi_tuning(&mut self, id: NodeId, tuning: Tuning) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        match &mut self.steps[i].state {
+            State::MidiMono(m) => {
+                m.set_tuning(tuning);
+                true
+            }
+            State::PolySynth(p) => {
+                p.set_tuning(tuning);
+                true
+            }
+            _ => false,
+        }
     }
 
     pub fn set_noise_seed(&mut self, id: NodeId, seed: u64) -> bool {

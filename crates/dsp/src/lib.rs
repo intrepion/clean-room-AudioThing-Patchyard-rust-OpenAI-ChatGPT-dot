@@ -20,6 +20,7 @@ pub mod rack;
 mod reverb;
 pub mod sequencer;
 pub mod transport;
+pub mod tuning;
 pub mod utility;
 
 /// A bounded, phase-continuous test oscillator with smoothed output gain.
