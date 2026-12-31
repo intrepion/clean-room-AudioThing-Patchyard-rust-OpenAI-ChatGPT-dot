@@ -426,7 +426,7 @@ The first 128 milestones remain an internal checkpoint. Use documented capabilit
 - [x] v0.412.0 — explicit preserve or omit assignment paste policy with fresh IDs and bounded slots
 - [x] v0.413.0 — atomic validated macro mapping endpoint and response editing
 - [x] v0.414.0 — one-lane selected automation time transformation with exact compiled frames
-- [ ] v0.415.0 — explicit selected automation region duplication and collision rejection
+- [x] v0.415.0 — explicit selected automation region duplication and collision rejection
 - [ ] v0.416.0 — integrated editor reliability, performance, and previous-version offline migration
 
 

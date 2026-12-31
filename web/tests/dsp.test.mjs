@@ -3477,7 +3477,7 @@ test('macro mapping edit preserves owner and validates both endpoints before cha
  assert.ok(editMapping(model,modules,0,1,2,{from:0,to:1}));assert.equal(Object.hasOwn(model.macros[0].mappings[0],'curve'),false);
 });
 
-import {transformPoints} from '../public/automation.js';
+import {transformPoints,duplicatePoints} from '../public/automation.js';
 test('automation time transform quantizes in one lane and rejects any collision atomically',()=>{
  const model={macros:Array.from({length:4},()=>({value:0,mappings:[]})),automation:[{slot:0,seconds:1,value:.2},{slot:1,seconds:1,value:.8},{slot:0,seconds:2,value:.4},{slot:0,seconds:5,value:1}]};
  const before=JSON.stringify(model);
@@ -3489,4 +3489,12 @@ test('automation time transform quantizes in one lane and rejects any collision 
  assert.deepEqual(transformPoints(model,['0:1','0:2'],2,.1234567),['0:1.123457','0:3.123457']);
  assert.deepEqual(model.automation.map(p=>[p.slot,p.seconds,p.value]),[[1,1,.8],[0,1.123457,.2],[0,3.123457,.4],[0,5,1]]);
  assert.deepEqual(compileAutomation(model,[],48000).map(e=>e.frame),[48000,53926,149926,240000]);
+});
+
+test('automation region duplication retains original values and rejects collisions and capacity',()=>{
+ const model={macros:Array.from({length:4},()=>({value:0,mappings:[]})),automation:[{slot:0,seconds:1,value:.2},{slot:1,seconds:1,value:.8},{slot:0,seconds:2,value:.4}]},before=JSON.stringify(model);
+ for(const keys of [null,[],['0:1','0:1'],['0:1','1:1'],['missing'],Array(129).fill('0:1')])assert.equal(duplicatePoints(model,keys,3),null);
+ for(const offset of [0,NaN,601,1,-2])assert.equal(duplicatePoints(model,['0:1','0:2'],offset),null);assert.equal(JSON.stringify(model),before);
+ assert.deepEqual(duplicatePoints(model,['0:1','0:2'],2.25),['0:3.25','0:4.25']);assert.deepEqual(model.automation.map(p=>[p.slot,p.seconds,p.value]),[[0,1,.2],[1,1,.8],[0,2,.4],[0,3.25,.2],[0,4.25,.4]]);
+ const full={...model,automation:Array.from({length:128},(_,i)=>({slot:0,seconds:i,value:.5}))};assert.equal(duplicatePoints(full,['0:1'],200),null);
 });

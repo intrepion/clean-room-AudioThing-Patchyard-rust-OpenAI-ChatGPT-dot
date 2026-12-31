@@ -56,3 +56,16 @@ export function transformPoints(model,keys,scale,offset){
  }
  draft.sort((a,b)=>a.seconds-b.seconds||a.slot-b.slot);model.automation=draft;return newKeys;
 }
+
+export function duplicatePoints(model,keys,offset){
+ if(!Array.isArray(keys)||!keys.length||keys.length>MAX_POINTS||!Number.isFinite(offset)||offset===0||Math.abs(offset)>600)return null;
+ const points=model.automation??[],selected=new Set(keys),picked=points.filter(p=>selected.has(pointKey(p)));
+ if(selected.size!==keys.length||picked.length!==keys.length||points.length+picked.length>MAX_POINTS||picked.some(p=>p.slot!==picked[0].slot))return null;
+ const seen=new Set(points.map(pointKey)),copies=[];
+ for(const p of picked){
+  const q={...p,seconds:Math.round((p.seconds+offset)*1e6)/1e6},key=pointKey(q);
+  if(!validPoint(model,q)||seen.has(key))return null;
+  seen.add(key);copies.push(q);
+ }
+ model.automation=[...points,...copies].sort((a,b)=>a.seconds-b.seconds||a.slot-b.slot);return copies.map(pointKey);
+}

@@ -2671,3 +2671,11 @@ test('automation multi-point time transform preserves values and supports one un
  await expect(page.locator('#automation-points')).toContainText('Macro 1 at 1.5 s → 50%');await expect(page.locator('#automation-points')).toContainText('Macro 1 at 3.5 s → 50%');
  await page.getByRole('button',{name:'Undo',exact:true}).click();await expect(page.locator('#automation-points')).toContainText('Macro 1 at 1 s → 50%');await expect(page.locator('#automation-points')).toContainText('Macro 1 at 2 s → 50%');await expect(page.locator('#status')).toHaveText('Silent');
 });
+
+test('automation region duplicate retains original points and rejects occupied destination',async({page})=>{
+ await page.goto('./');await page.locator('#macros > summary').click();for(const t of ['1','2']){await page.getByLabel('Time (seconds)',{exact:true}).fill(t);await page.getByRole('button',{name:'Add automation point',exact:true}).click();}
+ await page.getByRole('checkbox',{name:'Include point Macro 1 at 1 s',exact:true}).check();await page.getByRole('checkbox',{name:'Include point Macro 1 at 2 s',exact:true}).check();
+ await page.getByLabel('Time offset (seconds)',{exact:true}).fill('1');await page.getByRole('button',{name:'Duplicate selected at offset'}).click();await expect(page.locator('#automation-status')).toContainText('rejected');await expect(page.locator('#automation-points li')).toHaveCount(2);
+ await page.getByLabel('Time offset (seconds)',{exact:true}).fill('3');await page.getByRole('button',{name:'Duplicate selected at offset'}).click();await expect(page.locator('#automation-points li')).toHaveCount(4);await expect(page.locator('#automation-points')).toContainText('Macro 1 at 4 s → 50%');
+ await page.getByRole('button',{name:'Undo',exact:true}).click();await expect(page.locator('#automation-points li')).toHaveCount(2);await expect(page.locator('#status')).toHaveText('Silent');
+});
