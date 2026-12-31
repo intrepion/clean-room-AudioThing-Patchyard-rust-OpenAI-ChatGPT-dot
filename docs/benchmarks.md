@@ -300,3 +300,14 @@ Repeated v0.416 large-rack workload (Omarchy ARM64, disposable muted Chromium):
 
 - 128 nodes/512 cables: 24 rows, 4080 cable-list descendants, 149.9 ms single import, query p50/p95/p99 45.800/50.000/77.000 ms.
 - 256 nodes/1024 cables: 24 rows, 4080 cable-list descendants, 247.2 ms single import, query p50/p95/p99 46.400/52.200/63.800 ms.
+
+### Bounded MIDI parsing and dense event dispatch
+Run `cargo run --locked --release -p signalweft-dsp --example midi_timing_bench` serially on an otherwise idle host. The 16-track synthetic controller-only file carries 3,825 supported packets, with exact PPQ conversion measured over 512 iterations after 64 warmups. The mono and polyphonic workloads exercise 128 timestamped numerical events in a 128-frame block at 48/96 kHz, including one isolated pitch, sustain, bend, release, and recovery; 4,096 measured iterations after 256 warmups. Plan preparation is outside the timed section. Exact deterministic arrays and checksums are checked without saving or playing a recording. Compare like-for-like p50/p95/p99/max and deadline fractions on the same host.
+
+Measured local v0.447 candidate on Omarchy ARM64 (serial release workload, not a dedicated host):
+
+- SMF parse and rational conversion, 0 Hz, 3825 packets: p50/p95/p99/max 0.0885/0.1122/0.1160/0.1284 ms; 512 iterations, checksum 153000000.
+- mono dense dispatch, 48000 Hz, 128 packets: p50/p95/p99/max 0.0060/0.0060/0.0097/0.0302 ms; 4096 iterations, checksum 7476180364936067840.
+- poly dense dispatch, 48000 Hz, 128 packets: p50/p95/p99/max 0.0082/0.0083/0.0140/0.0309 ms; 4096 iterations, checksum 10770183119795736832.
+- mono dense dispatch, 96000 Hz, 128 packets: p50/p95/p99/max 0.0059/0.0062/0.0113/0.0313 ms; 4096 iterations, checksum 11428942829789660928.
+- poly dense dispatch, 96000 Hz, 128 packets: p50/p95/p99/max 0.0081/0.0084/0.0139/0.0332 ms; 4096 iterations, checksum 6418137561260186624.

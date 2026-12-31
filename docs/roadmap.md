@@ -459,7 +459,7 @@ The first 128 milestones remain an internal checkpoint. Use documented capabilit
 - [x] v0.444.0 — explicit mapping of selected imported event lanes to existing MIDI nodes, clipped/capped time window and atomic undo, no silent cross-channel broadcast
 - [x] v0.445.0 — explicit local SMF export of caller-authored events, deterministic tick/tempo and note-off handling; no built-in musical sequences
 - [x] v0.446.0 — synthetic SMF parser/export roundtrip, independent header/delta/tempo fixtures, sample-accurate dispatch and migration
-- [ ] v0.447.0 — measured uninstrumented dense timestamped event/tuning/sustain workload, exact deterministic replay and bounded capacity, fix observed tail bottleneck only
+- [x] v0.447.0 — measured uninstrumented dense timestamped event/tuning/sustain workload, exact deterministic replay and bounded capacity, fix observed tail bottleneck only
 - [ ] v0.448.0 — integrated previous-offline upgrade, portable authored timeline/scale, MIDI note-state recovery, deterministic exact numerical replay, and full cross-layout acceptance
 
 ## Consolidated development through v0.512
