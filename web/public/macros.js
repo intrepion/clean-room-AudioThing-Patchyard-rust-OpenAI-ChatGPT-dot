@@ -16,11 +16,25 @@ export function macroResponse(value,curve='linear',invert=false){
  }
 }
 const validResponse=mapping=>(!Object.hasOwn(mapping,'curve')||MACRO_CURVES.includes(mapping.curve))&&(!Object.hasOwn(mapping,'invert')||typeof mapping.invert==='boolean');
+// Exactly one macro owner per target; a transfer is an explicit atomic edit.
+export function mappingOwner(model,id,parameter){
+ const slot=(model.macros??[]).findIndex(m=>m.mappings.some(e=>e.id===id&&e.parameter===parameter));
+ return slot<0?null:slot;
+}
+export function transferMapping(model,modules,target,id,parameter){
+ const owner=mappingOwner(model,id,parameter),destination=model.macros?.[target];
+ if(owner===null||owner===target||!Number.isInteger(target)||!destination||destination.mappings.length>=64)return false;
+ const original=model.macros[owner],index=original.mappings.findIndex(e=>e.id===id&&e.parameter===parameter),mapping=original.mappings[index];
+ const c=descriptor(model,modules,id,parameter);
+ if(!c||!validResponse(mapping)||![mapping.from,mapping.to].every(v=>Number.isFinite(v)&&v>=c.min&&v<=c.max))return false;
+ destination.mappings.push({...mapping});original.mappings.splice(index,1);
+ return true;
+}
 export function addMapping(model,modules,slot,mapping){
  const macro=model.macros?.[slot],{id,parameter,from,to}=mapping;
  const c=descriptor(model,modules,id,parameter);
  if(!macro||!c||!validResponse(mapping)||macro.mappings.length>=64||![from,to].every(v=>Number.isFinite(v)&&v>=c.min&&v<=c.max))return false;
- if(model.macros.some(m=>m.mappings.some(e=>e.id===id&&e.parameter===parameter)))return false;
+ if(mappingOwner(model,id,parameter)!==null)return false;
  macro.mappings.push({id,parameter,from,to,...(Object.hasOwn(mapping,'curve')?{curve:mapping.curve}:{}),...(Object.hasOwn(mapping,'invert')?{invert:mapping.invert}:{})});return true;
 }
 export function pruneMappings(model){

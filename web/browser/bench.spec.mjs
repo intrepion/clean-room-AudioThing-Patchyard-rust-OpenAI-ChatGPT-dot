@@ -1004,3 +1004,14 @@ test('macro response curve and inversion are authored together and drive the liv
  await page.locator('#macro-value').fill('.25');await expect(page.locator('#pitch')).toHaveValue('344');
  await expect(page.locator('#macro-mappings')).toContainText('ease-in · inverted');
 });
+
+test('macro ownership feedback prevents duplicate assignment and makes transfer explicit and reversible',async({page})=>{
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Silent');await page.locator('#macros summary').click();
+ const target=page.getByLabel('Target control',{exact:true}),slot=page.getByLabel('Macro',{exact:true}),add=page.getByRole('button',{name:'Add mapping',exact:true});
+ await target.selectOption({label:'Sine oscillator 1 Frequency'});await add.click();
+ await slot.selectOption('1');await expect(page.locator('#macro-owner')).toContainText('Owned by Macro 1');await expect(add).toBeDisabled();
+ await page.getByRole('button',{name:'Transfer existing mapping',exact:true}).click();
+ await expect(page.locator('#macro-mappings li')).toHaveCount(1);await expect(page.locator('#macro-status')).toContainText('Transferred mapping from Macro 1 to Macro 2');
+ await expect(page.locator('#macro-owner')).toContainText('Already owned by this macro');
+ await page.getByRole('button',{name:'Undo',exact:true}).click();await expect(page.locator('#macro-owner')).toContainText('Owned by Macro 1');
+});

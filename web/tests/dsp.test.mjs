@@ -1741,3 +1741,16 @@ test('macro curves and inversion share identical manual and sample-clock automat
  assert.deepEqual(decodePatch(encodePatch(m,meta),modules,validate).patch,m);
  for(const field of ['curve','invert']){const bad=JSON.parse(encodePatch(m,meta));bad.patch.macros[0].mappings[0][field]=null;assert.throws(()=>decodePatch(JSON.stringify(bad),modules,validate),/macro mapping/);}
 });
+
+import {mappingOwner,transferMapping} from '../public/macros.js';
+test('macro collisions expose the owner and transfer preserves the exact mapping without changing control values',async()=>{
+ const {instance}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url)));
+ const modules=catalog(instance.exports),m=newRack(modules);m.macros=newMacros();m.automation=[];
+ const mapping={id:1,parameter:0,from:440,to:220,curve:'smoothstep',invert:true};
+ assert.equal(mappingOwner(m,1,0),null);assert.ok(addMapping(m,modules,0,mapping));assert.equal(mappingOwner(m,1,0),0);
+ const before=structuredClone(m);assert.equal(transferMapping(m,modules,0,1,0),false);assert.equal(transferMapping(m,modules,9,1,0),false);assert.equal(transferMapping(m,modules,1,99,0),false);assert.deepEqual(m,before);
+ assert.ok(transferMapping(m,modules,2,1,0));assert.equal(mappingOwner(m,1,0),2);assert.deepEqual(m.macros[2].mappings,[mapping]);assert.deepEqual(m.macros[0].mappings,[]);assert.deepEqual(m.nodes,before.nodes);
+ assert.equal(addMapping(m,modules,1,mapping),false);
+ const full=structuredClone(m);full.macros[1].mappings=Array.from({length:64},(_,i)=>({id:10+i,parameter:0,from:40,to:100}));const saved=structuredClone(full);
+ assert.equal(transferMapping(full,modules,1,1,0),false);assert.deepEqual(full,saved);
+});

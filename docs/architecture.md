@@ -187,3 +187,7 @@ Two session snapshots can produce an explicitly applied, validated intermediate 
 ## Macro response curves (v0.220)
 
 Each mapping optionally stores a bounded response curve (linear, quadratic ease-in, quadratic ease-out, or smoothstep) and an independent inversion flag. The default remains linear and non-inverted for existing files. Response evaluation precedes range interpolation and existing control-step quantization; the same evaluator drives manual knobs and exact-frame automation. Strict browser and Rust service validation reject unknown curves and non-boolean inversion.
+
+## Macro ownership feedback (v0.221)
+
+The mapping editor reports whether a target is unassigned, owned by the selected macro, or owned by another macro. The add action is disabled for an occupied target. Explicit transfer moves the existing range, curve, and inversion to the selected macro in a single reversible action without changing the current control value; automated mappings take effect on the next playback. Capacity or invalid-target failures leave both owners unchanged.
