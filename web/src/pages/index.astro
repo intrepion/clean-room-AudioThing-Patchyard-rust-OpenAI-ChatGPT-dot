@@ -5,7 +5,7 @@ const base=import.meta.env.BASE_URL;
 <html lang="en">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Signalweft · Modular rack</title><link rel="icon" href={base+"icon.svg"}><link rel="manifest" href={base+"manifest.webmanifest"}></head>
 <body data-base={base}>
-<header><div class="brand">SIGNAL<span>WEFT</span><small> / MODULAR AUDIO</small></div><small>MODULAR AUDIO / 0.425.0</small></header>
+<header><div class="brand">SIGNAL<span>WEFT</span><small> / MODULAR AUDIO</small></div><small>MODULAR AUDIO / 0.426.0</small></header>
 <main>
 <div class="top"><div><div class="eyebrow">01 / PATCH WORKSPACE</div><h1>Modular rack</h1><p>Patch independent modules into a signal chain. Audio starts only when enabled.</p></div><div class="monitor"><label for="level">Monitor <output id="percent">25%</output></label><input id="level" type="range" min="0" max="100" value="25"><button id="toggle" disabled>Enable audio</button><span id="status" role="status">Loading engine…</span><label class="pair-toggle"><input id="live-graph-swap" type="checkbox"> Crossfade supported graph edits</label><small id="graph-swap-status" role="status">Graph edits stop monitoring by default.</small></div></div>
 <div class="workspace">
@@ -22,7 +22,7 @@ const search=by('search') as HTMLInputElement,level=by('level') as HTMLInputElem
 const library=by('library'),canvas=by('canvas'),status=by('status'),notice=by('notice');
 const {catalog,compilePatch,declaredPathLatency,alignmentHints,stereoAlignmentPairs,compareMonitorBuffering,encodeBufferingComparison,readDeclaredLatencySnapshot,validateTransport,validateMidiTimeline}=await import(/* @vite-ignore */ base+'rack-bridge.js');
 const {controlsFor,controlValue,editPatternBanks}=await import(/* @vite-ignore */ base+'module-controls.js');
-const {euclideanPreview}=await import(/* @vite-ignore */ base+'euclidean-preview.js');
+const {euclideanPreview,euclideanAccentPreview}=await import(/* @vite-ignore */ base+'euclidean-preview.js');
 const {previews}=await import(/* @vite-ignore */ base+'modulation-preview.js');
 const {graphSelection,kindSelection}=await import(/* @vite-ignore */ base+'rack-selection.js');
 const {alignAnchors,distributeAnchors,snapTranslation,keyboardMovementStep,previewDagLayout}=await import(/* @vite-ignore */ base+'rack-layout.js');
@@ -1601,8 +1601,8 @@ function render(){
   const preview=m.name==='Euclidean gate sequencer'?el('output'):undefined;
   const updateEuclidean=()=>{
    if(!preview)return;
-   const r=euclideanPreview(n.controls?.[725]??16,n.controls?.[726]??0,n.controls?.[727]??0);
-   preview.textContent=r?r.pulses+' of '+r.steps+' active · '+r.grid.map((on:boolean)=>on?'●':'○').join(''):'Invalid grid';
+   const r=euclideanAccentPreview(n.controls?.[725]??16,n.controls?.[726]??0,n.controls?.[727]??0,n.controls?.[729]??0,n.controls?.[730]??0);
+   preview.textContent=r?r.pulses+' of '+r.steps+' active · '+r.accents+' accented · '+r.grid.map((on:boolean,i:number)=>r.accentGrid[i]?'◆':on?'●':'○').join(''):'Invalid grid';
   };
   if(preview){preview.setAttribute('aria-label','Euclidean grid '+n.id);preview.style.cssText='display:block;overflow-wrap:anywhere;font-family:monospace';body.append(preview);updateEuclidean();}
   let controlBody=body;

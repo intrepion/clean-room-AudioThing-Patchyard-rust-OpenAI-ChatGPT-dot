@@ -2758,3 +2758,9 @@ test('Euclidean grid preview updates count and rotated cells without audible pre
  const before=await grid.textContent();await page.getByRole('slider',{name:'Euclidean gate sequencer rotation',exact:true}).fill('1');await expect(grid).not.toHaveText(before);
  await page.getByRole('slider',{name:'Euclidean gate sequencer pulses (clamped to steps)',exact:true}).fill('64');await expect(grid).toContainText('8 of 8 active');await expect(page.locator('#status')).toHaveText('Silent');
 });
+
+test('Euclidean accent count is a subset of active gates with separate output',async({page})=>{
+ await page.goto('./');await page.getByLabel('Search modules').fill('Euclidean gate sequencer');await page.getByRole('button',{name:'Add Euclidean gate sequencer',exact:true}).click();
+ await page.getByRole('slider',{name:'Euclidean gate sequencer pulses (clamped to steps)',exact:true}).fill('5');await page.getByRole('slider',{name:'Euclidean gate sequencer accents (clamped to active pulses)',exact:true}).fill('2');
+ await expect(page.getByLabel('Euclidean grid 3',{exact:true})).toContainText('2 accented');await expect(page.getByRole('button',{name:'Euclidean gate sequencer 3 output 2',exact:true})).toBeVisible();await expect(page.locator('#status')).toHaveText('Silent');
+});

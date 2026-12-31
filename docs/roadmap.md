@@ -438,7 +438,7 @@ The first 128 milestones remain an internal checkpoint. Use documented capabilit
 - [x] v0.423.0 — bar-length aware control counter with configurable pulses per phrase; explicit clock/reset inputs, independent beat/bar outputs
 - [x] v0.424.0 — bounded Euclidean pulse module using existing pure mask function, clock/reset, 1–64 steps and 0–steps pulses, exact count and rotation
 - [x] v0.425.0 — Euclidean rotation and step preview in rack, user-authored parameters and deterministic displayed mask; not a copied beat library
-- [ ] v0.426.0 — optional secondary Euclidean accent lane, shared clock/reset and independent accent mask, exact phase/polarity
+- [x] v0.426.0 — optional secondary Euclidean accent lane, shared clock/reset and independent accent mask, exact phase/polarity
 - [ ] v0.427.0 — MIDI CC64 sustain behavior in mono note/gate, separate physical held/deferred states, retrigger and pedal release, channel reset
 - [ ] v0.428.0 — polyphonic sustain behavior with per-channel deferred voice releases and deterministic stealing; actual MIDI parser/synthetic packet integration
 - [ ] v0.429.0 — distinguish channel All Notes Off and All Sound Off at MIDI input, bounded targeted cleanup and no cross-channel state corruption. Review existing special recovery behavior first

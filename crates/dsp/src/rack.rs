@@ -1365,7 +1365,7 @@ impl ModuleKind {
             Self::EuclideanGate => Descriptor {
                 name: "Euclidean gate sequencer",
                 inputs: 2,
-                outputs: 1,
+                outputs: 2,
             },
             Self::TransportBar => Descriptor {
                 name: "Transport bar counter",

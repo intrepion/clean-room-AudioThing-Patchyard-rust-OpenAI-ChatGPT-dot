@@ -3413,7 +3413,11 @@ impl RenderPlan {
                     self.secondary[index] = step;
                     gate
                 }
-                State::EuclideanGate(m) => m.sample(input, inputs[1], self.rate),
+                State::EuclideanGate(m) => {
+                    let [gate, accent] = m.sample_accent(input, inputs[1], self.rate);
+                    self.secondary[index] = accent;
+                    gate
+                }
                 State::BarCounter(b) => {
                     let [beat, bar] = b.sample(clock);
                     self.secondary[index] = bar;

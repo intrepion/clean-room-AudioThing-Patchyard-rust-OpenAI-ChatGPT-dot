@@ -483,6 +483,10 @@ pub(crate) struct EuclideanGate {
     rotation: usize,
     width: f64,
     mask: u64,
+    accents: usize,
+    accent_rotation: usize,
+    accent_mask: u64,
+    accent_active: bool,
     next: usize,
     remaining: u32,
     clock: Edge,
@@ -496,6 +500,10 @@ impl Default for EuclideanGate {
             rotation: 0,
             width: 0.05,
             mask: 0,
+            accents: 0,
+            accent_rotation: 0,
+            accent_mask: 0,
+            accent_active: false,
             next: 0,
             remaining: 0,
             clock: Edge::default(),
@@ -508,6 +516,22 @@ impl Default for EuclideanGate {
 impl EuclideanGate {
     fn configure(&mut self) {
         self.mask = euclidean_mask(self.steps, self.pulses.min(self.steps), self.rotation).unwrap();
+        let active = self.mask.count_ones() as usize;
+        self.accent_mask = 0;
+        self.accent_active = false;
+        if active > 0 {
+            let accents =
+                euclidean_mask(active, self.accents.min(active), self.accent_rotation).unwrap();
+            let mut ordinal = 0;
+            for i in 0..self.steps {
+                if self.mask & (1u64 << i) != 0 {
+                    if accents & (1u64 << ordinal) != 0 {
+                        self.accent_mask |= 1u64 << i;
+                    }
+                    ordinal += 1;
+                }
+            }
+        }
         self.next = 0;
         self.remaining = 0;
     }
@@ -523,17 +547,29 @@ impl EuclideanGate {
                 self.rotation = value as usize
             }
             728 if (0.00001..=1.).contains(&value) => self.width = value,
+            729 if (0.0..=64.).contains(&value) && value.fract() == 0. => {
+                self.accents = value as usize
+            }
+            730 if (0.0..=63.).contains(&value) && value.fract() == 0. => {
+                self.accent_rotation = value as usize
+            }
             _ => return false,
         }
         self.configure();
         true
     }
+    #[cfg(test)]
     pub(crate) fn sample(&mut self, clock: f64, reset: f64, rate: f64) -> f64 {
+        self.sample_accent(clock, reset, rate)[0]
+    }
+    pub(crate) fn sample_accent(&mut self, clock: f64, reset: f64, rate: f64) -> [f64; 2] {
         if self.reset.update(reset) {
             self.next = 0;
             self.remaining = 0;
+            self.accent_active = false;
         }
         if self.clock.update(clock) {
+            self.accent_active = self.accent_mask & (1u64 << self.next) != 0;
             self.remaining = if self.mask & (1u64 << self.next) != 0 {
                 (rate * self.width).round().max(1.) as u32
             } else {
@@ -543,9 +579,9 @@ impl EuclideanGate {
         }
         if self.remaining > 0 {
             self.remaining -= 1;
-            1.
+            [1., f64::from(self.accent_active)]
         } else {
-            0.
+            [0.; 2]
         }
     }
 }
@@ -574,5 +610,38 @@ mod euclidean_gate_tests {
         assert!(!e.control(725, 0.));
         assert!(!e.control(726, 65.));
         assert!(!e.control(727, 1.5));
+    }
+}
+
+#[cfg(test)]
+mod euclidean_accent_tests {
+    use super::*;
+    #[test]
+    fn accents_are_exact_subset_of_active_gates_and_do_not_change_main_mask() {
+        let mut a = EuclideanGate::default();
+        for (id, v) in [(725, 13.), (726, 5.), (727, 2.), (728, 0.000125)] {
+            assert!(a.control(id, v));
+        }
+        let mut b = a.clone();
+        assert!(b.control(729, 2.));
+        assert!(b.control(730, 1.));
+        assert_eq!(a.mask, b.mask);
+        assert_eq!(b.accent_mask.count_ones(), 2);
+        assert_eq!(b.accent_mask & !b.mask, 0);
+        let mut accents = 0;
+        for _ in 0..13 {
+            let [g, ac] = b.sample_accent(1., 0., 8000.);
+            assert_eq!(g, a.sample(1., 0., 8000.));
+            assert!(ac <= g);
+            accents += ac as usize;
+            b.sample_accent(0., 0., 8000.);
+            a.sample(0., 0., 8000.);
+        }
+        assert_eq!(accents, 2);
+        assert!(b.control(729, 64.));
+        assert_eq!(b.accent_mask, b.mask);
+        assert!(b.control(726, 0.));
+        assert_eq!(b.accent_mask, 0);
+        assert!(!b.control(730, 64.));
     }
 }
