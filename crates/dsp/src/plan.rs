@@ -289,6 +289,16 @@ impl RenderPlan {
         filter.set_cutoff(hz)
     }
 
+    pub fn set_filter_resonance(&mut self, id: NodeId, q: f64) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        let State::Filter(filter) = &mut self.steps[i].state else {
+            return false;
+        };
+        filter.set_resonance(q)
+    }
+
     pub fn set_noise_seed(&mut self, id: NodeId, seed: u64) -> bool {
         let Some(&i) = self.index.get(&id) else {
             return false;

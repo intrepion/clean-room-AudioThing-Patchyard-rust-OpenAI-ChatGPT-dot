@@ -28,7 +28,7 @@ One implementation branch, one PR only after v0.256. Each numbered item is a tes
 - [x] v0.24.0 — voltage-controlled amplifier
 - [x] v0.25.0 — low-pass filter
 - [x] v0.26.0 — high-pass and band-pass filters
-- [ ] v0.27.0 — resonance and stability
+- [x] v0.27.0 — resonance and stability
 - [ ] v0.28.0 — state-variable modulation
 - [ ] v0.29.0 — stereo channels
 - [ ] v0.30.0 — mixer and panning

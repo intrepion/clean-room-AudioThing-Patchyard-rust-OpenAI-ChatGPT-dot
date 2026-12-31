@@ -13,6 +13,7 @@ pub(crate) struct Filter {
     rate: f64,
     mode: FilterMode,
     cutoff: f64,
+    q: f64,
     a1: f64,
     a2: f64,
     a3: f64,
@@ -26,6 +27,7 @@ impl Filter {
             rate,
             mode,
             cutoff: 1000.0,
+            q: FRAC_1_SQRT_2,
             a1: 0.0,
             a2: 0.0,
             a3: 0.0,
@@ -37,7 +39,7 @@ impl Filter {
     }
     fn coefficients(&mut self) {
         let g = (PI * self.cutoff / self.rate).tan();
-        let k = 1.0 / FRAC_1_SQRT_2;
+        let k = 1.0 / self.q;
         self.a1 = 1.0 / (1.0 + g * (g + k));
         self.a2 = g * self.a1;
         self.a3 = g * self.a2;
@@ -50,18 +52,28 @@ impl Filter {
         self.coefficients();
         true
     }
+    pub(crate) fn set_resonance(&mut self, q: f64) -> bool {
+        if !q.is_finite() || !(0.5..=12.0).contains(&q) {
+            return false;
+        }
+        self.q = q;
+        self.coefficients();
+        true
+    }
+
     pub(crate) fn sample(&mut self, input: f64) -> f64 {
         let input = input.clamp(-16.0, 16.0);
         let v3 = input - self.s2;
         let v1 = self.a1 * self.s1 + self.a2 * v3;
         let v2 = self.s2 + self.a2 * self.s1 + self.a3 * v3;
-        self.s1 = 2.0 * v1 - self.s1;
-        self.s2 = 2.0 * v2 - self.s2;
+        self.s1 = (2.0 * v1 - self.s1).clamp(-64.0, 64.0);
+        self.s2 = (2.0 * v2 - self.s2).clamp(-64.0, 64.0);
         match self.mode {
             FilterMode::Low => v2,
-            FilterMode::High => input - v1 / FRAC_1_SQRT_2 - v2,
+            FilterMode::High => input - v1 / self.q - v2,
             FilterMode::Band => v1,
         }
+        .clamp(-16.0, 16.0)
     }
 }
 
@@ -93,6 +105,33 @@ mod tests {
         assert!(rms_at(100.0, FilterMode::Band) < 0.072);
         assert!((rms_at(1000.0, FilterMode::Band) - 0.5).abs() < 1e-5);
         assert!(rms_at(8000.0, FilterMode::Band) < 0.081);
+    }
+
+    #[test]
+    fn resonance_measured_at_center_and_bounded_under_extremes() {
+        let mut f = Filter::new(48000.0, FilterMode::Low);
+        assert!(f.set_resonance(4.0));
+        assert!(!f.set_resonance(12.1));
+        assert!(!f.set_resonance(f64::NAN));
+        let mut energy = 0.0;
+        for i in 0..48000 {
+            let x = f.sample((2.0 * PI * 1000.0 * f64::from(i) / 48000.0).sin());
+            if i >= 24000 {
+                energy += x * x;
+            }
+        }
+        assert!(((energy / 24000.0).sqrt() - 4.0 * FRAC_1_SQRT_2).abs() < 1e-6);
+        for rate in [8000.0, 44100.0, 48000.0, 192000.0, 384000.0] {
+            for mode in [FilterMode::Low, FilterMode::High, FilterMode::Band] {
+                let mut f = Filter::new(rate, mode);
+                for i in 0..2000 {
+                    assert!(f.set_cutoff(if i % 2 == 0 { 5.0 } else { rate * 0.45 }));
+                    assert!(f.set_resonance(if i % 3 == 0 { 0.5 } else { 12.0 }));
+                    let output = f.sample(if i % 2 == 0 { 100.0 } else { -100.0 });
+                    assert!(output.is_finite() && output.abs() <= 16.0);
+                }
+            }
+        }
     }
 
     #[test]
