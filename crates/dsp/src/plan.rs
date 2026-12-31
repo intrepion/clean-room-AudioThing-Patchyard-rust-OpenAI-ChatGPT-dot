@@ -725,6 +725,43 @@ impl RenderPlan {
         arp.configure(notes, octaves, mode, width)
     }
 
+    pub fn save_pattern(&mut self, id: NodeId, slot: usize) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        match &mut self.steps[i].state {
+            State::StepGate(s) | State::PitchSequence(s) => s.save(slot),
+            _ => false,
+        }
+    }
+    pub fn recall_pattern(&mut self, id: NodeId, slot: usize) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        match &mut self.steps[i].state {
+            State::StepGate(s) | State::PitchSequence(s) => s.recall(slot),
+            _ => false,
+        }
+    }
+    pub fn clear_pattern(&mut self, id: NodeId, slot: usize) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        match &mut self.steps[i].state {
+            State::StepGate(s) | State::PitchSequence(s) => s.clear(slot),
+            _ => false,
+        }
+    }
+    pub fn pattern_occupied(&self, id: NodeId, slot: usize) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        match &self.steps[i].state {
+            State::StepGate(s) | State::PitchSequence(s) => s.occupied(slot),
+            _ => false,
+        }
+    }
+
     pub fn set_noise_seed(&mut self, id: NodeId, seed: u64) -> bool {
         let Some(&i) = self.index.get(&id) else {
             return false;
@@ -2197,6 +2234,31 @@ mod tests {
             assert_eq!(plan.values[k], if (i / 1000) % 2 == 0 { 0.0 } else { 0.5 });
             assert_eq!(plan.secondary[k], f64::from(i % 1000 < 8));
         }
+    }
+
+    #[test]
+    fn pattern_slots_are_independent_per_module_and_preserve_gate_settings() {
+        let mut rack = Rack::default();
+        let c = rack.add(ModuleKind::Constant).unwrap();
+        let a = rack.add(ModuleKind::StepGate).unwrap();
+        let b = rack.add(ModuleKind::StepGate).unwrap();
+        connect(&mut rack, c, a);
+        connect(&mut rack, c, b);
+        let mut plan = RenderPlan::compile(&rack, 8000).unwrap();
+        plan.set_gate_pattern(a, 1, 1, 0.001);
+        plan.set_gate_pattern(b, 1, 0, 0.001);
+        assert!(plan.save_pattern(a, 0));
+        assert!(plan.save_pattern(b, 0));
+        plan.set_gate_pattern(a, 1, 0, 0.001);
+        assert!(plan.recall_pattern(a, 0));
+        assert!(plan.recall_pattern(b, 0));
+        plan.set_constant(c, 1.0);
+        plan.sample();
+        assert_eq!(plan.values[plan.index[&a]], 1.0);
+        assert_eq!(plan.values[plan.index[&b]], 0.0);
+        assert!(plan.clear_pattern(a, 0));
+        assert!(!plan.pattern_occupied(a, 0));
+        assert!(plan.pattern_occupied(b, 0));
     }
 
     #[test]

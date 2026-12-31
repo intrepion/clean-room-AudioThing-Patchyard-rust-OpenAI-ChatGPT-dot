@@ -18,8 +18,21 @@ fn bounded(state: &mut u64, bound: usize) -> usize {
     ((u128::from(draw(state)) * bound as u128) >> 64) as usize
 }
 
+pub const PATTERN_SLOTS: usize = 8;
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Pattern {
+    length: usize,
+    mask: u64,
+    width: f64,
+    pitches: [f64; MAX_STEPS],
+    probability: [u8; MAX_STEPS],
+    order: StepOrder,
+    seed: u64,
+}
+
 #[derive(Debug, Clone)]
 pub(crate) struct Sequence {
+    bank: [Option<Pattern>; PATTERN_SLOTS],
     length: usize,
     order: StepOrder,
     probability: [u8; MAX_STEPS],
@@ -37,6 +50,7 @@ pub(crate) struct Sequence {
 impl Default for Sequence {
     fn default() -> Self {
         Self {
+            bank: [None; PATTERN_SLOTS],
             length: 16,
             order: StepOrder::Forward,
             probability: [100; MAX_STEPS],
@@ -87,6 +101,44 @@ impl Sequence {
         let [gate, _] = self.sample(clock, reset, rate);
         [self.pitches[self.current], gate]
     }
+    pub(crate) fn save(&mut self, slot: usize) -> bool {
+        let Some(target) = self.bank.get_mut(slot) else {
+            return false;
+        };
+        *target = Some(Pattern {
+            length: self.length,
+            mask: self.mask,
+            width: self.width,
+            pitches: self.pitches,
+            probability: self.probability,
+            order: self.order,
+            seed: self.seed,
+        });
+        true
+    }
+    pub(crate) fn recall(&mut self, slot: usize) -> bool {
+        let Some(Some(pattern)) = self.bank.get(slot).copied() else {
+            return false;
+        };
+        self.length = pattern.length;
+        self.mask = pattern.mask;
+        self.width = pattern.width;
+        self.pitches = pattern.pitches;
+        self.probability = pattern.probability;
+        self.order = pattern.order;
+        self.seed = pattern.seed;
+        self.restart();
+        true
+    }
+    pub(crate) fn clear(&mut self, slot: usize) -> bool {
+        self.bank
+            .get_mut(slot)
+            .is_some_and(|value| value.take().is_some())
+    }
+    pub(crate) fn occupied(&self, slot: usize) -> bool {
+        self.bank.get(slot).is_some_and(Option::is_some)
+    }
+
     pub(crate) fn set_probability(&mut self, step: usize, percent: u8) -> bool {
         if step >= self.length || percent > 100 {
             return false;
@@ -181,6 +233,40 @@ mod tests {
         s.sample(0.0, 0.0, 8000.0);
         s.restart();
         assert_eq!(first, s.sample(1.0, 0.0, 8000.0));
+    }
+
+    #[test]
+    fn pattern_slots_capture_complete_independent_state_and_reset_on_recall() {
+        let mut s = Sequence::default();
+        assert!(!s.recall(0));
+        assert!(!s.save(8));
+        s.configure_pitch(&[-0.2, 0.0, 0.5], 0b101, 0.00025);
+        s.set_order(StepOrder::Random, 27);
+        s.set_probability(2, 40);
+        assert!(s.save(0));
+        assert!(s.occupied(0));
+        let mut reference = s.clone();
+        s.configure_pitch(&[1.0], 1, 0.001);
+        s.set_order(StepOrder::Forward, 0);
+        assert!(s.save(1));
+        assert!(s.recall(0));
+        assert_eq!(s.pitches, reference.pitches);
+        assert_eq!(s.probability, reference.probability);
+        for _ in 0..64 {
+            assert_eq!(
+                s.sample_pitch(1.0, 0.0, 8000.0),
+                reference.sample_pitch(1.0, 0.0, 8000.0)
+            );
+            s.sample_pitch(0.0, 0.0, 8000.0);
+            reference.sample_pitch(0.0, 0.0, 8000.0);
+        }
+        assert!(s.recall(1));
+        assert_eq!(s.sample_pitch(1.0, 0.0, 8000.0), [1.0, 1.0]);
+        assert!(s.clear(0));
+        assert!(!s.occupied(0));
+        assert!(!s.recall(0));
+        assert!(!s.clear(0));
+        assert!(s.occupied(1));
     }
 
     #[test]
