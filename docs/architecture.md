@@ -18,3 +18,13 @@ The reference is the publicly documented workflow of a modular instrument/effect
 ## Large rack topology transaction
 
 The browser and local patch validator build the complete cable transaction, validate ports, duplicate edges, signed gains, and resource counts, then run deterministic Kahn ordering once. A rejection preserves the original graph. In the uninstrumented release workload on Omarchy ARM64 (`cargo run --locked --release -p signalweft-dsp --example graph_batch`), seven runs of 256 modules and 1,014 cables yielded median 226.055 ms for sequential insertion versus 0.572 ms for the batch (395.2× for topology construction only). Exact cable sets, gains, and ordering matched independently. This is not a frame-time or cross-machine benchmark.
+
+## Oscillator ports and control units (v0.129–v0.134)
+
+The original 57 module codes retain their meaning. Four modules are appended:
+- **57, Wavetable:** pitch (octaves), amplitude (0–1), and one signal output. The shared 512-sample analytic bank contains seven harmonic levels. The 45%-of-sample-rate cutoff selects safe bands; adjacent levels blend continuously, and periodic reads interpolate linearly. Wave morph (control 12, 0–1) interpolates between the rich bank and its phase-matched fundamental.
+- **58, Hard sync:** pitch, amplitude, and input 3 (rising edge at 0.5). A sync reset sets the saw phase to zero and applies a short cubic correction over approximately 0.15 ms. This preserves the previous output at the reset sample, including retriggers; it is not a brickwall band-limited reset.
+- **59, Frequency modulation:** pitch, amplitude, and input 3 (bipolar, clamped to ±1). FM depth (control 13, 0–2,000 Hz) scales that input to signed Hz. The instantaneous frequency is limited to ±45% of sample rate, and negative frequency reverses phase motion.
+- **60, Phase modulation:** pitch, amplitude, and input 3 (bipolar, clamped to ±1). Phase offset (control 14, ±1 cycle) and depth (control 15, 0–4 cycles) affect read phase only, never the carrier clock.
+
+A disconnected amplitude port remains unity. Continuous controls ramp over 5 ms; initial setup is immediate. The new controls are exposed in the web inspector, accepted by the local patch validator, and implemented in the shared Rust render plan. The native catalog lists the modules, but native-specific inspector controls are not yet verified. Frequency/phase modulation can create aliased sidebands; bounded input is not an anti-alias guarantee. The triangle's cubic corner approximation reduced measured folded-harmonic energy by more than 80% in the tested bin-centered fixture while retaining more than 80% fundamental power.
