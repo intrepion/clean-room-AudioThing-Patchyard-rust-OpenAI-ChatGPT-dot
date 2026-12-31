@@ -623,17 +623,39 @@ impl SampleBuffer {
         reverse: bool,
         mode: u32,
     ) -> Option<Vec<u8>> {
+        self.edited_wav_precision(range, normalize, fades, reverse, mode, 16)
+    }
+    /// Explicit stereo signed integer export. Old edit calls retain PCM16.
+    pub fn edited_wav_precision(
+        &self,
+        range: [usize; 2],
+        normalize: bool,
+        fades: [usize; 2],
+        reverse: bool,
+        mode: u32,
+        bits: u16,
+    ) -> Option<Vec<u8>> {
+        if !matches!(bits, 16 | 24) {
+            return None;
+        }
         let [start, end] = range;
         let [fade_in, fade_out] = fades;
-        let peak = self.range_peak_channels(range, fades, reverse, mode)?;
-        let peak = f64::from(peak);
+        let peak = f64::from(self.range_peak_channels(range, fades, reverse, mode)?);
         let gain = if normalize && peak > 0. {
-            (32767.0 / 32768.0) / peak
+            if bits == 16 {
+                (32767.0 / 32768.0) / peak
+            } else {
+                (8388607.0 / 8388608.0) / peak
+            }
         } else {
             1.
         };
         let frames = &self.frames[start..end];
-        let bytes = (frames.len() * 4) as u32;
+        let align = bits / 4;
+        let bytes = (frames.len() * usize::from(align)) as u32;
+        if 44 + bytes as usize > MAX_WAV_BYTES {
+            return None;
+        }
         let mut out = Vec::with_capacity(44 + bytes as usize);
         out.extend(b"RIFF");
         out.extend((36 + bytes).to_le_bytes());
@@ -642,19 +664,26 @@ impl SampleBuffer {
         out.extend(1_u16.to_le_bytes());
         out.extend(2_u16.to_le_bytes());
         out.extend(self.rate.to_le_bytes());
-        out.extend((self.rate * 4).to_le_bytes());
-        out.extend(4_u16.to_le_bytes());
-        out.extend(16_u16.to_le_bytes());
+        out.extend((self.rate * u32::from(align)).to_le_bytes());
+        out.extend(align.to_le_bytes());
+        out.extend(bits.to_le_bytes());
         out.extend(b"data");
         out.extend(bytes.to_le_bytes());
         for i in 0..frames.len() {
             let frame = self.transform_frame(start, end, i, reverse, mode);
             let fade = Self::fade_weight(i, frames.len(), fade_in, fade_out);
             for x in frame {
-                let pcm = (f64::from(x * fade) * gain * 32768.)
-                    .round()
-                    .clamp(-32768., 32767.) as i16;
-                out.extend(pcm.to_le_bytes());
+                if bits == 16 {
+                    let pcm = (f64::from(x * fade) * gain * 32768.)
+                        .round()
+                        .clamp(-32768., 32767.) as i16;
+                    out.extend(pcm.to_le_bytes());
+                } else {
+                    let pcm = (f64::from(x * fade) * gain * 8388608.)
+                        .round()
+                        .clamp(-8388608., 8388607.) as i32;
+                    out.extend(&pcm.to_le_bytes()[..3]);
+                }
             }
         }
         Some(out)
@@ -2792,5 +2821,48 @@ mod sample_cloud_tests {
         assert!(!a.control(603, 1.5, false));
         assert!(!a.control(598, 1., false));
         assert!(!a.control(597, 10., true));
+    }
+}
+
+#[cfg(test)]
+mod sample_precision_tests {
+    use super::*;
+    #[test]
+    fn pcm24_copy_preserves_exact_small_values_and_extrema() {
+        let b = SampleBuffer {
+            rate: 48000,
+            frames: vec![
+                [-1., 8388607. / 8388608.],
+                [1. / 8388608., -1. / 8388608.],
+                [0.5, -0.25],
+            ]
+            .into(),
+        };
+        let bytes = b
+            .edited_wav_precision([0, 3], false, [0, 0], false, 0, 24)
+            .unwrap();
+        assert_eq!(u16_at(&bytes, 34), Some(24));
+        assert_eq!(u16_at(&bytes, 32), Some(6));
+        assert_eq!(u32_at(&bytes, 28), Some(288000));
+        assert_eq!(bytes.len(), 62);
+        let decoded = SampleBuffer::from_wav(&bytes).unwrap();
+        for i in 0..3 {
+            assert_eq!(b.frame(i), decoded.frame(i));
+        }
+        let norm = b
+            .edited_wav_precision([2, 3], true, [0, 0], false, 0, 24)
+            .unwrap();
+        assert_eq!(
+            SampleBuffer::from_wav(&norm).unwrap().frame(0).unwrap()[0],
+            8388607. / 8388608.
+        );
+        assert_eq!(
+            b.edited_wav_channels([0, 3], false, [0, 0], false, 0),
+            b.edited_wav_precision([0, 3], false, [0, 0], false, 0, 16)
+        );
+        assert!(
+            b.edited_wav_precision([0, 3], false, [0, 0], false, 0, 32)
+                .is_none()
+        );
     }
 }

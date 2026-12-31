@@ -2778,3 +2778,13 @@ test('granular WAV cloud has bounded deterministic triangular grain output',asyn
  for(let i=0;i<80;i++){const w=1-Math.abs(2*i/79-1);assert.ok(Math.abs(dsp.patch_left()-.05*w/16)<1e-7);assert.ok(Math.abs(dsp.patch_right()+.025*w/16)<1e-7);}
  assert.equal(dsp.patch_left(),0);assert.equal(dsp.patch_control(ids.get(1),603,1.5),0);assert.equal(dsp.patch_control_live(ids.get(1),598,50),0);
 });
+
+test('edited PCM24 copy preserves sub-PCM16 source values and independent channels',async()=>{
+ const module=await WebAssembly.compile(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url))),{openSamplePreview}=await import('../public/sample-file.js');
+ const bytes=new Uint8Array(50),v=new DataView(bytes.buffer);
+ for(const [at,s] of [[0,'RIFF'],[8,'WAVE'],[12,'fmt '],[36,'data']])for(let i=0;i<4;i++)bytes[at+i]=s.charCodeAt(i);
+ v.setUint32(4,42,true);v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,2,true);v.setUint32(24,48000,true);v.setUint32(28,288000,true);v.setUint16(32,6,true);v.setUint16(34,24,true);v.setUint32(40,6,true);bytes.set([1,0,0,255,255,255],44);
+ const sample=openSamplePreview(module,bytes),out=sample.edit(0,1,false,0,0,false,0,false,0,48000,24);assert.deepEqual(out,bytes);
+ const norm=sample.preview(0,1,true,1,0,0,false,0,false,0,48000,24);assert.equal(norm.gain,8388607);
+ assert.equal(new DataView(sample.edit(0,1).buffer).getUint16(34,true),16);assert.throws(()=>sample.edit(0,1,false,0,0,false,0,false,0,48000,12),/encoding/);
+});

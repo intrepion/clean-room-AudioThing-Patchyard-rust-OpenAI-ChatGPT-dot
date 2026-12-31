@@ -369,3 +369,5 @@ The fixed 2,048-sample spectrum supports periodic Hann, rectangular, Hamming, an
 - Poly sample controls 595/596 position each voice deterministically by fixed slot, with precomputed nonboosting stereo balance gains. This preserves the distinct source channels and neutral defaults without render allocations.
 
 - Module 155, granular WAV cloud, uses a fixed 16-grain pool, deterministic seeded spawn positions, integer pitch phase, triangular windows, and shared sample attachment accounting. Gate release stops spawn scheduling without cutting active windows. Output normalization is bounded independently of the number of active voices.
+
+- Sample copy encoding is selectable between compatible PCM16 and precise signed PCM24. The Rust preview/export pipeline supports format-specific peak normalization, exact RIFF stride and byte rate, bounded size, and a strict WASM encoding selector. Existing PCM16 ABI calls do not change.

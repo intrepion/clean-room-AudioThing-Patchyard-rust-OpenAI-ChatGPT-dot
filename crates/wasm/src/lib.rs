@@ -623,10 +623,21 @@ pub extern "C" fn sample_preview_channel_edit(
     fade_in: usize,
     fade_out: usize,
 ) -> usize {
+    sample_preview_precision_edit(start, end, flags, fade_in, fade_out, 16)
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn sample_preview_precision_edit(
+    start: usize,
+    end: usize,
+    flags: u32,
+    fade_in: usize,
+    fade_out: usize,
+    bits: u32,
+) -> usize {
     PATCH.with(|p| {
         let mut p = p.borrow_mut();
         p.preview_output.clear();
-        if flags >= 24 {
+        if flags >= 24 || !matches!(bits, 16 | 24) {
             return 0;
         }
         let buf = if flags >= 20 {
@@ -635,12 +646,13 @@ pub extern "C" fn sample_preview_channel_edit(
             p.sample_preview.as_ref()
         };
         let Some(bytes) = buf.and_then(|b| {
-            b.edited_wav_channels(
+            b.edited_wav_precision(
                 [start, end],
                 flags & 1 != 0,
                 [fade_in, fade_out],
                 flags % 4 >= 2,
                 (flags % 20) / 4,
+                bits as u16,
             )
         }) else {
             return 0;
