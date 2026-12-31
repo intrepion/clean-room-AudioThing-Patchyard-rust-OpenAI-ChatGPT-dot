@@ -429,6 +429,38 @@ The first 128 milestones remain an internal checkpoint. Use documented capabilit
 - [x] v0.415.0 — explicit selected automation region duplication and collision rejection
 - [x] v0.416.0 — integrated editor reliability, performance, and previous-version offline migration
 
+- [ ] v0.417.0 — pattern-bank direction (forward, reverse, endpoint-exclusive ping-pong), exact trigger traces for one/two/eight steps and deterministic reset
+- [ ] v0.418.0 — seeded no-replacement shuffle per active bank cycle, preserve old default direction, held random seed and repeat boundaries
+- [ ] v0.419.0 — explicit per-step rest mask (separate from probability and pitch lane), portable bank copy/swap/clear, exact gate/pitch semantics
+- [ ] v0.420.0 — per-step nonnegative micro-delay bounded by rate and next-clock cancellation, gate only after scheduled delay, deterministic reset/overlap behavior; never anticipate clock
+- [ ] v0.421.0 — original sample-clock swing division module or control; alternation avoids accumulated rounding and returns to exact two-step duration
+- [ ] v0.422.0 — explicit reference subdivision phase offset/reset, bounded offset and deterministic scrub/tempo change, default prior behavior
+- [ ] v0.423.0 — bar-length aware control counter with configurable pulses per phrase; explicit clock/reset inputs, independent beat/bar outputs
+- [ ] v0.424.0 — bounded Euclidean pulse module using existing pure mask function, clock/reset, 1–64 steps and 0–steps pulses, exact count and rotation
+- [ ] v0.425.0 — Euclidean rotation and step preview in rack, user-authored parameters and deterministic displayed mask; not a copied beat library
+- [ ] v0.426.0 — optional secondary Euclidean accent lane, shared clock/reset and independent accent mask, exact phase/polarity
+- [ ] v0.427.0 — MIDI CC64 sustain behavior in mono note/gate, separate physical held/deferred states, retrigger and pedal release, channel reset
+- [ ] v0.428.0 — polyphonic sustain behavior with per-channel deferred voice releases and deterministic stealing; actual MIDI parser/synthetic packet integration
+- [ ] v0.429.0 — distinguish channel All Notes Off and All Sound Off at MIDI input, bounded targeted cleanup and no cross-channel state corruption. Review existing special recovery behavior first
+- [ ] v0.430.0 — optional sostenuto CC66, capture currently held keys only, independently release with sustain interaction and recovery
+- [ ] v0.431.0 — bounded RPN MSB/LSB and data-entry bend-range support scoped to channel, ignore unrelated controller sequences and reset safely
+- [ ] v0.432.0 — mono low/high/last note priority modes with exact held-note return and retrigger control; preserve last-note default
+- [ ] v0.433.0 — alternative poly voice allocation policy (oldest/quietest/released priority) deterministic tie break, measured CPU and note-state tests
+- [ ] v0.434.0 — optional mono legato pitch glide with exact current-pitch retarget and bend behavior, disabled default, no extra gate output onset
+- [ ] v0.435.0 — explicit local Scala text preview via shared Rust parser, strict bounded input and normalized intervals, no external catalog
+- [ ] v0.436.0 — portable validated per-node authored tuning specification with backward-compatible old patch imports and shared native/WASM application
+- [ ] v0.437.0 — explicit tuning reference note/Hz and out-of-range policy, exact ratio-to-CV mapping; preserve A4 default
+- [ ] v0.438.0 — optional original compact keyboard mapping format or permitted standard local .kbm subset after official specification review, sparse unmapped degree policy
+- [ ] v0.439.0 — tuning mapping preview (numerical note/degree/ratio table, keyboard selection, no auto audio), held-pitch retune parity
+- [ ] v0.440.0 — explicit local scale specification export and exact re-import, no private patch/device data, not authored music
+- [ ] v0.441.0 — bounded Standard MIDI File import parser for caller-provided bytes; type 0 and type 1 scope, VLQ/channel/running-status strictness, no playback or external data
+- [ ] v0.442.0 — exact PPQ tempo event conversion to absolute time; reject unsupported SMPTE/ambiguous forms clearly, sample partition invariance and event caps
+- [ ] v0.443.0 — user-initiated MIDI import preview with event/track/channel counts, duration and unsupported-event report; never attach or perform before explicit choice
+- [ ] v0.444.0 — explicit mapping of selected imported event lanes to existing MIDI nodes, clipped/capped time window and atomic undo, no silent cross-channel broadcast
+- [ ] v0.445.0 — explicit local SMF export of caller-authored events, deterministic tick/tempo and note-off handling; no built-in musical sequences
+- [ ] v0.446.0 — synthetic SMF parser/export roundtrip, independent header/delta/tempo fixtures, sample-accurate dispatch and migration
+- [ ] v0.447.0 — measured uninstrumented dense timestamped event/tuning/sustain workload, exact deterministic replay and bounded capacity, fix observed tail bottleneck only
+- [ ] v0.448.0 — integrated previous-offline upgrade, portable authored timeline/scale, MIDI note-state recovery, deterministic exact numerical replay, and full cross-layout acceptance
 
 ## Consolidated development through v0.512
 
