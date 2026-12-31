@@ -8,6 +8,7 @@ import os
 
 root=Path(__file__).resolve().parent.parent/"crates/dsp"
 mutants=[
+ ('spectral.rs', 'let target = if magnitude >= threshold { 1. } else { floor };', 'let target = if magnitude >= threshold { 1. } else { 1. };', 'spectral gate exact quiet-channel floor'),
  ('spectral.rs', '*w = if self.reject { 1. - pass } else { pass };', '*w = pass;', 'spectral band reject complement'),
  ('spectral.rs', 'self.output[i] = self.bins[i].re * self.window[i] + self.overlap[i];', 'self.output[i] = self.bins[i].re * self.window[i];', 'spectral overlap-add identity reconstruction'),
  ('sample.rs', 'result.last().is_none_or(|last| frame - *last >= min_gap)', 'result.last().is_none_or(|last| frame - *last >= 1)', 'sample onset minimum separation'),

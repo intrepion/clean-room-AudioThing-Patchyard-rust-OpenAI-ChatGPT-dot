@@ -284,3 +284,149 @@ mod band_tests {
         }
     }
 }
+
+/// Independent per-channel spectral gate using window-coherent amplitude.
+#[derive(Debug, Clone)]
+pub(crate) struct StereoSpectralGate {
+    rate: f64,
+    threshold: f64,
+    floor: f64,
+    opening: f64,
+    closing: f64,
+    coherent_sum: f64,
+    stft: [Stft; 2],
+    gains: [[f64; STFT_HOP + 1]; 2],
+    dry: [[f64; 2]; STFT_SIZE],
+    cursor: usize,
+    mix: crate::ramp::Ramp,
+}
+impl StereoSpectralGate {
+    pub(crate) fn new(rate: f64) -> Self {
+        let stft = std::array::from_fn::<_, 2, _>(|_| Stft::new());
+        let coherent_sum = stft[0].window.iter().sum();
+        let coeff = |ms: f64| (-1000. * STFT_HOP as f64 / (rate * ms)).exp();
+        Self {
+            rate,
+            threshold: 0.001,
+            floor: 0.001,
+            opening: coeff(10.),
+            closing: coeff(100.),
+            coherent_sum,
+            stft,
+            gains: [[1.; STFT_HOP + 1]; 2],
+            dry: [[0.; 2]; STFT_SIZE],
+            cursor: 0,
+            mix: crate::ramp::Ramp::new(1.),
+        }
+    }
+    pub(crate) fn control(&mut self, id: u32, value: f64, live: bool) -> bool {
+        match id {
+            609 if !live && (-90.0..=0.).contains(&value) => {
+                self.threshold = 10_f64.powf(value / 20.)
+            }
+            610 if !live && (-90.0..=0.).contains(&value) => self.floor = 10_f64.powf(value / 20.),
+            611 | 612 if !live && (0.0..=2000.).contains(&value) => {
+                let c = if value == 0. {
+                    0.
+                } else {
+                    (-1000. * STFT_HOP as f64 / (self.rate * value)).exp()
+                };
+                if id == 611 {
+                    self.opening = c;
+                } else {
+                    self.closing = c;
+                }
+            }
+            613 if (0.0..=1.).contains(&value) => {
+                if live {
+                    self.mix.target(value, self.rate);
+                } else {
+                    self.mix.set_now(value);
+                }
+            }
+            _ => return false,
+        }
+        true
+    }
+    pub(crate) fn sample(&mut self, input: [f64; 2]) -> [f64; 2] {
+        let input = input.map(|x| {
+            if x.is_finite() {
+                x.clamp(-16., 16.)
+            } else {
+                0.
+            }
+        });
+        let dry = self.dry[self.cursor];
+        self.dry[self.cursor] = input;
+        self.cursor = (self.cursor + 1) % STFT_SIZE;
+        let mix = self.mix.tick();
+        let threshold = self.threshold;
+        let floor = self.floor;
+        let sum = self.coherent_sum;
+        let open = self.opening;
+        let close = self.closing;
+        std::array::from_fn(|c| {
+            let gain = &mut self.gains[c];
+            let wet = self.stft[c].sample_with(input[c], |bins| {
+                for i in 0..=STFT_HOP {
+                    let bin = bins[i];
+                    let factor = if i == 0 || i == STFT_HOP { 1. } else { 2. };
+                    let magnitude = bin.re.hypot(bin.im) * factor / sum;
+                    let target = if magnitude >= threshold { 1. } else { floor };
+                    let smoothing = if target > gain[i] { open } else { close };
+                    gain[i] = target + (gain[i] - target) * smoothing;
+                }
+                for (i, bin) in bins.iter_mut().enumerate() {
+                    let g = gain[i.min(STFT_SIZE - i)];
+                    bin.re *= g;
+                    bin.im *= g;
+                }
+            });
+            (dry[c] * (1. - mix) + wet * mix).clamp(-16., 16.)
+        })
+    }
+}
+#[cfg(test)]
+mod gate_tests {
+    use super::*;
+    #[test]
+    fn spectral_gate_floor_is_independent_and_latency_aligned() {
+        let mut g = StereoSpectralGate::new(48000.);
+        assert!(g.control(609, -20., false));
+        assert!(g.control(610, -40., false));
+        assert!(g.control(611, 0., false));
+        assert!(g.control(612, 0., false));
+        let mut sum = [0.; 2];
+        for i in 0..STFT_SIZE * 8 {
+            let y = g.sample([0.5, 0.001]);
+            if i >= STFT_SIZE * 4 {
+                for c in 0..2 {
+                    sum[c] += y[c] * y[c];
+                }
+            }
+        }
+        let rms = sum.map(|x| (x / (STFT_SIZE * 4) as f64).sqrt());
+        assert!(rms[0] > 0.4);
+        assert!((rms[1] - 0.00001).abs() < 1e-12);
+        assert!(g.control(611, 20., false));
+        assert!(g.opening > 0. && g.opening < 1.);
+        assert!(g.control(612, 50., false));
+        assert!(g.closing > g.opening);
+        assert!(!g.control(609, 1., false));
+        assert!(!g.control(612, -1., false));
+        assert!(!g.control(609, -30., true));
+        assert!(g.control(613, 0., false));
+        let mut d = StereoSpectralGate::new(96000.);
+        assert!(d.control(613, 0., false));
+        for i in 0..STFT_SIZE * 2 {
+            assert_eq!(
+                d.sample(if i == 0 { [0.5, -0.25] } else { [0.; 2] }),
+                if i == STFT_SIZE {
+                    [0.5, -0.25]
+                } else {
+                    [0.; 2]
+                }
+            );
+        }
+    }
+}

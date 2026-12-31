@@ -2219,3 +2219,9 @@ test('stereo spectral band range reject mode and wet mix roundtrip silently',asy
  await page.locator('#patch-file summary').click();const downloaded=page.waitForEvent('download');await page.getByRole('button',{name:'Download patch'}).click();const file=await downloaded,stream=await file.createReadStream();let data='';for await(const c of stream)data+=c.toString();
  expect(JSON.parse(data).patch.nodes.some(n=>n.controls?.[604]===500&&n.controls?.[605]===1100&&n.controls?.[607]===1)).toBe(true);await expect(page.locator('#status')).toHaveText('Silent');
 });
+
+test('stereo spectral gate independent threshold floor and smoothing author silently',async({page})=>{
+ await page.goto('./');await page.getByRole('searchbox',{name:'Search modules'}).fill('Stereo spectral gate');await page.getByRole('button',{name:'Add Stereo spectral gate',exact:true}).click();
+ await page.getByRole('slider',{name:'Stereo spectral gate bin threshold'}).fill('-30');await page.getByRole('slider',{name:'Stereo spectral gate gain floor'}).fill('-40');
+ await page.locator('#patch-file summary').click();const downloaded=page.waitForEvent('download');await page.getByRole('button',{name:'Download patch'}).click();const file=await downloaded,stream=await file.createReadStream();let data='';for await(const c of stream)data+=c.toString();expect(JSON.parse(data).patch.nodes.some(n=>n.controls?.[609]===-30&&n.controls?.[610]===-40)).toBe(true);await expect(page.locator('#status')).toHaveText('Silent');
+});

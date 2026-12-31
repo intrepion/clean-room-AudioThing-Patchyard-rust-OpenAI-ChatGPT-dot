@@ -2081,3 +2081,18 @@ fn stereo_spectral_band_validates_range_mode_and_wet_mix() {
     base["patch"]["nodes"][0]["controls"] = json!({"607":0.5});
     assert!(validate(&base.to_string()).is_err());
 }
+
+#[test]
+fn spectral_gate_controls_validate_and_only_mix_is_macro_eligible() {
+    let mut base = patch("Spectral gate");
+    base["patch"]["nodes"][0]["code"] = json!(code(ModuleKind::StereoSpectralGate));
+    base["patch"]["nodes"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("hz");
+    base["patch"]["nodes"][0]["controls"] =
+        json!({"609":-30,"610":-40,"611":10,"612":100,"613":0.5});
+    assert!(validate(&base.to_string()).is_ok());
+    base["patch"]["nodes"][0]["controls"] = json!({"610":1});
+    assert!(validate(&base.to_string()).is_err());
+}
