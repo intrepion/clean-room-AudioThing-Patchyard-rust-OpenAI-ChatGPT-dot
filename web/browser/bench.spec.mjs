@@ -1086,3 +1086,13 @@ test('waveform analysis estimates the original 220 Hz test oscillator and clears
  await expect(page.locator('#waveform-status')).toContainText(/21[89]\.\d+ Hz|220\.\d+ Hz|221\.\d+ Hz/);
  await page.getByRole('button',{name:'Stop audio'}).click();await expect(page.locator('#waveform-status')).toHaveText('Silent');
 });
+
+test('spectrum window selector and peak hold change measurement without changing playback',async({page})=>{
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Silent');await page.locator('#measure summary').click();
+ await page.getByLabel('FFT spectrum (20 Hz to Nyquist, 0 to −90 dBFS)',{exact:true}).check();
+ await page.getByLabel('Spectral window',{exact:true}).selectOption('3');await page.getByLabel('Hold spectral peaks',{exact:true}).check();
+ await page.getByRole('button',{name:'Enable audio'}).click();await expect(page.locator('#held-peak-status')).toContainText('Held L');
+ await page.getByLabel('Spectral window',{exact:true}).selectOption('1');await expect(page.locator('#held-peak-status')).toContainText('Held L');
+ await page.getByLabel('Hold spectral peaks',{exact:true}).uncheck();await expect(page.locator('#held-peak-status')).toHaveText('Peak hold off');
+ await page.getByRole('button',{name:'Stop audio'}).click();await expect(page.locator('#held-peak-status')).toHaveText('Silent');
+});

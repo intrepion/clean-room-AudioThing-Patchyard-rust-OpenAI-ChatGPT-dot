@@ -2,11 +2,31 @@
 use std::f64::consts::TAU;
 pub const FFT_SIZE: usize = 2048;
 pub const FFT_BINS: usize = FFT_SIZE / 2 + 1;
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SpectralWindow {
+    Hann,
+    Rectangular,
+    Hamming,
+    Blackman,
+}
+impl SpectralWindow {
+    pub fn from_code(code: u32) -> Option<Self> {
+        match code {
+            0 => Some(Self::Hann),
+            1 => Some(Self::Rectangular),
+            2 => Some(Self::Hamming),
+            3 => Some(Self::Blackman),
+            _ => None,
+        }
+    }
+}
 
 pub struct Spectrum {
     real: Vec<f64>,
     imag: Vec<f64>,
     window: Vec<f64>,
+    window_kind: SpectralWindow,
+    coherent_sum: f64,
     twiddle: Vec<(f64, f64)>,
     bins: Vec<f32>,
 }
@@ -18,6 +38,8 @@ impl Default for Spectrum {
             window: (0..FFT_SIZE)
                 .map(|i| 0.5 - 0.5 * (TAU * i as f64 / FFT_SIZE as f64).cos())
                 .collect(),
+            window_kind: SpectralWindow::Hann,
+            coherent_sum: FFT_SIZE as f64 / 2.,
             twiddle: (0..FFT_SIZE / 2)
                 .map(|i| {
                     let a = -TAU * i as f64 / FFT_SIZE as f64;
@@ -29,7 +51,27 @@ impl Default for Spectrum {
     }
 }
 impl Spectrum {
-    /// Periodic Hann window. Magnitudes use full-scale sinusoid peak amplitude;
+    /// Change the preallocated window only when explicitly requested.
+    pub fn set_window(&mut self, kind: SpectralWindow) {
+        if kind == self.window_kind {
+            return;
+        }
+        self.window_kind = kind;
+        for (i, w) in self.window.iter_mut().enumerate() {
+            let angle = TAU * i as f64 / FFT_SIZE as f64;
+            *w = match kind {
+                SpectralWindow::Hann => 0.5 - 0.5 * angle.cos(),
+                SpectralWindow::Rectangular => 1.,
+                SpectralWindow::Hamming => 0.54 - 0.46 * angle.cos(),
+                SpectralWindow::Blackman => 0.42 - 0.5 * angle.cos() + 0.08 * (2. * angle).cos(),
+            };
+        }
+        self.coherent_sum = match kind {
+            SpectralWindow::Hann => FFT_SIZE as f64 / 2.,
+            _ => self.window.iter().sum(),
+        };
+    }
+    /// Magnitudes use full-scale sinusoid peak amplitude with coherent window correction;
     /// DC and Nyquist are not doubled. Runtime uses only preallocated storage.
     pub fn analyze(&mut self, samples: &[f32]) -> Option<&[f32]> {
         if samples.len() != FFT_SIZE {
@@ -66,11 +108,12 @@ impl Spectrum {
         }
         for k in 0..FFT_BINS {
             let multiplier = if k == 0 || k == FFT_SIZE / 2 {
-                2.0
+                1.0
             } else {
-                4.0
+                2.0
             };
-            self.bins[k] = (self.real[k].hypot(self.imag[k]) * multiplier / FFT_SIZE as f64) as f32;
+            self.bins[k] =
+                (self.real[k].hypot(self.imag[k]) * multiplier / self.coherent_sum) as f32;
         }
         Some(&self.bins)
     }
@@ -153,5 +196,31 @@ mod peak_tests {
         assert!(dominant_peak(&[0.0, f32::NAN, 1e-8]).is_none());
         assert_eq!(dominant_peak(&[0.4, 0.2, 0.1]).unwrap().bin, 0.0);
         assert_eq!(dominant_peak(&[0.1, 0.2, 0.4]).unwrap().bin, 2.0);
+    }
+}
+
+#[cfg(test)]
+mod window_tests {
+    use super::*;
+    #[test]
+    fn selectable_windows_preserve_coherent_amplitude_and_dc() {
+        let mut s = Spectrum::default();
+        let input: Vec<_> = (0..FFT_SIZE)
+            .map(|i| (0.5 * (TAU * 37. * i as f64 / FFT_SIZE as f64).sin()) as f32)
+            .collect();
+        let hann = s.analyze(&input).unwrap().to_vec();
+        for code in [1, 2, 3, 0] {
+            s.set_window(SpectralWindow::from_code(code).unwrap());
+            let v = s.analyze(&input).unwrap();
+            assert!((v[37] - 0.5).abs() < 1e-6);
+            if code == 1 {
+                assert!(v[36] < 1e-6);
+            }
+            if code == 0 {
+                assert_eq!(v, hann);
+            }
+            assert!((s.analyze(&[0.25; FFT_SIZE]).unwrap()[0] - 0.25).abs() < 1e-6);
+        }
+        assert_eq!(SpectralWindow::from_code(4), None);
     }
 }

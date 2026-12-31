@@ -219,3 +219,7 @@ An optional, separately downloadable deterministic receipt identifies the exact 
 ## Waveform analysis and cycle counter (v0.228)
 
 An opt-in measurement reads the existing in-memory stereo window, independently reporting extrema, peak, DC mean, and RMS. A mean-centered, hysteretic rising-crossing estimator interpolates crossings, requires at least three consistent periods, rejects too-short/noisy/nonfinite windows and near-Nyquist estimates, and reports no reliable cycle when uncertain. It is a cycle-frequency estimate for periodic signals, not polyphonic pitch recognition. Shared Rust/WASM code performs no allocation or recording.
+
+## Spectral windows and peak hold (v0.229)
+
+The fixed 2,048-sample spectrum supports periodic Hann, rectangular, Hamming, and Blackman windows with coherent-gain amplitude correction and independent DC/Nyquist treatment. Windows reuse preallocated storage and recompute only on selection changes. Optional stereo per-bin maxima are retained in two bounded arrays, rendered as a translucent overlay, and reset on window changes, explicit clearing, disabling peak hold, or stopping monitoring. No raw history or audio samples are retained by peak hold.

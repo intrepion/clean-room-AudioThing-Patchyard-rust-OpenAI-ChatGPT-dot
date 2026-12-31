@@ -41,6 +41,8 @@ mutants=[
  ("midi_output.rs","if self.len + needed > CAPACITY {","if self.len + needed >= CAPACITY {","atomic MIDI output queue capacity"),
  ("plan.rs","is_some_and(|e| e.id != id)","is_some_and(|e| e.id == id)","targeted recovery schedule isolation"),
  ("plan.rs","if step.bypass_channels == 2 {","if step.bypass_channels == 1 {","independent stereo dry bypass"),
+ ("waveform.rs","(max_period - min_period) <= period * 0.1","(max_period - min_period) >= period * 0.1","waveform cycle stability"),
+ ("spectrum.rs","* multiplier / self.coherent_sum","* multiplier / FFT_SIZE as f64","coherent spectral gain"),
 ]
 with tempfile.TemporaryDirectory(prefix="signalweft-dsp-mutations-") as tmp:
     path=Path(tmp)

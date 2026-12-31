@@ -1828,3 +1828,15 @@ test('waveform reader measures original synthetic cycle frequency and rejects un
  const [a,b]=reader.analyze([l,r],48000);assert.ok(Math.abs(a.frequency-375)<1e-5);assert.ok(Math.abs(a.mean-.125)<1e-8);assert.equal(b.frequency,null);assert.equal(b.mean,.25);
  r[0]=NaN;assert.equal(reader.analyze([r],48000)[0],null);assert.throws(()=>reader.analyze([new Float32Array(3)],48000),/window/);
 });
+
+test('spectral peak hold retains independent maxima and clears on window or hold changes',async()=>{
+ const {instance}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url)));
+ const {createSpectrumReader}=await import('../public/scope.js'),reader=createSpectrumReader(instance.exports),size=reader.size;
+ const wave=a=>Float32Array.from({length:size},(_,i)=>a*Math.sin(2*Math.PI*37*i/size));
+ reader.setHold(true);reader.analyze([wave(.5),wave(.25)]);reader.analyze([wave(.1),wave(.1)]);
+ assert.ok(Math.abs(reader.held[0][37]-.5)<1e-6);assert.ok(Math.abs(reader.held[1][37]-.25)<1e-6);
+ reader.setWindow(1);assert.ok(reader.held[0].every(v=>v===0));reader.analyze([wave(.2),wave(.1)]);assert.ok(reader.bins[0][36]<1e-6);
+ reader.setWindow(2);reader.analyze([wave(.2),wave(.1)]);assert.ok(Math.abs(reader.bins[0][37]-.2)<1e-6);
+ reader.setWindow(3);reader.analyze([wave(.2),wave(.1)]);assert.ok(Math.abs(reader.bins[0][37]-.2)<1e-6);
+ reader.setHold(false);assert.ok(reader.held[1].every(v=>v===0));assert.throws(()=>reader.setWindow(9),/window/);
+});

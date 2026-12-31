@@ -809,7 +809,9 @@ pub extern "C" fn module_stereo_outputs(code: u32) -> u32 {
     u32::from(kind(code).is_some_and(ModuleKind::stereo_outputs))
 }
 
-use signalweft_dsp::spectrum::{FFT_BINS, FFT_SIZE, SpectralPeak, Spectrum, dominant_peak};
+use signalweft_dsp::spectrum::{
+    FFT_BINS, FFT_SIZE, SpectralPeak, SpectralWindow, Spectrum, dominant_peak,
+};
 struct Analyzer {
     input: Box<[f32; FFT_SIZE]>,
     fft: Spectrum,
@@ -830,6 +832,14 @@ pub extern "C" fn spectrum_fft_size() -> usize {
 #[unsafe(no_mangle)]
 pub extern "C" fn spectrum_bins() -> usize {
     FFT_BINS
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn spectrum_window(code: u32) -> u32 {
+    let Some(kind) = SpectralWindow::from_code(code) else {
+        return 0;
+    };
+    ANALYZER.with(|a| a.borrow_mut().fft.set_window(kind));
+    1
 }
 #[unsafe(no_mangle)]
 pub extern "C" fn spectrum_analyze() -> usize {

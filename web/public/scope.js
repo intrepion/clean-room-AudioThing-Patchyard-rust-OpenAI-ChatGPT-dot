@@ -43,20 +43,23 @@ export function createWaveformReader(dsp){
 export function createSpectrumReader(dsp){
  const size=dsp.spectrum_fft_size(),count=dsp.spectrum_bins();
  const input=dsp.spectrum_input_ptr(),bins=[new Float32Array(count),new Float32Array(count)];
- const peaks=[{bin:-1,amplitude:0},{bin:-1,amplitude:0}];
- return {size,count,bins,peaks,analyze(channels){
+ const peaks=[{bin:-1,amplitude:0},{bin:-1,amplitude:0}],held=[new Float32Array(count),new Float32Array(count)];
+ let hold=false,window=0;
+ function resetHold(){for(const h of held)h.fill(0);}
+ return {size,count,bins,peaks,held,resetHold,setHold(enabled){if(Boolean(enabled)!==hold){hold=Boolean(enabled);resetHold();}},setWindow(code){if(!Number.isInteger(code)||code<0||code>3||!dsp.spectrum_window(code))throw Error('Invalid spectral window');if(code!==window){window=code;resetHold();}},analyze(channels){
   for(let i=0;i<2;i++){
    if(channels[i].length!==size)throw Error('Unexpected FFT window length');
    new Float32Array(dsp.memory.buffer,input,size).set(channels[i]);
    const ptr=dsp.spectrum_analyze();
    bins[i].set(new Float32Array(dsp.memory.buffer,ptr,count));
    peaks[i].bin=dsp.spectrum_peak_bin();peaks[i].amplitude=dsp.spectrum_peak_amplitude();
+   if(hold)for(let k=0;k<count;k++)held[i][k]=Math.max(held[i][k],bins[i][k]);
   }
   return bins;
  }};
 }
 export const dbfs=value=>20*Math.log10(Math.max(1e-9,value));
-export function drawSpectrum(canvas,bins,rate){
+export function drawSpectrum(canvas,bins,rate,held){
  const ctx=canvas.getContext('2d');if(!ctx)return;
  const w=canvas.width,h=canvas.height;ctx.fillStyle='#111b20';ctx.fillRect(0,0,w,h);
  ctx.strokeStyle='#31464d';ctx.beginPath();
@@ -64,8 +67,8 @@ export function drawSpectrum(canvas,bins,rate){
  for(let i=0;i<=8;i++){ctx.moveTo(i*w/8,0);ctx.lineTo(i*w/8,h);}ctx.stroke();
  if(!bins)return;
  const min=20,nyquist=rate/2,ratio=nyquist/min;
- for(let ch=0;ch<2;ch++){
-  const values=bins[ch];ctx.strokeStyle=ch===0?'#8ae7c3':'#e7d9a2';ctx.lineWidth=1.5;ctx.beginPath();
+ for(const [series,isHold] of (held?[[held,true],[bins,false]]:[[bins,false]]))for(let ch=0;ch<2;ch++){
+  const values=series[ch];ctx.strokeStyle=ch===0?'#8ae7c3':'#e7d9a2';ctx.lineWidth=isHold?1:1.5;ctx.globalAlpha=isHold ? .45 : 1;ctx.beginPath();
   for(let x=0;x<w;x++){
    const a=Math.max(1,Math.floor(min*ratio**(x/w)/nyquist*(values.length-1)));
    const b=Math.min(values.length-1,Math.max(a,Math.floor(min*ratio**((x+1)/w)/nyquist*(values.length-1))));
@@ -75,6 +78,7 @@ export function drawSpectrum(canvas,bins,rate){
   }
   ctx.stroke();
  }
+ ctx.globalAlpha=1;
 }
 // One rolling pixel column at a time; no retained raw audio or spectrum frames.
 export function spectrogramColor(db){
