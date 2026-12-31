@@ -3067,3 +3067,12 @@ test('coupled strings transfer a synthetic impulse into the second resonator at 
  };
  const a=run(.5),b=run(0),g=10**(-3/50);assert.ok(Math.abs(a[48][0]-.1)<1e-7);assert.ok(Math.abs(a[144][1]-.05*g)<1e-7);assert.ok(b.every(x=>x[1]===0));
 });
+
+test('coupled string inverted cross path reverses only the sympathetically excited channel',async()=>{
+ const module=await WebAssembly.compile(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url))),run=invert=>{
+  const d=new WebAssembly.Instance(module).exports,code=name=>catalog(d).find(m=>m.name===name).code;
+  const patch={nodes:[{id:1,code:code('Stereo audio input')},{id:2,code:code('Coupled string resonators'),controls:{646:1000,647:500,649:.5,650:0,651:invert}},{id:3,code:code('Stereo monitor')}],cables:[{from:1,out:0,to:2,in:0},{from:2,out:0,to:3,in:0},{from:2,out:1,to:3,in:1}]};const ids=compilePatch(d,patch,48000);assert.equal(d.patch_control(ids.get(2),651,.5),0);d.patch_level(.1);for(let i=0;i<8192;i++)d.patch_input_frame(0,0);
+  return Array.from({length:576},(_,i)=>[d.patch_input_frame(i===0?1:0,0),d.patch_right()]);
+ };
+ const a=run(0),b=run(1);assert.ok(a.every((x,i)=>x[0]===b[i][0]&&Math.abs(x[1]+b[i][1])<1e-12));assert.ok(a[144][1]>0);
+});

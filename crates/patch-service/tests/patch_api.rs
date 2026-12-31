@@ -2202,3 +2202,17 @@ fn coupled_string_controls_validate_bounded_coupling() {
     base["patch"]["nodes"][0]["controls"]["649"] = json!(0.51);
     assert!(validate(&base.to_string()).is_err());
 }
+
+#[test]
+fn coupled_strings_cross_polarity_is_binary() {
+    let mut base = patch("Coupling polarity");
+    base["patch"]["nodes"][0]["code"] = json!(code(ModuleKind::CoupledStrings));
+    base["patch"]["nodes"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("hz");
+    base["patch"]["nodes"][0]["controls"] = json!({"651":1});
+    assert!(validate(&base.to_string()).is_ok());
+    base["patch"]["nodes"][0]["controls"]["651"] = json!(0.5);
+    assert!(validate(&base.to_string()).is_err());
+}

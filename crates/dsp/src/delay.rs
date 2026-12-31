@@ -1630,7 +1630,7 @@ mod pressure_smoothing_tests {
 }
 
 /// Two coupled, independently tuned delay-line resonators. The two returning
-/// signals are read before either write; a convex coupling matrix cannot
+/// signals are read before either write; an absolute-sum-bounded matrix cannot
 /// introduce feedback gain. Only the preallocated delay buffers hold history.
 #[derive(Debug, Clone)]
 pub(crate) struct CoupledStrings {
@@ -1639,6 +1639,7 @@ pub(crate) struct CoupledStrings {
     hz: [f64; 2],
     decay: f64,
     coupling: f64,
+    cross_inverted: bool,
     damping: f64,
     last_hz: [f64; 2],
     distances: [f64; 2],
@@ -1653,6 +1654,7 @@ impl CoupledStrings {
             hz: [220., 330.],
             decay: 1.5,
             coupling: 0.15,
+            cross_inverted: false,
             damping: 0.25,
             last_hz: [0.; 2],
             distances: [1.; 2],
@@ -1666,6 +1668,7 @@ impl CoupledStrings {
             648 if (0.05..=10.).contains(&value) => self.decay = value,
             649 if (0.0..=0.5).contains(&value) => self.coupling = value,
             650 if (0.0..=0.99).contains(&value) => self.damping = value,
+            651 if value == 0. || value == 1. => self.cross_inverted = value == 1.,
             _ => return false,
         }
         self.last_hz = [0.; 2];
@@ -1690,8 +1693,13 @@ impl CoupledStrings {
             delayed[c] * (1. - self.damping) + self.previous[c] * self.damping
         });
         self.previous = delayed;
+        let cross = if self.cross_inverted {
+            -self.coupling
+        } else {
+            self.coupling
+        };
         for (c, external) in input.into_iter().enumerate() {
-            let mixed = damped[c] * (1. - self.coupling) + damped[1 - c] * self.coupling;
+            let mixed = damped[c] * (1. - self.coupling) + damped[1 - c] * cross;
             let x = if external.is_finite() {
                 external.clamp(-16., 16.)
             } else {
@@ -1743,6 +1751,31 @@ mod coupling_tests {
             for i in 0..4096 {
                 let out = s.sample([16., -16.], if i % 2 == 0 { 10. } else { -10. });
                 assert!(out.iter().all(|v| v.is_finite() && v.abs() <= 16.));
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod coupling_polarity_tests {
+    use super::*;
+    #[test]
+    fn inverted_coupling_reverses_cross_path_and_retains_self_path() {
+        let mut a = CoupledStrings::new(8000);
+        for (id, v) in [(646, 1000.), (647, 500.), (650, 0.), (649, 0.5)] {
+            assert!(a.control(id, v));
+        }
+        let mut b = a.clone();
+        assert!(b.control(651, 1.));
+        assert!(!b.control(651, 0.5));
+        for i in 0..96 {
+            let x = [if i == 0 { 1. } else { 0. }, 0.];
+            let p = a.sample(x, 0.);
+            let q = b.sample(x, 0.);
+            assert_eq!(p[0], q[0]);
+            assert_eq!(p[1], -q[1]);
+            if i == 24 {
+                assert!(p[1] > 0.);
             }
         }
     }

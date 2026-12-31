@@ -185,6 +185,7 @@ fn control(kind: ModuleKind, id: u32) -> Option<(f64, f64, bool)> {
         (CoupledStrings, 648) => Some((0.05, 10., false)),
         (CoupledStrings, 649) => Some((0., 0.5, false)),
         (CoupledStrings, 650) => Some((0., 0.99, false)),
+        (CoupledStrings, 651) => Some((0., 1., false)),
         (StereoLatencyAlign, 641) => Some((0., 16384., false)),
         (SpectralFlux, 639) => Some((0.001, 1., false)),
         (SpectralFlux, 640) => Some((0., 500., false)),
@@ -700,6 +701,7 @@ pub fn validate(raw: &str) -> Result<Metadata, &'static str> {
                         | 607
                         | 615
                         | 617
+                        | 651
                 ) && value != 0.0
                     && value != 1.0)
                 || (matches!(

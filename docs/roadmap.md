@@ -369,7 +369,7 @@ The first 128 milestones remain an internal checkpoint. Use documented capabilit
 - [x] v0.355.0 — optional fourth modal percussion velocity input and latched strike response
 - [x] v0.356.0 — driven waveguide pressure smoothing with separate time constant
 - [x] v0.357.0 — coupled string resonators with independent tuning and bounded cross coupling
-- [ ] v0.358.0 — optional coupled-string cross-coupling polarity inversion
+- [x] v0.358.0 — optional coupled-string cross-coupling polarity inversion
 - [ ] v0.359.0 — independent right-string decay ratio and damping bias
 - [ ] v0.360.0 — multi-rate physical-model partition invariance and uninstrumented block benchmark
 - [ ] v0.361.0 — shared rate-aware lookahead buffering metadata and impulse verification

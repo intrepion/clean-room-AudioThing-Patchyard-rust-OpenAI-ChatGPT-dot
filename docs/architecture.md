@@ -425,3 +425,5 @@ The fixed 2,048-sample spectrum supports periodic Hann, rectangular, Hamming, an
 - Optional driven-waveguide pressure smoothing gives the nonlinear junction a sample-rate-correct 0–500 ms time constant. Zero preserves the direct response exactly. A coefficient computed at configuration and a single scalar state implement bounded attack and release without per-sample exponentiation or extra storage.
 
 - Module 165, coupled string resonators, uses two independently tuned delay lines with a convex, symmetric sympathetic-coupling matrix and separate T60-derived feedback gains. The two reads precede both writes, zero coupling exactly isolates channels, and preflight charges both delay buffers before allocating. Optional pitch CV shifts both resonances; no physical input is required.
+
+- Coupled resonators optionally invert the cross coupling without altering the self-feedback coefficient. The row sum of absolute feedback weights is still one before per-path decay; opposite-polarity sympathetic excitation remains bounded. Positive coupling is the default.
