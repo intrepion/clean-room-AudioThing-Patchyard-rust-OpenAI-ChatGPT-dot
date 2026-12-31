@@ -2662,3 +2662,12 @@ test('macro range edit is validated and one undo restores prior mapping',async({
  await page.locator('#macro-to').fill('880');await page.getByRole('button',{name:'Update mapping',exact:true}).click();await expect(page.locator('#macro-mappings')).toContainText('220 → 880');
  await page.getByRole('button',{name:'Undo',exact:true}).click();await expect(page.locator('#macro-mappings')).toContainText('220 → 440');await expect(page.locator('#status')).toHaveText('Silent');
 });
+
+test('automation multi-point time transform preserves values and supports one undo',async({page})=>{
+ await page.goto('./');await page.locator('#macros > summary').click();
+ for(const t of ['1','2']){await page.getByLabel('Time (seconds)',{exact:true}).fill(t);await page.getByRole('button',{name:'Add automation point',exact:true}).click();}
+ await page.getByRole('checkbox',{name:'Include point Macro 1 at 1 s',exact:true}).check();await page.getByRole('checkbox',{name:'Include point Macro 1 at 2 s',exact:true}).check();
+ await page.getByLabel('Time scale',{exact:true}).fill('2');await page.getByLabel('Time offset (seconds)',{exact:true}).fill('0.5');await page.getByRole('button',{name:'Transform selected points',exact:true}).click();
+ await expect(page.locator('#automation-points')).toContainText('Macro 1 at 1.5 s → 50%');await expect(page.locator('#automation-points')).toContainText('Macro 1 at 3.5 s → 50%');
+ await page.getByRole('button',{name:'Undo',exact:true}).click();await expect(page.locator('#automation-points')).toContainText('Macro 1 at 1 s → 50%');await expect(page.locator('#automation-points')).toContainText('Macro 1 at 2 s → 50%');await expect(page.locator('#status')).toHaveText('Silent');
+});

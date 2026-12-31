@@ -6,6 +6,7 @@ import {join} from 'node:path';
 import {spawnSync} from 'node:child_process';
 const dir=mkdtempSync(join(tmpdir(),'signalweft-editor-mutants-'));
 const cases=[
+ ['automation.js','first+(p.seconds-first)*scale+offset','first+(p.seconds-first)+offset','automation time transform quantizes','automation relative time scale'],
  ['preset-library.js',"if(choice.action==='keep')continue;","if(choice.action==='keep'){entries.push(entry);continue;}",'preset conflict resolution keeps','keep-local conflict safety'],
  ['preset-library.js','recent:library.recent.filter(n=>selected.has(n))','recent:library.recent','selected preset export preserves','selected preset recent isolation'],
  ['preset-compare.js','!equal(first.get(id),value)','false','preset comparison uses explicit','changed authored identity comparison'],

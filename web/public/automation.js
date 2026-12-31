@@ -39,3 +39,20 @@ export function compileAutomation(model,modules,rate){
  }
  return events.sort((a,b)=>a.frame-b.frame||a.seconds-b.seconds||a.slot-b.slot);
 }
+
+// Transform selected points in one lane around their earliest authored time.
+// Quantize changed timestamps to microseconds; reject every duplicate or bound
+// violation before replacing the timeline.
+export function transformPoints(model,keys,scale,offset){
+ if(!Array.isArray(keys)||!keys.length||keys.length>MAX_POINTS||!Number.isFinite(scale)||scale<=0||scale>16||!Number.isFinite(offset)||Math.abs(offset)>600)return null;
+ const points=model.automation??[],selected=new Set(keys),picked=points.filter(p=>selected.has(pointKey(p)));
+ if(selected.size!==keys.length||picked.length!==keys.length||picked.some(p=>p.slot!==picked[0].slot))return null;
+ if(scale===1&&offset===0)return [...keys];
+ const first=Math.min(...picked.map(p=>p.seconds)),newKeys=[],seen=new Set(),draft=[];
+ for(const p of points){
+  const edited=selected.has(pointKey(p)),q=edited?{...p,seconds:Math.round((first+(p.seconds-first)*scale+offset)*1e6)/1e6}:p;
+  const key=pointKey(q);if(!validPoint(model,q)||seen.has(key))return null;
+  seen.add(key);draft.push(q);if(edited)newKeys.push(key);
+ }
+ draft.sort((a,b)=>a.seconds-b.seconds||a.slot-b.slot);model.automation=draft;return newKeys;
+}

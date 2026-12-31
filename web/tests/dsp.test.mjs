@@ -3476,3 +3476,17 @@ test('macro mapping edit preserves owner and validates both endpoints before cha
  assert.deepEqual(applyMacro(model,modules,0,.5),[{id:1,parameter:2,value:1.25}]);assert.equal(model.nodes[0].controls[2],1.25);
  assert.ok(editMapping(model,modules,0,1,2,{from:0,to:1}));assert.equal(Object.hasOwn(model.macros[0].mappings[0],'curve'),false);
 });
+
+import {transformPoints} from '../public/automation.js';
+test('automation time transform quantizes in one lane and rejects any collision atomically',()=>{
+ const model={macros:Array.from({length:4},()=>({value:0,mappings:[]})),automation:[{slot:0,seconds:1,value:.2},{slot:1,seconds:1,value:.8},{slot:0,seconds:2,value:.4},{slot:0,seconds:5,value:1}]};
+ const before=JSON.stringify(model);
+ for(const keys of [null,[],['0:1','0:1'],['0:1','1:1'],['missing'],Array(129).fill('0:1')])assert.equal(transformPoints(model,keys,1,0),null);
+ for(const scale of [NaN,0,17])assert.equal(transformPoints(model,['0:1'],scale,0),null);
+ assert.equal(transformPoints(model,['0:1'],1,Infinity),null);assert.equal(transformPoints(model,['0:1'],1,601),null);
+ assert.equal(transformPoints(model,['0:1','0:2'],1,3),null);assert.equal(transformPoints(model,['0:1'],1,-2),null);assert.equal(JSON.stringify(model),before);
+ assert.deepEqual(transformPoints(model,['0:1'],1,0),['0:1']);assert.equal(JSON.stringify(model),before);
+ assert.deepEqual(transformPoints(model,['0:1','0:2'],2,.1234567),['0:1.123457','0:3.123457']);
+ assert.deepEqual(model.automation.map(p=>[p.slot,p.seconds,p.value]),[[1,1,.8],[0,1.123457,.2],[0,3.123457,.4],[0,5,1]]);
+ assert.deepEqual(compileAutomation(model,[],48000).map(e=>e.frame),[48000,53926,149926,240000]);
+});
