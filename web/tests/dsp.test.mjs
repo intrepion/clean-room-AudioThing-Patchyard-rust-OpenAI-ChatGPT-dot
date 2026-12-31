@@ -2964,3 +2964,12 @@ test('spectral band and reject complement matches delayed numerical input in WAS
  const x=i=>i<0?0:((Math.imul(i,1664525)+1013904223)>>>16)/65536-.5;
  for(let i=0;i<4096;i++){const y=dsp.patch_input_frame(x(i),0);assert.ok(Math.abs(y-.1*x(i-1024))<1e-6);}
 });
+
+test('phase scope projects aligned and opposite polarities on distinct fixed axes, with bounded finite points',async()=>{
+ const {drawPhaseScope}=await import('../public/scope.js'),points=[],ctx={beginPath(){},moveTo(){},lineTo(){},stroke(){},fillRect(...args){if(args[2]===2&&args[3]===2)points.push(args);}};
+ const canvas={width:204,height:204,getContext:()=>ctx},a=new Float32Array([.1,-.1]);
+ assert.equal(drawPhaseScope(canvas,[a,a]),2);assert.ok(points.every(p=>p[0]===101));assert.ok(points[0][1]<101&&points[1][1]>101);
+ points.length=0;assert.equal(drawPhaseScope(canvas,[a,new Float32Array([-.1,.1])]),2);assert.ok(points.every(p=>p[1]===101));assert.ok(points[0][0]>101&&points[1][0]<101);
+ points.length=0;const many=new Float32Array(2048);many[0]=NaN;assert.equal(drawPhaseScope(canvas,[many,many]),255);assert.equal(points.length,255);
+ assert.equal(drawPhaseScope(canvas,null),0);assert.equal(drawPhaseScope(canvas,[a,many]),0);assert.equal(drawPhaseScope({getContext:()=>null},null),0);
+});

@@ -156,3 +156,25 @@ export function drawMeterHistory(canvas,readings){
   }
  }
 }
+
+// Fixed-scale mid/side vectors from the current monitor window. At most
+// 256 points are drawn, without retaining or exposing raw sample arrays.
+export function drawPhaseScope(canvas,channels){
+ const ctx=canvas.getContext('2d');if(!ctx)return 0;
+ const w=canvas.width,h=canvas.height,originX=w/2,originY=h/2;
+ ctx.fillStyle='#111b20';ctx.fillRect(0,0,w,h);
+ ctx.strokeStyle='#31464d';ctx.lineWidth=1;ctx.beginPath();
+ ctx.moveTo(originX,0);ctx.lineTo(originX,h);ctx.moveTo(0,originY);ctx.lineTo(w,originY);ctx.stroke();
+ if(!Array.isArray(channels)||channels.length!==2||!channels.every(c=>c instanceof Float32Array)||channels[0].length!==channels[1].length)return 0;
+ const n=channels[0].length,count=Math.min(256,n),span=Math.min(w,h)/2-2;
+ const project=v=>Math.max(-1,Math.min(1,v/.2))*span;
+ let drawn=0;
+ ctx.fillStyle='#8ae7c3';
+ for(let i=0;i<count;i++){
+  const k=Math.floor(i*n/count),l=channels[0][k],r=channels[1][k];
+  if(!Number.isFinite(l)||!Number.isFinite(r))continue;
+  const x=originX+project((l-r)/2),y=originY-project((l+r)/2);
+  ctx.fillRect(x-1,y-1,2,2);drawn++;
+ }
+ return drawn;
+}

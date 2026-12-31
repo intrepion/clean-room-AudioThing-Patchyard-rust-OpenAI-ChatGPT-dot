@@ -2265,3 +2265,10 @@ test('spectral fixed latency is declared and explicit frame alignment is editabl
  await expect(page.getByText('Fixed processing latency: 1024 frames',{exact:true})).toBeVisible();await page.getByRole('slider',{name:'Stereo latency alignment alignment delay (frames)'}).fill('1024');
  await page.locator('#patch-file summary').click();const downloaded=page.waitForEvent('download');await page.getByRole('button',{name:'Download patch'}).click();const file=await downloaded,stream=await file.createReadStream();let data='';for await(const c of stream)data+=c.toString();expect(JSON.parse(data).patch.nodes.some(n=>n.controls?.[641]===1024)).toBe(true);await expect(page.locator('#status')).toHaveText('Silent');
 });
+
+test('stereo phase scope shows bounded current monitor vectors and clears when stopped',async({page})=>{
+ await page.goto('./');await page.locator('#measure summary').click();await expect(page.locator('#phase-scope')).toBeHidden();
+ await page.getByLabel('Stereo phase correlation',{exact:true}).check();await expect(page.locator('#phase-status')).toHaveText('Silent');
+ await page.getByRole('button',{name:'Enable audio'}).click();await expect(page.locator('#phase-status')).toHaveText('256 current-window vectors');await expect(page.locator('#correlation-status')).toHaveText('+1.000');
+ await page.getByRole('button',{name:'Stop audio'}).click();await expect(page.locator('#phase-status')).toHaveText('Silent');await page.getByLabel('Stereo phase correlation',{exact:true}).uncheck();await expect(page.locator('#phase-scope')).toBeHidden();
+});
