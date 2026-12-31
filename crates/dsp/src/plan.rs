@@ -6,7 +6,7 @@ use crate::delay::{Delay, DelayLine, MAX_DELAY_SECONDS};
 use crate::detector::{LevelDetector, TransientDetector};
 use crate::dynamics::{Compressor, CompressorSettings, Limiter};
 use crate::envelope::SegmentEnvelope;
-use crate::filter::{Eq3, Filter, FilterMode, Ladder, ResonatorBank, ResonatorPair};
+use crate::filter::{Eq3, Filter, FilterMode, Formant, Ladder, ResonatorBank, ResonatorPair};
 use crate::granular::Granular;
 use crate::lfo::Lfo;
 use crate::meter::{Meter, MeterReading};
@@ -59,6 +59,7 @@ enum State {
     Ladder(Ladder),
     ResonatorPair(ResonatorPair),
     ResonatorBank(Box<ResonatorBank>),
+    Formant(Box<Formant>),
     Through,
     Gain {
         current: f64,
@@ -219,6 +220,9 @@ impl RenderPlan {
                     ModuleKind::Vca => State::Vca {
                         level: Ramp::new(1.0),
                     },
+                    ModuleKind::Formant => {
+                        State::Formant(Box::new(Formant::new(f64::from(sample_rate))))
+                    }
                     ModuleKind::ResonatorBank => {
                         State::ResonatorBank(Box::new(ResonatorBank::new(f64::from(sample_rate))))
                     }
@@ -585,6 +589,7 @@ impl RenderPlan {
         match &mut self.steps[i].state {
             State::ResonatorPair(pair) => pair.control(parameter, value, false),
             State::ResonatorBank(bank) => bank.control(parameter, value, false),
+            State::Formant(filter) => filter.control(parameter, value, false),
             _ => false,
         }
     }
@@ -628,6 +633,7 @@ impl RenderPlan {
             (State::Ladder(filter), 67..=68) => filter.control(parameter, value, true),
             (State::ResonatorPair(pair), 70..=73) => pair.control(parameter, value, true),
             (State::ResonatorBank(bank), 74..=79) => bank.control(parameter, value, true),
+            (State::Formant(filter), 81..=82) => filter.control(parameter, value, true),
             (State::Constant(r), 4) if (-10.0..=10.0).contains(&value) => {
                 r.target(value, self.rate);
                 true
@@ -1466,6 +1472,7 @@ impl RenderPlan {
                 State::Filter(filter) => filter.sample(input, inputs[1]),
                 State::Ladder(filter) => filter.sample(input, inputs[1]),
                 State::ResonatorBank(bank) => bank.sample(input, inputs[1]),
+                State::Formant(filter) => filter.sample(input, inputs[1]),
                 State::ResonatorPair(pair) => {
                     let [a, b] = pair.sample(input, inputs[1]);
                     self.secondary[index] = b;

@@ -163,7 +163,7 @@ The first 128 milestones remain an internal checkpoint. Use documented capabilit
 - [x] v0.154.0 — notch and all-pass filters
 - [x] v0.155.0 — parallel resonators
 - [x] v0.156.0 — resonator bank and damping
-- [ ] v0.157.0 — formant filter and original vowel presets
+- [x] v0.157.0 — formant filter and original vowel presets
 - [ ] v0.158.0 — crossover and band split
 - [ ] v0.159.0 — multiband dynamics
 - [ ] v0.160.0 — transient shaper

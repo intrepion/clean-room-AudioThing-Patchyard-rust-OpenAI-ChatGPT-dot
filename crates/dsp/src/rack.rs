@@ -95,6 +95,7 @@ pub enum ModuleKind {
     AllPass,
     ResonatorPair,
     ResonatorBank,
+    Formant,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -186,6 +187,7 @@ impl ModuleKind {
         Self::AllPass,
         Self::ResonatorPair,
         Self::ResonatorBank,
+        Self::Formant,
     ];
     /// Only true left/right audio pairs qualify; pitch/gate and M/S sockets do not.
     pub const fn stereo_inputs(self) -> bool {
@@ -217,6 +219,11 @@ impl ModuleKind {
     }
     pub const fn descriptor(self) -> Descriptor {
         match self {
+            Self::Formant => Descriptor {
+                name: "Formant filter",
+                inputs: 2,
+                outputs: 1,
+            },
             Self::ResonatorBank => Descriptor {
                 name: "Resonator bank",
                 inputs: 2,

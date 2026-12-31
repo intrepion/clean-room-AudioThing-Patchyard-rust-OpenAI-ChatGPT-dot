@@ -717,3 +717,128 @@ mod bank_tests {
         assert!(low.filters.iter().all(|f| f.q.current() == 0.5));
     }
 }
+
+/// Original vowel-like spectral profiles, not sampled speech or a third-party
+/// preset. Three weighted unity-peak bandpasses preserve independent tuning.
+const FORMANTS: [[f64; 3]; 5] = [
+    [800.0, 1200.0, 2600.0], // open
+    [450.0, 2000.0, 2800.0], // bright
+    [320.0, 2350.0, 3200.0], // narrow
+    [500.0, 900.0, 2450.0],  // round
+    [280.0, 700.0, 2200.0],  // deep
+];
+const FORMANT_WEIGHTS: [f64; 3] = [1.0, 0.65, 0.4];
+#[derive(Debug, Clone)]
+pub(crate) struct Formant {
+    filters: [Filter; 3],
+    rate: f64,
+    shift: Ramp,
+    mix: Ramp,
+}
+impl Formant {
+    pub(crate) fn new(rate: f64) -> Self {
+        let mut filters = std::array::from_fn(|_| Filter::new(rate, FilterMode::Resonator));
+        for (f, q) in filters.iter_mut().zip([5.0, 8.0, 10.0]) {
+            f.set_resonance(q);
+        }
+        let mut f = Self {
+            filters,
+            rate,
+            shift: Ramp::new(0.0),
+            mix: Ramp::new(1.0),
+        };
+        f.control(80, 0.0, false);
+        f
+    }
+    pub(crate) fn control(&mut self, parameter: u32, value: f64, live: bool) -> bool {
+        let ramp = match parameter {
+            80 if !live && (0.0..=4.0).contains(&value) && value.fract() == 0.0 => {
+                for (f, hz) in self.filters.iter_mut().zip(FORMANTS[value as usize]) {
+                    f.set_cutoff(hz);
+                }
+                return true;
+            }
+            81 if (-1.0..=1.0).contains(&value) => &mut self.shift,
+            82 if (0.0..=1.0).contains(&value) => &mut self.mix,
+            _ => return false,
+        };
+        if live {
+            ramp.target(value, self.rate);
+        } else {
+            ramp.set_now(value);
+        }
+        true
+    }
+    pub(crate) fn sample(&mut self, input: f64, cv: f64) -> f64 {
+        let pitch = (if cv.is_finite() { cv } else { 0.0 } + self.shift.tick()).clamp(-10.0, 10.0);
+        let wet = self
+            .filters
+            .iter_mut()
+            .zip(FORMANT_WEIGHTS)
+            .map(|(f, w)| f.sample(input, pitch) * w)
+            .sum::<f64>()
+            / 2.05;
+        let mix = self.mix.tick();
+        (input.clamp(-16.0, 16.0) * (1.0 - mix) + wet * mix).clamp(-16.0, 16.0)
+    }
+}
+#[cfg(test)]
+mod formant_tests {
+    use super::*;
+    #[test]
+    fn formant_profiles_match_independent_weighted_filters_and_distinct_centers() {
+        for rate in [8000.0, 48000.0, 384000.0] {
+            let mut f = Formant::new(rate);
+            for (preset, frequencies) in FORMANTS.iter().enumerate() {
+                assert!(f.control(80, preset as f64, false));
+                let mut reference = f.clone();
+                // The independent copies are driven through explicit settings
+                // and weighted independently, rather than another Formant sample.
+                for (filter, hz) in reference.filters.iter_mut().zip(frequencies) {
+                    assert!(filter.set_cutoff(*hz));
+                }
+                assert!(f.control(81, 0.25, false));
+                assert!(f.control(82, 0.8, false));
+                for i in 0..257 {
+                    let x = (2.0 * PI * 300.0 * f64::from(i) / rate).sin();
+                    let want = 0.2 * x
+                        + 0.8
+                            * reference
+                                .filters
+                                .iter_mut()
+                                .zip(FORMANT_WEIGHTS)
+                                .map(|(b, w)| b.sample(x, 0.75) * w)
+                                .sum::<f64>()
+                            / 2.05;
+                    assert!((f.sample(x, 0.5) - want).abs() < 1e-12);
+                }
+            }
+            assert!(f.control(82, 0.0, true));
+            for _ in 0..(rate * 0.005).round() as usize {
+                f.sample(0.0, 0.0);
+            }
+            assert_eq!(f.sample(0.25, 0.0), 0.25);
+            for (id, bad) in [(80, 1.5), (80, 5.0), (81, -1.1), (82, 1.1), (83, 0.0)] {
+                assert!(!f.control(id, bad, false));
+            }
+            assert!(!f.control(80, 1.0, true));
+        }
+    }
+    #[test]
+    fn narrow_and_open_profiles_favor_different_frequencies() {
+        fn power(preset: f64, hz: f64) -> f64 {
+            let rate = 48000.0;
+            let mut f = Formant::new(rate);
+            assert!(f.control(80, preset, false));
+            (0..48000)
+                .map(|i| {
+                    let y = f.sample((2.0 * PI * hz * f64::from(i) / rate).sin(), 0.0);
+                    if i >= 24000 { y * y } else { 0.0 }
+                })
+                .sum::<f64>()
+                / 24000.0
+        }
+        assert!(power(0.0, 800.0) > power(2.0, 800.0) * 5.0);
+        assert!(power(2.0, 320.0) > power(0.0, 320.0) * 5.0);
+    }
+}

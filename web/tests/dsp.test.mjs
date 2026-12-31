@@ -912,3 +912,19 @@ test('resonator bank has bounded damping and the live wet/dry ramp reaches exact
  for(let i=0;i<8192;i++)dsp.patch_input_frame(.25,0);
  assert.ok(Math.abs(dsp.patch_input_frame(.25,0)-.025)<1e-7);
 });
+
+test('formant profiles produce distinct original spectral responses and validate restart-only selection',async()=>{
+ const {instance}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url)));
+ const dsp=instance.exports,modules=catalog(dsp),code=name=>modules.find(m=>m.name===name).code;
+ assert.equal(code('Formant filter'),80);
+ const model={nodes:[{id:1,code:code('Sine oscillator'),controls:{0:800}},{id:2,code:80,controls:{80:0,81:0,82:1}},{id:3,code:code('Stereo monitor')}],cables:[{from:1,out:0,to:2,in:0},{from:2,out:0,to:3,in:0}]};
+ const powers=[];
+ for(const profile of [0,2]){
+  model.nodes[1].controls[80]=profile;
+  const ids=compilePatch(dsp,model,48000);dsp.patch_level(.1);
+  let p=0;for(let i=0;i<24000;i++){const x=dsp.patch_left();if(i>=12000)p+=x*x;}powers.push(p);
+  assert.equal(dsp.patch_control_live(ids.get(2),80,1),0);
+  assert.equal(dsp.patch_control(ids.get(2),80,1.5),0);
+ }
+ assert.ok(powers[0]>5*powers[1]);
+});
