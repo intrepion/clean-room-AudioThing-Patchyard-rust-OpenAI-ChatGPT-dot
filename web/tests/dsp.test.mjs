@@ -3742,3 +3742,23 @@ test('local MIDI lane selection rejects stale oversized or missing reviewed cont
  packets=Array.from({length:129},()=>packet(0,0xb2,0));
  assert.throws(()=>selectSmfLane(dsp,{events:129,lanes:[{track:0,channel:2,count:129}]},0,2,4,2,'MIDI CC mapping'),/128-event/);
 });
+
+test('explicit selected target MIDI export preserves caller-authored numerical packets only',async()=>{
+ const {instance:{exports:dsp}}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url))),{exportAuthoredSmf,inspectLocalSmf}=await import('../public/smf-preview.js');
+ const model={midi:[{id:4,ms:0,status:0xb2,a:7,b:40,length:3},{id:7,ms:1,status:0xb1,a:7,b:10,length:3},{id:4,ms:133,status:0xb2,a:7,b:0,length:3,time:{numerator:64000000,ppq:480}}]};
+ const a=exportAuthoredSmf(dsp,model,4);assert.deepEqual(a,exportAuthoredSmf(dsp,model,4));const info=inspectLocalSmf(dsp,a);
+ assert.equal(info.ppq,30000);assert.equal(info.events,2);assert.deepEqual(info.lanes,[{track:0,channel:2,count:2}]);assert.equal(info.durationMicros,133333);assert.throws(()=>exportAuthoredSmf(dsp,model,9),/Choose a target/);
+});
+
+test('authored MIDI export rejects malformed targets packets and buffer outcomes',async()=>{
+ const {instance:{exports:dsp}}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url))),{exportAuthoredSmf}=await import('../public/smf-preview.js');
+ const event={id:4,ms:0,status:0xb2,a:7,b:40,length:3},model={midi:[event]};
+ for(const [m,id] of [[{},4],[model,.5],[{midi:[{...event,id:0}]},0],[{midi:Array.from({length:129},()=>event)},4]])assert.throws(()=>exportAuthoredSmf(dsp,m,id),/Choose a target/);
+ assert.throws(()=>exportAuthoredSmf({smf_export_begin:()=>0},model,4),/buffer unavailable/);
+ for(const [key,value] of [['status',127],['status',240],['status',176.5],['a',-1],['a',128],['a',1.5],['b',-1],['b',128],['b',1.5],['length',1]]){
+  assert.throws(()=>exportAuthoredSmf(dsp,{midi:[{...event,[key]:value}]},4),/Invalid MIDI packet/);
+ }
+ assert.throws(()=>exportAuthoredSmf(dsp,{midi:[{...event,a:123,b:1}]},4),/export rejected/);
+ const fake={memory:new WebAssembly.Memory({initial:1}),smf_export_begin:()=>16,smf_export_commit:()=>10,smf_export_ptr:()=>0};
+ assert.throws(()=>exportAuthoredSmf(fake,model,4),/export rejected/);
+});

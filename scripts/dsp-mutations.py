@@ -8,9 +8,10 @@ import os
 
 root=Path(__file__).resolve().parent.parent/"crates/dsp"
 mutants=[
+ ('smf.rs', '.checked_mul(u128::from(EXPORT_PPQ))?\n                .checked_add(denominator / 2)?', '.checked_mul(u128::from(EXPORT_PPQ))?\n                .checked_add(0)?', 'nearest fixed MIDI export tick'),
  ('smf.rs', 'if format > 1 {', 'if format > 2 {', 'strict SMF supported format'),
  ('smf.rs', 'if total > MAX_SMF_EVENTS {', 'if total > MAX_SMF_EVENTS + 1 {', 'strict SMF total event cap'),
- ('smf.rs', '.checked_add(denominator / 2)?', '.checked_add(0)?', 'exact SMF frame rounding'),
+ ('smf.rs', '.checked_mul(u128::from(rate))?\n            .checked_add(denominator / 2)?', '.checked_mul(u128::from(rate))?\n            .checked_add(0)?', 'exact SMF frame rounding'),
  ('tuning.rs', 'let offset = i32::from(note) - i32::from(self.reference_note);', 'let offset = i32::from(note) - 69;', 'explicit tuning reference note'),
  ('tuning.rs', 'if len > 0 && map[0] != Some(0) {', 'if len > 0 && map[0] == Some(0) {', 'exact numeric map origin'),
  ('midi.rs', 'self.steal_policy = value as u8;', 'self.steal_policy = 0;', 'authored polyphonic allocation policy'),

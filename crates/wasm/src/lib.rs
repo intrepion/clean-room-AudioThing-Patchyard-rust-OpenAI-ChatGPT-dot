@@ -1747,3 +1747,66 @@ pub extern "C" fn smf_preview_packet(index: u32, field: u32) -> u64 {
         }
     })
 }
+
+thread_local! {static SMF_EXPORT:RefCell<(Vec<u8>,Vec<u8>)>=const{RefCell::new((Vec::new(),Vec::new()))};}
+#[unsafe(no_mangle)]
+pub extern "C" fn smf_export_begin(count: usize) -> usize {
+    SMF_EXPORT.with(|s| {
+        let mut s = s.borrow_mut();
+        s.0.clear();
+        s.1.clear();
+        if !(1..=signalweft_dsp::smf::MAX_EXPORT_PACKETS).contains(&count) {
+            return 0;
+        }
+        s.0.resize(count * 16, 0);
+        s.0.as_mut_ptr() as usize
+    })
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn smf_export_commit() -> usize {
+    use signalweft_dsp::smf::{Packet, SmfTime, TimedPacket, export_smf_type0};
+    SMF_EXPORT.with(|s| {
+        let mut s = s.borrow_mut();
+        let bytes = std::mem::take(&mut s.0);
+        s.1.clear();
+        let mut events = Vec::with_capacity(bytes.len() / 16);
+        for b in bytes.chunks_exact(16) {
+            let Some(time) = SmfTime::from_micros_ratio(
+                u64::from_le_bytes(b[0..8].try_into().unwrap()),
+                u16::from_le_bytes(b[8..10].try_into().unwrap()),
+            ) else {
+                return 0;
+            };
+            if b[14] != 0 || b[15] != 0 {
+                return 0;
+            }
+            events.push(TimedPacket {
+                packet: Packet {
+                    track: 0,
+                    tick: 0,
+                    status: b[10],
+                    a: b[11],
+                    b: b[12],
+                    length: b[13],
+                },
+                time,
+            });
+        }
+        let Some(output) = export_smf_type0(&events) else {
+            return 0;
+        };
+        s.1 = output;
+        s.1.len()
+    })
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn smf_export_ptr() -> usize {
+    SMF_EXPORT.with(|s| {
+        let s = s.borrow();
+        if s.1.is_empty() {
+            0
+        } else {
+            s.1.as_ptr() as usize
+        }
+    })
+}

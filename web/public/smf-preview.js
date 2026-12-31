@@ -1,4 +1,4 @@
-import {compareMidiTime} from './midi-timing.js';
+import {compareMidiTime,midiTime} from './midi-timing.js';
 
 export const MAX_SMF_BYTES=1024*1024;
 export function inspectLocalSmf(dsp,bytes){
@@ -28,4 +28,19 @@ export function selectSmfLane(dsp,review,track,channel,id,endMs,kind){
  if(cleanup)events.push({id,ms:endMs,status:0xb0|channel,a:120,b:0,length:3});
  if(events.length>128)throw Error('Selected window exceeds the 128-event timeline limit.');
  events.sort(compareMidiTime);return {events,clipped,cleanup};
+}
+
+// Local download of one caller-authored target's event timeline. Explicit only.
+export function exportAuthoredSmf(dsp,model,id){
+ const events=(model.midi??[]).filter(e=>e.id===id);
+ if(!Number.isInteger(id)||id<1||!events.length||events.length>128)throw Error('Choose a target with 1–128 authored MIDI events.');
+ const ptr=dsp.smf_export_begin(events.length);if(!ptr)throw Error('MIDI export buffer unavailable.');
+ const view=new DataView(dsp.memory.buffer,ptr,events.length*16);
+ for(const [i,e] of events.entries()){
+  const [n,d]=midiTime(e),o=i*16;
+  if(!Number.isInteger(e.status)||e.status<128||e.status>239||!Number.isInteger(e.a)||e.a<0||e.a>127||!Number.isInteger(e.b)||e.b<0||e.b>127||![2,3].includes(e.length))throw Error('Invalid MIDI packet.');
+  view.setBigUint64(o,n,true);view.setUint16(o+8,Number(d),true);view.setUint8(o+10,e.status);view.setUint8(o+11,e.a);view.setUint8(o+12,e.b);view.setUint8(o+13,e.length);
+ }
+ const length=dsp.smf_export_commit(),output=dsp.smf_export_ptr();if(!length||!output)throw Error('MIDI export rejected the selected events.');
+ return new Uint8Array(dsp.memory.buffer,output,length).slice();
 }

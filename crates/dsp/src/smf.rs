@@ -513,3 +513,143 @@ mod absolute_rounding_tests {
         assert_eq!(timed.duration.denominator(), 96);
     }
 }
+
+pub const EXPORT_PPQ: u16 = 30_000;
+pub const EXPORT_TEMPO: u32 = 500_000;
+pub const MAX_EXPORT_PACKETS: usize = 128;
+impl SmfTime {
+    pub fn from_micros_ratio(numerator: u64, ppq: u16) -> Option<Self> {
+        if ppq == 0 || ppq & 0x8000 != 0 || numerator > 600_000_000 * u64::from(ppq) {
+            return None;
+        }
+        Some(Self {
+            numerator: u128::from(numerator),
+            ppq,
+        })
+    }
+    /// Quantize once to the fixed export grid (120 BPM, 30,000 PPQ).
+    pub fn export_tick(self) -> Option<u32> {
+        let denominator = u128::from(self.ppq) * u128::from(EXPORT_TEMPO);
+        u32::try_from(
+            (self
+                .numerator
+                .checked_mul(u128::from(EXPORT_PPQ))?
+                .checked_add(denominator / 2)?)
+                / denominator,
+        )
+        .ok()
+    }
+}
+fn write_vlq(out: &mut Vec<u8>, n: u32) -> Option<()> {
+    if n > 0x0fff_ffff {
+        return None;
+    }
+    let mut buf = [0u8; 4];
+    let mut i = 3;
+    buf[i] = (n & 127) as u8;
+    let mut rest = n >> 7;
+    while rest > 0 {
+        i -= 1;
+        buf[i] = ((rest & 127) as u8) | 128;
+        rest >>= 7;
+    }
+    out.extend_from_slice(&buf[i..]);
+    Some(())
+}
+/// Export only caller-supplied, ordered channel packets; no synthetic melody or missing-event reconstruction.
+pub fn export_smf_type0(events: &[TimedPacket]) -> Option<Vec<u8>> {
+    if events.is_empty() || events.len() > MAX_EXPORT_PACKETS {
+        return None;
+    }
+    let mut track = vec![0, 0xff, 0x51, 3, 7, 0xa1, 0x20];
+    let mut last = 0u32;
+    let mut prior = None::<SmfTime>;
+    for e in events {
+        if e.time.numerator > 600_000_000 * u128::from(e.time.ppq) || e.time.ppq == 0 {
+            return None;
+        }
+        if prior.is_some_and(|p| {
+            e.time.numerator * u128::from(p.ppq) < p.numerator * u128::from(e.time.ppq)
+        }) {
+            return None;
+        }
+        prior = Some(e.time);
+        let tick = e.time.export_tick()?;
+        let p = e.packet;
+        let raw = [p.status, p.a, p.b];
+        if !(2..=3).contains(&p.length)
+            || p.length == 2 && p.b != 0
+            || MidiEvent::parse(&raw[..usize::from(p.length)]).is_none()
+        {
+            return None;
+        }
+        write_vlq(&mut track, tick.checked_sub(last)?)?;
+        track.extend_from_slice(&raw[..usize::from(p.length)]);
+        last = tick;
+    }
+    track.extend([0, 0xff, 0x2f, 0]);
+    let mut output = b"MThd".to_vec();
+    output.extend(6u32.to_be_bytes());
+    output.extend(0u16.to_be_bytes());
+    output.extend(1u16.to_be_bytes());
+    output.extend(EXPORT_PPQ.to_be_bytes());
+    output.extend(b"MTrk");
+    output.extend((track.len() as u32).to_be_bytes());
+    output.extend(track);
+    Some(output)
+}
+#[cfg(test)]
+mod export_tests {
+    use super::*;
+    fn point(us: u64, status: u8, a: u8, b: u8) -> TimedPacket {
+        TimedPacket {
+            packet: Packet {
+                track: 0,
+                tick: 0,
+                status,
+                a,
+                b,
+                length: 3,
+            },
+            time: SmfTime::from_micros_ratio(us, 1).unwrap(),
+        }
+    }
+    #[test]
+    fn numeric_channel_packet_roundtrip_and_fixed_tempo_are_deterministic() {
+        let events = [
+            point(0, 0xb2, 7, 40),
+            point(133333, 0xb2, 7, 0),
+            point(600_000_000, 0x82, 60, 0),
+        ];
+        let bytes = export_smf_type0(&events).unwrap();
+        assert_eq!(bytes, export_smf_type0(&events).unwrap());
+        let parsed = parse_smf(&bytes).unwrap();
+        assert_eq!(parsed.ppq, EXPORT_PPQ);
+        assert_eq!(parsed.tempos[0].micros_per_quarter, EXPORT_TEMPO);
+        assert_eq!(parsed.packets[2].status, 0x82);
+        assert_eq!(parsed.packets[1].tick, 8000);
+        assert_eq!(parsed.timed().unwrap().duration.micros(), Some(600_000_000));
+        assert!(export_smf_type0(&[]).is_none());
+        assert!(export_smf_type0(&[events[1], events[0]]).is_none());
+        assert!(export_smf_type0(&[point(0, 0xb2, 7, 128)]).is_none());
+        assert!(export_smf_type0(&[events[0]; 129]).is_none());
+        assert!(SmfTime::from_micros_ratio(600_000_001, 1).is_none());
+        assert!(SmfTime::from_micros_ratio(1, 0).is_none());
+        assert!(SmfTime::from_micros_ratio(1, 32768).is_none());
+    }
+}
+#[cfg(test)]
+mod export_rounding_tests {
+    use super::*;
+    #[test]
+    fn nearest_export_tick_is_checked_on_both_sides_of_half_tick() {
+        assert_eq!(
+            SmfTime::from_micros_ratio(8, 1).unwrap().export_tick(),
+            Some(0)
+        );
+        assert_eq!(
+            SmfTime::from_micros_ratio(9, 1).unwrap().export_tick(),
+            Some(1)
+        );
+    }
+}
