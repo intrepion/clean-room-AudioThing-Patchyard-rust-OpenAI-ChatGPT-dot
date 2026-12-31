@@ -369,6 +369,139 @@ mod tremolo_tests {
     }
 }
 
+/// Separate four-stage allpass cascades with bounded per-channel feedback.
+/// A shared modulation phase preserves continuity during live edits.
+#[derive(Debug, Clone)]
+pub(crate) struct StereoPhaser {
+    state: [[f64; 4]; 2],
+    previous: [f64; 2],
+    rate: f64,
+    phase: f64,
+    speed: crate::ramp::Ramp,
+    center: crate::ramp::Ramp,
+    depth: crate::ramp::Ramp,
+    spread: crate::ramp::Ramp,
+    feedback: crate::ramp::Ramp,
+    mix: crate::ramp::Ramp,
+}
+impl StereoPhaser {
+    pub(crate) fn new(rate: u32) -> Self {
+        use crate::ramp::Ramp;
+        Self {
+            state: [[0.; 4]; 2],
+            previous: [0.; 2],
+            rate: f64::from(rate),
+            phase: 0.,
+            speed: Ramp::new(0.3),
+            center: Ramp::new(1000.),
+            depth: Ramp::new(1.4),
+            spread: Ramp::new(0.5),
+            feedback: Ramp::new(0.2),
+            mix: Ramp::new(0.5),
+        }
+    }
+    pub(crate) fn control(&mut self, id: u32, value: f64, live: bool) -> bool {
+        let ramp = match id {
+            463 if (0.01..=10.).contains(&value) => &mut self.speed,
+            464 if (100. ..=4000.).contains(&value) => &mut self.center,
+            465 if (0. ..=3.).contains(&value) => &mut self.depth,
+            466 if (0. ..=1.).contains(&value) => &mut self.spread,
+            467 if (-0.85..=0.85).contains(&value) => &mut self.feedback,
+            468 if (0. ..=1.).contains(&value) => &mut self.mix,
+            _ => return false,
+        };
+        if live {
+            ramp.target(value, self.rate);
+        } else {
+            ramp.set_now(value);
+        }
+        true
+    }
+    pub(crate) fn sample(&mut self, input: [f64; 2]) -> [f64; 2] {
+        let dry = input.map(|v| v.clamp(-16., 16.));
+        let center = self.center.tick();
+        let depth = self.depth.tick();
+        let phase_offset = self.spread.tick();
+        let feedback = self.feedback.tick();
+        let mix = self.mix.tick();
+        let phase = [self.phase, self.phase + phase_offset];
+        let output = std::array::from_fn(|i| {
+            let hz = (center * (depth * (phase[i] * TAU).sin()).exp2()).clamp(5., self.rate * 0.45);
+            let g = (std::f64::consts::PI * hz / self.rate).tan();
+            let a = (g - 1.) / (g + 1.);
+            let mut wet = (dry[i] + feedback * self.previous[i]).clamp(-16., 16.);
+            for state in &mut self.state[i] {
+                let y = a * wet + *state;
+                *state = (wet - a * y).clamp(-64., 64.);
+                wet = y;
+            }
+            self.previous[i] = wet.clamp(-16., 16.);
+            (dry[i] * (1. - mix) + self.previous[i] * mix).clamp(-16., 16.)
+        });
+        self.phase = (self.phase + self.speed.tick() / self.rate).fract();
+        output
+    }
+}
+#[cfg(test)]
+mod stereo_phaser_tests {
+    use super::*;
+    #[test]
+    fn static_allpass_preserves_small_signal_energy_without_channel_leakage() {
+        for rate in [8000, 48000, 96000, 384000] {
+            let mut p = StereoPhaser::new(rate);
+            for (id, v) in [(464, 1000.), (465, 0.), (467, 0.), (468, 1.)] {
+                assert!(p.control(id, v, false));
+            }
+            let mut energy = 0.;
+            for i in 0..rate / 10 {
+                let y = p.sample(if i == 0 { [0.25, 0.] } else { [0., 0.] });
+                assert_eq!(y[1], 0.);
+                energy += y[0] * y[0];
+            }
+            assert!((energy - 0.0625).abs() < 1e-9);
+        }
+    }
+    #[test]
+    fn spread_changes_modulation_without_crosstalk_and_feedback_is_bounded() {
+        let mut p = StereoPhaser::new(48000);
+        assert!(p.control(466, 0., false));
+        let mut q = p.clone();
+        assert!(q.control(466, 0.5, true));
+        let mut differs = false;
+        for i in 0..4800 {
+            let x = (f64::from(i) * 0.22).sin() * 0.2;
+            let a = p.sample([x, x]);
+            assert_eq!(a[0], a[1]);
+            let b = q.sample([x, x]);
+            differs |= (b[0] - b[1]).abs() > 0.001;
+        }
+        assert!(differs);
+        for (id, v) in [
+            (463, 0.),
+            (464, 99.),
+            (465, 3.1),
+            (466, -0.1),
+            (467, 0.86),
+            (468, 1.1),
+            (999, 1.),
+        ] {
+            assert!(!q.control(id, v, true));
+            assert!(!q.control(id, f64::NAN, false));
+        }
+        assert!(q.control(467, -0.85, true));
+        assert!(q.control(465, 3., true));
+        for _ in 0..4800 {
+            assert!(
+                q.sample([100., -100.])
+                    .iter()
+                    .all(|x| x.is_finite() && x.abs() <= 16.)
+            );
+        }
+        assert!(q.control(468, 0., false));
+        assert_eq!(q.sample([0.3, -0.2]), [0.3, -0.2]);
+    }
+}
+
 pub(crate) const FLANGER_SECONDS: f64 = 0.01;
 #[derive(Debug, Clone)]
 pub(crate) struct Flanger {

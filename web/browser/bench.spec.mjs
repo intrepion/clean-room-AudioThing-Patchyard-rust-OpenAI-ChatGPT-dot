@@ -1480,3 +1480,19 @@ test('tuned comb signed feedforward and feedback survive silent patch roundtrip'
  await page.getByRole('button',{name:'Import patch'}).click();await expect(page.locator('#file-status')).toContainText('Patch imported');
  await expect(page.getByRole('slider',{name:'Tuned comb filter feedback'})).toHaveValue('-0.3');await expect(page.locator('#status')).toHaveText('Silent');
 });
+
+test('stereo phaser center frequency, phase spread, and signed feedback roundtrip silently',async({page})=>{
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Silent');
+ await page.getByRole('searchbox',{name:'Search modules'}).fill('Stereo four-stage phaser');
+ await page.getByRole('button',{name:'Add Stereo four-stage phaser',exact:true}).click();
+ await page.getByRole('slider',{name:'Stereo four-stage phaser center frequency'}).fill('1600');
+ await page.getByRole('slider',{name:'Stereo four-stage phaser phase spread'}).fill('.25');
+ await page.getByRole('slider',{name:'Stereo four-stage phaser feedback'}).fill('-.4');
+ await page.locator('#patch-file summary').click();const downloaded=page.waitForEvent('download');await page.getByRole('button',{name:'Download patch'}).click();
+ const file=await downloaded,stream=await file.createReadStream();let data='';for await(const c of stream)data+=c.toString();
+ expect(JSON.parse(data).patch.nodes.find(n=>n.code===125).controls).toMatchObject({464:1600,466:.25,467:-.4});
+ await page.getByRole('slider',{name:'Stereo four-stage phaser feedback'}).fill('0');
+ await page.getByLabel('Choose patch file').setInputFiles({name:'phaser.json',mimeType:'application/json',buffer:Buffer.from(data)});
+ await page.getByRole('button',{name:'Import patch'}).click();await expect(page.locator('#file-status')).toContainText('Patch imported');
+ await expect(page.getByRole('slider',{name:'Stereo four-stage phaser feedback'})).toHaveValue('-0.4');await expect(page.locator('#status')).toHaveText('Silent');
+});

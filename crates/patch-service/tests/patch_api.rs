@@ -1298,3 +1298,30 @@ fn tuned_comb_accepts_signed_coefficients_and_rejects_unbounded_feedback() {
     base["patch"]["macros"][0]["mappings"] = json!([{"id":1,"parameter":459,"from":-1,"to":1}]);
     assert!(validate(&base.to_string()).is_ok());
 }
+
+#[test]
+fn stereo_phaser_controls_and_live_macro_range_are_bounded() {
+    let mut base = patch("Stereo phaser");
+    base["patch"]["nodes"][0]["code"] = json!(code(ModuleKind::StereoPhaser));
+    base["patch"]["nodes"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("hz");
+    base["patch"]["nodes"][0]["controls"] =
+        json!({"463":0.3,"464":1000,"465":1.4,"466":0.5,"467":0.2,"468":0.5});
+    assert!(validate(&base.to_string()).is_ok());
+    for (id, v) in [
+        ("463", 0.),
+        ("464", 99.),
+        ("465", 3.1),
+        ("466", 1.1),
+        ("467", 0.9),
+        ("468", -0.1),
+    ] {
+        let mut invalid = base.clone();
+        invalid["patch"]["nodes"][0]["controls"][id] = json!(v);
+        assert!(validate(&invalid.to_string()).is_err(), "{id}");
+    }
+    base["patch"]["macros"][0]["mappings"] = json!([{"id":1,"parameter":466,"from":0,"to":1}]);
+    assert!(validate(&base.to_string()).is_ok());
+}

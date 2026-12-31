@@ -21,6 +21,7 @@ mutants=[
  ("granular.rs","wet * (2.0 / self.density as f64) * mix","wet * mix","granular density normalization"),
  ("reverb.rs","let injection = if self.frozen {","let injection = if !self.frozen {","reverb wet input isolation"),
  ("spring.rs","let y = delayed - g * x;","let y = delayed + g * x;","spring allpass energy"),
+ ("modulation.rs","[self.phase, self.phase + phase_offset]","[self.phase, self.phase + phase_offset * 0.]","stereo phaser channel phase offset"),
  ("delay.rs","dry + delayed * self.feedforward.tick() * self.mix.tick()","dry - delayed * self.feedforward.tick() * self.mix.tick()","tuned comb feedforward polarity"),
  ("modulation.rs","bpm / 60. * [0.25, 0.5, 1., 2., 4.]","bpm / 120. * [0.25, 0.5, 1., 2., 4.]","tempo-linked stereo modulation rate"),
  ("modulation.rs","[self.phase, self.phase + spread]","[self.phase, self.phase + spread * 0.]","stereo chorus phase spread"),

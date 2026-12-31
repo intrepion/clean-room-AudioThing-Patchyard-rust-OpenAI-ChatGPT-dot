@@ -286,7 +286,7 @@ The first 128 milestones remain an internal checkpoint. Use documented capabilit
 - [x] v0.273.0 — stereo chorus with independent channels, phase spread, bounded feedback, and wet/dry mix
 - [x] v0.274.0 — synchronized stereo tremolo and equal-power autopan with selectable modulation shape
 - [x] v0.275.0 — frequency-tuned comb resonator with feedforward/feedback polarity and damping
-- [ ] v0.276.0 — linked stereo four-stage phaser with independent phase offset and bounded feedback
+- [x] v0.276.0 — linked stereo four-stage phaser with independent phase offset and bounded feedback
 - [ ] v0.277.0 — variable-slope low/high-pass morphing filter with sample-rate-safe cutoffs
 - [ ] v0.278.0 — stereo tilt equalizer with complementary shelves and neutral-center response
 - [ ] v0.279.0 — linked stereo transient shaper with independent attack and sustain ranges

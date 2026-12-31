@@ -419,6 +419,18 @@ fn recent_module_control_dispatch_validates_native_plan_targets_and_live_policy(
             &[(344, -0.5, false), (345, 19., false)],
         ),
         (
+            StereoPhaser,
+            RenderPlan::set_stereo_phaser_control,
+            &[
+                (463, 0.6, true),
+                (464, 1600., true),
+                (465, 1.1, true),
+                (466, 0.25, true),
+                (467, -0.3, true),
+                (468, 0.7, true),
+            ],
+        ),
+        (
             TunedComb,
             RenderPlan::set_tuned_comb_control,
             &[

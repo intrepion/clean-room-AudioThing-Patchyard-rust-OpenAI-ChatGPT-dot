@@ -2219,3 +2219,12 @@ test('tuned comb signed feedback reproduces numeric impulse response at octave C
  for(let i=0;i<241;i++){const l=dsp.patch_input_frame(i===0?1:0,1),want=i===0?.1:i%48===0?-.05*(-.5)**(i/48-1):0;assert.ok(Math.abs(l-want)<1e-7);}
  assert.equal(dsp.patch_control_live(id,459,.5),1);assert.equal(dsp.patch_control_live(id,460,1),0);
 });
+
+test('stereo phaser static cascade preserves numeric impulse energy and independent channels',async()=>{
+ const {instance}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url))),dsp=instance.exports;
+ const modules=catalog(dsp),code=name=>modules.find(m=>m.name===name).code;assert.equal(code('Stereo four-stage phaser'),125);
+ const patch={nodes:[{id:1,code:code('Stereo audio input')},{id:2,code:125,controls:{463:.3,464:1000,465:0,466:.5,467:0,468:1}},{id:3,code:code('Stereo monitor')}],cables:[{from:1,out:0,to:2,in:0},{from:1,out:1,to:2,in:1},{from:2,out:0,to:3,in:0},{from:2,out:1,to:3,in:1}]};
+ const ids=compilePatch(dsp,patch,48000);dsp.patch_level(.1);for(let i=0;i<8192;i++)dsp.patch_input_frame(0,0);
+ let energy=0;for(let i=0;i<4800;i++){const x=dsp.patch_input_frame(i===0?.25:0,0);energy+=x*x;assert.equal(dsp.patch_right(),0);}
+ assert.ok(Math.abs(energy-.000625)<1e-10);assert.equal(dsp.patch_control_live(ids.get(2),466,.25),1);assert.equal(dsp.patch_control_live(ids.get(2),467,.9),0);
+});
