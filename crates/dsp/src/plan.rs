@@ -14,8 +14,8 @@ use crate::delay::{
 use crate::detector::{LevelDetector, StereoPeakRms, SubharmonicDivider, TransientDetector};
 use crate::dynamics::{
     Compressor, CompressorSettings, DynamicEq, Limiter, Multiband, MultibandLimiter, NoiseGate,
-    StereoCompressor, StereoDeEsser, StereoExpander, StereoRmsGate, StereoTransientShaper,
-    TransientShaper,
+    StereoAgc, StereoCompressor, StereoDeEsser, StereoExpander, StereoRmsGate,
+    StereoTransientShaper, TransientShaper,
 };
 use crate::envelope::SegmentEnvelope;
 use crate::filter::{
@@ -183,6 +183,7 @@ enum State {
     StereoWaveshaper(Box<StereoWaveshaper>),
     StereoDcRemoval(StereoDcRemoval),
     FrequencyWidth(FrequencyWidth),
+    StereoAgc(StereoAgc),
     Limiter(Limiter),
     MultibandLimiter(Box<MultibandLimiter>),
     NoiseGate(NoiseGate),
@@ -517,6 +518,7 @@ impl RenderPlan {
                     ModuleKind::RingMod => State::RingMod(RingMod::default()),
                     ModuleKind::DcBlock => State::DcBlock(DcBlock::new(sample_rate)),
                     ModuleKind::Math => State::Math(MathMode::default()),
+                    ModuleKind::StereoAgc => State::StereoAgc(StereoAgc::new(sample_rate)),
                     ModuleKind::FrequencyWidth => {
                         State::FrequencyWidth(FrequencyWidth::new(sample_rate))
                     }
@@ -1266,6 +1268,15 @@ impl RenderPlan {
         };
         spring.control(parameter, value, false)
     }
+    pub fn set_stereo_agc_control(&mut self, id: NodeId, parameter: u32, value: f64) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        let State::StereoAgc(c) = &mut self.steps[i].state else {
+            return false;
+        };
+        c.control(parameter, value, false)
+    }
     pub fn set_frequency_width_control(&mut self, id: NodeId, parameter: u32, value: f64) -> bool {
         let Some(&i) = self.index.get(&id) else {
             return false;
@@ -1878,6 +1889,7 @@ impl RenderPlan {
             (State::Oscillator(o), 0) => o.smooth_frequency(value, self.rate),
             (State::Oscillator(o), 1) => o.smooth_width(value, self.rate),
             (State::Oscillator(o), 12) => o.set_morph(value, Some(self.rate)),
+            (State::StereoAgc(c), 572..=579) => c.control(parameter, value, true),
             (State::FrequencyWidth(c), 568..=571) => c.control(parameter, value, true),
             (State::StereoDcRemoval(c), 564..=567) => c.control(parameter, value, true),
             (State::StereoWaveshaper(c), 559..=563) => c.control(parameter, value, true),
@@ -3119,6 +3131,11 @@ impl RenderPlan {
                 }
                 State::Reverb(reverb) => {
                     let [l, r] = reverb.sample([input, inputs[1]]);
+                    self.secondary[index] = r;
+                    l
+                }
+                State::StereoAgc(c) => {
+                    let [l, r] = c.sample([input, inputs[1]], inputs[2]);
                     self.secondary[index] = r;
                     l
                 }

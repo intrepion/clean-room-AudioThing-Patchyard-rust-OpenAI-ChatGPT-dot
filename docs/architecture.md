@@ -321,3 +321,5 @@ The fixed 2,048-sample spectrum supports periodic Hann, rectangular, Hamming, an
 - **151, Stereo mid-side DC removal:** two independently configurable DC poles, preparation-only L/R, M/S, mid-only, or side-only mode, and live dry/wet mix. Both component filters remain independent; partial modes preserve the untouched component exactly for pure common or opposite-polarity signals.
 
 - **152, Frequency-selective stereo width:** complementary one-pole split of the side component, independent low/high width, original mid, and live common crossover/mix. Equal unity widths or zero wet mix return exact dry; low width zero can center DC/bass while high width remains independently adjustable. Optional octave CV shares the sample-rate-safe crossover.
+
+- **153, Linked stereo automatic gain:** stereo mean-square or opt-in mono sidechain detector, RMS target, independent bounded gain boost/cut, separate reduction/recovery times, and unity target below -80 dBFS detector energy. The common gain preserves stereo balance; live dry/wet mix returns exact dry. It is gain riding, not a peak limiter or analog hardware calibration.

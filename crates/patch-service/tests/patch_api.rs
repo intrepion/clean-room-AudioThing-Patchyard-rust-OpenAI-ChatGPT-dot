@@ -1896,3 +1896,32 @@ fn frequency_width_crossover_independent_side_gains_validate() {
     base["patch"]["macros"][0]["mappings"] = json!([{"id":1,"parameter":569,"from":0,"to":2}]);
     assert!(validate(&base.to_string()).is_ok());
 }
+
+#[test]
+fn stereo_agc_bounded_target_gain_timing_and_sidechain_controls() {
+    let mut base = patch("Stereo AGC");
+    base["patch"]["nodes"][0]["code"] = json!(code(ModuleKind::StereoAgc));
+    base["patch"]["nodes"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("hz");
+    base["patch"]["nodes"][0]["controls"] =
+        json!({"572":-20,"573":12,"574":12,"575":100,"576":20,"577":500,"578":1,"579":0});
+    assert!(validate(&base.to_string()).is_ok());
+    for (id, v) in [
+        ("572", -41.),
+        ("573", 25.),
+        ("574", -1.),
+        ("575", 0.),
+        ("576", -1.),
+        ("577", 2001.),
+        ("578", 1.1),
+        ("579", 0.5),
+    ] {
+        let mut invalid = base.clone();
+        invalid["patch"]["nodes"][0]["controls"][id] = json!(v);
+        assert!(validate(&invalid.to_string()).is_err(), "{id}");
+    }
+    base["patch"]["macros"][0]["mappings"] = json!([{"id":1,"parameter":578,"from":0,"to":1}]);
+    assert!(validate(&base.to_string()).is_ok());
+}

@@ -168,6 +168,7 @@ pub enum ModuleKind {
     StereoWaveshaper,
     StereoDcRemoval,
     FrequencyWidth,
+    StereoAgc,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -332,6 +333,7 @@ impl ModuleKind {
         Self::StereoWaveshaper,
         Self::StereoDcRemoval,
         Self::FrequencyWidth,
+        Self::StereoAgc,
     ];
     /// Dry bypass paths, independent of modulation/sidechain sockets. A unit
     /// feedback delay, source, sink, recorder, or channel-format converter
@@ -402,6 +404,7 @@ impl ModuleKind {
             | Self::StereoWaveshaper
             | Self::StereoDcRemoval
             | Self::FrequencyWidth
+            | Self::StereoAgc
             | Self::Reverb
             | Self::StereoWidth
             | Self::StereoMatrix
@@ -443,6 +446,7 @@ impl ModuleKind {
                 | Self::StereoWaveshaper
                 | Self::StereoDcRemoval
                 | Self::FrequencyWidth
+                | Self::StereoAgc
                 | Self::StereoPeakRms
                 | Self::Reverb
                 | Self::Spring
@@ -485,6 +489,7 @@ impl ModuleKind {
                 | Self::StereoWaveshaper
                 | Self::StereoDcRemoval
                 | Self::FrequencyWidth
+                | Self::StereoAgc
                 | Self::Reverb
                 | Self::Spring
                 | Self::StereoCompressor
@@ -513,6 +518,11 @@ impl ModuleKind {
     }
     pub const fn descriptor(self) -> Descriptor {
         match self {
+            Self::StereoAgc => Descriptor {
+                name: "Linked stereo automatic gain",
+                inputs: 3,
+                outputs: 2,
+            },
             Self::FrequencyWidth => Descriptor {
                 name: "Frequency-selective stereo width",
                 inputs: 3,

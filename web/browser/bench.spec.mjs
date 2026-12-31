@@ -1919,3 +1919,19 @@ test('frequency-selective stereo width crossover and independent width roundtrip
  await page.getByRole('button',{name:'Import patch'}).click();await expect(page.locator('#file-status')).toContainText('Patch imported');
  await expect(page.getByRole('slider',{name:'Frequency-selective stereo width low width'})).toHaveValue('0.2');await expect(page.locator('#status')).toHaveText('Silent');
 });
+
+test('linked stereo automatic gain RMS target boost and sidechain roundtrip silently',async({page})=>{
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Silent');
+ await page.getByRole('searchbox',{name:'Search modules'}).fill('Linked stereo automatic gain');
+ await page.getByRole('button',{name:'Add Linked stereo automatic gain',exact:true}).click();
+ await page.getByRole('slider',{name:'Linked stereo automatic gain target RMS'}).fill('-24');
+ await page.getByRole('slider',{name:'Linked stereo automatic gain maximum boost'}).fill('8');
+ await page.getByRole('checkbox',{name:'Linked stereo automatic gain external sidechain (input 3)'}).check();
+ await page.locator('#patch-file summary').click();const downloaded=page.waitForEvent('download');await page.getByRole('button',{name:'Download patch'}).click();
+ const file=await downloaded,stream=await file.createReadStream();let data='';for await(const c of stream)data+=c.toString();
+ expect(JSON.parse(data).patch.nodes.find(n=>n.code===153).controls).toMatchObject({572:-24,573:8,579:1});
+ await page.getByRole('checkbox',{name:'Linked stereo automatic gain external sidechain (input 3)'}).uncheck();
+ await page.getByLabel('Choose patch file').setInputFiles({name:'stereo-agc.json',mimeType:'application/json',buffer:Buffer.from(data)});
+ await page.getByRole('button',{name:'Import patch'}).click();await expect(page.locator('#file-status')).toContainText('Patch imported');
+ await expect(page.getByRole('checkbox',{name:'Linked stereo automatic gain external sidechain (input 3)'})).toBeChecked();await expect(page.locator('#status')).toHaveText('Silent');
+});

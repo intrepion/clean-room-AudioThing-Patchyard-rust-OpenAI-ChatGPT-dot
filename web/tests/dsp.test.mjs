@@ -2508,3 +2508,13 @@ test('frequency-selective width centers low side expands high side and preserves
  assert.ok(Math.abs(dsp.patch_input_frame(.2,-.2)-.03)<1e-7);assert.ok(Math.abs(dsp.patch_right()+.03)<1e-7);
  assert.equal(dsp.patch_control_live(ids.get(2),569,1),1);assert.equal(dsp.patch_control_live(ids.get(2),570,1),1);for(let i=0;i<240;i++)dsp.patch_input_frame(.2,-.1);assert.ok(Math.abs(dsp.patch_input_frame(.2,-.1)-.02)<1e-7);assert.ok(Math.abs(dsp.patch_right()+.01)<1e-7);
 });
+
+test('linked stereo automatic gain targets RMS with hard boost cut limits and dry endpoint',async()=>{
+ const {instance}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url))),dsp=instance.exports;
+ const modules=catalog(dsp),code=name=>modules.find(m=>m.name===name).code;assert.equal(code('Linked stereo automatic gain'),153);
+ const patch={nodes:[{id:1,code:code('Stereo audio input')},{id:2,code:153,controls:{572:-20,573:24,574:24,575:1,576:0,577:0,578:1,579:0}},{id:3,code:code('Stereo monitor')}],cables:[{from:1,out:0,to:2,in:0},{from:1,out:1,to:2,in:1},{from:2,out:0,to:3,in:0},{from:2,out:1,to:3,in:1}]};
+ const ids=compilePatch(dsp,patch,48000);dsp.patch_level(.1);for(let i=0;i<8192;i++)dsp.patch_input_frame(.5,-.5);
+ assert.ok(Math.abs(dsp.patch_input_frame(.5,-.5)-.01)<1e-7);assert.ok(Math.abs(dsp.patch_right()+.01)<1e-7);
+ assert.equal(dsp.patch_control(ids.get(2),574,6),1);assert.ok(Math.abs(dsp.patch_input_frame(.5,-.5)-.05*10**(-6/20))<1e-7);
+ assert.equal(dsp.patch_control_live(ids.get(2),578,0),1);for(let i=0;i<240;i++)dsp.patch_input_frame(.5,-.5);assert.ok(Math.abs(dsp.patch_input_frame(.5,-.5)-.05)<1e-7);
+});

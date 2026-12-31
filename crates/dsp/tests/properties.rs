@@ -419,6 +419,20 @@ fn recent_module_control_dispatch_validates_native_plan_targets_and_live_policy(
             &[(344, -0.5, false), (345, 19., false)],
         ),
         (
+            StereoAgc,
+            RenderPlan::set_stereo_agc_control,
+            &[
+                (572, -18., false),
+                (573, 6., false),
+                (574, 8., false),
+                (575, 120., false),
+                (576, 10., false),
+                (577, 300., false),
+                (578, 0.5, true),
+                (579, 1., false),
+            ],
+        ),
+        (
             FrequencyWidth,
             RenderPlan::set_frequency_width_control,
             &[

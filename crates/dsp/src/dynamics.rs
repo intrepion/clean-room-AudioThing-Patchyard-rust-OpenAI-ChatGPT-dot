@@ -1618,3 +1618,169 @@ mod transient_shaper_tests {
         assert_eq!(s.attack.current(), 1.0);
     }
 }
+
+/// Mean-square detector, separately bounded gain rise/fall, and a unity
+/// silence target. One applied gain preserves the stereo image.
+#[derive(Debug, Clone)]
+pub(crate) struct StereoAgc {
+    rate: f64,
+    target: f64,
+    min_gain: f64,
+    max_gain: f64,
+    power: f64,
+    gain: f64,
+    rms: f64,
+    down: f64,
+    up: f64,
+    mix: crate::ramp::Ramp,
+    external: bool,
+}
+impl StereoAgc {
+    pub(crate) fn new(rate: u32) -> Self {
+        let rate = f64::from(rate);
+        Self {
+            rate,
+            target: 0.1,
+            min_gain: 10_f64.powf(-12. / 20.),
+            max_gain: 10_f64.powf(12. / 20.),
+            power: 0.,
+            gain: 1.,
+            rms: coefficient(0.1, rate),
+            down: coefficient(0.02, rate),
+            up: coefficient(0.5, rate),
+            mix: crate::ramp::Ramp::new(1.),
+            external: false,
+        }
+    }
+    pub(crate) fn control(&mut self, id: u32, value: f64, live: bool) -> bool {
+        match id {
+            572 if !live && (-40. ..=-6.).contains(&value) => {
+                self.target = 10_f64.powf(value / 20.)
+            }
+            573 if !live && (0. ..=24.).contains(&value) => {
+                self.max_gain = 10_f64.powf(value / 20.);
+                self.gain = self.gain.min(self.max_gain);
+            }
+            574 if !live && (0. ..=24.).contains(&value) => {
+                self.min_gain = 10_f64.powf(-value / 20.);
+                self.gain = self.gain.max(self.min_gain);
+            }
+            575 if !live && (1. ..=1000.).contains(&value) => {
+                self.rms = coefficient(value / 1000., self.rate)
+            }
+            576 if !live && (0. ..=2000.).contains(&value) => {
+                self.down = coefficient(value / 1000., self.rate)
+            }
+            577 if !live && (0. ..=2000.).contains(&value) => {
+                self.up = coefficient(value / 1000., self.rate)
+            }
+            578 if (0. ..=1.).contains(&value) => {
+                if live {
+                    self.mix.target(value, self.rate);
+                } else {
+                    self.mix.set_now(value);
+                }
+            }
+            579 if !live && (value == 0. || value == 1.) => self.external = value == 1.,
+            _ => return false,
+        }
+        true
+    }
+    pub(crate) fn sample(&mut self, input: [f64; 2], sidechain: f64) -> [f64; 2] {
+        let dry = input.map(|v| v.clamp(-16., 16.));
+        let instant = if self.external {
+            sidechain.clamp(-16., 16.).powi(2)
+        } else {
+            (dry[0] * dry[0] + dry[1] * dry[1]) * 0.5
+        };
+        self.power += (instant - self.power) * self.rms;
+        let desired = if self.power < 1e-8 {
+            1.
+        } else {
+            (self.target / self.power.sqrt()).clamp(self.min_gain, self.max_gain)
+        };
+        let c = if desired < self.gain {
+            self.down
+        } else {
+            self.up
+        };
+        self.gain = if c == 1. {
+            desired
+        } else {
+            self.gain + (desired - self.gain) * c
+        };
+        let mix = self.mix.tick();
+        let applied = 1. + (self.gain - 1.) * mix;
+        dry.map(|v| (v * applied).clamp(-16., 16.))
+    }
+}
+#[cfg(test)]
+mod stereo_agc_tests {
+    use super::*;
+    #[test]
+    fn exact_steady_target_limits_silence_and_external_detector() {
+        for rate in [8000, 48000, 96000, 384000] {
+            let mut s = StereoAgc::new(rate);
+            for (id, v) in [
+                (572, -20.),
+                (573, 24.),
+                (574, 24.),
+                (575, 1.),
+                (576, 0.),
+                (577, 0.),
+            ] {
+                assert!(s.control(id, v, false));
+            }
+            for _ in 0..rate / 20 {
+                s.sample([0.5, -0.5], 0.);
+            }
+            let y = s.sample([0.5, -0.5], 0.);
+            assert!((y[0] - 0.1).abs() < 1e-12);
+            assert_eq!(y[1], -y[0]);
+            assert!(s.control(574, 6., false));
+            let y = s.sample([0.5, -0.5], 0.);
+            assert!((y[0] - 0.5 * 10_f64.powf(-6. / 20.)).abs() < 1e-12);
+            assert!(s.control(573, 3., false));
+            for _ in 0..rate / 20 {
+                s.sample([0.02, -0.02], 0.);
+            }
+            let y = s.sample([0.02, -0.02], 0.);
+            assert!((y[0] - 0.02 * 10_f64.powf(3. / 20.)).abs() < 1e-12);
+            for _ in 0..rate / 20 {
+                s.sample([0., 0.], 0.);
+            }
+            assert_eq!(s.gain, 1.);
+            assert!(s.control(579, 1., false));
+            for _ in 0..rate / 20 {
+                s.sample([0.25, -0.125], 0.);
+            }
+            assert_eq!(s.sample([0.25, -0.125], 0.), [0.25, -0.125]);
+            for _ in 0..rate / 20 {
+                s.sample([0.25, -0.125], 1.);
+            }
+            let y = s.sample([0.25, -0.125], 1.);
+            assert_eq!(y[1], -y[0] * 0.5);
+            assert!(y[0] < 0.25);
+            assert!(s.control(578, 0., true));
+            for _ in 0..rate / 200 {
+                s.sample([0.25, -0.125], 1.);
+            }
+            assert_eq!(s.sample([0.25, -0.125], 1.), [0.25, -0.125]);
+            for (id, v) in [
+                (572, -41.),
+                (573, 25.),
+                (574, -1.),
+                (575, 0.),
+                (576, -1.),
+                (577, 2001.),
+                (578, 1.1),
+                (579, 0.5),
+                (999, 0.),
+            ] {
+                assert!(!s.control(id, v, false));
+                assert!(!s.control(id, f64::NAN, true));
+            }
+            assert!(!s.control(572, -12., true));
+        }
+    }
+}
