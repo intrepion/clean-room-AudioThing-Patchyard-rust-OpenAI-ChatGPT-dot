@@ -175,3 +175,7 @@ Monitoring remains opt-in, and structural edits stop it by default. An additiona
 ## Preset content search (v0.217)
 
 The local preset browser indexes only known catalog module names and explicitly authored numeric controls (including legacy frequency values), with cached per-entry rows. Free-text search includes titles, tags, module names, parameter labels, and values; exact module and parameter filters require both to match the same module instance. Malformed content is not indexed or executed, and loading still uses strict patch validation.
+
+## Portable preset library (v0.218)
+
+An explicit versioned bundle transfers local preset files, their tags, favorite flags, and bounded recent names between browsers/devices. No remote synchronization or account is required. Import checks byte/count limits, exact bundle fields, every embedded patch and its graph, duplicate names, and recent references. Identical presets merge favorite flags; conflicting named presets reject the entire import rather than overwrite local work. Imported libraries are committed only after validation and capacity checks; the current patch, audio state, and session sample bytes remain untouched.

@@ -968,3 +968,19 @@ test('preset search filters authored control values and module-specific paramete
  await expect(page.locator('#preset-list li')).toHaveCount(1);await expect(page.locator('#preset-list')).toContainText('Controlled');
  await page.getByLabel('Search presets').fill('0.5');await expect(page.locator('#preset-list li')).toHaveCount(1);
 });
+
+test('portable preset library transfers tags and favorites after local storage reset',async({page})=>{
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Silent');
+ await page.locator('#patch-file summary').click();await page.locator('#presets summary').click();
+ await page.getByLabel('Patch name').fill('Portable');await page.getByLabel('Tags (comma-separated)').fill('transfer, cv');
+ await page.getByRole('button',{name:'Save current as preset'}).click();await page.getByRole('button',{name:'Favorite preset Portable'}).click();
+ const downloaded=page.waitForEvent('download');await page.getByRole('button',{name:'Export preset library',exact:true}).click();
+ const file=await downloaded,stream=await file.createReadStream();let data='';for await(const c of stream)data+=c.toString();
+ await page.evaluate(()=>localStorage.removeItem('signalweft.presets.v1'));await page.reload();await expect(page.locator('#status')).toHaveText('Silent');await page.locator('#presets summary').click();
+ await expect(page.locator('#preset-list li')).toHaveCount(0);
+ await page.getByLabel('Choose preset library file').setInputFiles({name:'library.json',mimeType:'application/json',buffer:Buffer.from(data)});
+ await page.getByRole('button',{name:'Import preset library',exact:true}).click();
+ await expect(page.locator('#preset-status')).toContainText('Library imported');
+ await page.getByLabel('Show presets').selectOption('favorites');await expect(page.locator('#preset-list')).toContainText('Portable');await expect(page.locator('#preset-list')).toContainText('transfer');
+ await expect(page.locator('#status')).toHaveText('Silent');
+});

@@ -1687,3 +1687,20 @@ test('preset search combines title, tags, known modules, and explicitly authored
  assert.equal(searchPresets(library,'','','all',{modules,kind:gain,parameter:0}).length,0);
  assert.deepEqual(presetContent({file:'bad'},modules),[]);
 });
+
+import {exportPresetBundle,mergePresetBundle} from '../public/preset-library.js';
+test('portable preset bundles preserve tags, favorites, and recent history without overwriting collisions',async()=>{
+ const {instance}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url)));
+ const dsp=instance.exports,modules=catalog(dsp),m=newRack(modules);m.macros=newMacros();m.automation=[];
+ let a=savePreset(newLibrary(),m,{name:'Alpha',tags:['cv']});a=toggleFavorite(a,'Alpha');a=markRecent(a,'Alpha');
+ let b=savePreset(newLibrary(),m,{name:'Beta',tags:['bench']});b=markRecent(b,'Beta');
+ const raw=exportPresetBundle(a),merged=mergePresetBundle(b,raw,modules,p=>compilePatch(dsp,p,48000));
+ assert.deepEqual(merged.entries.map(e=>[e.metadata.name,e.metadata.tags,e.favorite]),[['Beta',['bench'],false],['Alpha',['cv'],true]]);
+ assert.deepEqual(merged.recent,['Beta','Alpha']);
+ const before=structuredClone(merged);assert.deepEqual(mergePresetBundle(merged,raw,modules,p=>compilePatch(dsp,p,48000)),merged);
+ m.nodes[0].hz=555;const conflict=savePreset(newLibrary(),m,{name:'Alpha',tags:['cv']});
+ assert.throws(()=>mergePresetBundle(merged,exportPresetBundle(conflict),modules,p=>compilePatch(dsp,p,48000)),/conflict/);assert.deepEqual(merged,before);
+ for(const mutate of [d=>d.version=2,d=>d.entries[0].favorite=1,d=>d.recent=['missing'],d=>d.entries.push(d.entries[0]),d=>d.entries[0].file='{}']){
+  const bad=JSON.parse(raw);mutate(bad);assert.throws(()=>mergePresetBundle(merged,JSON.stringify(bad),modules,p=>compilePatch(dsp,p,48000)));assert.deepEqual(merged,before);
+ }
+});
