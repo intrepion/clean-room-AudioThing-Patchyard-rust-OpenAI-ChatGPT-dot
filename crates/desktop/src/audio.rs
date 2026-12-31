@@ -1,5 +1,9 @@
-//! Output-only device adapter. Never opens a device until explicitly requested.
-use crate::{meter::MeterMailbox, midi::MidiReader};
+//! Explicit output and opt-in input device adapter. Never opens a device until explicitly requested.
+use crate::{
+    input::{InputLease, Reader},
+    meter::MeterMailbox,
+    midi::MidiReader,
+};
 use cpal::{
     FromSample, Sample, SampleFormat, SizedSample, Stream, StreamConfig, SupportedStreamConfig,
     SupportedStreamConfigRange,
@@ -7,7 +11,7 @@ use cpal::{
 };
 use signalweft_dsp::{
     plan::RenderPlan,
-    rack::{NodeId, Rack},
+    rack::{ModuleKind, NodeId, Rack},
 };
 use std::sync::{
     Arc,
@@ -16,6 +20,8 @@ use std::sync::{
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 pub struct AudioOutput {
     _stream: Stream,
+    input: Option<InputLease>,
+    monitor: Arc<AtomicBool>,
     failed: Arc<AtomicBool>,
     pub description: String,
     meter: Arc<MeterMailbox>,
@@ -27,6 +33,18 @@ impl AudioOutput {
     pub fn start_routed(
         rack: &Rack,
         midi: Option<(MidiReader, NodeId)>,
+        notify: impl Fn() + Send + Sync + 'static,
+    ) -> Result<Self> {
+        Self::start_mode(rack, midi, false, notify)
+    }
+    pub fn start_input(rack: &Rack, notify: impl Fn() + Send + Sync + 'static) -> Result<Self> {
+        validate_input_rack(rack)?;
+        Self::start_mode(rack, None, true, notify)
+    }
+    fn start_mode(
+        rack: &Rack,
+        midi: Option<(MidiReader, NodeId)>,
+        input_enabled: bool,
         notify: impl Fn() + Send + Sync + 'static,
     ) -> Result<Self> {
         let device = cpal::default_host()
@@ -63,118 +81,77 @@ impl AudioOutput {
             budget.cables,
             budget.bounded_state_bytes as f64 / 1048576.0
         );
-        plan.set_monitor(0.05);
+        let monitor = Arc::new(AtomicBool::new(!input_enabled));
+        plan.set_monitor(if input_enabled { 0. } else { 0.05 });
         let failed = Arc::new(AtomicBool::new(false));
         let meter = Arc::new(MeterMailbox::default());
+        let notify: Arc<dyn Fn() + Send + Sync> = Arc::new(notify);
+        let (input, reader) = if input_enabled {
+            let (lease, reader) =
+                InputLease::prepare(config.sample_rate, failed.clone(), notify.clone())?;
+            (Some(lease), Some(reader))
+        } else {
+            (None, None)
+        };
+        let description = if let Some(lease) = &input {
+            format!(
+                "{description} • {} • input monitor muted",
+                lease.description
+            )
+        } else {
+            description
+        };
+        macro_rules! output {
+            ($t:ty) => {
+                build::<$t>(
+                    &device,
+                    config,
+                    plan,
+                    failed.clone(),
+                    midi,
+                    reader,
+                    monitor.clone(),
+                    meter.clone(),
+                    notify,
+                )
+            };
+        }
         let stream = match format {
-            SampleFormat::F32 => build::<f32>(
-                &device,
-                config,
-                plan,
-                failed.clone(),
-                midi,
-                meter.clone(),
-                notify,
-            ),
-            SampleFormat::F64 => build::<f64>(
-                &device,
-                config,
-                plan,
-                failed.clone(),
-                midi,
-                meter.clone(),
-                notify,
-            ),
-            SampleFormat::I8 => build::<i8>(
-                &device,
-                config,
-                plan,
-                failed.clone(),
-                midi,
-                meter.clone(),
-                notify,
-            ),
-            SampleFormat::I16 => build::<i16>(
-                &device,
-                config,
-                plan,
-                failed.clone(),
-                midi,
-                meter.clone(),
-                notify,
-            ),
-            SampleFormat::I24 => build::<cpal::I24>(
-                &device,
-                config,
-                plan,
-                failed.clone(),
-                midi,
-                meter.clone(),
-                notify,
-            ),
-            SampleFormat::I32 => build::<i32>(
-                &device,
-                config,
-                plan,
-                failed.clone(),
-                midi,
-                meter.clone(),
-                notify,
-            ),
-            SampleFormat::I64 => build::<i64>(
-                &device,
-                config,
-                plan,
-                failed.clone(),
-                midi,
-                meter.clone(),
-                notify,
-            ),
-            SampleFormat::U8 => build::<u8>(
-                &device,
-                config,
-                plan,
-                failed.clone(),
-                midi,
-                meter.clone(),
-                notify,
-            ),
-            SampleFormat::U16 => build::<u16>(
-                &device,
-                config,
-                plan,
-                failed.clone(),
-                midi,
-                meter.clone(),
-                notify,
-            ),
-            SampleFormat::U32 => build::<u32>(
-                &device,
-                config,
-                plan,
-                failed.clone(),
-                midi,
-                meter.clone(),
-                notify,
-            ),
-            SampleFormat::U64 => build::<u64>(
-                &device,
-                config,
-                plan,
-                failed.clone(),
-                midi,
-                meter.clone(),
-                notify,
-            ),
+            SampleFormat::F32 => output!(f32),
+            SampleFormat::F64 => output!(f64),
+            SampleFormat::I8 => output!(i8),
+            SampleFormat::I16 => output!(i16),
+            SampleFormat::I24 => output!(cpal::I24),
+            SampleFormat::I32 => output!(i32),
+            SampleFormat::I64 => output!(i64),
+            SampleFormat::U8 => output!(u8),
+            SampleFormat::U16 => output!(u16),
+            SampleFormat::U32 => output!(u32),
+            SampleFormat::U64 => output!(u64),
             _ => return Err(format!("Unsupported output format {format:?}").into()),
         }?;
         stream.play()?;
+        if let Some(lease) = &input {
+            lease.play()?;
+        }
         Ok(Self {
             _stream: stream,
+            input,
+            monitor,
             failed,
             description,
             meter,
         })
+    }
+    pub fn input_enabled(&self) -> bool {
+        self.input.is_some()
+    }
+    pub fn input_monitor(&self) -> bool {
+        self.monitor.load(Ordering::Acquire)
+    }
+    pub fn toggle_input_monitor(&self) -> Option<bool> {
+        self.input_enabled()
+            .then(|| !self.monitor.fetch_xor(true, Ordering::AcqRel))
     }
     pub fn meter(&self) -> Option<signalweft_dsp::meter::MeterReading> {
         self.meter.read()
@@ -186,7 +163,20 @@ impl AudioOutput {
         self.failed.load(Ordering::Relaxed)
     }
 }
-fn format_rank(format: SampleFormat) -> Option<u8> {
+fn validate_input_rack(rack: &Rack) -> Result<()> {
+    if !rack.nodes().any(|(_, k)| k == ModuleKind::StereoInput) {
+        return Err("Add a Stereo audio input module first".into());
+    }
+    if rack.nodes().any(|(_, k)| k == ModuleKind::GraphRecorder) {
+        return Err("Remove the graph recorder before enabling native input".into());
+    }
+    Ok(())
+}
+fn render_input_frame(plan: &mut RenderPlan, input: [f32; 2], audible: bool) -> [f32; 2] {
+    let frame = plan.sample_stereo_input(input);
+    if audible { frame } else { [0.; 2] }
+}
+pub(crate) fn format_rank(format: SampleFormat) -> Option<u8> {
     Some(match format {
         SampleFormat::F32 => 0,
         SampleFormat::I16 => 1,
@@ -202,7 +192,7 @@ fn format_rank(format: SampleFormat) -> Option<u8> {
         _ => return None,
     })
 }
-fn valid(config: SupportedStreamConfig) -> bool {
+pub(crate) fn valid(config: SupportedStreamConfig) -> bool {
     (1..=32).contains(&config.channels())
         && (8000..=384000).contains(&config.sample_rate())
         && format_rank(config.sample_format()).is_some()
@@ -237,14 +227,17 @@ fn choose_output(
             )
         })
 }
+#[allow(clippy::too_many_arguments)]
 fn build<T: SizedSample + FromSample<f32>>(
     device: &cpal::Device,
     config: StreamConfig,
     mut plan: RenderPlan,
     failed: Arc<AtomicBool>,
     mut midi: Option<(MidiReader, NodeId)>,
+    mut input: Option<Reader>,
+    monitor: Arc<AtomicBool>,
     meter: Arc<MeterMailbox>,
-    notify: impl Fn() + Send + Sync + 'static,
+    notify: Arc<dyn Fn() + Send + Sync>,
 ) -> std::result::Result<Stream, cpal::Error> {
     let channels = config.channels as usize;
     let window = (config.sample_rate / 20).max(1) as usize;
@@ -265,7 +258,20 @@ fn build<T: SizedSample + FromSample<f32>>(
                 failed.store(true, Ordering::Relaxed);
                 return;
             }
-            write_frames(data, channels, || plan.sample_stereo());
+            let audible = monitor.load(Ordering::Acquire);
+            plan.set_monitor(if audible { 0.05 } else { 0. });
+            write_frames(data, channels, || {
+                if let Some(reader) = &mut input {
+                    render_input_frame(&mut plan, reader.next(), audible)
+                } else {
+                    plan.sample_stereo()
+                }
+            });
+            if failed.load(Ordering::Acquire) || input.as_ref().is_some_and(|r| !r.healthy()) {
+                data.fill(T::from_sample(0.0));
+                failed.store(true, Ordering::Release);
+                return;
+            }
             let count = data.len() / channels;
             if let Ok(count) = u32::try_from(count) {
                 plan.observe_processor_block(
@@ -312,6 +318,45 @@ fn write_frames<T: Sample + FromSample<f32>>(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn input_policy_rejects_missing_input_and_recorder_before_any_device() {
+        let mut rack = crate::starter_rack();
+        assert!(AudioOutput::start_input(&rack, || {}).is_err());
+        rack.add(ModuleKind::StereoInput).unwrap();
+        assert!(validate_input_rack(&rack).is_ok());
+        rack.add(ModuleKind::GraphRecorder).unwrap();
+        assert!(AudioOutput::start_input(&rack, || {}).is_err());
+    }
+    #[test]
+    fn input_monitor_mutes_the_output_but_keeps_aggregate_measurement() {
+        use signalweft_dsp::rack::{Cable, Port};
+        let mut rack = Rack::default();
+        let source = rack.add(ModuleKind::StereoInput).unwrap();
+        let output = rack.add(ModuleKind::StereoOutput).unwrap();
+        for index in 0..2 {
+            rack.connect(Cable {
+                source: Port {
+                    node: source,
+                    index,
+                },
+                destination: Port {
+                    node: output,
+                    index,
+                },
+            })
+            .unwrap();
+        }
+        let mut plan = RenderPlan::compile(&rack, 48000).unwrap();
+        plan.set_monitor(0.05);
+        for _ in 0..4096 {
+            assert_eq!(render_input_frame(&mut plan, [0.25, -0.5], false), [0.; 2]);
+        }
+        let meter = plan.take_meter();
+        assert_eq!(meter.peak, [0.25, 0.5]);
+        let [l, r] = render_input_frame(&mut plan, [0.25, -0.5], true);
+        assert!((l - 0.0125).abs() < 1e-6 && (r + 0.025).abs() < 1e-6);
+        assert_eq!(render_input_frame(&mut plan, [0.25, -0.5], false), [0.; 2]);
+    }
     #[test]
     fn actual_callback_mapping_mono_stereo_and_surround() {
         let mut surround = [1.0_f32; 9];

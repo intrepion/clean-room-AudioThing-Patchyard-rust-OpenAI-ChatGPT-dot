@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 mod audio;
 mod editor;
+mod input;
 mod meter;
 mod midi;
 use editor::{Editor, MESH_CAPACITY, Mesh, Point};
@@ -245,7 +246,7 @@ impl ApplicationHandler<UserEvent> for App {
             let window = Arc::new(
                 loop_.create_window(
                     Window::default_attributes()
-                        .with_title("Signalweft • Space: audio • M: MIDI")
+                        .with_title("Signalweft • Space: audio • M: MIDI • N: input")
                         .with_inner_size(LogicalSize::new(1000, 650)),
                 )?,
             );
@@ -286,7 +287,8 @@ impl ApplicationHandler<UserEvent> for App {
                     self.audio_generation = self.audio_generation.wrapping_add(1);
                     self.audio = None;
                     self.midi = None;
-                    g.window.set_title("Signalweft • Space: audio • M: MIDI");
+                    g.window
+                        .set_title("Signalweft • Space: audio • M: MIDI • N: input");
                     g.window.request_redraw();
                 } else {
                     self.audio_generation = self.audio_generation.wrapping_add(1);
@@ -310,11 +312,64 @@ impl ApplicationHandler<UserEvent> for App {
                     }
                 }
             }
+            WindowEvent::KeyboardInput { event, .. }
+                if event.state == ElementState::Pressed
+                    && !event.repeat
+                    && event.logical_key == Key::Character("n".into()) =>
+            {
+                self.audio_generation = self.audio_generation.wrapping_add(1);
+                let was_input = self
+                    .audio
+                    .as_ref()
+                    .is_some_and(audio::AudioOutput::input_enabled);
+                self.audio = None;
+                self.midi = None;
+                if was_input {
+                    g.window.set_title("Signalweft • input off • N to enable");
+                } else {
+                    let generation = self.audio_generation;
+                    let proxy = self.proxy.clone();
+                    match audio::AudioOutput::start_input(&self.editor.rack, move || {
+                        let _ = proxy.send_event(UserEvent::AudioFailed(generation));
+                    }) {
+                        Ok(output) => {
+                            g.window.set_title(&format!(
+                                "Signalweft • {} • V to listen, N to stop",
+                                output.description
+                            ));
+                            self.audio = Some(output);
+                        }
+                        Err(error) => g.window.set_title(&format!(
+                            "Signalweft • input unavailable or permission denied: {error}"
+                        )),
+                    }
+                }
+                g.window.request_redraw();
+            }
+            WindowEvent::KeyboardInput { event, .. }
+                if event.state == ElementState::Pressed
+                    && !event.repeat
+                    && event.logical_key == Key::Character("v".into()) =>
+            {
+                if let Some(audible) = self
+                    .audio
+                    .as_ref()
+                    .and_then(audio::AudioOutput::toggle_input_monitor)
+                {
+                    g.window.set_title(if audible {
+                        "Signalweft • input monitoring ON • V to mute, N to stop"
+                    } else {
+                        "Signalweft • input monitoring muted • V to listen, N to stop"
+                    });
+                    g.window.request_redraw();
+                }
+            }
             WindowEvent::Focused(false) => {
                 self.audio_generation = self.audio_generation.wrapping_add(1);
                 self.audio = None;
                 self.midi = None;
-                g.window.set_title("Signalweft • Space: audio • M: MIDI");
+                g.window
+                    .set_title("Signalweft • Space: audio • M: MIDI • N: input");
                 g.window.request_redraw();
             }
             WindowEvent::KeyboardInput { event, .. }
@@ -496,7 +551,8 @@ impl ApplicationHandler<UserEvent> for App {
                         .and_then(audio::AudioOutput::processor_metrics)
                 {
                     g.window.set_title(&format!(
-                        "Signalweft • audio on • {} frames / {} blocks • {}–{} frames/block • load {:.1}%",
+                        "Signalweft • {} • {} frames / {} blocks • {}–{} frames/block • load {:.1}%",
+                        self.audio.as_ref().map_or("audio on",|a|if a.input_enabled(){if a.input_monitor(){"input monitoring ON (V mute)"}else{"input muted (V listen)"}}else{"audio on"}),
                         m.frames, m.blocks, m.min_block_frames, m.max_block_frames,
                         if m.timed_budget_ns>0 {100.0*m.elapsed_ns as f64/m.timed_budget_ns as f64}else{0.0}
                     ));

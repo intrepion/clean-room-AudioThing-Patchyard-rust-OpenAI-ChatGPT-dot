@@ -14,6 +14,7 @@ with the browser (for example, native patch file persistence is not implemented)
 - M enables/stops MIDI only with a polyphonic voice bank in the current rack.
   Use `--list-midi` to enumerate ports intentionally, and `--midi-port INDEX`
   to select one when multiple ports exist. No device is opened by default.
+- N explicitly opens the default audio input only with a Stereo audio input module, and only at the chosen output rate. Input monitoring begins muted. V explicitly toggles audibility; lower speaker volume and use headphones to avoid feedback. N, Space, focus loss, structural edits, or a device failure closes the input session; retry is never automatic. Graph recorder nodes are rejected for native input. Only bounded transient stereo frames are exchanged, with mono duplicated if needed, and no recording, file, or network access. An unavailable matching format or permission error is shown in the title.
 - Brackets select a module in the catalog; A adds it. Click catalog rows to
   select them, click or Tab to select modules, drag or use arrows to move.
 - Click an output then an input, or use C between selected modules to connect

@@ -364,7 +364,13 @@ impl Mesh {
         self.rect(0., 0., W, 88., BAR);
         self.rect(12., 100., 208., 465., BAR);
         self.text(18., 15., "SIGNALWEFT", 3., GREEN);
-        self.text(18., 47., "SPACE AUDIO   M MIDI   ESC CLOSE", 1.5, TEXT);
+        self.text(
+            18.,
+            47.,
+            "SPACE AUDIO   M MIDI   N INPUT   V LISTEN   ESC CLOSE",
+            1.5,
+            TEXT,
+        );
         self.text(
             780.,
             18.,
