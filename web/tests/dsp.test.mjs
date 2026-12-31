@@ -593,3 +593,18 @@ test('oversampling quality is opt-in, restart-only, rate-adaptive, and DC-normal
   assert.ok(Math.abs(a.patch_input_frame(.25,0)-b.patch_input_frame(.25,0))<1e-7);
  }
 });
+
+test('sub oscillator produces exact octave division in the compiled rack',async()=>{
+ const module=await WebAssembly.compile(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url)));
+ const a=new WebAssembly.Instance(module).exports,b=new WebAssembly.Instance(module).exports;
+ const modules=catalog(a),code=name=>modules.find(m=>m.name===name).code;
+ assert.equal(code('Sub oscillator'),62);
+ for(const octaves of [1,2,3]){
+  const model={nodes:[{id:1,code:62,controls:{0:960,20:octaves}},{id:2,code:code('Stereo monitor')}],cables:[{from:1,out:0,to:2,in:0}]};
+  const ids=compilePatch(a,model,48000);
+  model.nodes[0]={id:1,code:code('Sine oscillator'),controls:{0:960/2**octaves}};
+  compilePatch(b,model,48000);a.patch_level(.1);b.patch_level(.1);
+  for(let i=0;i<1024;i++)assert.equal(a.patch_left(),b.patch_left());
+  assert.equal(a.patch_control(ids.get(1),20,4),0);
+ }
+});

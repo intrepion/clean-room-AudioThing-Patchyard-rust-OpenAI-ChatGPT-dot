@@ -350,6 +350,7 @@ fn new_oscillator_controls_and_macro_ranges_are_validated() {
         (ModuleKind::PhaseModulation, 14, -1.0, 1.0),
         (ModuleKind::PhaseModulation, 15, 0.0, 4.0),
         (ModuleKind::Additive, 16, 1.0, 16.0),
+        (ModuleKind::Sub, 20, 1.0, 3.0),
     ] {
         let mut p = patch("Oscillator controls");
         p["patch"]["nodes"][0]["code"] = json!(code(kind));

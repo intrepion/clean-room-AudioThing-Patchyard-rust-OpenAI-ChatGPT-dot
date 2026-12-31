@@ -13,6 +13,7 @@ pub(crate) enum Waveform {
     FrequencyModulation,
     PhaseModulation,
     Additive,
+    Sub,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -65,6 +66,7 @@ pub(crate) struct Oscillator {
     pm_depth: Ramp,
     phase_offset: Ramp,
     partials: Ramp,
+    sub_octaves: Ramp,
     aux: f64,
     tables: Option<&'static crate::wavetable::Bank>,
 }
@@ -82,6 +84,7 @@ impl Oscillator {
             pm_depth: Ramp::new(0.25),
             phase_offset: Ramp::new(0.0),
             partials: Ramp::new(8.0),
+            sub_octaves: Ramp::new(1.0),
             aux: 0.0,
             tables: (waveform == Waveform::Wavetable).then(crate::wavetable::tables),
         }
@@ -177,6 +180,18 @@ impl Oscillator {
         true
     }
 
+    pub(crate) fn set_sub_octaves(&mut self, value: f64, rate: Option<f64>) -> bool {
+        if self.waveform != Waveform::Sub || !(1.0..=3.0).contains(&value) {
+            return false;
+        }
+        if let Some(rate) = rate {
+            self.sub_octaves.target(value, rate);
+        } else {
+            self.sub_octaves.set_now(value);
+        }
+        true
+    }
+
     pub(crate) fn set_aux(&mut self, signal: f64) {
         self.aux = if signal.is_finite() { signal } else { 0.0 };
         if let Some(state) = &mut self.sync {
@@ -195,7 +210,9 @@ impl Oscillator {
         } else {
             frequency * pitch_cv.clamp(-10.0, 10.0).exp2()
         };
-        let step = if self.waveform == Waveform::FrequencyModulation {
+        let step = if self.waveform == Waveform::Sub {
+            (hz * (-self.sub_octaves.tick()).exp2() / rate).min(0.45)
+        } else if self.waveform == Waveform::FrequencyModulation {
             // Signed Hz deviation, not octave modulation. Through-zero motion
             // naturally reverses the phase accumulator.
             (hz / rate + self.aux.clamp(-1.0, 1.0) * self.fm_depth.tick() / rate).clamp(-0.45, 0.45)
@@ -203,7 +220,9 @@ impl Oscillator {
             (hz / rate).min(0.45)
         };
         let value = match self.waveform {
-            Waveform::Sine | Waveform::FrequencyModulation => (self.phase * TAU).sin(),
+            Waveform::Sine | Waveform::FrequencyModulation | Waveform::Sub => {
+                (self.phase * TAU).sin()
+            }
             // Offset changes the read position only; the carrier clock keeps
             // advancing independently, even with a constant modulation input.
             Waveform::PhaseModulation => ((self.phase
@@ -596,6 +615,33 @@ mod tests {
             assert_eq!(osc.phase, (phase + 100.0 / rate).fract());
         }
         assert_eq!(osc.partials.current(), 16.0);
+    }
+
+    #[test]
+    fn sub_oscillator_exact_octaves_and_glide_preserve_phase() {
+        let mut sub = Oscillator::new(Waveform::Sub);
+        let rate = 8000.0;
+        assert!(sub.set_frequency(800.0, rate));
+        for octaves in [1.0, 2.0, 3.0] {
+            assert!(sub.set_sub_octaves(octaves, None));
+            for cv in [-1.0, 0.0, 1.0] {
+                let phase = sub.phase;
+                let expected = (phase + 800.0 * (cv - octaves).exp2() / rate).fract();
+                assert_eq!(sub.sample(rate, cv), (phase * TAU).sin());
+                assert!((sub.phase - expected).abs() < 1e-12);
+            }
+        }
+        assert!(sub.set_sub_octaves(1.0, Some(rate)));
+        for i in 1..=40 {
+            let phase = sub.phase;
+            let octave = 3.0 - 2.0 * f64::from(i) / 40.0;
+            sub.sample(rate, 0.0);
+            assert!((sub.phase - (phase + 800.0 * (-octave).exp2() / rate).fract()).abs() < 1e-12);
+        }
+        for bad in [0.0, 4.0, f64::INFINITY, f64::NAN] {
+            assert!(!sub.set_sub_octaves(bad, None));
+        }
+        assert!(!Oscillator::new(Waveform::Sine).set_sub_octaves(1.0, None));
     }
 
     #[test]

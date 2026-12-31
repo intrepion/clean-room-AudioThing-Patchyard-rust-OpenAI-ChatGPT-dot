@@ -8,6 +8,7 @@ const panels={
  "Soft waveshaper":shaper,
  "Wavefolder":shaper,
  'Sine oscillator':[frequency],
+ 'Sub oscillator':[frequency,slider(20,'Octaves down',1,3,.01,1)],
  'Additive oscillator':[frequency,slider(16,'Partials',1,16,.1,8)],
  'Hard sync oscillator':[frequency],
  'Frequency modulation oscillator':[frequency,slider(13,'FM depth',0,2000,1,100,' Hz')],
