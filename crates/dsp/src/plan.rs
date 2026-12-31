@@ -504,9 +504,13 @@ impl RenderPlan {
         };
         match &mut self.steps[i].state {
             State::Adsr(envelope) => envelope.control(parameter, value),
+            State::SegmentEnvelope(envelope) if (55..=56).contains(&parameter) => {
+                envelope.control(parameter, value)
+            }
             State::DualAdsr(envelopes) => match parameter {
-                43..=48 => envelopes[0].control(parameter, value),
+                43..=48 | 55..=56 => envelopes[0].control(parameter, value),
                 49..=54 => envelopes[1].control(parameter - 6, value),
+                57..=58 => envelopes[1].control(parameter - 2, value),
                 _ => false,
             },
             _ => false,

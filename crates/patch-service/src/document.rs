@@ -93,6 +93,10 @@ fn control(kind: ModuleKind, id: u32) -> Option<(f64, f64, bool)> {
         (Waveshape | Wavefold, 17) => Some((0.0, 1.0, false)),
         (Waveshape | Wavefold, 18) => Some((0.1, 20.0, false)),
         (Waveshape | Wavefold, 19) => Some((0.0, 1.0, false)),
+        (Adsr | DualEnvelope | SegmentEnvelope, 55) | (DualEnvelope, 57) => {
+            Some((0.01, 1.0, false))
+        }
+        (Adsr | DualEnvelope | SegmentEnvelope, 56) | (DualEnvelope, 58) => Some((0.0, 1.0, false)),
         (Adsr | DualEnvelope, 43 | 44 | 47) => Some((0.0, 1.0, false)),
         (Adsr | DualEnvelope, 45 | 46 | 48) => Some((0.0, 30.0, false)),
         (DualEnvelope, 49 | 50 | 53) => Some((0.0, 1.0, false)),

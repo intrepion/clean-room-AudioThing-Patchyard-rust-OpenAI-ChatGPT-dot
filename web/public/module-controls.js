@@ -8,10 +8,11 @@ const resetPhase=slider(21,"Reset phase",0,1,.01,0," cycles");
 const randomControls=[slider(28,"Rate",.01,40,.01,2," Hz"),{...slider(29,"Seed",0,65535,1,1),restart:true,integer:true}];
 const envelopeControls=[{id:41,label:"Loop while gate held",value:0,toggle:true,restart:true},{...slider(42,"Retrigger (0 reset, 1 continue, 2 ignore)",0,2,1,0),restart:true,integer:true},{...slider(32,"Segments",1,4,1,4),restart:true,integer:true},...[[.02,1],[.18,.5],[.22,.5],[.30,0]].flatMap(([seconds,target],i)=>[{...slider(33+i*2,"Point "+(i+1)+" duration",0,30,.001,seconds," s"),restart:true},{...slider(34+i*2,"Point "+(i+1)+" level",0,1,.01,target),restart:true}])];
 const adsrControls=[slider(43,"Attack curve",0,1,.01,0),slider(44,"Release curve",0,1,.01,0),slider(45,"Attack",0,30,.001,.01," s"),slider(46,"Decay",0,30,.001,.2," s"),slider(47,"Sustain",0,1,.01,.65),slider(48,"Release",0,30,.001,.3," s")].map(c=>({...c,restart:true}));
+const gateControls=[{...slider(55,"Gate threshold",.01,1,.01,.5),restart:true},{...slider(56,"Gate hysteresis",0,1,.01,0),restart:true}];
 const panels={
- "ADSR envelope":adsrControls,
- "Dual ADSR envelope":[...adsrControls.map(c=>({...c,label:"A "+c.label})),...adsrControls.map(c=>({...c,id:c.id+6,label:"B "+c.label}))],
- "Multi-segment envelope":envelopeControls,
+ "ADSR envelope":[...adsrControls,...gateControls],
+ "Dual ADSR envelope":[...adsrControls.map(c=>({...c,label:"A "+c.label})),...gateControls.map(c=>({...c,label:"A "+c.label})),...adsrControls.map(c=>({...c,id:c.id+6,label:"B "+c.label})),...gateControls.map(c=>({...c,id:c.id+2,label:"B "+c.label}))],
+ "Multi-segment envelope":[...envelopeControls,...gateControls],
  "Random stepped voltage":randomControls,
  "Random smooth voltage":randomControls,
  "Random trigger":[...randomControls,slider(30,"Chance",0,1,.01,.5),slider(31,"Pulse width",1,20,1,2," ms")],

@@ -794,3 +794,17 @@ test('dual envelope exposes independent gates and outputs rather than stereo-pai
   assert.ok(Math.abs(r-.1*i/96)<1e-7);
  }
 });
+
+test('independently set envelope gate hysteresis avoids chatter and releases on zero',async()=>{
+ const {instance}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url)));
+ const dsp=instance.exports,modules=catalog(dsp),code=name=>modules.find(m=>m.name===name).code;
+ const model={nodes:[{id:1,code:code('Stereo audio input')},{id:2,code:70,controls:{45:0,46:0,47:1,48:0,51:0,52:0,53:1,54:0,55:.7,56:.2,57:.3,58:.1}},{id:3,code:code('Stereo monitor')}],cables:[{from:1,out:0,to:2,in:0},{from:1,out:1,to:2,in:1},{from:2,out:0,to:3,in:0},{from:2,out:1,to:3,in:1}]};
+ const ids=compilePatch(dsp,model,48000);dsp.patch_level(.1);
+ for(let i=0;i<8192;i++)dsp.patch_input_frame(0,0);
+ for(const [l,r,expectedLeft,expectedRight] of [[.6,.4,false,true],[.8,.25,true,true],[.55,.15,true,false],[.49,.25,false,false],[.8,.4,true,true],[0,0,false,false]]){
+  assert.equal(dsp.patch_input_frame(l,r)>0,expectedLeft);
+  assert.equal(dsp.patch_right()>0,expectedRight);
+ }
+ assert.equal(dsp.patch_control(ids.get(2),55,0),0);
+ assert.equal(dsp.patch_control_live(ids.get(2),55,.5),0);
+});

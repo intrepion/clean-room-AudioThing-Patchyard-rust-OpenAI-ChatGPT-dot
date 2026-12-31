@@ -416,3 +416,24 @@ fn random_controls_validate_integer_seed_and_forbid_seed_automation() {
         assert!(validate(&p.to_string()).is_err());
     }
 }
+
+#[test]
+fn authored_envelope_gates_and_secondary_controls_are_bounded_and_restart_only() {
+    let mut p = patch("Envelope controls");
+    p["patch"]["nodes"][0].as_object_mut().unwrap().remove("hz");
+    p["patch"]["nodes"][0]["code"] = json!(code(ModuleKind::DualEnvelope));
+    p["patch"]["nodes"][0]["controls"] =
+        json!({"43":0.5,"51":0.1,"55":0.7,"56":0.2,"57":0.8,"58":0.4});
+    assert!(validate(&p.to_string()).is_ok());
+    p["patch"]["nodes"][0]["code"] = json!(code(ModuleKind::Adsr));
+    assert!(validate(&p.to_string()).is_err());
+    p["patch"]["nodes"][0]["code"] = json!(code(ModuleKind::SegmentEnvelope));
+    p["patch"]["nodes"][0]["controls"] =
+        json!({"32":2,"33":0.1,"34":1,"41":1,"42":2,"55":0.7,"56":0.2});
+    assert!(validate(&p.to_string()).is_ok());
+    p["patch"]["nodes"][0]["controls"]["42"] = json!(1.5);
+    assert!(validate(&p.to_string()).is_err());
+    p["patch"]["nodes"][0]["controls"]["42"] = json!(1);
+    p["patch"]["macros"][0]["mappings"] = json!([{"id":1,"parameter":55,"from":0.01,"to":1}]);
+    assert!(validate(&p.to_string()).is_err());
+}

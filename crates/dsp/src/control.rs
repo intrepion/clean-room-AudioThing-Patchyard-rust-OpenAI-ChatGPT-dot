@@ -1,5 +1,44 @@
 //! Sample-clock control generators and processors.
 
+/// A configurable normalized Schmitt threshold. The lower threshold never
+/// reaches zero, so a released zero-valued gate always releases the envelope.
+#[derive(Debug, Clone)]
+pub(crate) struct GateThreshold {
+    rising: f64,
+    hysteresis: f64,
+}
+impl Default for GateThreshold {
+    fn default() -> Self {
+        Self {
+            rising: 0.5,
+            hysteresis: 0.0,
+        }
+    }
+}
+impl GateThreshold {
+    pub(crate) fn control(&mut self, parameter: u32, value: f64) -> bool {
+        match parameter {
+            55 if (0.01..=1.0).contains(&value) => {
+                self.rising = value;
+                true
+            }
+            56 if (0.0..=1.0).contains(&value) => {
+                self.hysteresis = value;
+                true
+            }
+            _ => false,
+        }
+    }
+    pub(crate) fn high(&self, input: f64, was_high: bool) -> bool {
+        let threshold = if was_high {
+            (self.rising - self.hysteresis).max(0.01)
+        } else {
+            self.rising
+        };
+        input.is_finite() && input >= threshold
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct AdsrSettings {
     pub attack: f64,
@@ -48,6 +87,7 @@ pub(crate) struct Adsr {
     held: bool,
     attack_curve: f64,
     release_curve: f64,
+    gate_threshold: GateThreshold,
 }
 impl Default for Adsr {
     fn default() -> Self {
@@ -62,6 +102,7 @@ impl Default for Adsr {
             held: false,
             attack_curve: 0.0,
             release_curve: 0.0,
+            gate_threshold: GateThreshold::default(),
         }
     }
 }
@@ -78,6 +119,7 @@ impl Adsr {
     /// unchanged; curve settings blend toward a normalized exponential.
     pub(crate) fn control(&mut self, parameter: u32, value: f64) -> bool {
         match parameter {
+            55..=56 => self.gate_threshold.control(parameter, value),
             43 if (0.0..=1.0).contains(&value) => {
                 self.attack_curve = value;
                 true
@@ -116,7 +158,7 @@ impl Adsr {
     }
 
     pub(crate) fn sample(&mut self, gate: f64, rate: f64) -> f64 {
-        let high = gate >= 0.5;
+        let high = self.gate_threshold.high(gate, self.held);
         if high && !self.held {
             self.begin(Stage::Attack, rate);
         }
@@ -228,6 +270,40 @@ mod tests {
             (48, -1.0),
             (49, 0.0),
         ] {
+            assert!(!e.control(id, v));
+        }
+    }
+
+    #[test]
+    fn envelope_gate_hysteresis_rejects_chatter_and_releases_at_zero() {
+        let mut e = Adsr::default();
+        for (id, v) in [
+            (45, 0.0),
+            (46, 0.0),
+            (47, 1.0),
+            (48, 0.0),
+            (55, 0.7),
+            (56, 0.2),
+        ] {
+            assert!(e.control(id, v));
+        }
+        for (voltage, expected) in [
+            (0.69, 0.0),
+            (0.70, 1.0),
+            (0.55, 1.0),
+            (0.69, 1.0),
+            (0.49, 0.0),
+            (0.69, 0.0),
+            (0.70, 1.0),
+            (f64::NAN, 0.0),
+        ] {
+            assert_eq!(e.sample(voltage, 48000.0), expected);
+        }
+        assert!(e.control(56, 1.0));
+        assert_eq!(e.sample(1.0, 48000.0), 1.0);
+        assert_eq!(e.sample(0.01, 48000.0), 1.0);
+        assert_eq!(e.sample(0.0, 48000.0), 0.0);
+        for (id, v) in [(55, 0.0), (55, 1.1), (56, -0.1), (56, f64::NAN)] {
             assert!(!e.control(id, v));
         }
     }

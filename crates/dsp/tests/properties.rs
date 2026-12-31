@@ -265,7 +265,7 @@ fn independent_dual_envelopes_match_two_single_envelopes() {
         }
     }
     assert!(!independent.set_adsr_control(a, 49, 0.5));
-    assert!(!paired.set_adsr_control(dual, 55, 0.5));
+    assert!(!paired.set_adsr_control(dual, 59, 0.5));
     for i in 0..4096 {
         let gates = [f32::from(i % 751 < 307), f32::from(i % 437 < 283)];
         assert_eq!(

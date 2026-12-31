@@ -19,6 +19,7 @@ pub(crate) struct SegmentEnvelope {
     high: bool,
     looping: bool,
     retrigger: u8,
+    gate_threshold: crate::control::GateThreshold,
 }
 impl Default for SegmentEnvelope {
     fn default() -> Self {
@@ -50,6 +51,7 @@ impl Default for SegmentEnvelope {
             high: false,
             looping: false,
             retrigger: 0,
+            gate_threshold: crate::control::GateThreshold::default(),
         }
     }
 }
@@ -57,6 +59,7 @@ impl SegmentEnvelope {
     /// Preparation-only controls. Each pair expresses a duration and target.
     pub(crate) fn control(&mut self, parameter: u32, value: f64) -> bool {
         match parameter {
+            55..=56 => self.gate_threshold.control(parameter, value),
             32 if (1.0..=MAX_SEGMENTS as f64).contains(&value) && value.fract() == 0.0 => {
                 self.count = value as usize;
                 self.segment = self.count;
@@ -88,7 +91,7 @@ impl SegmentEnvelope {
     }
 
     pub(crate) fn sample(&mut self, gate: f64, rate: f64) -> f64 {
-        let high = gate >= 0.5;
+        let high = self.gate_threshold.high(gate, self.high);
         if high && !self.high && (self.retrigger != 2 || self.segment >= self.count) {
             self.segment = 0;
             self.elapsed = 0;
@@ -212,6 +215,38 @@ mod tests {
         assert_eq!(env.sample(1.0, 8000.0), 0.375);
         assert_eq!(env.sample(0.0, 8000.0), 0.75);
         assert_eq!(env.sample(1.0, 8000.0), 0.375);
+    }
+
+    #[test]
+    fn envelope_loop_hysteresis_keeps_gate_held_on_noisy_input() {
+        let mut e = SegmentEnvelope::default();
+        for (id, v) in [
+            (32, 2.0),
+            (33, 0.00025),
+            (34, 1.0),
+            (35, 0.00025),
+            (36, 0.0),
+            (41, 1.0),
+            (55, 0.7),
+            (56, 0.3),
+        ] {
+            assert!(e.control(id, v));
+        }
+        for (gate, want) in [
+            (0.69, 0.0),
+            (0.7, 0.5),
+            (0.5, 1.0),
+            (0.6, 0.5),
+            (0.41, 0.0),
+            (0.45, 0.5),
+            (0.39, 1.0),
+            (0.6, 0.5),
+            (0.65, 0.0),
+            (0.69, 0.0),
+            (0.7, 0.5),
+        ] {
+            assert_eq!(e.sample(gate, 8000.0), want);
+        }
     }
 
     #[test]
