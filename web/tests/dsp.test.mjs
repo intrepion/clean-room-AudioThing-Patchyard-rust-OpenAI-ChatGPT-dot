@@ -1766,3 +1766,20 @@ test('automation selection edits lane and time atomically, keeps sample order, a
  assert.deepEqual(compileAutomation(m,modules,48000).map(e=>e.frame),[24000,36000]);
  assert.equal(removePoint(m,'missing'),false);assert.ok(removePoint(m,pointKey(moved)));assert.deepEqual(m.automation,[b]);
 });
+
+import {exportPatchBundle,importPatchBundle} from '../public/patch-bundle.js';
+test('self-contained patch bundle pins synthetic PCM bytes and rejects missing or altered media atomically',async()=>{
+ const module=await WebAssembly.compile(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url))),dsp=new WebAssembly.Instance(module).exports,modules=catalog(dsp);
+ const code=name=>modules.find(m=>m.name===name).code,m={next:3,nodes:[{id:1,code:code('WAV sample player'),x:0,y:0},{id:2,code:code('Stereo monitor'),x:300,y:0}],cables:[{from:1,out:0,to:2,in:0},{from:1,out:1,to:2,in:1}],macros:newMacros(),automation:[]};
+ const {wavHeader}=await import('../public/bounce.js');const bytes=wavHeader(480,48000),view=new DataView(bytes.buffer);for(let i=0;i<480;i++){view.setInt16(44+i*4,10000,true);view.setInt16(46+i*4,-5000,true);}
+ const meta={name:'Synthetic',tags:['fixture']},validate=p=>compilePatch(dsp,p,48000);
+ const raw=await exportPatchBundle(module,modules,m,meta,[{id:1,bytes,name:'private-filename.wav'}]);
+ assert.ok(!raw.includes('private-filename'));assert.equal(m.nodes[0].asset,undefined);
+ const imported=await importPatchBundle(module,modules,raw,validate);assert.deepEqual(imported.assets[0].bytes,bytes);assert.deepEqual(imported.metadata,meta);assert.deepEqual(imported.patch.nodes[0].asset,imported.assets[0].reference);
+ const ids=validate(imported.patch);attachSample(dsp,ids,imported.assets);dsp.patch_level(.1);const l=dsp.patch_left();assert.ok(l>0);assert.ok(dsp.patch_right()<0);
+ for(const mutate of [d=>d.media=[],d=>d.media[0].sha256='0'.repeat(64),d=>d.media[0].wav='!!!!',d=>d.media.push(d.media[0]),d=>d.media[0].id=999,d=>d.version=2]){
+  const bad=JSON.parse(raw);mutate(bad);await assert.rejects(()=>importPatchBundle(module,modules,JSON.stringify(bad),validate));
+ }
+ await assert.rejects(()=>exportPatchBundle(module,modules,imported.patch,meta,[]),/missing/);
+ await assert.rejects(()=>exportPatchBundle(module,modules,m,meta,[{id:999,bytes}]),/target/);
+});

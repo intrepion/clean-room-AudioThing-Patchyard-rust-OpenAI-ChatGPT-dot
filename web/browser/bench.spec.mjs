@@ -1039,3 +1039,17 @@ test('keyboard rack navigation, select-all, and automation point nudging retain 
  await page.keyboard.press('Delete');await expect(page.locator('#automation-points li')).toHaveCount(0);await expect(page.getByLabel('Time (seconds)',{exact:true})).toBeFocused();
  await page.getByRole('button',{name:'Undo',exact:true}).click();await expect(page.locator('#automation-points')).toContainText('Macro 1 at 0.34 s → 55%');
 });
+
+test('explicit bundle export and import restores verified session WAV without starting audio',async({page})=>{
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Silent');
+ const search=page.getByRole('searchbox',{name:'Search modules'});await search.fill('WAV sample');await page.getByRole('button',{name:'Add WAV sample player',exact:true}).click();
+ await page.locator('#sample-player summary').click();
+ const bytes=Buffer.alloc(44+32*4);bytes.write('RIFF');bytes.writeUInt32LE(bytes.length-8,4);bytes.write('WAVEfmt ',8);bytes.writeUInt32LE(16,16);bytes.writeUInt16LE(1,20);bytes.writeUInt16LE(2,22);bytes.writeUInt32LE(48000,24);bytes.writeUInt32LE(192000,28);bytes.writeUInt16LE(4,32);bytes.writeUInt16LE(16,34);bytes.write('data',36);bytes.writeUInt32LE(32*4,40);
+ await page.getByLabel('Choose PCM16 WAV').setInputFiles({name:'private-fixture.wav',mimeType:'audio/wav',buffer:bytes});await page.getByRole('button',{name:'Attach sample'}).click();await expect(page.locator('#sample-status')).toContainText('Attached private-fixture.wav');
+ await page.locator('#patch-file summary').click();const downloaded=page.waitForEvent('download');await page.getByRole('button',{name:'Export patch and attached WAVs',exact:true}).click();
+ const file=await downloaded,stream=await file.createReadStream();let data='';for await(const c of stream)data+=c.toString();
+ expect(JSON.parse(data).media).toHaveLength(1);expect(data).not.toContain('private-fixture');
+ await page.reload();await expect(page.locator('#status')).toHaveText('Silent');await page.locator('#patch-file summary').click();
+ await page.getByLabel('Choose patch bundle',{exact:true}).setInputFiles({name:'bundle.json',mimeType:'application/json',buffer:Buffer.from(data)});await page.getByRole('button',{name:'Import patch bundle',exact:true}).click();
+ await expect(page.locator('#bundle-status')).toContainText('1 verified WAVs');await page.locator('#sample-player summary').click();await expect(page.locator('#sample-status')).toContainText('Attached Bundled WAV');await expect(page.locator('#status')).toHaveText('Silent');
+});
