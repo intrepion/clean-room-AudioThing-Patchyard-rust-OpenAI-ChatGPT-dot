@@ -1874,3 +1874,54 @@ fn coupled_string_buffers_are_charged_before_allocation() {
         Err(signalweft_dsp::rack::RackError::ResourceLimit)
     ));
 }
+
+#[test]
+fn physical_model_render_is_invariant_under_block_partition() {
+    use ModuleKind::*;
+    for rate in [8000, 48000, 96000, 384000] {
+        for kind in [
+            PluckedString,
+            DrivenWaveguide,
+            ModalPercussion,
+            CoupledStrings,
+        ] {
+            let mut r = Rack::default();
+            let input = r.add(StereoInput).unwrap();
+            let model = r.add(kind).unwrap();
+            let out = r.add(StereoOutput).unwrap();
+            r.connect(edge(input, 0, model, 0)).unwrap();
+            r.connect(edge(input, 1, model, 1)).unwrap();
+            r.connect(edge(input, 1, model, 2)).unwrap();
+            if kind == ModalPercussion {
+                r.connect(edge(input, 1, model, 3)).unwrap();
+            }
+            r.connect(edge(model, 0, out, 0)).unwrap();
+            r.connect(edge(
+                model,
+                if kind == CoupledStrings { 1 } else { 0 },
+                out,
+                1,
+            ))
+            .unwrap();
+            let mut a = RenderPlan::compile(&r, rate).unwrap();
+            assert!(a.set_monitor(0.1));
+            let mut b = a.clone();
+            let input: Vec<[f32; 2]> = (0..4096)
+                .map(|i| {
+                    [
+                        if i % 251 == 0 { 0.125 } else { 0. },
+                        (i % 97) as f32 / 128.,
+                    ]
+                })
+                .collect();
+            let mut x = vec![[0.; 2]; input.len()];
+            let mut y = x.clone();
+            assert!(a.render_stereo_input(&input, &mut x));
+            for (src, dst) in input.chunks(73).zip(y.chunks_mut(73)) {
+                assert!(b.render_stereo_input(src, dst));
+            }
+            assert_eq!(x, y);
+            assert!(x.iter().flatten().all(|v| v.is_finite() && v.abs() <= 0.1));
+        }
+    }
+}

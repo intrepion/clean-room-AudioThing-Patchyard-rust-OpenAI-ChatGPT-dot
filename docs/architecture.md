@@ -429,3 +429,5 @@ The fixed 2,048-sample spectrum supports periodic Hann, rectangular, Hamming, an
 - Coupled resonators optionally invert the cross coupling without altering the self-feedback coefficient. The row sum of absolute feedback weights is still one before per-path decay; opposite-polarity sympathetic excitation remains bounded. Positive coupling is the default.
 
 - Coupled strings may independently shape the right resonator with a bounded T60 ratio and damping bias. Effective T60 remains 0.05–10 seconds, and damping remains 0–0.99. Neutral settings retain the shared legacy response. Damping affects only its own return and group-delay correction, while the coupling matrix remains nonboosting.
+
+- Physical-model block partition regression renders identical deterministic input through four resonator models at 8, 48, 96, and 384 kHz, comparing whole-stream rendering with uneven 73-frame blocks. The uninstrumented release workload separately measures fixed and changing-CV paths, including new optional pickup, excitation, pressure, and coupling controls.

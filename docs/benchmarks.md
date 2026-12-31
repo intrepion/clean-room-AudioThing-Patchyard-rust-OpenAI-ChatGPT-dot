@@ -248,3 +248,27 @@ Measured on Omarchy ARM64, Dec 31, 2026, uninstrumented release at source checkp
 | alignment | 96000 | 262176 | 2.750 | 2.792 | 3.083 | 26.791 | 12.224 |
 
 Across all 18 paths, p99 ranged from 3.083 to 104.581 µs; the 96 kHz worst p99 was 104.580 µs (7.84% of the 1.333 ms processing interval). The largest accounted state was 680,120 bytes for the delay path. No physical audio device or OS scheduling/driver latency was measured.
+
+### Physical-model fixed and variable-CV workload
+Run `cargo run --locked --release -p signalweft-dsp --example physical_models_bench` on an otherwise idle machine. It compares plucked string, driven waveguide, modal percussion, and coupled strings at 48/96 kHz with fixed settings versus enhanced controls and changing numerical CV. Warm up 512 blocks, then 4,096 timed 128-frame blocks per case. The CSV includes bounded delay storage, p50/p95/p99/max, wall time, and a deterministic numeric checksum. No device, existing recording, or musical material is involved. Compare the same workload within a host; bounded storage is not RSS.
+
+Omarchy ARM64, v0.360: 16 workload/rate/settings combinations, p99 4.250–28.418 µs, largest p99 1.60% of its block interval, maximum bounded state 38,416 bytes. Private serial release-run measurements, not a device or universal hardware guarantee.
+
+| Workload | Variant | Rate (Hz) | p99 (µs) | Bounded state (B) |
+|---|---|---:|---:|---:|
+| plucked-string | fixed | 48000 | 4.292 | 9608 |
+| plucked-string | enhanced-cv | 48000 | 11.709 | 9608 |
+| driven-waveguide | fixed | 48000 | 28.418 | 9608 |
+| driven-waveguide | enhanced-cv | 48000 | 16.209 | 9608 |
+| modal-percussion | fixed | 48000 | 4.251 | 0 |
+| modal-percussion | enhanced-cv | 48000 | 23.793 | 0 |
+| coupled-strings | fixed | 48000 | 4.917 | 19216 |
+| coupled-strings | enhanced-cv | 48000 | 9.001 | 19216 |
+| plucked-string | fixed | 96000 | 4.250 | 19208 |
+| plucked-string | enhanced-cv | 96000 | 11.834 | 19208 |
+| driven-waveguide | fixed | 96000 | 21.085 | 19208 |
+| driven-waveguide | enhanced-cv | 96000 | 18.210 | 19208 |
+| modal-percussion | fixed | 96000 | 4.250 | 0 |
+| modal-percussion | enhanced-cv | 96000 | 21.376 | 0 |
+| coupled-strings | fixed | 96000 | 4.917 | 38416 |
+| coupled-strings | enhanced-cv | 96000 | 9.875 | 38416 |
