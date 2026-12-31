@@ -6,6 +6,8 @@ import {join} from 'node:path';
 import {spawnSync} from 'node:child_process';
 const dir=mkdtempSync(join(tmpdir(),'signalweft-editor-mutants-'));
 const cases=[
+ ['sample-navigator.js','Math.floor(fraction*(v.end-v.start)),0,v.end-v.start-1','Math.floor(fraction*(v.end-v.start)),0,v.end-v.start','source frame navigator keeps','exclusive source cursor bound'],
+ ['sample-navigator.js','inward?Math.floor(old/2):old*2','inward?old:old*2','source frame navigator keeps','source viewport inward zoom'],
  ['sample-markers.js','!sameSampleReference(doc.source,ref)','false','source marker files are bounded','marker source identity'],
  ['sample-markers.js','m.end>frames','false','source marker files are bounded','marker source frame range'],
  ['sample-markers.js','!sets.has(id)&&sets.size>=64','false','source marker validation covers','marker session capacity'],

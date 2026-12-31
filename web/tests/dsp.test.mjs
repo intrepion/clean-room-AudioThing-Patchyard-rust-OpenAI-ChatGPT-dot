@@ -2842,3 +2842,24 @@ test('source onset suggestions find numerical window rises at exact frames',asyn
  for(const [start,end,x] of [[40,64,16384],[130,160,24576]])for(let i=start;i<end;i++){v.setInt16(44+i*4,x,true);v.setInt16(46+i*4,-x,true);}
  const preview=openSamplePreview(module,bytes);assert.deepEqual(preview.suggestOnsets(32,.2,1),[40,130]);assert.deepEqual(preview.suggestOnsets(32,.2,100),[40]);assert.deepEqual(preview.suggestOnsets(32,.9,1),[]);assert.throws(()=>preview.suggestOnsets(31,.2,1),/Invalid/);
 });
+
+test('source frame navigator keeps zoom pan and cursor bounded at one frame and full file',async()=>{
+ const {makeSourceView,setSourceCursor,zoomSourceView,panSourceView,sourceFrameAtFraction}=await import('../public/sample-navigator.js');
+ let v=makeSourceView(256);v=setSourceCursor(v,130);v=zoomSourceView(v,true);assert.deepEqual(v,{frames:256,start:66,end:194,cursor:130});
+ assert.equal(sourceFrameAtFraction(v,1),193);assert.equal(sourceFrameAtFraction(v,-1),66);v=panSourceView(v,1);assert.equal(v.end,256);v=setSourceCursor(v,0);assert.equal(v.start,0);
+ for(let i=0;i<12;i++)v=zoomSourceView(v,true);assert.deepEqual(v,{frames:256,start:0,end:1,cursor:0});
+ for(let i=0;i<12;i++)v=zoomSourceView(v,false);assert.deepEqual(v,{frames:256,start:0,end:256,cursor:0});
+ assert.throws(()=>makeSourceView(0),/Invalid/);assert.throws(()=>sourceFrameAtFraction(v,NaN),/Invalid/);
+});
+
+test('source viewport validation rejects every invalid coordinate and preserves edge-clamped navigation',async()=>{
+ const {makeSourceView,setSourceCursor,zoomSourceView,panSourceView,sourceFrameAtFraction}=await import('../public/sample-navigator.js'),v=makeSourceView(8);
+ for(const bad of [null,undefined,{...v,frames:1.5},{...v,frames:0},{...v,frames:262145},{...v,start:1.5},{...v,end:7.5},{...v,cursor:.5},{...v,start:-1},{...v,end:9},{...v,start:8,end:8},{...v,start:1,cursor:0},{...v,cursor:8}])assert.throws(()=>zoomSourceView(bad,true),/Invalid/);
+ assert.throws(()=>setSourceCursor(v,1.5),/Invalid/);assert.throws(()=>panSourceView(v,0),/Invalid/);assert.throws(()=>panSourceView(v,2),/Invalid/);
+ assert.deepEqual(setSourceCursor(v,-100),v);assert.equal(setSourceCursor(v,100).cursor,7);
+ const narrowed=zoomSourceView(setSourceCursor(v,7),true);assert.deepEqual(narrowed,{frames:8,start:4,end:8,cursor:7});
+ assert.deepEqual(panSourceView(narrowed,-1),{frames:8,start:2,end:6,cursor:5});
+ assert.equal(sourceFrameAtFraction(narrowed,Number.MAX_VALUE),7);
+ assert.equal(sourceFrameAtFraction(narrowed,.5),6);
+ const one=makeSourceView(1);assert.deepEqual(panSourceView(one,1),one);assert.deepEqual(zoomSourceView(one,true),one);assert.deepEqual(zoomSourceView(one,false),one);assert.equal(sourceFrameAtFraction(one,1),0);
+});

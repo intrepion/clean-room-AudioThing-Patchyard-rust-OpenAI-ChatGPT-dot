@@ -57,3 +57,7 @@ Source region markers label exact half-open frame ranges on the selected WAV. Up
 The marker component has its own full-line and 96% branch coverage gate, with source identity, frame range, and session capacity mutations.
 
 Suggest onsets is an opt-in numerical analysis of the original source: nonoverlapping windows compare linked stereo RMS, then locate the first frame in a rising window above the authored threshold. Minimum frame separation and a 32-result cap keep it bounded. Suggestions are not beat detection, do not automatically persist, and become markers only when explicitly selected, named, and saved.
+
+The source navigator displays a separate unedited waveform viewport with marker overlays, zoom, pan, and a frame cursor. Click or use the keyboard (arrows, Shift+arrow, Home, End, +/−); set trim start and exclusive end from the cursor explicitly. Marker selections move the cursor to the marked frame. The edited preview remains separate and no monitoring or file changes occur.
+
+The source navigator has 100% line and branch coverage gates, with focused exclusive-bound and zoom semantic mutations.
