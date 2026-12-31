@@ -3266,3 +3266,19 @@ test('minimap geometry is letterboxed, zoom independent, and bounded',()=>{
  assert.equal(minimapPoint(null,0,0),null);assert.equal(minimapPoint(t,NaN,0),null);assert.equal(minimapPoint(t,0,Infinity),null);
  assert.equal(centeredScroll(null,1,1,1,1,1),null);assert.equal(centeredScroll(t,1,1,0,1,1),null);assert.equal(centeredScroll(t,1,1,1,Infinity,1),null);
 });
+
+import {cableTable,cableKey,CABLE_PAGE_SIZE} from '../public/cable-table.js';
+test('cable table matches names and labels with stable keys and bounded pages',()=>{
+ const catalog=[{code:1,name:'Signal source'},{code:2,name:'Gain stage'}];
+ const model={nodes:[{id:1,code:1},...Array.from({length:35},(_,i)=>({id:i+2,code:2}))],cables:Array.from({length:35},(_,i)=>({from:1,out:0,to:i+2,in:0,...(i===30?{label:'Blue pulse'}:{})}))};
+ const before=JSON.stringify(model),all=cableTable(model,catalog);
+ assert.equal(all.total,35);assert.equal(all.rows.length,CABLE_PAGE_SIZE);assert.equal(all.pages,2);
+ const last=cableTable(model,catalog,'',999);assert.equal(last.page,1);assert.equal(last.rows.length,11);assert.equal(cableTable(model,catalog,'',-1).page,0);
+ const filter=cableTable(model,catalog,'  BLUE stage ');assert.equal(filter.total,1);assert.equal(filter.rows[0].key,'1:0:32:0');assert.equal(cableKey(model.cables[30]),filter.rows[0].key);
+ assert.equal(cableTable(model,catalog,'not found').total,0);assert.equal(cableTable(model,catalog,'not found').pages,1);
+ assert.equal(JSON.stringify(model),before);
+ for(const nodes of [null,Array(257).fill({id:1}),[{id:1},{id:1}]])assert.equal(cableTable({...model,nodes},catalog),null);
+ for(const cables of [null,Array(1025).fill(model.cables[0]),[model.cables[0],model.cables[0]], [{...model.cables[0],from:100}],[{...model.cables[0],to:100}]])assert.equal(cableTable({...model,cables},catalog),null);
+ assert.equal(cableTable(model,null),null);assert.equal(cableTable(model,catalog,null),null);assert.equal(cableTable(model,catalog,'x'.repeat(257)),null);assert.equal(cableTable(model,catalog,'',1.5),null);
+ assert.equal(cableTable(model,[catalog[0]]),null);assert.equal(cableTable(model,[catalog[1]]),null);
+});

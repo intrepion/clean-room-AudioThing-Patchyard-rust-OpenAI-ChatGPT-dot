@@ -2501,3 +2501,13 @@ test('rack overview pans viewport by named buttons and pointer without editing g
  await page.locator('#rack-minimap').click({position:{x:5,y:60}});await expect.poll(()=>viewport.evaluate(v=>v.scrollLeft)).toBe(0);
  await expect(page.locator('#summary')).toHaveText('2 modules · 2 cables');await expect(page.locator('#status')).toHaveText('Silent');await expect(page.getByRole('button',{name:'Undo',exact:true})).toBeDisabled();
 });
+
+test('cable search keeps exact endpoint identity when disconnecting a filtered row',async({page})=>{
+ await page.goto('./');await page.locator('.wire-list summary').click();
+ const search=page.getByRole('searchbox',{name:'Search patch cables'}),left='Sine oscillator 1 output 1 → Stereo monitor 2 input 1',right='Sine oscillator 1 output 1 → Stereo monitor 2 input 2';
+ await page.getByRole('textbox',{name:'Signal label '+right,exact:true}).fill('Blue pulse');await page.getByRole('textbox',{name:'Signal label '+right,exact:true}).press('Enter');
+ await search.fill('blue pulse');await expect(page.locator('#cables li')).toHaveCount(1);await expect(page.locator('#cables li')).toHaveAttribute('data-cable-key','1:0:2:1');
+ await page.getByRole('button',{name:'Disconnect '+right,exact:true}).click();await expect(page.locator('#cables li')).toHaveCount(0);
+ await search.fill('');await expect(page.getByRole('slider',{name:'Cable gain '+left,exact:true})).toBeVisible();await expect(page.locator('#summary')).toHaveText('2 modules · 1 cables');
+ await page.getByRole('button',{name:'Undo',exact:true}).click();await expect(page.locator('#cables li')).toHaveCount(2);await expect(page.locator('#status')).toHaveText('Silent');
+});

@@ -406,7 +406,7 @@ The first 128 milestones remain an internal checkpoint. Use documented capabilit
 - [x] v0.392.0 — explicit stale-checked layout preview, apply, cancel, and undo
 - [x] v0.393.0 — explicit focus selected module or reveal its collapsed subrack
 - [x] v0.394.0 — bounded rack minimap and coalesced named viewport panning
-- [ ] v0.395.0 — searchable paginated cable table keyed by stable authored endpoints
+- [x] v0.395.0 — searchable paginated cable table keyed by stable authored endpoints
 - [ ] v0.396.0 — multi-cable selection and named endpoint focus without graph mutation
 - [ ] v0.397.0 — atomic selected cable appearance edits
 - [ ] v0.398.0 — validated stopped-only signed bulk cable gain edits
