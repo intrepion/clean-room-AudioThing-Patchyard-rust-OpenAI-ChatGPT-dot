@@ -136,3 +136,10 @@ export function replacePreset(library,name,model,tags,modules,validate){
  decodePatch(file,modules,validate);
  return {...library,entries:library.entries.map(e=>e===entry?{...e,metadata,file}:e)};
 }
+
+export function retagPreset(library,name,tags,modules,validate){
+ const entry=library.entries.find(e=>e.metadata.name===name);
+ if(!entry)throw Error('Preset no longer exists');
+ const {patch}=decodePatch(entry.file,modules,validate),metadata=patchMetadata(name,tags);
+ return {...library,entries:library.entries.map(e=>e===entry?{...e,metadata,file:encodePatch(patch,metadata)}:e)};
+}

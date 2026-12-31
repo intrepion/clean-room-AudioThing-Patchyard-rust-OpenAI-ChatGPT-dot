@@ -2572,3 +2572,12 @@ test('preset replacement reviews changes and does not overwrite from a stale tab
  await page.reload();await page.locator('#presets summary').click();await expect(page.getByRole('button',{name:'Favorite preset Alpha',exact:true})).toHaveAttribute('aria-pressed','true');await page.getByRole('button',{name:'Load preset Alpha',exact:true}).click();
  await expect(page.locator('#summary')).toHaveText('2 modules · 2 cables');await expect(page.locator('#status')).toHaveText('Silent');await second.close();
 });
+
+test('preset tag edits immediately update local tag filters',async({page})=>{
+ await page.goto('./');await page.locator('#patch-file summary').click();await page.locator('#presets summary').click();
+ await page.getByLabel('Patch name',{exact:true}).fill('Alpha');await page.getByLabel('Tags (comma-separated)',{exact:true}).fill('old');await page.getByRole('button',{name:'Save current as preset'}).click();
+ await page.getByLabel('Tags for Alpha',{exact:true}).fill('CV, modulation, cv');await page.getByRole('button',{name:'Update tags for Alpha',exact:true}).click();
+ await page.getByLabel('Filter by tag',{exact:true}).selectOption('cv');await expect(page.locator('#preset-list li')).toHaveCount(1);
+ await expect(page.getByLabel('Tags for Alpha',{exact:true})).toHaveValue('cv, modulation');
+ await expect(page.getByLabel('Tags (comma-separated)',{exact:true})).toHaveValue('old');await expect(page.locator('#status')).toHaveText('Silent');
+});
