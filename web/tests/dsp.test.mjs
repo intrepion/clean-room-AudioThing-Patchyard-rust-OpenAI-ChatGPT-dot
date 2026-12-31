@@ -1688,7 +1688,7 @@ test('preset search combines title, tags, known modules, and explicitly authored
  assert.deepEqual(presetContent({file:'bad'},modules),[]);
 });
 
-import {exportPresetBundle,mergePresetBundle,exportSelectedPresets} from '../public/preset-library.js';
+import {exportPresetBundle,mergePresetBundle,exportSelectedPresets,reviewPresetBundle} from '../public/preset-library.js';
 test('portable preset bundles preserve tags, favorites, and recent history without overwriting collisions',async()=>{
  const {instance}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url)));
  const dsp=instance.exports,modules=catalog(dsp),m=newRack(modules);m.macros=newMacros();m.automation=[];
@@ -3383,4 +3383,14 @@ test('selected preset export preserves only selected portable entries and recent
  assert.deepEqual(result.entries.map(e=>e.metadata.name),['Two','Three']);assert.equal(result.entries[0].favorite,true);assert.deepEqual(result.recent,['Two']);
  assert.equal(JSON.stringify(library),before);
  for(const bad of [null,[],['Two','Two'],['Missing'],Array(65).fill('Two')])assert.throws(()=>exportSelectedPresets(library,bad));
+});
+
+test('preset import review classifies duplicates conflicts and capacity without mutating local data',()=>{
+ const model={next:1,nodes:[],cables:[],macros:Array.from({length:4},()=>({value:0,mappings:[]})),automation:[]},validate=()=>{};
+ let local=savePreset(newLibrary(),model,{name:'One',tags:[]});local=savePreset(local,model,{name:'Same',tags:[]});
+ let incoming=savePreset(newLibrary(),model,{name:'One',tags:['different']});incoming=savePreset(incoming,model,{name:'Same',tags:[]});incoming=savePreset(incoming,model,{name:'New',tags:[]});
+ const before=JSON.stringify(local),review=reviewPresetBundle(local,exportPresetBundle(incoming),[],validate);
+ assert.deepEqual(review.rows,[{name:'One',status:'conflict'},{name:'Same',status:'duplicate'},{name:'New',status:'new'}]);assert.equal(review.candidate,null);assert.equal(review.capacityExceeded,false);assert.equal(JSON.stringify(local),before);
+ const safe=reviewPresetBundle(local,exportSelectedPresets(incoming,['Same','New']),[],validate);assert.equal(safe.candidate.entries.length,3);assert.equal(safe.capacityExceeded,false);
+ let full=local;for(let i=0;i<62;i++)full=savePreset(full,model,{name:'N'+i,tags:[]});const tooMany=reviewPresetBundle(full,exportSelectedPresets(incoming,['New']),[],validate);assert.equal(tooMany.capacityExceeded,true);assert.equal(tooMany.candidate,null);
 });

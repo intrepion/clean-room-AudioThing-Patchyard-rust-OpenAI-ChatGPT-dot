@@ -979,7 +979,7 @@ test('portable preset library transfers tags and favorites after local storage r
  await page.evaluate(()=>localStorage.removeItem('signalweft.presets.v1'));await page.reload();await expect(page.locator('#status')).toHaveText('Silent');await page.locator('#presets summary').click();
  await expect(page.locator('#preset-list li')).toHaveCount(0);
  await page.getByLabel('Choose preset library file').setInputFiles({name:'library.json',mimeType:'application/json',buffer:Buffer.from(data)});
- await page.getByRole('button',{name:'Import preset library',exact:true}).click();
+ await page.getByRole('button',{name:'Review preset library import',exact:true}).click();await page.getByRole('button',{name:'Apply reviewed library import',exact:true}).click();
  await expect(page.locator('#preset-status')).toContainText('Library imported');
  await page.getByLabel('Show presets').selectOption('favorites');await expect(page.locator('#preset-list')).toContainText('Portable');await expect(page.locator('#preset-list')).toContainText('transfer');
  await expect(page.locator('#status')).toHaveText('Silent');
@@ -2607,4 +2607,14 @@ test('selected preset export retains chosen entries across search and excludes u
  const downloaded=page.waitForEvent('download');await page.getByRole('button',{name:'Export selected presets',exact:true}).click();
  const file=await downloaded,stream=await file.createReadStream();let raw='';for await(const chunk of stream)raw+=chunk.toString();const doc=JSON.parse(raw);
  expect(doc.entries.map(e=>JSON.parse(e.file).metadata.name)).toEqual(['Alpha']);await expect(page.locator('#status')).toHaveText('Silent');
+});
+
+test('preset import preview can cancel safely before the reviewed write',async({page})=>{
+ await page.goto('./');await page.locator('#patch-file summary').click();await page.locator('#presets summary').click();await page.getByLabel('Patch name',{exact:true}).fill('Alpha');await page.getByRole('button',{name:'Save current as preset'}).click();
+ const download=page.waitForEvent('download');await page.getByRole('button',{name:'Export preset library',exact:true}).click();const file=await download,stream=await file.createReadStream();let raw='';for await(const c of stream)raw+=c.toString();
+ await page.getByRole('button',{name:'Delete preset Alpha',exact:true}).click();await expect(page.locator('#preset-list li')).toHaveCount(0);
+ await page.getByLabel('Choose preset library file').setInputFiles({name:'library.json',mimeType:'application/json',buffer:Buffer.from(raw)});
+ await page.getByRole('button',{name:'Review preset library import',exact:true}).click();await expect(page.locator('#preset-import-rows')).toContainText('Alpha — new');await expect(page.locator('#preset-list li')).toHaveCount(0);
+ await page.getByRole('button',{name:'Cancel library import',exact:true}).click();await expect(page.locator('#preset-list li')).toHaveCount(0);
+ await page.getByRole('button',{name:'Review preset library import',exact:true}).click();await page.getByRole('button',{name:'Apply reviewed library import',exact:true}).click();await expect(page.locator('#preset-list li')).toHaveCount(1);await expect(page.locator('#status')).toHaveText('Silent');
 });

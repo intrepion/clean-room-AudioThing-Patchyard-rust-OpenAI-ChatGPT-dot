@@ -85,29 +85,46 @@ export function exportPresetBundle(library){
  if(library.entries.length>MAX_ENTRIES||bytes(text)>MAX_SIZE)throw Error('Preset bundle exceeds size limit');
  return text;
 }
-export function mergePresetBundle(library,raw,modules,validate){
+// Parse once, with the existing strict schema and patch validation. A review
+// can classify conflicts without changing storage or the current patch.
+function decodePresetBundle(raw,modules,validate){
  if(typeof raw!=='string'||raw.length>MAX_SIZE||bytes(raw)>MAX_SIZE)throw Error('Preset bundle exceeds size limit');
  const doc=parseStrictJson(raw);
  if(!exactObject(doc,['schema','version','entries','recent'])||doc.schema!=='signalweft.preset-library'||doc.version!==1||!Array.isArray(doc.entries)||doc.entries.length>MAX_ENTRIES||!Array.isArray(doc.recent)||doc.recent.length>10)throw Error('Invalid preset bundle');
- const entries=library.entries.map(e=>({...e})),incoming=new Set(),canonicalNames=new Map();
+ const incoming=new Set(),names=new Set(),entries=[];
  for(const entry of doc.entries){
   if(!exactObject(entry,['file','favorite'])||typeof entry.file!=='string'||typeof entry.favorite!=='boolean')throw Error('Invalid preset bundle entry');
   const {metadata,patch}=decodePatch(entry.file,modules,validate),name=metadata.name.toLowerCase(),file=encodePatch(patch,metadata);
   if(incoming.has(name))throw Error('Duplicate preset names in bundle');
-  incoming.add(name);
-  const existing=entries.find(e=>e.metadata.name.toLowerCase()===name);
+  incoming.add(name);names.add(metadata.name);entries.push({metadata,file,favorite:entry.favorite});
+ }
+ if(doc.recent.some(n=>typeof n!=='string'||!names.has(n))||new Set(doc.recent).size!==doc.recent.length)throw Error('Invalid preset recent list');
+ return {entries,recent:doc.recent};
+}
+function mergeDecoded(library,incoming,modules,validate){
+ const entries=library.entries.map(e=>({...e})),canonicalNames=new Map(),rows=[];
+ for(const entry of incoming.entries){
+  const {metadata,file}=entry,name=metadata.name.toLowerCase(),existing=entries.find(e=>e.metadata.name.toLowerCase()===name);
   if(existing){
    const old=decodePatch(existing.file,modules,validate);
-   if(encodePatch(old.patch,old.metadata)!==file)throw Error('Preset name conflict: '+metadata.name+'. Local library unchanged.');
-   existing.favorite=existing.favorite||entry.favorite;canonicalNames.set(metadata.name,existing.metadata.name);
+   if(encodePatch(old.patch,old.metadata)!==file){rows.push({name:metadata.name,status:'conflict'});continue;}
+   existing.favorite=existing.favorite||entry.favorite;canonicalNames.set(metadata.name,existing.metadata.name);rows.push({name:metadata.name,status:'duplicate'});
   }else{
-   entries.push({metadata,file,favorite:entry.favorite});canonicalNames.set(metadata.name,metadata.name);
+   entries.push(entry);canonicalNames.set(metadata.name,metadata.name);rows.push({name:metadata.name,status:'new'});
   }
  }
- if(doc.recent.some(n=>typeof n!=='string'||!canonicalNames.has(n))||new Set(doc.recent).size!==doc.recent.length)throw Error('Invalid preset recent list');
- const result={version:1,entries,recent:[...new Set([...library.recent,...doc.recent.map(n=>canonicalNames.get(n))])].slice(0,10)};
- if(entries.length>MAX_ENTRIES||bytes(JSON.stringify(result))>MAX_SIZE)throw Error('Merged preset library exceeds capacity');
- return result;
+ const recent=[...new Set([...library.recent,...incoming.recent.flatMap(n=>canonicalNames.has(n)?[canonicalNames.get(n)]:[])])].slice(0,10);
+ const candidate={version:1,entries,recent},capacityExceeded=entries.length>MAX_ENTRIES||bytes(JSON.stringify(candidate))>MAX_SIZE;
+ return {rows,capacityExceeded,candidate:capacityExceeded||rows.some(r=>r.status==='conflict')?null:candidate};
+}
+export function reviewPresetBundle(library,raw,modules,validate){
+ return mergeDecoded(library,decodePresetBundle(raw,modules,validate),modules,validate);
+}
+export function mergePresetBundle(library,raw,modules,validate){
+ const review=reviewPresetBundle(library,raw,modules,validate),conflict=review.rows.find(r=>r.status==='conflict');
+ if(conflict)throw Error('Preset name conflict: '+conflict.name+'. Local library unchanged.');
+ if(review.capacityExceeded)throw Error('Merged preset library exceeds capacity');
+ return review.candidate;
 }
 
 // Rename only the chosen immutable library entry, never the currently loaded
