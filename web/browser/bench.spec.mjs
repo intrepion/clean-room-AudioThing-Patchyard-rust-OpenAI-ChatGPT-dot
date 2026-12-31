@@ -1387,3 +1387,18 @@ test('wavetable frame bank import validates cycle count and restores through the
  await page.getByLabel('Choose patch bundle',{exact:true}).setInputFiles({name:'wavetable-bundle.json',mimeType:'application/json',buffer:Buffer.from(data)});await page.getByRole('button',{name:'Restore bundle',exact:true}).click();
  await expect(page.locator('#bundle-status')).toContainText('1 verified WAVs');await page.locator('#sample-player summary').click();await expect(page.locator('#sample-status')).toContainText('Attached Bundled WAV');await expect(page.locator('#status')).toHaveText('Silent');
 });
+
+test('continuous waveform morph authored shape and phase roundtrip without playback',async({page})=>{
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Silent');
+ await page.getByRole('searchbox',{name:'Search modules'}).fill('Continuous waveform morph');
+ await page.getByRole('button',{name:'Add Continuous waveform morph',exact:true}).click();
+ await page.getByRole('slider',{name:'Continuous waveform morph shape (0 sine, 1 triangle, 2 saw, 3 pulse)'}).fill('1.75');
+ await page.getByRole('slider',{name:'Continuous waveform morph reset phase'}).fill('.25');
+ await page.locator('#patch-file summary').click();const downloaded=page.waitForEvent('download');await page.getByRole('button',{name:'Download patch'}).click();
+ const file=await downloaded,stream=await file.createReadStream();let data='';for await(const c of stream)data+=c.toString();
+ expect(JSON.parse(data).patch.nodes.find(n=>n.code===119).controls).toMatchObject({424:1.75,426:.25});
+ await page.getByRole('slider',{name:'Continuous waveform morph shape (0 sine, 1 triangle, 2 saw, 3 pulse)'}).fill('0');
+ await page.getByLabel('Choose patch file').setInputFiles({name:'morph.json',mimeType:'application/json',buffer:Buffer.from(data)});
+ await page.getByRole('button',{name:'Import patch'}).click();await expect(page.locator('#file-status')).toContainText('Patch imported');
+ await expect(page.getByRole('slider',{name:'Continuous waveform morph shape (0 sine, 1 triangle, 2 saw, 3 pulse)'})).toHaveValue('1.75');await expect(page.locator('#status')).toHaveText('Silent');
+});

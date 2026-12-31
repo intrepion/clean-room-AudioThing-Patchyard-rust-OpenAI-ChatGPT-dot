@@ -419,6 +419,17 @@ fn recent_module_control_dispatch_validates_native_plan_targets_and_live_policy(
             &[(344, -0.5, false), (345, 19., false)],
         ),
         (
+            AnalyticMorph,
+            RenderPlan::set_analytic_morph_control,
+            &[
+                (423, 440., true),
+                (424, 1.7, true),
+                (425, 0.3, true),
+                (426, 0.25, true),
+                (427, 0.7, true),
+            ],
+        ),
+        (
             QuadratureOscillator,
             RenderPlan::set_quadrature_control,
             &[(419, 440., false), (420, 0.25, false), (421, 0.8, false)],

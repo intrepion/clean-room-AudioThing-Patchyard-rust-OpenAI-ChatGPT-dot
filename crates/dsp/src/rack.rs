@@ -134,6 +134,7 @@ pub enum ModuleKind {
     StereoExciter,
     SubharmonicDivider,
     QuadratureOscillator,
+    AnalyticMorph,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -264,6 +265,7 @@ impl ModuleKind {
         Self::StereoExciter,
         Self::SubharmonicDivider,
         Self::QuadratureOscillator,
+        Self::AnalyticMorph,
     ];
     /// Dry bypass paths, independent of modulation/sidechain sockets. A unit
     /// feedback delay, source, sink, recorder, or channel-format converter
@@ -388,6 +390,11 @@ impl ModuleKind {
     }
     pub const fn descriptor(self) -> Descriptor {
         match self {
+            Self::AnalyticMorph => Descriptor {
+                name: "Continuous waveform morph",
+                inputs: 3,
+                outputs: 1,
+            },
             Self::QuadratureOscillator => Descriptor {
                 name: "Quadrature oscillator",
                 inputs: 2,

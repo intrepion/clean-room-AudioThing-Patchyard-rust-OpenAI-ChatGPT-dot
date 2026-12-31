@@ -2155,3 +2155,11 @@ test('user-selected wavetable cycles interpolate within a bounded spectral bank 
  assert.equal(dsp.patch_control(ids.get(1),12,1),1);
  for(let i=0;i<48;i++)assert.ok(Math.abs(dsp.patch_left()-.05*Math.cos(2*Math.PI*i/48))<3e-6);
 });
+
+test('continuous analytic morph matches phase-coherent adjacent endpoints and accepts smoothed live control',async()=>{
+ const module=await WebAssembly.compile(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url)));
+ const dsps=Array.from({length:3},()=>new WebAssembly.Instance(module).exports),modules=catalog(dsps[0]),code=name=>modules.find(m=>m.name===name).code;assert.equal(code('Continuous waveform morph'),119);
+ const ids=dsps.map((dsp,i)=>{const ids=compilePatch(dsp,{nodes:[{id:1,code:119,controls:{423:1000,424:[1,1.5,2][i],427:.5}},{id:2,code:code('Stereo monitor')}],cables:[{from:1,out:0,to:2,in:0}]},48000);dsp.patch_level(.1);return ids;});
+ for(let i=0;i<4096;i++){const [l,m,r]=dsps.map(dsp=>dsp.patch_left());assert.ok(Math.abs(m-(l+r)*.5)<1e-7);}
+ assert.equal(dsps[1].patch_control_live(ids[1].get(1),424,3),1);assert.equal(dsps[1].patch_control(ids[1].get(1),424,3.1),0);
+});

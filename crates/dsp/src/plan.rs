@@ -33,7 +33,7 @@ use crate::modulation::{
 };
 use crate::noise::{Noise, PinkNoise, RandomTrigger, RandomVoltage};
 use crate::nonlinear::{Amp, Crusher, ShapeMode, Shaper, StereoExciter, Tape};
-use crate::oscillator::{Oscillator, QuadratureOscillator, Waveform};
+use crate::oscillator::{AnalyticMorph, Oscillator, QuadratureOscillator, Waveform};
 use crate::pattern::PatternSequencer;
 use crate::probe::{Impulse, Sweep};
 use crate::rack::{Cable, ModuleKind, NodeId, Rack, RackError};
@@ -139,6 +139,7 @@ enum State {
     StereoExciter(Box<StereoExciter>),
     SubharmonicDivider(SubharmonicDivider),
     QuadratureOscillator(QuadratureOscillator),
+    AnalyticMorph(AnalyticMorph),
     Limiter(Limiter),
     MultibandLimiter(Box<MultibandLimiter>),
     NoiseGate(NoiseGate),
@@ -454,6 +455,9 @@ impl RenderPlan {
                     ModuleKind::RingMod => State::RingMod(RingMod::default()),
                     ModuleKind::DcBlock => State::DcBlock(DcBlock::new(sample_rate)),
                     ModuleKind::Math => State::Math(MathMode::default()),
+                    ModuleKind::AnalyticMorph => {
+                        State::AnalyticMorph(AnalyticMorph::new(sample_rate))
+                    }
                     ModuleKind::QuadratureOscillator => {
                         State::QuadratureOscillator(QuadratureOscillator::new(sample_rate))
                     }
@@ -1115,6 +1119,15 @@ impl RenderPlan {
         };
         spring.control(parameter, value, false)
     }
+    pub fn set_analytic_morph_control(&mut self, id: NodeId, parameter: u32, value: f64) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        let State::AnalyticMorph(m) = &mut self.steps[i].state else {
+            return false;
+        };
+        m.control(parameter, value, false)
+    }
     pub fn set_quadrature_control(&mut self, id: NodeId, parameter: u32, value: f64) -> bool {
         let Some(&i) = self.index.get(&id) else {
             return false;
@@ -1346,6 +1359,7 @@ impl RenderPlan {
             (State::Oscillator(o), 0) => o.smooth_frequency(value, self.rate),
             (State::Oscillator(o), 1) => o.smooth_width(value, self.rate),
             (State::Oscillator(o), 12) => o.set_morph(value, Some(self.rate)),
+            (State::AnalyticMorph(m), 423..=427) => m.control(parameter, value, true),
             (State::Oscillator(o), 422) => o.set_fm_offset(value, Some(self.rate)),
             (State::Oscillator(o), 13) => o.set_fm_depth(value, Some(self.rate)),
             (State::Oscillator(o), 14..=15) => {
@@ -2565,6 +2579,7 @@ impl RenderPlan {
                     self.secondary[index] = r;
                     l
                 }
+                State::AnalyticMorph(m) => m.sample(input, inputs[1], inputs[2]),
                 State::QuadratureOscillator(q) => {
                     let [s, c] = q.sample(input, inputs[1]);
                     self.secondary[index] = c;

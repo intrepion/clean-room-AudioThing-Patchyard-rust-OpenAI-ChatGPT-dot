@@ -645,6 +645,7 @@ pub extern "C" fn patch_control(id: u32, parameter: u32, value: f64) -> u32 {
             341..=343 | 346..=347 => plan.set_midi_route_control(id, parameter, value),
             344..=345 => plan.set_midi_tuning_control(id, parameter, value),
             348..=349 => plan.set_midi_output_control(id, parameter, value),
+            423..=427 => plan.set_analytic_morph_control(id, parameter, value),
             422 => plan.set_fm_offset(id, value),
             419..=421 => plan.set_quadrature_control(id, parameter, value),
             415..=418 => plan.set_subharmonic_divider_control(id, parameter, value),

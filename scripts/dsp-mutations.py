@@ -21,6 +21,7 @@ mutants=[
  ("granular.rs","wet * (2.0 / self.density as f64) * mix","wet * mix","granular density normalization"),
  ("reverb.rs","let injection = if self.frozen {","let injection = if !self.frozen {","reverb wet input isolation"),
  ("spring.rs","let y = delayed - g * x;","let y = delayed + g * x;","spring allpass energy"),
+ ("oscillator.rs","(Self::wave(lo + 1, self.phase, step, width) - a) * t","(Self::wave(lo + 1, self.phase, step, width) - a) * 0.","analytic adjacent-shape morph"),
  ("wavetable.rs","(sample(&banks[i + 1], phase, step) - a) * position.fract()","(sample(&banks[i + 1], phase, step) - a) * 0.","imported wavetable frame interpolation"),
  ("oscillator.rs","step + offset / rate","step - offset / rate","through-zero signed carrier offset"),
  ("oscillator.rs","[s * self.amplitude, c * self.amplitude]","[s * self.amplitude, s * self.amplitude]","quadrature phase separation"),

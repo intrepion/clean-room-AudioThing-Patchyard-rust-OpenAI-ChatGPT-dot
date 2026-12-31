@@ -1072,3 +1072,159 @@ mod quadrature_tests {
         }
     }
 }
+
+/// Continuous adjacent-shape interpolation at a single phase. The existing
+/// band-limited saw, triangle, and pulse kernels preserve their endpoints.
+#[derive(Debug, Clone)]
+pub(crate) struct AnalyticMorph {
+    rate: f64,
+    phase: f64,
+    hz: Ramp,
+    shape: Ramp,
+    width: Ramp,
+    reset_phase: f64,
+    amplitude: Ramp,
+    edge: crate::control::Edge,
+}
+impl AnalyticMorph {
+    pub(crate) fn new(rate: u32) -> Self {
+        Self {
+            rate: f64::from(rate),
+            phase: 0.,
+            hz: Ramp::new(220.),
+            shape: Ramp::new(0.),
+            width: Ramp::new(0.5),
+            reset_phase: 0.,
+            amplitude: Ramp::new(0.5),
+            edge: Default::default(),
+        }
+    }
+    pub(crate) fn control(&mut self, id: u32, value: f64, live: bool) -> bool {
+        let ramp = match id {
+            423 if (20. ..=20000.).contains(&value) => &mut self.hz,
+            424 if (0. ..=3.).contains(&value) => &mut self.shape,
+            425 if (0.05..=0.95).contains(&value) => &mut self.width,
+            426 if (0. ..=1.).contains(&value) => {
+                self.reset_phase = value.rem_euclid(1.);
+                return true;
+            }
+            427 if (0. ..=1.).contains(&value) => &mut self.amplitude,
+            _ => return false,
+        };
+        if live {
+            ramp.target(value, self.rate);
+        } else {
+            ramp.set_now(value);
+        }
+        true
+    }
+    fn wave(kind: usize, phase: f64, step: f64, width: f64) -> f64 {
+        match kind {
+            0 => (phase * TAU).sin(),
+            1 => triangle(phase, step),
+            2 => 2. * phase - 1. - correction(phase, step),
+            _ => {
+                let high = if phase < width { 1. } else { -1. };
+                (high + correction(phase, step) - correction((phase + 1. - width).fract(), step))
+                    .clamp(-1., 1.)
+            }
+        }
+    }
+    pub(crate) fn sample(&mut self, pitch: f64, morph_cv: f64, gate: f64) -> f64 {
+        if self.edge.update(gate) {
+            self.phase = self.reset_phase;
+        }
+        let hz = self.hz.tick();
+        let step = (if pitch == 0. {
+            hz
+        } else {
+            hz * pitch.clamp(-10., 10.).exp2()
+        }) / self.rate;
+        let step = step.min(0.45);
+        let shape = (self.shape.tick() + morph_cv.clamp(-1., 1.)).clamp(0., 3.);
+        let lo = shape.floor() as usize;
+        let t = shape.fract();
+        let width = self.width.tick();
+        let a = Self::wave(lo, self.phase, step, width);
+        let value = if lo == 3 || t == 0. {
+            a
+        } else {
+            a + (Self::wave(lo + 1, self.phase, step, width) - a) * t
+        };
+        self.phase = (self.phase + step).fract();
+        value.clamp(-1., 1.) * self.amplitude.tick()
+    }
+}
+#[cfg(test)]
+mod analytic_morph_tests {
+    use super::*;
+    #[test]
+    fn endpoints_equal_original_kernels_and_adjacent_shapes_have_no_jumps() {
+        for rate in [8000, 48000, 96000, 384000] {
+            let mut a = AnalyticMorph::new(rate);
+            assert!(a.control(423, 1000., false));
+            assert!(a.control(427, 1., false));
+            let step = (1000. / f64::from(rate)).min(0.45);
+            for i in 0..64 {
+                let phase = f64::from(i) / 64.;
+                for (kind, wave) in [
+                    (0, Waveform::Sine),
+                    (1, Waveform::Triangle),
+                    (2, Waveform::Saw),
+                    (3, Waveform::Pulse),
+                ] {
+                    let mut old = Oscillator::new(wave);
+                    assert!(old.set_frequency(1000., f64::from(rate)));
+                    old.phase = phase;
+                    let mut new = a.clone();
+                    new.phase = phase;
+                    assert!(new.control(424, f64::from(kind), false));
+                    assert!(
+                        (old.sample(f64::from(rate), 0.).clamp(-1., 1.) - new.sample(0., 0., 0.))
+                            .abs()
+                            < 1e-12
+                    );
+                }
+                for boundary in [1., 2.] {
+                    let mut l = a.clone();
+                    let mut r = a.clone();
+                    l.phase = phase;
+                    r.phase = phase;
+                    assert!(l.control(424, boundary - 1e-8, false));
+                    assert!(r.control(424, boundary + 1e-8, false));
+                    assert!((l.sample(0., 0., 0.) - r.sample(0., 0., 0.)).abs() < 4e-8);
+                    assert!((l.phase - (phase + step).fract()).abs() < 1e-12);
+                }
+            }
+        }
+    }
+    #[test]
+    fn live_morph_does_not_reset_phase_and_cv_moves_only_shape() {
+        let mut a = AnalyticMorph::new(48000);
+        assert!(a.control(423, 1000., false));
+        assert!(a.control(427, 1., false));
+        let mut b = a.clone();
+        assert!(a.control(424, 3., true));
+        for _ in 0..240 {
+            a.sample(0., 0.5, 0.);
+            b.sample(0., 0., 0.);
+            assert_eq!(a.phase, b.phase);
+        }
+        assert_eq!(a.shape.current(), 3.);
+        assert!(a.control(426, 0.25, true));
+        assert!(a.control(424, 0., false));
+        assert!((a.sample(0., 0., 1.) - 1.).abs() < 1e-12);
+        assert!(a.sample(0., 0., 1.) < 1.);
+        for (id, v) in [
+            (423, 19.),
+            (424, 3.1),
+            (425, 0.),
+            (426, -0.1),
+            (427, 1.1),
+            (999, 0.),
+        ] {
+            assert!(!a.control(id, v, true));
+            assert!(!a.control(id, f64::NAN, false));
+        }
+    }
+}

@@ -1135,3 +1135,29 @@ fn wavetable_accepts_only_existing_bounded_asset_reference_schema() {
     base["patch"]["nodes"][0]["code"] = json!(code(ModuleKind::Sine));
     assert!(validate(&base.to_string()).is_err());
 }
+
+#[test]
+fn continuous_analytic_morph_supports_bounded_live_mapping() {
+    let mut base = patch("Morph");
+    base["patch"]["nodes"][0]["code"] = json!(code(ModuleKind::AnalyticMorph));
+    base["patch"]["nodes"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("hz");
+    base["patch"]["nodes"][0]["controls"] =
+        json!({"423":220,"424":1.25,"425":0.5,"426":0.25,"427":0.5});
+    assert!(validate(&base.to_string()).is_ok());
+    base["patch"]["macros"][0]["mappings"] = json!([{"id":1,"parameter":424,"from":0,"to":3}]);
+    assert!(validate(&base.to_string()).is_ok());
+    for (id, v) in [
+        ("423", 19.),
+        ("424", 3.1),
+        ("425", 0.),
+        ("426", -0.01),
+        ("427", 1.1),
+    ] {
+        let mut invalid = base.clone();
+        invalid["patch"]["nodes"][0]["controls"][id] = json!(v);
+        assert!(validate(&invalid.to_string()).is_err(), "{id}");
+    }
+}
