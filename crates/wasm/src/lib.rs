@@ -1598,3 +1598,36 @@ pub extern "C" fn tuning_key_map_apply(id: u32) -> u32 {
         )
     })
 }
+
+thread_local! {static MAP_PREVIEW:RefCell<Vec<u8>>=const{RefCell::new(Vec::new())};}
+#[unsafe(no_mangle)]
+pub extern "C" fn tuning_map_preview_begin(length: usize) -> usize {
+    MAP_PREVIEW.with(|state| {
+        let mut state = state.borrow_mut();
+        state.clear();
+        if length == 0 || length > 1024 {
+            return 0;
+        }
+        state.resize(length, 0);
+        state.as_mut_ptr() as usize
+    })
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn tuning_map_preview_configure(note: u32, hz: f64) -> u32 {
+    let bytes = MAP_PREVIEW.with(|s| std::mem::take(&mut *s.borrow_mut()));
+    let (Ok(note), Ok(text)) = (u8::try_from(note), std::str::from_utf8(&bytes)) else {
+        return 0;
+    };
+    SCALE_PREVIEW.with(|s| {
+        let mut state = s.borrow_mut();
+        let Some(mut candidate) = state.1.clone() else {
+            return 0;
+        };
+        if !candidate.set_reference(note, hz) || !candidate.set_key_map(text) {
+            state.1 = None;
+            return 0;
+        }
+        state.1 = Some(candidate);
+        1
+    })
+}

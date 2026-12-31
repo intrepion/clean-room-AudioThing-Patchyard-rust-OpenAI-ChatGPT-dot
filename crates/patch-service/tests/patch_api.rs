@@ -2299,3 +2299,15 @@ fn authored_scale_is_optional_bounded_and_restricted_to_midi_nodes() {
     p["patch"]["nodes"][0]["tuning"] = json!("Fixture\n1\n2");
     assert!(validate(&p.to_string()).is_err());
 }
+
+#[test]
+fn portable_sparse_map_is_validated_against_the_authored_scale() {
+    let mut p = patch("Mapped");
+    p["patch"]["nodes"][0]["code"] = json!(code(ModuleKind::MidiMono));
+    p["patch"]["nodes"][0].as_object_mut().unwrap().remove("hz");
+    p["patch"]["nodes"][0]["tuning"] = json!("Fixture\n2\n700.0\n2");
+    p["patch"]["nodes"][0]["keyMap"] = json!("0 x 1");
+    assert!(validate(&p.to_string()).is_ok());
+    p["patch"]["nodes"][0]["keyMap"] = json!("0 2");
+    assert!(validate(&p.to_string()).is_err());
+}

@@ -28,3 +28,5 @@ before replacing the editor state. Successful import stops playback; failed
 import does not change the current patch or audio state.
 
 - Optional per-node `tuning` carries up to 4,096 UTF-8 bytes of locally authored Scala interval text on MIDI note/gate and polyphonic voice nodes only. The shared Rust parser validates intervals and order; malformed or unsupported tuning is rejected before the authored graph changes. A missing field retains the old equal-division behavior. Preview text is not saved until explicitly applied.
+
+- Optional `keyMap` (1,024 UTF-8 bytes maximum) holds the first-party numeric keyboard map, not a Scala KBM file. It validates against the authored scale, or the configured equal divisions. The local reference note/frequency and map preview explicitly show unavailable keys before a stopped-only application. Older patches without the field retain sequential mapping.

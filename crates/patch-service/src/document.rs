@@ -108,6 +108,8 @@ struct Node {
     asset: Option<AssetReference>,
     #[serde(default, deserialize_with = "present")]
     tuning: Option<String>,
+    #[serde(default, rename = "keyMap", deserialize_with = "present")]
+    key_map: Option<String>,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -686,6 +688,33 @@ pub fn validate(raw: &str) -> Result<Metadata, &'static str> {
                 || signalweft_dsp::tuning::Tuning::parse_scala(text).is_err())
         {
             return Err("invalid authored tuning");
+        }
+        if let Some(map) = &n.key_map {
+            if !matches!(kind, ModuleKind::MidiMono | ModuleKind::PolySynth)
+                || map.is_empty()
+                || map.len() > 1024
+            {
+                return Err("invalid keyboard map");
+            }
+            let mut scale = if let Some(text) = &n.tuning {
+                signalweft_dsp::tuning::Tuning::parse_scala(text)
+                    .map_err(|_| "invalid authored tuning")?
+            } else {
+                let divisions = n
+                    .controls
+                    .as_ref()
+                    .and_then(|c| c.get("345"))
+                    .copied()
+                    .unwrap_or(12.);
+                if !(1.0..=128.).contains(&divisions) || divisions.fract() != 0. {
+                    return Err("invalid authored tuning");
+                }
+                signalweft_dsp::tuning::Tuning::equal_divisions(divisions as usize)
+                    .ok_or("invalid authored tuning")?
+            };
+            if !scale.set_key_map(map) {
+                return Err("invalid keyboard map");
+            }
         }
         for (key, value) in n.controls.unwrap_or_default() {
             let id = key.parse::<u32>().map_err(|_| "invalid control")?;

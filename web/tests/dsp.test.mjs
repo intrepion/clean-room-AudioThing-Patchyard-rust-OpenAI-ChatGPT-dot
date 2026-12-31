@@ -3660,3 +3660,23 @@ test('authored tuning reference note and absolute frequency survive custom scale
  const model={nodes:[{id:1,code:code('MIDI note / gate'),tuning:'Numeric\n2\n700.0\n2',controls:{345:19,736:60,737:880}},{id:2,code:code('Stereo monitor')}],cables:[{from:1,out:0,to:2,in:0}],midi:[{id:1,ms:0,status:144,a:60,b:100,length:3}]};
  compilePatch(dsp,model,8000);dsp.patch_level(.1);assert.ok(Math.abs(dsp.patch_left()-.1/40)<1e-7);
 });
+
+test('portable keyboard map suppresses unmapped note onset in actual shared WASM',async()=>{
+ const {instance:{exports:dsp}}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url))),code=name=>catalog(dsp).find(m=>m.name===name).code;
+ const model={nodes:[{id:1,code:code('MIDI note / gate'),tuning:'Numeric\n3\n200.0\n700.0\n2',keyMap:'0 x 2'},{id:2,code:code('Stereo monitor')}],cables:[{from:1,out:1,to:2,in:0}],midi:[{id:1,ms:0,status:144,a:70,b:100,length:3},{id:1,ms:1,status:144,a:71,b:100,length:3}]};
+ compilePatch(dsp,model,8000);dsp.patch_level(.1);for(let i=0;i<8;i++)assert.equal(dsp.patch_left(),0.);assert.ok(Math.abs(dsp.patch_left()-.1*(1-Math.pow(39/40,9)))<1e-7);
+ model.nodes[0].keyMap='0 4';assert.throws(()=>compilePatch(dsp,model,8000),/Invalid keyboard map/);
+});
+
+test('portable keyboard map import enforces target type UTF-8 bound and selected scale',async()=>{
+ const {instance:{exports:dsp}}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url))),modules=catalog(dsp),code=name=>modules.find(m=>m.name===name).code;
+ const model={next:3,nodes:[{id:1,code:code('MIDI note / gate'),x:0,y:0,tuning:'Numeric\n2\n700.0\n2',keyMap:'0 x 1'},{id:2,code:code('Stereo monitor'),x:120,y:0}],cables:[],macros:newMacros(),automation:[]};
+ const text=encodePatch(model,{name:'Numeric map',tags:[]}),validate=p=>compilePatch(dsp,p,8000);
+ assert.deepEqual(decodePatch(text,modules,validate).patch,model);
+ for(const [index,value] of [[0,null],[0,1],[0,''],[0,'é'.repeat(513)],[0,'x'.repeat(1025)],[1,'0']]){
+  const candidate=JSON.parse(text);candidate.patch.nodes[index].keyMap=value;
+  assert.throws(()=>decodePatch(JSON.stringify(candidate),modules,()=>{}),/Invalid keyboard map/);
+ }
+ const invalid=JSON.parse(text);invalid.patch.nodes[0].keyMap='0 2';
+ assert.throws(()=>decodePatch(JSON.stringify(invalid),modules,validate),/Invalid keyboard map/);
+});

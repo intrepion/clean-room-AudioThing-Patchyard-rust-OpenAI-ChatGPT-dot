@@ -63,6 +63,15 @@ export function compilePatch(dsp,model,rate){
     new Uint8Array(dsp.memory.buffer,ptr,bytes.length).set(bytes);
     if(!dsp.tuning_preview_commit()||!dsp.tuning_preview_apply(ids.get(n.id)))throw Error('Invalid authored tuning');
    }
+   if(n.keyMap!==undefined){
+    if(typeof n.keyMap!=='string')throw Error('Invalid keyboard map');
+    const bytes=new TextEncoder().encode(n.keyMap);
+    if(!bytes.length||bytes.length>1024)throw Error('Invalid keyboard map');
+    const ptr=dsp.tuning_preview_begin(bytes.length);
+    if(!ptr)throw Error('Invalid keyboard map');
+    new Uint8Array(dsp.memory.buffer,ptr,bytes.length).set(bytes);
+    if(!dsp.tuning_key_map_apply(ids.get(n.id)))throw Error('Invalid keyboard map');
+   }
    if(n.bypassed!==undefined&&(typeof n.bypassed!=='boolean'||!dsp.patch_bypass(ids.get(n.id),Number(n.bypassed))))throw Error('Invalid module bypass');
   }
   validateTransport(model.transport);
