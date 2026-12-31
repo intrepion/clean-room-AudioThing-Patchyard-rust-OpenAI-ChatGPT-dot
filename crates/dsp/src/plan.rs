@@ -24,7 +24,7 @@ use crate::sample::{MAX_SAMPLE_FRAMES, Player, SampleBuffer};
 use crate::sequencer::{ArpMode, Arpeggiator, Sequence, StepOrder, euclidean_mask};
 use crate::transport::{Division, Transport, TransportPosition};
 use crate::tuning::Tuning;
-use crate::utility::{DcBlock, MathMode, StereoMatrix};
+use crate::utility::{Comparator, DcBlock, MathMode, Rectifier, StereoMatrix};
 use std::collections::BTreeMap;
 
 #[derive(Debug, Clone)]
@@ -37,6 +37,8 @@ enum State {
     SegmentEnvelope(SegmentEnvelope),
     TransientDetector(TransientDetector),
     LevelDetector(LevelDetector),
+    Rectifier(Rectifier),
+    Comparator(Comparator),
     Impulse(Impulse),
     Sweep(Sweep),
     Constant(Ramp),
@@ -176,6 +178,8 @@ impl RenderPlan {
                     ModuleKind::Saw => State::Oscillator(Oscillator::new(Waveform::Saw)),
                     ModuleKind::Triangle => State::Oscillator(Oscillator::new(Waveform::Triangle)),
                     ModuleKind::Pulse => State::Oscillator(Oscillator::new(Waveform::Pulse)),
+                    ModuleKind::Rectifier => State::Rectifier(Rectifier::default()),
+                    ModuleKind::Comparator => State::Comparator(Comparator::default()),
                     ModuleKind::LevelDetector => {
                         State::LevelDetector(LevelDetector::new(f64::from(sample_rate)))
                     }
@@ -537,6 +541,17 @@ impl RenderPlan {
         }
     }
 
+    pub fn set_cv_control(&mut self, id: NodeId, parameter: u32, value: f64) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        match &mut self.steps[i].state {
+            State::Rectifier(rectifier) if parameter == 64 => rectifier.control(value),
+            State::Comparator(comparator) => comparator.control(parameter, value),
+            _ => false,
+        }
+    }
+
     /// Live automation ramps continuous controls for 5 ms. Initial patch setup can
     /// still use the immediate setters. Gain and mute already smooth the output.
     pub fn smooth_control(&mut self, id: NodeId, parameter: u32, value: f64) -> bool {
@@ -572,6 +587,7 @@ impl RenderPlan {
             }
             (State::TransientDetector(detector), 59..=61) => detector.control(parameter, value),
             (State::LevelDetector(detector), 62..=63) => detector.control(parameter, value),
+            (State::Comparator(comparator), 65..=66) => comparator.control(parameter, value),
             (State::Constant(r), 4) if (-10.0..=10.0).contains(&value) => {
                 r.target(value, self.rate);
                 true
@@ -1389,6 +1405,12 @@ impl RenderPlan {
                 State::RandomVoltage(voltage) => voltage.sample(self.rate),
                 State::RandomTrigger(trigger) => trigger.sample(self.rate),
                 State::SegmentEnvelope(envelope) => envelope.sample(input, self.rate),
+                State::Rectifier(rectifier) => rectifier.sample(input),
+                State::Comparator(comparator) => {
+                    let [high, low] = comparator.sample(input, inputs[1]);
+                    self.secondary[index] = low;
+                    high
+                }
                 State::LevelDetector(detector) => {
                     let [peak, rms] = detector.sample(input);
                     self.secondary[index] = rms;

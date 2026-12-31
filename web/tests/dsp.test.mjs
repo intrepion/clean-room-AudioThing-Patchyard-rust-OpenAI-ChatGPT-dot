@@ -839,3 +839,18 @@ test('peak and RMS detector exposes independent normalized control outputs',asyn
  assert.ok(Math.abs(dsp.patch_input_frame(0,0)-.05*Math.exp(-1/960))<1e-7);
  assert.equal(dsp.patch_control_live(ids.get(2),63,1),1);
 });
+
+test('rectifier and comparator route signed CV with complementary non-stereo gates',async()=>{
+ const {instance}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url)));
+ const dsp=instance.exports,modules=catalog(dsp),code=name=>modules.find(m=>m.name===name).code;
+ assert.equal(code('CV rectifier'),73);assert.equal(code('CV comparator'),74);
+ assert.ok(!modules[74].stereoIn&&!modules[74].stereoOut);
+ const model={nodes:[{id:1,code:code('Stereo audio input')},{id:2,code:73,controls:{64:2}},{id:3,code:74,controls:{65:0,66:.2}},{id:4,code:code('Stereo monitor')}],cables:[{from:1,out:0,to:2,in:0},{from:2,out:0,to:3,in:0},{from:1,out:1,to:3,in:1},{from:3,out:0,to:4,in:0},{from:3,out:1,to:4,in:1}]};
+ const ids=compilePatch(dsp,model,48000);dsp.patch_level(.1);
+ for(const [l,r,want] of [[-.8,.4,true],[-.3,.35,true],[.8,.4,false],[-.3,.35,false],[-.8,.4,true]]){
+  assert.equal(dsp.patch_input_frame(l,r)>0,want);
+  assert.equal(dsp.patch_right()>0,!want);
+ }
+ assert.equal(dsp.patch_control(ids.get(2),64,1.5),0);
+ assert.equal(dsp.patch_control_live(ids.get(2),64,0),0);
+});

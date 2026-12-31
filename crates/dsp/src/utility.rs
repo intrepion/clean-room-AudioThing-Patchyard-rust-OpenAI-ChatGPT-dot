@@ -170,3 +170,115 @@ mod matrix_tests {
         assert_eq!(matrix.sample(1000.0, -1000.0), [16.0, 16.0]);
     }
 }
+
+/// Full-wave or polarity-specific half-wave rectification of a control voltage.
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct Rectifier(u8);
+impl Rectifier {
+    pub(crate) fn control(&mut self, value: f64) -> bool {
+        if !(0.0..=2.0).contains(&value) || value.fract() != 0.0 {
+            return false;
+        }
+        self.0 = value as u8;
+        true
+    }
+    pub(crate) fn sample(self, value: f64) -> f64 {
+        let x = if value.is_finite() {
+            value.clamp(-16.0, 16.0)
+        } else {
+            0.0
+        };
+        match self.0 {
+            1 => x.max(0.0),
+            2 => (-x).max(0.0),
+            _ => x.abs(),
+        }
+    }
+}
+
+/// Bipolar differential comparator with configurable symmetric deadband and
+/// complementary outputs. The second input is an optional reference voltage.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Comparator {
+    offset: f64,
+    hysteresis: f64,
+    high: bool,
+}
+impl Comparator {
+    pub(crate) fn control(&mut self, parameter: u32, value: f64) -> bool {
+        match parameter {
+            65 if (-10.0..=10.0).contains(&value) => {
+                self.offset = value;
+                true
+            }
+            66 if (0.0..=2.0).contains(&value) => {
+                self.hysteresis = value;
+                true
+            }
+            _ => false,
+        }
+    }
+    pub(crate) fn sample(&mut self, a: f64, b: f64) -> [f64; 2] {
+        if !a.is_finite() || !b.is_finite() {
+            self.high = false;
+        } else {
+            let delta = a.clamp(-16.0, 16.0) - b.clamp(-16.0, 16.0) - self.offset;
+            self.high = delta
+                >= if self.high {
+                    -self.hysteresis * 0.5
+                } else {
+                    self.hysteresis * 0.5
+                };
+        }
+        [f64::from(self.high), f64::from(!self.high)]
+    }
+}
+
+#[cfg(test)]
+mod cv_tests {
+    use super::*;
+    #[test]
+    fn rectifier_modes_are_bounded_and_validate_integer_mode() {
+        let mut r = Rectifier::default();
+        for (mode, expected) in [(0.0, [0.8, 0.4]), (1.0, [0.0, 0.4]), (2.0, [0.8, 0.0])] {
+            assert!(r.control(mode));
+            assert_eq!([r.sample(-0.8), r.sample(0.4)], expected);
+            assert_eq!(r.sample(f64::NAN), 0.0);
+        }
+        for v in [-1.0, 1.5, 3.0, f64::INFINITY] {
+            assert!(!r.control(v));
+        }
+        assert_eq!(r.sample(-100.0), 16.0);
+    }
+    #[test]
+    fn comparator_reference_offset_hysteresis_and_complement_are_exact() {
+        let mut c = Comparator::default();
+        assert!(c.control(65, -0.5));
+        assert!(c.control(66, 0.5));
+        for (a, b, want) in [
+            (0.0, 1.0, 0.0),
+            (0.75, 1.0, 1.0),
+            (0.5, 1.0, 1.0),
+            (0.25, 1.0, 1.0),
+            (0.24, 1.0, 0.0),
+            (0.6, 1.0, 0.0),
+            (0.75, 1.0, 1.0),
+            (f64::NAN, 0.0, 0.0),
+        ] {
+            assert_eq!(c.sample(a, b), [want, 1.0 - want]);
+        }
+        for (id, bad) in [
+            (65, -10.1),
+            (65, 10.1),
+            (66, -0.1),
+            (66, 2.1),
+            (66, f64::NAN),
+            (67, 0.0),
+        ] {
+            assert!(!c.control(id, bad));
+        }
+        let mut zero = Comparator::default();
+        assert_eq!(zero.sample(0.0, 0.0), [1.0, 0.0]);
+        assert_eq!(zero.sample(-0.01, 0.0), [0.0, 1.0]);
+    }
+}

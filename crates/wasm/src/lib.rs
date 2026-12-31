@@ -277,6 +277,7 @@ pub extern "C" fn patch_control(id: u32, parameter: u32, value: f64) -> u32 {
             32..=42 => plan.set_segment_envelope(id, parameter, value),
             43..=58 => plan.set_adsr_control(id, parameter, value),
             59..=63 => plan.set_detector_control(id, parameter, value),
+            64..=66 => plan.set_cv_control(id, parameter, value),
             _ => false,
         })
     })

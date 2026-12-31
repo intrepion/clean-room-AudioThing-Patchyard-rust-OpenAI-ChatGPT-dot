@@ -88,6 +88,8 @@ pub enum ModuleKind {
     DualEnvelope,
     TransientDetector,
     LevelDetector,
+    Rectifier,
+    Comparator,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -172,6 +174,8 @@ impl ModuleKind {
         Self::DualEnvelope,
         Self::TransientDetector,
         Self::LevelDetector,
+        Self::Rectifier,
+        Self::Comparator,
     ];
     /// Only true left/right audio pairs qualify; pitch/gate and M/S sockets do not.
     pub const fn stereo_inputs(self) -> bool {
@@ -203,6 +207,16 @@ impl ModuleKind {
     }
     pub const fn descriptor(self) -> Descriptor {
         match self {
+            Self::Rectifier => Descriptor {
+                name: "CV rectifier",
+                inputs: 1,
+                outputs: 1,
+            },
+            Self::Comparator => Descriptor {
+                name: "CV comparator",
+                inputs: 2,
+                outputs: 2,
+            },
             Self::LevelDetector => Descriptor {
                 name: "Peak and RMS detector",
                 inputs: 1,
