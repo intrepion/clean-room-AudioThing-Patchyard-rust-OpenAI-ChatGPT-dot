@@ -121,6 +121,7 @@ pub enum ModuleKind {
     PatternSequencer,
     Cellular,
     MidiClock,
+    MidiCc,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -238,6 +239,7 @@ impl ModuleKind {
         Self::PatternSequencer,
         Self::Cellular,
         Self::MidiClock,
+        Self::MidiCc,
     ];
     /// Only true left/right audio pairs qualify; pitch/gate and M/S sockets do not.
     pub const fn stereo_inputs(self) -> bool {
@@ -285,6 +287,11 @@ impl ModuleKind {
     }
     pub const fn descriptor(self) -> Descriptor {
         match self {
+            Self::MidiCc => Descriptor {
+                name: "MIDI CC mapping",
+                inputs: 0,
+                outputs: 2,
+            },
             Self::MidiClock => Descriptor {
                 name: "MIDI realtime clock",
                 inputs: 0,

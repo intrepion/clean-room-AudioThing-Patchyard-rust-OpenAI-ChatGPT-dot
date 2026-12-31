@@ -19,7 +19,8 @@ use crate::granular::Granular;
 use crate::lfo::Lfo;
 use crate::meter::{Meter, MeterReading};
 use crate::midi::{
-    MidiClock, MidiEvent, MidiMono, MidiRealtime, MpeZone, NoteId, PolySynth, VoiceModulation,
+    MidiCc, MidiClock, MidiEvent, MidiMono, MidiRealtime, MpeZone, NoteId, PolySynth,
+    VoiceModulation,
 };
 use crate::mixer::Mixer;
 use crate::modulation::{
@@ -140,6 +141,7 @@ enum State {
     Arpeggiator(Arpeggiator),
     MidiMono(Box<MidiMono>),
     MidiClock(MidiClock),
+    MidiCc(MidiCc),
     PolySynth(Box<PolySynth>),
 }
 
@@ -403,6 +405,7 @@ impl RenderPlan {
                     ModuleKind::PatternSequencer => State::PatternSequencer(Box::default()),
                     ModuleKind::PitchSequence => State::PitchSequence(Box::default()),
                     ModuleKind::Arpeggiator => State::Arpeggiator(Arpeggiator::default()),
+                    ModuleKind::MidiCc => State::MidiCc(MidiCc::default()),
                     ModuleKind::MidiClock => State::MidiClock(MidiClock::default()),
                     ModuleKind::MidiMono => State::MidiMono(Box::default()),
                     ModuleKind::PolySynth => {
@@ -1044,6 +1047,32 @@ impl RenderPlan {
         };
         p.control(parameter, value)
     }
+    pub fn set_midi_cc_control(&mut self, id: NodeId, parameter: u32, value: f64) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        let State::MidiCc(cc) = &mut self.steps[i].state else {
+            return false;
+        };
+        cc.control(parameter, value)
+    }
+    pub fn arm_midi_cc_learn(&mut self, id: NodeId, armed: bool) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        let State::MidiCc(cc) = &mut self.steps[i].state else {
+            return false;
+        };
+        cc.arm(armed);
+        true
+    }
+    pub fn midi_cc_assignment(&self, id: NodeId) -> Option<[u8; 2]> {
+        let &i = self.index.get(&id)?;
+        let State::MidiCc(cc) = &self.steps[i].state else {
+            return None;
+        };
+        Some(cc.assignment())
+    }
     /// Live automation ramps continuous controls for 5 ms. Initial patch setup can
     /// still use the immediate setters. Gain and mute already smooth the output.
     pub fn smooth_control(&mut self, id: NodeId, parameter: u32, value: f64) -> bool {
@@ -1668,6 +1697,7 @@ impl RenderPlan {
             return false;
         };
         match &mut self.steps[i].state {
+            State::MidiCc(cc) => cc.event(event),
             State::MidiMono(midi) => midi.event(event),
             State::PolySynth(poly) => poly.event(event),
             _ => false,
@@ -1890,6 +1920,11 @@ impl RenderPlan {
                 State::Constant(value) => value.tick(),
                 State::Lfo(lfo) => lfo.sample(self.rate, bpm),
                 State::PolySynth(poly) => poly.sample(),
+                State::MidiCc(cc) => {
+                    let [cv, pulse] = cc.sample();
+                    self.secondary[index] = pulse;
+                    cv
+                }
                 State::MidiClock(clock) => {
                     let [pulse, phase] = clock.sample();
                     self.secondary[index] = phase;

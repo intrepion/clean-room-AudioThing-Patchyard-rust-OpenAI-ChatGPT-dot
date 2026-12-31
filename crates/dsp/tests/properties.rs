@@ -337,6 +337,16 @@ fn recent_module_control_dispatch_validates_native_plan_targets_and_live_policy(
             &[(147, 7.0, true), (148, 45.0, false), (149, 0.6, true)],
         ),
         (
+            MidiCc,
+            RenderPlan::set_midi_cc_control,
+            &[
+                (337, 2., false),
+                (338, 74., false),
+                (339, -1., false),
+                (340, 1., false),
+            ],
+        ),
+        (
             Cellular,
             RenderPlan::set_cellular_control,
             &[

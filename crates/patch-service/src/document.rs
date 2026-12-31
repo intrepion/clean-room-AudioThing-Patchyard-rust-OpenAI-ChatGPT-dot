@@ -115,6 +115,9 @@ fn control(kind: ModuleKind, id: u32) -> Option<(f64, f64, bool)> {
         ) => Some((40.0, 2000.0, true)),
         (MultiTap, 120 | 122 | 124 | 126) => Some((1.0, 2000.0, true)),
         (MultiTap, 121 | 123 | 125 | 127) => Some((-1.0, 1.0, true)),
+        (MidiCc, 337) => Some((0., 15., false)),
+        (MidiCc, 338) => Some((0., 119., false)),
+        (MidiCc, 339 | 340) => Some((-10., 10., false)),
         (Cellular, 326..=333) => Some((0., 255., false)),
         (Cellular, 334) => Some((0., 7., false)),
         (Cellular, 335) => Some((0.001, 2., false)),
@@ -354,7 +357,7 @@ pub fn validate(raw: &str) -> Result<Metadata, &'static str> {
                     && value != 1.0)
                 || (matches!(
                     id,
-                    29 | 32 | 42 | 64 | 69 | 80 | 98 | 130..=134 | 155 | 199 | 200 | 202 | 205 | 238..=269 | 302..=334
+                    29 | 32 | 42 | 64 | 69 | 80 | 98 | 130..=134 | 155 | 199 | 200 | 202 | 205 | 238..=269 | 302..=334 | 337 | 338
                 ) && value.fract() != 0.0)
             {
                 return Err("invalid control");

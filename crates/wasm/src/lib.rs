@@ -427,6 +427,62 @@ pub extern "C" fn patch_midi_realtime(id: u32, status: u32) -> u32 {
     })
 }
 #[unsafe(no_mangle)]
+pub extern "C" fn patch_midi_short(id: u32, status: u32, a: u32, b: u32, length: u32) -> u32 {
+    let (Some(id), Ok(status), Ok(a), Ok(b)) = (
+        NodeId::from_raw(id),
+        u8::try_from(status),
+        u8::try_from(a),
+        u8::try_from(b),
+    ) else {
+        return 0;
+    };
+    if !(2..=3).contains(&length) {
+        return 0;
+    }
+    let packet = [status, a, b];
+    let Some(event) = signalweft_dsp::midi::MidiEvent::parse(&packet[..length as usize]) else {
+        return 0;
+    };
+    PATCH.with(|p| {
+        u32::from(
+            p.borrow_mut()
+                .plan
+                .as_mut()
+                .is_some_and(|v| v.midi_event(id, event)),
+        )
+    })
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn patch_midi_cc_learn(id: u32, armed: u32) -> u32 {
+    let Some(id) = NodeId::from_raw(id) else {
+        return 0;
+    };
+    if armed > 1 {
+        return 0;
+    }
+    PATCH.with(|p| {
+        u32::from(
+            p.borrow_mut()
+                .plan
+                .as_mut()
+                .is_some_and(|v| v.arm_midi_cc_learn(id, armed == 1)),
+        )
+    })
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn patch_midi_cc_assignment(id: u32) -> i32 {
+    let Some(id) = NodeId::from_raw(id) else {
+        return -1;
+    };
+    PATCH.with(|p| {
+        p.borrow()
+            .plan
+            .as_ref()
+            .and_then(|v| v.midi_cc_assignment(id))
+            .map_or(-1, |[c, n]| i32::from(c) * 128 + i32::from(n))
+    })
+}
+#[unsafe(no_mangle)]
 pub extern "C" fn patch_frequency(id: u32, hz: f64) -> u32 {
     let Some(id) = NodeId::from_raw(id) else {
         return 0;
@@ -491,6 +547,7 @@ pub extern "C" fn patch_control(id: u32, parameter: u32, value: f64) -> u32 {
             139..=144 => plan.set_wow_control(id, parameter, value),
             145..=146 => plan.set_freeze_control(id, parameter, value),
             147..=149 => plan.set_pitch_shift_control(id, parameter, value),
+            337..=340 => plan.set_midi_cc_control(id, parameter, value),
             326..=336 => plan.set_cellular_control(id, parameter, value),
             205..=325 => plan.set_pattern_control(id, parameter, value),
             200..=204 => plan.set_poly_sample_control(id, parameter, value),

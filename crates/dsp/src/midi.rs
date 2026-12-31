@@ -15,12 +15,35 @@ impl NoteId {
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MidiEvent {
-    NoteOn { key: NoteId, velocity: u8 },
-    NoteOff { key: NoteId, velocity: u8 },
-    PolyPressure { key: NoteId, pressure: u8 },
-    ChannelPressure { channel: u8, pressure: u8 },
-    PitchBend { channel: u8, value: u16 },
-    Timbre { channel: u8, value: u8 },
+    NoteOn {
+        key: NoteId,
+        velocity: u8,
+    },
+    NoteOff {
+        key: NoteId,
+        velocity: u8,
+    },
+    PolyPressure {
+        key: NoteId,
+        pressure: u8,
+    },
+    ChannelPressure {
+        channel: u8,
+        pressure: u8,
+    },
+    PitchBend {
+        channel: u8,
+        value: u16,
+    },
+    Timbre {
+        channel: u8,
+        value: u8,
+    },
+    ControlChange {
+        channel: u8,
+        controller: u8,
+        value: u8,
+    },
 }
 impl MidiEvent {
     pub fn parse(bytes: &[u8]) -> Option<Self> {
@@ -50,6 +73,11 @@ impl MidiEvent {
                 channel: key.channel,
                 value: bytes[2],
             }),
+            0xb0 if bytes[1] < 120 => Some(Self::ControlChange {
+                channel: key.channel,
+                controller: bytes[1],
+                value: bytes[2],
+            }),
             0xe0 => Some(Self::PitchBend {
                 channel: key.channel,
                 value: u16::from(bytes[1]) | (u16::from(bytes[2]) << 7),
@@ -69,6 +97,11 @@ impl MidiEvent {
             Self::ChannelPressure { channel, pressure } => channel < 16 && pressure < 128,
             Self::PitchBend { channel, value } => channel < 16 && value < 16384,
             Self::Timbre { channel, value } => channel < 16 && value < 128,
+            Self::ControlChange {
+                channel,
+                controller,
+                value,
+            } => channel < 16 && controller < 120 && value < 128,
         }
     }
 }
@@ -160,6 +193,118 @@ mod realtime_tests {
         assert_eq!(m.sample(), [1., 2. / 24.]);
         m.event(MidiRealtime::Start);
         assert_eq!(m.sample(), [0., 0.]);
+    }
+}
+/// Explicitly learned or assigned channel/controller mapped to CV and a one-sample pulse.
+#[derive(Debug, Clone)]
+pub(crate) struct MidiCc {
+    channel: u8,
+    controller: u8,
+    learn: bool,
+    value: u8,
+    pending: bool,
+    min: f64,
+    max: f64,
+}
+impl Default for MidiCc {
+    fn default() -> Self {
+        Self {
+            channel: 0,
+            controller: 1,
+            learn: false,
+            value: 0,
+            pending: false,
+            min: 0.,
+            max: 1.,
+        }
+    }
+}
+impl MidiCc {
+    pub(crate) fn control(&mut self, id: u32, value: f64) -> bool {
+        match id {
+            337 if (0.0..=15.0).contains(&value) && value.fract() == 0. => {
+                self.channel = value as u8;
+                self.value = 0;
+                self.pending = false;
+                self.learn = false;
+            }
+            338 if (0.0..=119.0).contains(&value) && value.fract() == 0. => {
+                self.controller = value as u8;
+                self.value = 0;
+                self.pending = false;
+                self.learn = false;
+            }
+            339 if (-10.0..=10.0).contains(&value) => self.min = value,
+            340 if (-10.0..=10.0).contains(&value) => self.max = value,
+            _ => return false,
+        }
+        true
+    }
+    pub(crate) fn arm(&mut self, armed: bool) {
+        self.learn = armed;
+    }
+    pub(crate) fn assignment(&self) -> [u8; 2] {
+        [self.channel, self.controller]
+    }
+    pub(crate) fn event(&mut self, event: MidiEvent) -> bool {
+        if !event.valid() {
+            return false;
+        }
+        let (channel, controller, value) = match event {
+            MidiEvent::ControlChange {
+                channel,
+                controller,
+                value,
+            } => (channel, controller, value),
+            MidiEvent::Timbre { channel, value } => (channel, 74, value),
+            _ => return false,
+        };
+        if self.learn {
+            self.channel = channel;
+            self.controller = controller;
+            self.learn = false;
+        }
+        if channel != self.channel || controller != self.controller {
+            return false;
+        }
+        self.value = value;
+        self.pending = true;
+        true
+    }
+    pub(crate) fn sample(&mut self) -> [f64; 2] {
+        [
+            self.min + (self.max - self.min) * f64::from(self.value) / 127.,
+            f64::from(std::mem::take(&mut self.pending)),
+        ]
+    }
+}
+#[cfg(test)]
+mod cc_tests {
+    use super::*;
+    #[test]
+    fn cc_learn_is_explicit_latched_and_matches_only_assigned_channel_controller() {
+        let mut c = MidiCc::default();
+        let cc = MidiEvent::parse(&[0xb3, 7, 127]).unwrap();
+        assert!(!c.event(cc));
+        c.arm(true);
+        assert!(!c.event(MidiEvent::parse(&[0x93, 60, 100]).unwrap()));
+        assert!(c.event(cc));
+        assert_eq!(c.assignment(), [3, 7]);
+        assert_eq!(c.sample(), [1., 1.]);
+        assert_eq!(c.sample(), [1., 0.]);
+        assert!(!c.event(MidiEvent::parse(&[0xb2, 7, 64]).unwrap()));
+        assert!(!c.event(MidiEvent::parse(&[0xb3, 8, 64]).unwrap()));
+        assert!(c.control(339, 1.));
+        assert!(c.control(340, -1.));
+        assert!(c.event(MidiEvent::parse(&[0xb3, 7, 0]).unwrap()));
+        assert_eq!(c.sample(), [1., 1.]);
+        c.arm(true);
+        assert!(c.event(MidiEvent::parse(&[0xb4, 74, 127]).unwrap()));
+        assert_eq!(c.assignment(), [4, 74]);
+        assert_eq!(c.sample(), [-1., 1.]);
+        assert!(!c.control(337, 16.));
+        assert!(!c.control(338, 120.));
+        assert!(MidiEvent::parse(&[0xb0, 123, 0]).is_none());
     }
 }
 fn bend_octaves(value: u16, range: f64) -> f64 {
@@ -377,7 +522,8 @@ impl MidiEvent {
             | Self::PolyPressure { key, .. } => key.channel,
             Self::ChannelPressure { channel, .. }
             | Self::PitchBend { channel, .. }
-            | Self::Timbre { channel, .. } => channel,
+            | Self::Timbre { channel, .. }
+            | Self::ControlChange { channel, .. } => channel,
         }
     }
 }
@@ -644,6 +790,7 @@ impl PolySynth {
                 self.bend[usize::from(channel)] = value;
                 true
             }
+            MidiEvent::ControlChange { .. } => false,
             MidiEvent::Timbre { channel, value } => {
                 if self.zone == MpeZone::Off {
                     return false;
