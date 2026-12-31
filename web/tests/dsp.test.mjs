@@ -3147,3 +3147,9 @@ test('stereo alignment advice groups only complementary known routes with identi
  assert.deepEqual(stereoAlignmentPairs([a,b],model,modules),[[a,b]]);
  for(const hints of [[a],[b],[a,{...b,frames:2048}],[a,{...b,withinSingleModule:false}],[a,{...b,to:4}],[{...a,from:3},{...b,from:3}],[{...a,to:4},{...b,to:4}],[{...a,out:1},b]])assert.deepEqual(stereoAlignmentPairs(hints,model,modules),[]);
 });
+
+test('reference-rate comparison reveals a fixed-frame alignment does not follow rate-dependent lookahead',async()=>{
+ const {instance}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url))),d=instance.exports,modules=catalog(d),code=name=>modules.find(m=>m.name===name).code,{compareMonitorBuffering}=await import('../public/rack-bridge.js');
+ const patch={nodes:[{id:1,code:code('Sine oscillator')},{id:2,code:code('Lookahead limiter')},{id:3,code:code('Stereo latency alignment'),controls:{641:240}},{id:4,code:code('Stereo monitor')}],cables:[{from:1,out:0,to:2,in:0},{from:1,out:0,to:3,in:0},{from:2,out:0,to:4,in:0},{from:3,out:0,to:4,in:1}]},before=structuredClone(patch);
+ assert.deepEqual(compareMonitorBuffering(d,patch,modules),[{rate:44100,monitors:[{id:4,state:'known',earliest:221,latest:240,spread:19}]},{rate:48000,monitors:[{id:4,state:'known',earliest:240,latest:240,spread:0}]},{rate:96000,monitors:[{id:4,state:'known',earliest:240,latest:480,spread:240}]}]);assert.deepEqual(patch,before);
+});

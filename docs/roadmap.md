@@ -380,7 +380,7 @@ The first 128 milestones remain an internal checkpoint. Use documented capabilit
 - [x] v0.366.0 — explicit manual alignment application with fresh review and atomic undo
 - [x] v0.367.0 — transactional paired stereo alignment insertion preserving independent cable metadata
 - [x] v0.368.0 — explicit paired alignment application with shared stale guards and atomic undo
-- [ ] v0.369.0 — reference-rate comparison for fixed-frame versus rate-dependent buffering
+- [x] v0.369.0 — reference-rate comparison for fixed-frame versus rate-dependent buffering
 - [ ] v0.370.0 — explicit aggregate-only latency comparison report with stale invalidation
 - [ ] v0.371.0 — shared batched buffering snapshot and measured diagnostic performance
 - [ ] v0.372.0 — browser WASM snapshot integration and exact individual-query parity

@@ -2394,3 +2394,11 @@ test('one explicit stereo alignment action preserves both routes and can be undo
  await page.getByRole('button',{name:'Inspect declared buffering'}).click();await expect(page.locator('#latency-status')).toContainText('1024–1024 frames (spread 0 frames)');
  await page.getByRole('button',{name:'Undo',exact:true}).click();await expect(page.locator('#summary')).toHaveText('3 modules · 6 cables');await expect(page.locator('#status')).toHaveText('Silent');
 });
+
+test('compare reference rates identifies mismatched fixed-frame alignment without changing the patch',async({page})=>{
+ await page.goto('./');await page.locator('#patch-file summary').click();
+ const data=await page.evaluate(async()=>{const base=document.body.dataset.base,{catalog}=await import(base+'rack-bridge.js'),{encodePatch}=await import(base+'patch-file.js'),dsp=new WebAssembly.Instance(await WebAssembly.compileStreaming(fetch(base+'generated/dsp.wasm'))).exports,code=name=>catalog(dsp).find(m=>m.name===name).code;
+ return encodePatch({next:5,nodes:[{id:1,code:code('Sine oscillator'),x:32,y:64,hz:220},{id:2,code:code('Lookahead limiter'),x:280,y:64},{id:3,code:code('Stereo latency alignment'),x:280,y:384,controls:{641:240}},{id:4,code:code('Stereo monitor'),x:528,y:64}],cables:[{from:1,out:0,to:2,in:0},{from:1,out:0,to:3,in:0},{from:2,out:0,to:4,in:0},{from:3,out:0,to:4,in:1}],macros:Array.from({length:4},()=>({value:0,mappings:[]})),automation:[]},{name:'Rate-specific numeric alignment',tags:[]});});
+ await page.getByLabel('Choose patch file').setInputFiles({name:'rate-alignment.json',mimeType:'application/json',buffer:Buffer.from(data)});await page.getByRole('button',{name:'Import patch'}).click();await page.locator('#measure summary').click();await page.getByRole('button',{name:'Compare declared rates'}).click();
+ const list=page.getByRole('list',{name:'Declared buffering by reference rate'});await expect(list).toContainText('44100 Hz · Monitor 4: 221–240 frames (spread 19 frames)');await expect(list).toContainText('48000 Hz · Monitor 4: 240–240 frames (spread 0 frames)');await expect(list).toContainText('96000 Hz · Monitor 4: 240–480 frames (spread 240 frames)');await expect(page.locator('#summary')).toHaveText('4 modules · 4 cables');await expect(page.locator('#status')).toHaveText('Silent');
+});

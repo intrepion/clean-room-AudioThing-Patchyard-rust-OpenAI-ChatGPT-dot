@@ -101,3 +101,14 @@ export function stereoAlignmentPairs(hints,model,modules){
  }
  return pairs;
 }
+
+// Comparison is a stopped, explicit authoring operation using the same compiler
+// at each supported bounce reference rate. Never presents a fixed-frame delay
+// as automatically rate-portable.
+export function compareMonitorBuffering(dsp,model,modules){
+ const sinks=model.nodes.filter(n=>['Stereo monitor','Monitor'].includes(modules.find(m=>m.code===n.code)?.name));
+ return [44100,48000,96000].map(rate=>{
+  const ids=compilePatch(dsp,model,rate);
+  return {rate,monitors:sinks.map(n=>({id:n.id,...declaredPathLatency(dsp,ids.get(n.id))}))};
+ });
+}
