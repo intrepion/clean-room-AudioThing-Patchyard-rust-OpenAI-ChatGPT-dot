@@ -8,6 +8,7 @@ import os
 
 root=Path(__file__).resolve().parent.parent/"crates/dsp"
 mutants=[
+ ('sample.rs', 'tail[0] * (1. - t) + head[0] * t', 'tail[0] * t + head[0] * (1. - t)', 'sample seam overlap endpoints'),
  ('sample.rs', '[x[0] - mean[0], x[1] - mean[1]]', '[x[0] + mean[0], x[1] - mean[1]]', 'sample DC subtraction'),
  ('sample.rs', '4 => [(l + r) * 0.5; 2],', '4 => [(l - r) * 0.5; 2],', 'sample average-to-mono channel mode'),
  ('sample.rs', 'end - 1 - index', 'start + index', 'sample selected range reverse order'),

@@ -326,7 +326,7 @@ The first 128 milestones remain an internal checkpoint. Use documented capabilit
 - [x] v0.313.0 — reversible local sample range reversal and waveform preview before explicit apply
 - [x] v0.314.0 — channel operation preview/export for swap, left/right extraction, and mono mix
 - [x] v0.315.0 — sample DC offset measurement and explicit bounded correction in the local editor
-- [ ] v0.316.0 — authored loop seam crossfade preview and explicit copy without mutating the source
+- [x] v0.316.0 — authored loop seam crossfade preview and explicit copy without mutating the source
 - [ ] v0.317.0 — bounded sample-rate conversion with a documented deterministic interpolation policy
 - [ ] v0.318.0 — optional higher-quality sample playback interpolation, including polyphonic sampler and loop boundaries
 - [ ] v0.319.0 — reproducible sample import/edit/resample benchmark across supported formats and rates

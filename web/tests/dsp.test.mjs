@@ -2660,3 +2660,12 @@ test('sample DC measurement and correction preserve the original selection and s
  const out=new DataView(preview.edit(0,2,false,0,0,false,0,true).buffer);assert.deepEqual([0,1,2,3].map(i=>out.getInt16(44+2*i,true)),[-8192,-8192,8192,8192]);
  assert.equal(v.getInt16(44,true),8192);assert.deepEqual(preview.preview(0,2,false,2).channels,raw.channels);
 });
+
+test('sample loop seam preview and export share exact overlap and retained frame count',async()=>{
+ const module=await WebAssembly.compile(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url))),{openSamplePreview}=await import('../public/sample-file.js'),{wavHeader}=await import('../public/bounce.js');
+ const bytes=wavHeader(6,48000),v=new DataView(bytes.buffer);[0,8192,16384,24576,16384,8192].forEach((n,i)=>{v.setInt16(44+4*i,n,true);v.setInt16(46+4*i,-n,true);});
+ const preview=openSamplePreview(module,bytes),seam=preview.preview(0,6,false,6,0,0,false,0,false,2);
+ assert.equal(seam.editedFrames,4);assert.deepEqual(seam.channels[0],[[.5,.5],[.75,.75],[.5,.5],[.25,.25]]);
+ const out=preview.edit(0,6,false,0,0,false,0,false,2);assert.equal(out.length,60);const v2=new DataView(out.buffer);assert.deepEqual([0,1,2,3].map(i=>v2.getInt16(44+4*i,true)),[16384,24576,16384,8192]);
+ assert.throws(()=>preview.edit(0,6,false,0,0,false,0,false,4),/loop seam/);assert.throws(()=>preview.edit(0,6,false,3,2,false,0,false,2),/Fade lengths/);assert.equal(v.getInt16(44,true),0);
+});

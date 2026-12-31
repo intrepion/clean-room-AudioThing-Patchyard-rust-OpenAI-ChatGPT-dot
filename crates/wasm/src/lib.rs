@@ -483,6 +483,42 @@ pub extern "C" fn sample_preview_dc_prepare(
         1
     })
 }
+/// Prepare a local seam edit after optional DC correction and channel processing.
+#[unsafe(no_mangle)]
+pub extern "C" fn sample_preview_seam_prepare(
+    start: usize,
+    end: usize,
+    mode: u32,
+    correct: u32,
+    reverse: u32,
+    overlap: usize,
+) -> u32 {
+    if reverse > 1 || overlap == 0 || end.checked_sub(start).is_none_or(|n| overlap > n / 2) {
+        PATCH.with(|p| {
+            let mut p = p.borrow_mut();
+            p.dc_preview = None;
+            p.dc_stats = [f32::NAN; 3];
+        });
+        return 0;
+    }
+    if sample_preview_dc_prepare(start, end, mode, correct) == 0 {
+        return 0;
+    }
+    PATCH.with(|p| {
+        let mut p = p.borrow_mut();
+        let copy = if correct == 1 {
+            p.dc_preview
+                .as_ref()
+                .and_then(|b| b.seam_copy([0, end - start], 0, reverse == 1, overlap))
+        } else {
+            p.sample_preview
+                .as_ref()
+                .and_then(|b| b.seam_copy([start, end], mode, reverse == 1, overlap))
+        };
+        p.dc_preview = copy;
+        u32::from(p.dc_preview.is_some())
+    })
+}
 #[unsafe(no_mangle)]
 pub extern "C" fn sample_preview_dc_stat(index: usize) -> f32 {
     PATCH.with(|p| p.borrow().dc_stats.get(index).copied().unwrap_or(f32::NAN))

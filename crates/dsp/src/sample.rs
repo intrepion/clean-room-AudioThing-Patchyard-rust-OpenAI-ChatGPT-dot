@@ -417,6 +417,48 @@ impl SampleBuffer {
             scale,
         ))
     }
+    /// Overlap the tail with the head, then begin at the first unblended
+    /// head frame. The resulting loop is shorter by exactly the overlap.
+    /// Linear weights preserve constant signals and never overshoot either input.
+    pub fn seam_copy(
+        &self,
+        range: [usize; 2],
+        mode: u32,
+        reverse: bool,
+        overlap: usize,
+    ) -> Option<Self> {
+        let [start, end] = range;
+        if mode > 4
+            || start >= end
+            || end > self.frames.len()
+            || overlap == 0
+            || overlap > (end - start) / 2
+        {
+            return None;
+        }
+        let n = end - start;
+        let mut frames = Vec::with_capacity(n - overlap);
+        for i in overlap..n - overlap {
+            frames.push(self.transform_frame(start, end, i, reverse, mode));
+        }
+        for i in 0..overlap {
+            let head = self.transform_frame(start, end, i, reverse, mode);
+            let tail = self.transform_frame(start, end, n - overlap + i, reverse, mode);
+            let t = if overlap == 1 {
+                1.
+            } else {
+                i as f32 / (overlap - 1) as f32
+            };
+            frames.push([
+                tail[0] * (1. - t) + head[0] * t,
+                tail[1] * (1. - t) + head[1] * t,
+            ]);
+        }
+        Some(Self {
+            rate: self.rate,
+            frames: frames.into(),
+        })
+    }
     pub fn range_peak_fades(
         &self,
         start: usize,
@@ -1787,5 +1829,40 @@ mod sample_dc_tests {
                 .iter()
                 .all(|m| m.abs() < 1e-6)
         );
+    }
+}
+
+#[cfg(test)]
+mod sample_seam_tests {
+    use super::*;
+    #[test]
+    fn overlap_preserves_exact_boundary_and_shortens_only_copy() {
+        let s = SampleBuffer {
+            rate: 48000,
+            frames: vec![
+                [0., 0.],
+                [0.25, -0.25],
+                [0.5, -0.5],
+                [0.75, -0.75],
+                [1., -1.],
+                [0.5, -0.5],
+            ]
+            .into(),
+        };
+        let out = s.seam_copy([0, 6], 0, false, 2).unwrap();
+        assert_eq!(out.frames(), 4);
+        assert_eq!(out.frame(0), s.frame(2));
+        assert_eq!(out.frame(1), s.frame(3));
+        assert_eq!(out.frame(2), s.frame(4));
+        assert_eq!(out.frame(3), s.frame(1));
+        let rev = s.seam_copy([0, 6], 1, true, 3).unwrap();
+        assert_eq!(rev.frame(0), Some([-0.5, 0.5]));
+        assert_eq!(rev.frame(1), Some([-0.625, 0.625]));
+        assert_eq!(rev.frame(2), Some([-0.75, 0.75]));
+        let one = s.seam_copy([0, 2], 0, false, 1).unwrap();
+        assert_eq!(one.frame(0), s.frame(0));
+        assert!(s.seam_copy([0, 6], 0, false, 0).is_none());
+        assert!(s.seam_copy([0, 6], 0, false, 4).is_none());
+        assert_eq!(s.frames(), 6);
     }
 }
