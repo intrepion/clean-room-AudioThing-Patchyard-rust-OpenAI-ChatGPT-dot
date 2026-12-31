@@ -1,5 +1,5 @@
 //! Output-only device adapter. Never opens a device until explicitly requested.
-use crate::midi::MidiReader;
+use crate::{meter::MeterMailbox, midi::MidiReader};
 use cpal::{
     FromSample, Sample, SampleFormat, SizedSample, Stream, StreamConfig, SupportedStreamConfig,
     SupportedStreamConfigRange,
@@ -18,6 +18,7 @@ pub struct AudioOutput {
     _stream: Stream,
     failed: Arc<AtomicBool>,
     pub description: String,
+    meter: Arc<MeterMailbox>,
 }
 impl AudioOutput {
     pub fn start(rack: &Rack, notify: impl Fn() + Send + Sync + 'static) -> Result<Self> {
@@ -57,20 +58,107 @@ impl AudioOutput {
             .map_err(|e| format!("Audio graph: {e:?}"))?;
         plan.set_monitor(0.05);
         let failed = Arc::new(AtomicBool::new(false));
+        let meter = Arc::new(MeterMailbox::default());
         let stream = match format {
-            SampleFormat::F32 => build::<f32>(&device, config, plan, failed.clone(), midi, notify),
-            SampleFormat::F64 => build::<f64>(&device, config, plan, failed.clone(), midi, notify),
-            SampleFormat::I8 => build::<i8>(&device, config, plan, failed.clone(), midi, notify),
-            SampleFormat::I16 => build::<i16>(&device, config, plan, failed.clone(), midi, notify),
-            SampleFormat::I24 => {
-                build::<cpal::I24>(&device, config, plan, failed.clone(), midi, notify)
-            }
-            SampleFormat::I32 => build::<i32>(&device, config, plan, failed.clone(), midi, notify),
-            SampleFormat::I64 => build::<i64>(&device, config, plan, failed.clone(), midi, notify),
-            SampleFormat::U8 => build::<u8>(&device, config, plan, failed.clone(), midi, notify),
-            SampleFormat::U16 => build::<u16>(&device, config, plan, failed.clone(), midi, notify),
-            SampleFormat::U32 => build::<u32>(&device, config, plan, failed.clone(), midi, notify),
-            SampleFormat::U64 => build::<u64>(&device, config, plan, failed.clone(), midi, notify),
+            SampleFormat::F32 => build::<f32>(
+                &device,
+                config,
+                plan,
+                failed.clone(),
+                midi,
+                meter.clone(),
+                notify,
+            ),
+            SampleFormat::F64 => build::<f64>(
+                &device,
+                config,
+                plan,
+                failed.clone(),
+                midi,
+                meter.clone(),
+                notify,
+            ),
+            SampleFormat::I8 => build::<i8>(
+                &device,
+                config,
+                plan,
+                failed.clone(),
+                midi,
+                meter.clone(),
+                notify,
+            ),
+            SampleFormat::I16 => build::<i16>(
+                &device,
+                config,
+                plan,
+                failed.clone(),
+                midi,
+                meter.clone(),
+                notify,
+            ),
+            SampleFormat::I24 => build::<cpal::I24>(
+                &device,
+                config,
+                plan,
+                failed.clone(),
+                midi,
+                meter.clone(),
+                notify,
+            ),
+            SampleFormat::I32 => build::<i32>(
+                &device,
+                config,
+                plan,
+                failed.clone(),
+                midi,
+                meter.clone(),
+                notify,
+            ),
+            SampleFormat::I64 => build::<i64>(
+                &device,
+                config,
+                plan,
+                failed.clone(),
+                midi,
+                meter.clone(),
+                notify,
+            ),
+            SampleFormat::U8 => build::<u8>(
+                &device,
+                config,
+                plan,
+                failed.clone(),
+                midi,
+                meter.clone(),
+                notify,
+            ),
+            SampleFormat::U16 => build::<u16>(
+                &device,
+                config,
+                plan,
+                failed.clone(),
+                midi,
+                meter.clone(),
+                notify,
+            ),
+            SampleFormat::U32 => build::<u32>(
+                &device,
+                config,
+                plan,
+                failed.clone(),
+                midi,
+                meter.clone(),
+                notify,
+            ),
+            SampleFormat::U64 => build::<u64>(
+                &device,
+                config,
+                plan,
+                failed.clone(),
+                midi,
+                meter.clone(),
+                notify,
+            ),
             _ => return Err(format!("Unsupported output format {format:?}").into()),
         }?;
         stream.play()?;
@@ -78,7 +166,11 @@ impl AudioOutput {
             _stream: stream,
             failed,
             description,
+            meter,
         })
+    }
+    pub fn meter(&self) -> Option<signalweft_dsp::meter::MeterReading> {
+        self.meter.read()
     }
     pub fn failed(&self) -> bool {
         self.failed.load(Ordering::Relaxed)
@@ -141,9 +233,12 @@ fn build<T: SizedSample + FromSample<f32>>(
     mut plan: RenderPlan,
     failed: Arc<AtomicBool>,
     mut midi: Option<(MidiReader, NodeId)>,
+    meter: Arc<MeterMailbox>,
     notify: impl Fn() + Send + Sync + 'static,
 ) -> std::result::Result<Stream, cpal::Error> {
     let channels = config.channels as usize;
+    let window = (config.sample_rate / 20).max(1) as usize;
+    let mut frames = 0usize;
     let error_flag = failed.clone();
     device.build_output_stream(
         config,
@@ -160,6 +255,11 @@ fn build<T: SizedSample + FromSample<f32>>(
                 return;
             }
             write_frames(data, channels, || plan.sample_stereo());
+            frames += data.len() / channels;
+            if frames >= window {
+                meter.publish(plan.take_meter());
+                frames = 0;
+            }
         },
         move |_error| {
             if !error_flag.swap(true, Ordering::Relaxed) {

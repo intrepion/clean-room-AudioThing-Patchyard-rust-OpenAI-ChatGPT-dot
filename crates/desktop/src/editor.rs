@@ -287,7 +287,12 @@ impl Mesh {
             }
         }
     }
-    pub fn build(&mut self, editor: &Editor, audio: bool) {
+    pub fn build(
+        &mut self,
+        editor: &Editor,
+        audio: bool,
+        meter: Option<signalweft_dsp::meter::MeterReading>,
+    ) {
         self.bytes.clear();
         self.rect(0., 0., W, H, BG);
         self.rect(0., 0., W, 88., BAR);
@@ -301,6 +306,38 @@ impl Mesh {
             2.,
             if audio { GOLD } else { GREEN },
         );
+        if let Some(m) = meter {
+            for i in 0..2 {
+                let y = 16.0 + i as f32 * 22.0;
+                self.text(518., y + 2., if i == 0 { "L" } else { "R" }, 1.3, TEXT);
+                self.rect(532., y, 110., 12., BG);
+                self.rect(
+                    532.,
+                    y,
+                    m.peak[i].clamp(0.0, 1.0) as f32 * 110.,
+                    12.,
+                    if m.clipped[i] > 0 {
+                        [0.9, 0.26, 0.24]
+                    } else {
+                        GREEN
+                    },
+                );
+                self.rect(
+                    532.,
+                    y + 9.,
+                    m.rms[i].clamp(0.0, 1.0) as f32 * 110.,
+                    3.,
+                    GOLD,
+                );
+                self.text(
+                    649.,
+                    y + 2.,
+                    &format!("P {:.2} C {}", m.peak[i], m.clipped[i].min(9999)),
+                    1.0,
+                    TEXT,
+                );
+            }
+        }
         self.text(25., 116., "MODULE CATALOG", 1.5, GREEN);
         let total = ModuleKind::ALL.len();
         let start = editor
@@ -458,7 +495,7 @@ mod tests {
         e.move_selected(7., 14.);
         assert_ne!(e.positions[&added], before);
         let mut mesh = Mesh::new();
-        mesh.build(&e, false);
+        mesh.build(&e, false, None);
         assert!(!mesh.bytes.is_empty());
         assert!(mesh.bytes.len() as u64 <= MESH_CAPACITY);
         assert!(e.remove_selected());

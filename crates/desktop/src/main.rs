@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 mod audio;
 mod editor;
+mod meter;
 mod midi;
 use editor::{Editor, MESH_CAPACITY, Mesh, Point};
 use signalweft_dsp::{
@@ -169,7 +170,12 @@ impl Graphics {
         self.surface.configure(&self.device, &self.config);
         self.window.request_redraw();
     }
-    fn redraw(&mut self, editor: &Editor, audio: bool) -> Result<()> {
+    fn redraw(
+        &mut self,
+        editor: &Editor,
+        audio: bool,
+        meter: Option<signalweft_dsp::meter::MeterReading>,
+    ) -> Result<()> {
         if self.size.width == 0 || self.size.height == 0 {
             return Ok(());
         }
@@ -187,7 +193,7 @@ impl Graphics {
             _ => return Err("surface lost or invalid; restart the desktop application".into()),
         };
         let view = frame.texture.create_view(&Default::default());
-        self.mesh.build(editor, audio);
+        self.mesh.build(editor, audio, meter);
         draw(
             &self.device,
             &self.queue,
@@ -213,6 +219,7 @@ struct App {
     midi_port: Option<usize>,
     editor: Editor,
     cursor: Point,
+    last_meter_draw: std::time::Instant,
 }
 impl ApplicationHandler<UserEvent> for App {
     fn user_event(&mut self, _loop_: &ActiveEventLoop, event: UserEvent) {
@@ -432,7 +439,11 @@ impl ApplicationHandler<UserEvent> for App {
             }
             WindowEvent::Resized(size) => g.resize(size),
             WindowEvent::RedrawRequested => {
-                if let Err(e) = g.redraw(&self.editor, self.audio.is_some()) {
+                if let Err(e) = g.redraw(
+                    &self.editor,
+                    self.audio.is_some(),
+                    self.audio.as_ref().and_then(audio::AudioOutput::meter),
+                ) {
                     self.error = Some(e.to_string());
                     loop_.exit();
                 }
@@ -450,16 +461,27 @@ impl ApplicationHandler<UserEvent> for App {
                 g.window.request_redraw();
             }
         }
-        loop_.set_control_flow(if self.midi.is_some() {
-            ControlFlow::WaitUntil(
-                std::time::Instant::now() + std::time::Duration::from_millis(250),
-            )
+        loop_.set_control_flow(if self.audio.is_some() {
+            let now = std::time::Instant::now();
+            let interval = std::time::Duration::from_millis(50);
+            if now.duration_since(self.last_meter_draw) >= interval {
+                self.last_meter_draw = now;
+                if let Some(g) = self.graphics.as_ref() {
+                    g.window.request_redraw();
+                }
+            }
+            ControlFlow::WaitUntil(self.last_meter_draw + interval)
         } else {
             ControlFlow::Wait
         });
     }
 }
-fn render_probe(device: &wgpu::Device, queue: &wgpu::Queue, editor: &Editor) -> Result<Vec<u8>> {
+fn render_probe(
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    editor: &Editor,
+    meter: Option<signalweft_dsp::meter::MeterReading>,
+) -> Result<Vec<u8>> {
     let format = wgpu::TextureFormat::Rgba8Unorm;
     let texture = device.create_texture(&wgpu::TextureDescriptor {
         label: Some("Headless rack"),
@@ -477,7 +499,7 @@ fn render_probe(device: &wgpu::Device, queue: &wgpu::Queue, editor: &Editor) -> 
         texture_binding_view_dimension: None,
     });
     let mut mesh = Mesh::new();
-    mesh.build(editor, false);
+    mesh.build(editor, meter.is_some(), meter);
     draw(
         device,
         queue,
@@ -531,11 +553,27 @@ async fn verify_render() -> Result<()> {
         .request_device(&wgpu::DeviceDescriptor::default())
         .await?;
     let mut editor = Editor::default();
-    let map = render_probe(&device, &queue, &editor)?;
+    let map = render_probe(&device, &queue, &editor, None)?;
     editor.add();
-    let edited = render_probe(&device, &queue, &editor)?;
+    let edited = render_probe(&device, &queue, &editor, None)?;
     if map == edited {
         return Err("edited GPU image did not change".into());
+    }
+    let meter = signalweft_dsp::meter::MeterReading {
+        frames: 2048,
+        peak: [1.2, 0.5],
+        rms: [0.7, 0.2],
+        clipped: [12, 0],
+    };
+    let metered = render_probe(&device, &queue, &editor, Some(meter))?;
+    if metered == edited
+        || !metered
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .any(|p| p[0] > 200 && p[1] < 90 && p[2] < 90)
+    {
+        return Err("meter clipping indicator not rendered".into());
     }
     let distinct = map
         .as_chunks::<4>()
@@ -599,6 +637,7 @@ fn main() -> Result<()> {
         midi_port,
         editor: Editor::default(),
         cursor: Point::new(0., 0.),
+        last_meter_draw: std::time::Instant::now(),
     };
     loop_.run_app(&mut app)?;
     if let Some(error) = app.error {
