@@ -200,7 +200,7 @@ The first 128 milestones remain an internal checkpoint. Use documented capabilit
 - [x] v0.191.0 — sample asset reference integrity and missing-file handling
 - [x] v0.192.0 — large media library search and bounded memory
 - [x] v0.193.0 — pattern accents and per-step duration
-- [ ] v0.194.0 — step slide and glide
+- [x] v0.194.0 — step slide and glide
 - [ ] v0.195.0 — ratchets with deterministic sample events
 - [ ] v0.196.0 — per-step conditional gates and probability
 - [ ] v0.197.0 — polymetric lanes and independent clock divisions

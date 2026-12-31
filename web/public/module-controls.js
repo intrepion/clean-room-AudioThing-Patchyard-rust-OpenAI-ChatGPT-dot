@@ -13,6 +13,7 @@ const patternSteps=()=>Array.from({length:8},(_,i)=>[
  slider(206+i,"Step "+(i+1)+" pitch",-4,4,.01,0," oct"),
  slider(214+i,"Step "+(i+1)+" accent (0 rest)",0,1,.01,0),
  slider(222+i,"Step "+(i+1)+" gate duration",.001,2,.001,.05," s"),
+ slider(230+i,"Step "+(i+1)+" glide",0,2,.001,0," s"),
 ]).flat().map(c=>({...c,restart:true}));
 const panels={
  "Accent pattern sequencer":[{...slider(205,"Pattern length",1,8,1,8),integer:true,restart:true},...patternSteps()],

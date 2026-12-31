@@ -6,6 +6,7 @@ struct Step {
     pitch: f64,
     accent: f64,
     duration: f64,
+    glide: f64,
 }
 impl Default for Step {
     fn default() -> Self {
@@ -13,6 +14,7 @@ impl Default for Step {
             pitch: 0.,
             accent: 0.,
             duration: 0.05,
+            glide: 0.,
         }
     }
 }
@@ -26,6 +28,10 @@ pub(crate) struct PatternSequencer {
     pitch: f64,
     accent: f64,
     remaining: u32,
+    pitch_target: f64,
+    pitch_delta: f64,
+    pitch_remaining: u32,
+    pitched: bool,
 }
 impl Default for PatternSequencer {
     fn default() -> Self {
@@ -38,6 +44,10 @@ impl Default for PatternSequencer {
             pitch: 0.,
             accent: 0.,
             remaining: 0,
+            pitch_target: 0.,
+            pitch_delta: 0.,
+            pitch_remaining: 0,
+            pitched: false,
         }
     }
 }
@@ -57,6 +67,9 @@ impl PatternSequencer {
             222..=229 if (0.001..=2.0).contains(&value) => {
                 self.steps[(id - 222) as usize].duration = value
             }
+            230..=237 if (0.0..=2.0).contains(&value) => {
+                self.steps[(id - 230) as usize].glide = value
+            }
             _ => return false,
         }
         true
@@ -66,6 +79,8 @@ impl PatternSequencer {
         self.pitch = 0.;
         self.accent = 0.;
         self.remaining = 0;
+        self.pitch_remaining = 0;
+        self.pitched = false;
     }
     pub(crate) fn sample(&mut self, clock: f64, reset: f64, rate: f64) -> [f64; 2] {
         if self.reset.update(reset) {
@@ -74,7 +89,18 @@ impl PatternSequencer {
         if self.clock.update(clock) {
             let step = self.steps[self.next];
             self.next = (self.next + 1) % self.length;
-            self.pitch = step.pitch;
+            self.pitch_target = step.pitch;
+            self.pitch_remaining = if self.pitched {
+                (step.glide * rate).round() as u32
+            } else {
+                0
+            };
+            if self.pitch_remaining == 0 {
+                self.pitch = step.pitch;
+            } else {
+                self.pitch_delta = (step.pitch - self.pitch) / f64::from(self.pitch_remaining);
+            }
+            self.pitched = true;
             self.accent = if step.accent > 0. {
                 0.5 + 0.5 * step.accent
             } else {
@@ -85,6 +111,14 @@ impl PatternSequencer {
             } else {
                 0
             };
+        }
+        if self.pitch_remaining > 0 {
+            self.pitch_remaining -= 1;
+            if self.pitch_remaining == 0 {
+                self.pitch = self.pitch_target;
+            } else {
+                self.pitch += self.pitch_delta;
+            }
         }
         let gate = if self.remaining > 0 {
             self.remaining -= 1;
@@ -98,6 +132,30 @@ impl PatternSequencer {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn glide_starts_from_current_pitch_retargets_and_lands_exactly() {
+        let mut p = PatternSequencer::default();
+        for (id, v) in [
+            (205, 3.),
+            (206, 0.),
+            (207, 1.),
+            (208, -1.),
+            (231, 0.001),
+            (232, 0.001),
+        ] {
+            assert!(p.control(id, v));
+        }
+        assert_eq!(p.sample(1., 0., 8000.)[0], 0.);
+        p.sample(0., 0., 8000.);
+        assert_eq!(p.sample(1., 0., 8000.)[0], 0.125);
+        assert_eq!(p.sample(0., 0., 8000.)[0], 0.25);
+        assert_eq!(p.sample(1., 0., 8000.)[0], 0.09375);
+        for i in 2..=8 {
+            assert_eq!(p.sample(0., 0., 8000.)[0], 0.25 - 1.25 * f64::from(i) / 8.);
+        }
+        assert_eq!(p.sample(1., 1., 8000.)[0], 0.);
+        assert!(!p.control(230, 2.1));
+    }
     #[test]
     fn variable_duration_accent_and_rest_are_sample_exact() {
         let mut p = PatternSequencer::default();
