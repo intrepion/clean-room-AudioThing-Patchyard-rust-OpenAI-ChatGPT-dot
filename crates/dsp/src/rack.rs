@@ -90,6 +90,7 @@ pub enum ModuleKind {
     LevelDetector,
     Rectifier,
     Comparator,
+    Ladder,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -176,6 +177,7 @@ impl ModuleKind {
         Self::LevelDetector,
         Self::Rectifier,
         Self::Comparator,
+        Self::Ladder,
     ];
     /// Only true left/right audio pairs qualify; pitch/gate and M/S sockets do not.
     pub const fn stereo_inputs(self) -> bool {
@@ -207,6 +209,11 @@ impl ModuleKind {
     }
     pub const fn descriptor(self) -> Descriptor {
         match self {
+            Self::Ladder => Descriptor {
+                name: "Ladder filter",
+                inputs: 2,
+                outputs: 1,
+            },
             Self::Rectifier => Descriptor {
                 name: "CV rectifier",
                 inputs: 1,

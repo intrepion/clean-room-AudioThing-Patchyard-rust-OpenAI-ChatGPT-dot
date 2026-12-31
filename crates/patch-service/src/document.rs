@@ -101,6 +101,9 @@ fn control(kind: ModuleKind, id: u32) -> Option<(f64, f64, bool)> {
         (Adsr | DualEnvelope, 45 | 46 | 48) => Some((0.0, 30.0, false)),
         (DualEnvelope, 49 | 50 | 53) => Some((0.0, 1.0, false)),
         (DualEnvelope, 51 | 52 | 54) => Some((0.0, 30.0, false)),
+        (Ladder, 67) => Some((5.0, 3200.0, true)),
+        (Ladder, 68) => Some((0.0, 3.5, true)),
+        (Ladder, 69) => Some((0.0, 2.0, false)),
         (Rectifier, 64) => Some((0.0, 2.0, false)),
         (Comparator, 65) => Some((-10.0, 10.0, true)),
         (Comparator, 66) => Some((0.0, 2.0, true)),
@@ -189,7 +192,7 @@ pub fn validate(raw: &str) -> Result<Metadata, &'static str> {
             if id.to_string() != key
                 || !finite(value, min, max)
                 || (matches!(id, 3 | 17 | 41) && value != 0.0 && value != 1.0)
-                || (matches!(id, 29 | 32 | 42 | 64) && value.fract() != 0.0)
+                || (matches!(id, 29 | 32 | 42 | 64 | 69) && value.fract() != 0.0)
             {
                 return Err("invalid control");
             }

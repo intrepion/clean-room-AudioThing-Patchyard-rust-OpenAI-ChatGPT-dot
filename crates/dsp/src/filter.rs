@@ -308,3 +308,159 @@ mod live_control_tests {
         assert_eq!(filter.effective_cutoff, 5.0);
     }
 }
+
+/// Independently derived four-trapezoidal-one-pole ladder. Linear feedback
+/// is solved analytically per sample, not with an extra delayed feedback loop.
+#[derive(Debug, Clone)]
+pub(crate) struct Ladder {
+    rate: f64,
+    cutoff: Ramp,
+    feedback: Ramp,
+    effective: f64,
+    g: f64,
+    states: [f64; 4],
+    mode: u8,
+}
+impl Ladder {
+    pub(crate) fn new(rate: f64) -> Self {
+        let t = (PI * 1000.0 / rate).tan();
+        Self {
+            rate,
+            cutoff: Ramp::new(1000.0),
+            feedback: Ramp::new(0.0),
+            effective: 1000.0,
+            g: t / (1.0 + t),
+            states: [0.0; 4],
+            mode: 0,
+        }
+    }
+    pub(crate) fn control(&mut self, parameter: u32, value: f64, live: bool) -> bool {
+        let ramp = match parameter {
+            67 if (5.0..=self.rate * 0.4).contains(&value) => &mut self.cutoff,
+            68 if (0.0..=3.5).contains(&value) => &mut self.feedback,
+            69 if !live && (0.0..=2.0).contains(&value) && value.fract() == 0.0 => {
+                self.mode = value as u8;
+                return true;
+            }
+            _ => return false,
+        };
+        if live {
+            ramp.target(value, self.rate);
+        } else {
+            ramp.set_now(value);
+        }
+        true
+    }
+    pub(crate) fn sample(&mut self, input: f64, cv: f64) -> f64 {
+        let cutoff = self.cutoff.tick();
+        let pitch = if cv.is_finite() {
+            cv.clamp(-10.0, 10.0)
+        } else {
+            0.0
+        };
+        let effective =
+            (cutoff * if pitch == 0.0 { 1.0 } else { pitch.exp2() }).clamp(5.0, self.rate * 0.4);
+        if effective != self.effective {
+            self.effective = effective;
+            let t = (PI * effective / self.rate).tan();
+            self.g = t / (1.0 + t);
+        }
+        let g = self.g;
+        let k = self.feedback.tick();
+        let x = if input.is_finite() {
+            input.clamp(-16.0, 16.0)
+        } else {
+            0.0
+        };
+        // The cascade output is g^4 * u + offset, where u = x - k*y4.
+        let offset = self.states.iter().fold(0.0, |y, z| g * y + (1.0 - g) * z);
+        let g2 = g * g;
+        let u = (x - k * offset) / (1.0 + k * g2 * g2);
+        let mut y = u;
+        let mut stages = [0.0; 4];
+        for (z, out) in self.states.iter_mut().zip(&mut stages) {
+            let v = (y - *z) * g;
+            y = v + *z;
+            *z = (y + v).clamp(-64.0, 64.0);
+            *out = y;
+        }
+        let [a, b, c, d] = stages;
+        match self.mode {
+            1 => 4.0 * (b - 2.0 * c + d),
+            2 => u - 4.0 * a + 6.0 * b - 4.0 * c + d,
+            _ => d,
+        }
+        .clamp(-16.0, 16.0)
+    }
+}
+
+#[cfg(test)]
+mod ladder_tests {
+    use super::*;
+    #[test]
+    fn ladder_modes_match_independent_bilinear_response_without_feedback() {
+        let rate = 48000.0;
+        let cutoff = 1200.0;
+        for mode in 0..3 {
+            for tone in [120.0, 1200.0, 6000.0] {
+                let mut f = Ladder::new(rate);
+                assert!(f.control(67, cutoff, false));
+                assert!(f.control(69, f64::from(mode), false));
+                let r = (PI * tone / rate).tan() / (PI * cutoff / rate).tan();
+                let low = 1.0 / (1.0 + r * r).sqrt();
+                let high = r * low;
+                let expected = match mode {
+                    0 => low.powi(4),
+                    1 => 4.0 * low * low * high * high,
+                    _ => high.powi(4),
+                } / std::f64::consts::SQRT_2;
+                let mut energy = 0.0;
+                for i in 0..48000 {
+                    let y = f.sample((2.0 * PI * tone * f64::from(i) / rate).sin(), 0.0);
+                    if i >= 24000 {
+                        energy += y * y;
+                    }
+                }
+                assert!(((energy / 24000.0).sqrt() - expected).abs() < 1e-9);
+            }
+        }
+    }
+    #[test]
+    fn ladder_feedback_dc_gain_and_extreme_modulation_are_bounded() {
+        for rate in [8000.0, 48000.0, 384000.0] {
+            let mut f = Ladder::new(rate);
+            assert!(f.control(68, 3.5, false));
+            for _ in 0..(rate * 0.1) as usize {
+                f.sample(0.5, 0.0);
+            }
+            assert!((f.sample(0.5, 0.0) - 0.5 / 4.5).abs() < 1e-9);
+            assert!(f.control(67, 5.0, true));
+            assert!(f.control(68, 0.0, true));
+            for i in 0..1000 {
+                let v = f.sample(
+                    if i % 2 == 0 { 16.0 } else { -16.0 },
+                    if i % 3 == 0 { 10.0 } else { -10.0 },
+                );
+                assert!(v.is_finite() && v.abs() <= 16.0);
+            }
+            for _ in 0..(rate * 0.005).round() as usize {
+                f.sample(0.0, 0.0);
+            }
+            assert_eq!(f.cutoff.current(), 5.0);
+            assert_eq!(f.feedback.current(), 0.0);
+            for (id, bad) in [
+                (67, 0.0),
+                (67, rate),
+                (68, -0.1),
+                (68, 4.0),
+                (69, 1.5),
+                (70, 0.0),
+                (68, f64::NAN),
+            ] {
+                assert!(!f.control(id, bad, false));
+            }
+            assert!(!f.control(69, 1.0, true));
+            assert!(f.sample(f64::NAN, f64::NAN).is_finite());
+        }
+    }
+}

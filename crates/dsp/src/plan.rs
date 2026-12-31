@@ -6,7 +6,7 @@ use crate::delay::{Delay, DelayLine, MAX_DELAY_SECONDS};
 use crate::detector::{LevelDetector, TransientDetector};
 use crate::dynamics::{Compressor, CompressorSettings, Limiter};
 use crate::envelope::SegmentEnvelope;
-use crate::filter::{Eq3, Filter, FilterMode};
+use crate::filter::{Eq3, Filter, FilterMode, Ladder};
 use crate::granular::Granular;
 use crate::lfo::Lfo;
 use crate::meter::{Meter, MeterReading};
@@ -56,6 +56,7 @@ enum State {
         level: Ramp,
     },
     Filter(Filter),
+    Ladder(Ladder),
     Through,
     Gain {
         current: f64,
@@ -216,6 +217,7 @@ impl RenderPlan {
                     ModuleKind::Vca => State::Vca {
                         level: Ramp::new(1.0),
                     },
+                    ModuleKind::Ladder => State::Ladder(Ladder::new(f64::from(sample_rate))),
                     ModuleKind::LowPass => {
                         State::Filter(Filter::new(f64::from(sample_rate), FilterMode::Low))
                     }
@@ -552,6 +554,16 @@ impl RenderPlan {
         }
     }
 
+    pub fn set_ladder_control(&mut self, id: NodeId, parameter: u32, value: f64) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        let State::Ladder(filter) = &mut self.steps[i].state else {
+            return false;
+        };
+        filter.control(parameter, value, false)
+    }
+
     /// Live automation ramps continuous controls for 5 ms. Initial patch setup can
     /// still use the immediate setters. Gain and mute already smooth the output.
     pub fn smooth_control(&mut self, id: NodeId, parameter: u32, value: f64) -> bool {
@@ -588,6 +600,7 @@ impl RenderPlan {
             (State::TransientDetector(detector), 59..=61) => detector.control(parameter, value),
             (State::LevelDetector(detector), 62..=63) => detector.control(parameter, value),
             (State::Comparator(comparator), 65..=66) => comparator.control(parameter, value),
+            (State::Ladder(filter), 67..=68) => filter.control(parameter, value, true),
             (State::Constant(r), 4) if (-10.0..=10.0).contains(&value) => {
                 r.target(value, self.rate);
                 true
@@ -1424,6 +1437,7 @@ impl RenderPlan {
                 State::Impulse(impulse) => impulse.sample(self.rate),
                 State::Sweep(sweep) => sweep.sample(self.rate),
                 State::Filter(filter) => filter.sample(input, inputs[1]),
+                State::Ladder(filter) => filter.sample(input, inputs[1]),
                 State::Through => input,
                 State::Gain {
                     current,
