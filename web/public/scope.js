@@ -29,3 +29,38 @@ export function drawScope(canvas,channels){
   ctx.stroke();
  }
 }
+// Rust/WASM FFT buffers are allocated once; re-create views after potential WASM memory growth.
+export function createSpectrumReader(dsp){
+ const size=dsp.spectrum_fft_size(),count=dsp.spectrum_bins();
+ const input=dsp.spectrum_input_ptr(),bins=[new Float32Array(count),new Float32Array(count)];
+ return {size,count,bins,analyze(channels){
+  for(let i=0;i<2;i++){
+   if(channels[i].length!==size)throw Error('Unexpected FFT window length');
+   new Float32Array(dsp.memory.buffer,input,size).set(channels[i]);
+   const ptr=dsp.spectrum_analyze();
+   bins[i].set(new Float32Array(dsp.memory.buffer,ptr,count));
+  }
+  return bins;
+ }};
+}
+export const dbfs=value=>20*Math.log10(Math.max(1e-9,value));
+export function drawSpectrum(canvas,bins,rate){
+ const ctx=canvas.getContext('2d');if(!ctx)return;
+ const w=canvas.width,h=canvas.height;ctx.fillStyle='#111b20';ctx.fillRect(0,0,w,h);
+ ctx.strokeStyle='#31464d';ctx.beginPath();
+ for(let i=0;i<=6;i++){ctx.moveTo(0,i*h/6);ctx.lineTo(w,i*h/6);}
+ for(let i=0;i<=8;i++){ctx.moveTo(i*w/8,0);ctx.lineTo(i*w/8,h);}ctx.stroke();
+ if(!bins)return;
+ const min=20,nyquist=rate/2,ratio=nyquist/min;
+ for(let ch=0;ch<2;ch++){
+  const values=bins[ch];ctx.strokeStyle=ch===0?'#8ae7c3':'#e7d9a2';ctx.lineWidth=1.5;ctx.beginPath();
+  for(let x=0;x<w;x++){
+   const a=Math.max(1,Math.floor(min*ratio**(x/w)/nyquist*(values.length-1)));
+   const b=Math.min(values.length-1,Math.max(a,Math.floor(min*ratio**((x+1)/w)/nyquist*(values.length-1))));
+   let peak=0;for(let i=a;i<=b;i++)peak=Math.max(peak,values[i]);
+   const y=h*(-Math.max(-90,Math.min(0,dbfs(peak))))/90;
+   if(x===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);
+  }
+  ctx.stroke();
+ }
+}

@@ -360,3 +360,11 @@ test('live stereo scope observes muted real worklet signal and clears when stopp
  expect(await page.locator('#scope').evaluate(c=>{const a=c.getContext('2d').getImageData(0,0,c.width,c.height).data;for(let i=0;i<a.length;i+=4)if(a[i+1]>150)return true;return false;})).toBe(true);
  await page.getByRole('button',{name:'Stop audio'}).click();await expect(page.locator('#scope-status')).toHaveText('Silent');
 });
+test('live spectrum runs shared WASM FFT on the actual stereo monitor',async({page})=>{
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Silent');
+ await page.locator('#measure summary').click();await page.getByLabel('FFT spectrum (20 Hz to Nyquist, 0 to −90 dBFS)').check();
+ await page.getByRole('button',{name:'Enable audio'}).click();await expect(page.locator('#status')).toHaveText('Monitoring');
+ await expect.poll(async()=>{const t=await page.locator('#spectrum-status').textContent();return Number(t?.match(/L (-?[\d.]+) dBFS/)?.[1]??-180);}).toBeGreaterThan(-60);
+ await expect(page.locator('#spectrum-status')).toContainText('FFT 2048');
+ await page.getByRole('button',{name:'Stop audio'}).click();await expect(page.locator('#spectrum-status')).toHaveText('Silent');
+});

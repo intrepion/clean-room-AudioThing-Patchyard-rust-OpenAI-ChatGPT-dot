@@ -289,3 +289,33 @@ pub extern "C" fn module_stereo_inputs(code: u32) -> u32 {
 pub extern "C" fn module_stereo_outputs(code: u32) -> u32 {
     u32::from(kind(code).is_some_and(ModuleKind::stereo_outputs))
 }
+
+use signalweft_dsp::spectrum::{FFT_BINS, FFT_SIZE, Spectrum};
+struct Analyzer {
+    input: Box<[f32; FFT_SIZE]>,
+    fft: Spectrum,
+}
+thread_local! {
+ static ANALYZER: RefCell<Analyzer> = RefCell::new(Analyzer{input:Box::new([0.0;FFT_SIZE]),fft:Spectrum::default()});
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn spectrum_input_ptr() -> usize {
+    ANALYZER.with(|a| a.borrow_mut().input.as_mut_ptr() as usize)
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn spectrum_fft_size() -> usize {
+    FFT_SIZE
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn spectrum_bins() -> usize {
+    FFT_BINS
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn spectrum_analyze() -> usize {
+    ANALYZER.with(|a| {
+        let mut a = a.borrow_mut();
+        let Analyzer { input, fft } = &mut *a;
+        fft.analyze(input.as_slice())
+            .map_or(0, |bins| bins.as_ptr() as usize)
+    })
+}

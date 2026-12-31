@@ -335,3 +335,14 @@ test('scope peak measurement handles silence, negative polarity, and bounded sig
  assert.equal(peakOf(new Float32Array(2048)),0);
  assert.equal(peakOf(Float32Array.of(.125,-.25,.0625)),.25);
 });
+import {createSpectrumReader,dbfs} from '../public/scope.js';
+test('actual shared WASM FFT uses Hann amplitude normalization and exact stereo bin positions',async()=>{
+ const bytes=await readFile(new URL('../public/generated/dsp.wasm',import.meta.url));const {instance}=await WebAssembly.instantiate(bytes);
+ const reader=createSpectrumReader(instance.exports),size=reader.size;
+ const a=Float32Array.from({length:size},(_,i)=>.5*Math.sin(2*Math.PI*31*i/size));
+ const b=Float32Array.from({length:size},(_,i)=>.25*Math.sin(2*Math.PI*117*i/size));
+ const bins=reader.analyze([a,b]);assert.equal(bins[0].length,1025);
+ assert.ok(Math.abs(bins[0][31]-.5)<1e-6);assert.ok(Math.abs(bins[1][117]-.25)<1e-6);
+ assert.ok(bins[0][117]<1e-6);assert.ok(Math.abs(dbfs(bins[0][31])+6.0206)<.001);
+ assert.equal(reader.analyze([a,b]),bins);
+});
