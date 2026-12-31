@@ -192,3 +192,20 @@ export function insertAlignmentOnRoute(model,hint,catalog,validate){
  try{validate(draft);}catch{return false;}
  Object.assign(model,draft);return true;
 }
+
+// A true stereo pair can use one alignment module rather than two independent
+// buffers. Both cables are validated and committed as a single transaction.
+export function insertAlignmentOnStereoPair(model,pair,catalog,validate){
+ if(!Array.isArray(pair)||pair.length!==2)return false;
+ const [a,b]=pair;
+ if(!a||!b||!Number.isInteger(a.frames)||a.frames<1||a.frames>16384||a.frames!==b.frames||a.from!==b.from||a.to!==b.to||a.out!==a.in||b.out!==b.in||!([a.out,b.out].sort().join(',')==='0,1'))return false;
+ const source=catalog.find(m=>m.code===model.nodes.find(n=>n.id===a.from)?.code),sink=catalog.find(m=>m.code===model.nodes.find(n=>n.id===a.to)?.code),kind=catalog.find(m=>m.name==='Stereo latency alignment'&&m.inputs===2&&m.outputs===2);
+ if(!source?.stereoOut||!sink?.stereoIn||!kind||model.cables.length>1022)return false;
+ const indexes=pair.map(h=>model.cables.findIndex(c=>c.from===h.from&&c.to===h.to&&c.out===h.out&&c.in===h.in));
+ if(indexes.some(i=>i<0||(model.cables[i].gain??1)===0))return false;
+ const draft=structuredClone(model);if(!addModule(draft,kind.code,catalog))return false;
+ const node=draft.nodes.at(-1);node.controls={641:a.frames};
+ draft.cables=draft.cables.flatMap((c,i)=>indexes.includes(i)?[{from:c.from,out:c.out,to:node.id,in:c.in,gain:1},{...c,from:node.id,out:c.in}]:[c]);
+ try{validate(draft);}catch{return false;}
+ Object.assign(model,draft);return true;
+}

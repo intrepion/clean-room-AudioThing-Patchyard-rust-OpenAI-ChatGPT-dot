@@ -3123,3 +3123,20 @@ test('manual alignment insertion is detached, exact, and preserves the selected 
  assert.deepEqual(model.cables,[{from:1,out:0,to:3,in:0,gain:1},{...before.cables[0],from:3,out:0},before.cables[1]]);
  const ids=valid(model),result=d.patch_declared_path_latency(ids.get(2));assert.equal(Number(result&0xffffffffn),512);
 });
+
+test('true stereo alignment pair uses one bounded module and preserves both downstream cables atomically',async()=>{
+ const {insertAlignmentOnStereoPair}=await import('../src/lib/rack.mjs'),module=await WebAssembly.compile(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url))),d=new WebAssembly.Instance(module).exports,modules=catalog(d),code=name=>modules.find(m=>m.name===name).code;
+ const model={next:3,nodes:[{id:1,code:code('Stereo audio input'),x:32,y:64},{id:2,code:code('Stereo monitor'),x:280,y:64}],cables:[{from:1,out:0,to:2,in:0,gain:.75,label:'left',color:'mint'},{from:1,out:1,to:2,in:1,gain:-.5,label:'right',color:'rose'}]},pair=model.cables.map(c=>({...c,frames:1024})),before=structuredClone(model),valid=m=>compilePatch(d,m,48000);
+ for(const bad of [null,[],[pair[0],null],[{...pair[0],frames:0},pair[1]],[{...pair[0],frames:16385},pair[1]],[{...pair[0],frames:1.5},pair[1]],[pair[0],{...pair[1],frames:1}],[pair[0],{...pair[1],from:3}],[pair[0],{...pair[1],to:3}],[{...pair[0],in:1},pair[1]],[pair[0],{...pair[1],out:0}],[pair[0],pair[0]]]){assert.equal(insertAlignmentOnStereoPair(model,bad,modules,valid),false);assert.deepEqual(model,before);}
+ assert.equal(insertAlignmentOnStereoPair(model,pair,modules.filter(m=>m.name!=='Stereo latency alignment'),valid),false);
+ const mono=structuredClone(model);mono.nodes[0].code=code('Sine oscillator');assert.equal(insertAlignmentOnStereoPair(mono,pair,modules,valid),false);
+ const wrongSink=structuredClone(model);wrongSink.nodes[1].code=code('Monitor');assert.equal(insertAlignmentOnStereoPair(wrongSink,pair,modules,valid),false);
+ const missing=structuredClone(model);missing.cables.pop();assert.equal(insertAlignmentOnStereoPair(missing,pair,modules,valid),false);
+ const muted=structuredClone(model);muted.cables[1].gain=0;assert.equal(insertAlignmentOnStereoPair(muted,pair,modules,valid),false);
+ const capped=structuredClone(model);capped.cables=Array(1023).fill(model.cables[0]);assert.equal(insertAlignmentOnStereoPair(capped,pair,modules,valid),false);
+ const exhausted={...structuredClone(model),next:1_000_000_000};assert.equal(insertAlignmentOnStereoPair(exhausted,pair,modules,valid),false);
+ assert.equal(insertAlignmentOnStereoPair(model,pair,modules,()=>{throw Error('budget');}),false);assert.deepEqual(model,before);
+ assert.ok(insertAlignmentOnStereoPair(model,pair,modules,valid));assert.equal(model.nodes.length,3);assert.deepEqual(model.nodes[2].controls,{641:1024});
+ assert.deepEqual(model.cables,[{from:1,out:0,to:3,in:0,gain:1},{...before.cables[0],from:3,out:0},{from:1,out:1,to:3,in:1,gain:1},{...before.cables[1],from:3,out:1}]);
+ const ids=valid(model),packed=d.patch_declared_path_latency(ids.get(2));assert.equal(packed,(1024n<<32n)|1024n);
+});

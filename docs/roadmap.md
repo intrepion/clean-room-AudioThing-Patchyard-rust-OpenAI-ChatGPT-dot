@@ -378,7 +378,7 @@ The first 128 milestones remain an internal checkpoint. Use documented capabilit
 - [x] v0.364.0 — per-cable advisory frame-alignment suggestions without graph edits
 - [x] v0.365.0 — detached validated single-route alignment insertion preserving downstream metadata
 - [x] v0.366.0 — explicit manual alignment application with fresh review and atomic undo
-- [ ] v0.367.0 — transactional paired stereo alignment insertion preserving independent cable metadata
+- [x] v0.367.0 — transactional paired stereo alignment insertion preserving independent cable metadata
 - [ ] v0.368.0 — explicit paired alignment application with shared stale guards and atomic undo
 - [ ] v0.369.0 — reference-rate comparison for fixed-frame versus rate-dependent buffering
 - [ ] v0.370.0 — explicit aggregate-only latency comparison report with stale invalidation
