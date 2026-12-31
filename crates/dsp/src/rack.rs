@@ -110,6 +110,7 @@ pub enum ModuleKind {
     WowFlutter,
     SpectralFreeze,
     PitchShift,
+    FrequencyShift,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -216,6 +217,7 @@ impl ModuleKind {
         Self::WowFlutter,
         Self::SpectralFreeze,
         Self::PitchShift,
+        Self::FrequencyShift,
     ];
     /// Only true left/right audio pairs qualify; pitch/gate and M/S sockets do not.
     pub const fn stereo_inputs(self) -> bool {
@@ -254,6 +256,11 @@ impl ModuleKind {
     }
     pub const fn descriptor(self) -> Descriptor {
         match self {
+            Self::FrequencyShift => Descriptor {
+                name: "Single-sideband frequency shifter",
+                inputs: 1,
+                outputs: 1,
+            },
             Self::PitchShift => Descriptor {
                 name: "Stereo pitch shifter",
                 inputs: 2,

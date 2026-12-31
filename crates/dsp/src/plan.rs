@@ -17,8 +17,8 @@ use crate::meter::{Meter, MeterReading};
 use crate::midi::{MidiEvent, MidiMono, MpeZone, NoteId, PolySynth, VoiceModulation};
 use crate::mixer::Mixer;
 use crate::modulation::{
-    CHORUS_SECONDS, Chorus, FLANGER_SECONDS, Flanger, PITCH_SECONDS, Phaser, PitchShift,
-    ROTARY_SECONDS, RingMod, Rotary, WOW_FLUTTER_SECONDS, WowFlutter,
+    CHORUS_SECONDS, Chorus, FLANGER_SECONDS, Flanger, FrequencyShift, PITCH_SECONDS, Phaser,
+    PitchShift, ROTARY_SECONDS, RingMod, Rotary, WOW_FLUTTER_SECONDS, WowFlutter,
 };
 use crate::noise::{Noise, PinkNoise, RandomTrigger, RandomVoltage};
 use crate::nonlinear::{Amp, Crusher, ShapeMode, Shaper, Tape};
@@ -106,6 +106,7 @@ enum State {
     WowFlutter(WowFlutter),
     SpectralFreeze(Box<SpectralFreeze>),
     PitchShift(PitchShift),
+    FrequencyShift(Box<FrequencyShift>),
     Crusher(Crusher),
     RingMod(RingMod),
     DcBlock(DcBlock),
@@ -186,7 +187,17 @@ impl RenderPlan {
             .filter(|(_, kind)| *kind == ModuleKind::SpectralFreeze)
             .count()
             * std::mem::size_of::<SpectralFreeze>();
-        if delay_bytes + limiter_bytes + reverb_bytes + granular_bytes + freeze_bytes
+        let frequency_shift_bytes = rack
+            .nodes()
+            .filter(|(_, k)| *k == ModuleKind::FrequencyShift)
+            .count()
+            * std::mem::size_of::<FrequencyShift>();
+        if delay_bytes
+            + limiter_bytes
+            + reverb_bytes
+            + granular_bytes
+            + freeze_bytes
+            + frequency_shift_bytes
             > 32 * 1024 * 1024
         {
             return Err(RackError::ResourceLimit);
@@ -303,6 +314,9 @@ impl RenderPlan {
                     ModuleKind::Chorus => State::Chorus(Chorus::new(sample_rate)),
                     ModuleKind::Flanger => State::Flanger(Flanger::new(sample_rate)),
                     ModuleKind::Phaser => State::Phaser(Phaser::new(sample_rate)),
+                    ModuleKind::FrequencyShift => {
+                        State::FrequencyShift(Box::new(FrequencyShift::new(f64::from(sample_rate))))
+                    }
                     ModuleKind::PitchShift => State::PitchShift(PitchShift::new(sample_rate)),
                     ModuleKind::SpectralFreeze => {
                         State::SpectralFreeze(Box::new(SpectralFreeze::new(f64::from(sample_rate))))
@@ -800,6 +814,16 @@ impl RenderPlan {
         pitch.control(parameter, value, false)
     }
 
+    pub fn set_frequency_shift_control(&mut self, id: NodeId, parameter: u32, value: f64) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        let State::FrequencyShift(shifter) = &mut self.steps[i].state else {
+            return false;
+        };
+        shifter.control(parameter, value, false)
+    }
+
     /// Live automation ramps continuous controls for 5 ms. Initial patch setup can
     /// still use the immediate setters. Gain and mute already smooth the output.
     pub fn smooth_control(&mut self, id: NodeId, parameter: u32, value: f64) -> bool {
@@ -853,6 +877,7 @@ impl RenderPlan {
             (State::WowFlutter(delay), 139..=144) => delay.control(parameter, value, true),
             (State::SpectralFreeze(freeze), 145..=146) => freeze.control(parameter, value, true),
             (State::PitchShift(pitch), 147 | 149) => pitch.control(parameter, value, true),
+            (State::FrequencyShift(shifter), 150..=151) => shifter.control(parameter, value, true),
             (State::Constant(r), 4) if (-10.0..=10.0).contains(&value) => {
                 r.target(value, self.rate);
                 true
@@ -1729,6 +1754,7 @@ impl RenderPlan {
                 State::ReverseEcho(delay) => delay.sample(input),
                 State::WowFlutter(delay) => delay.sample(input),
                 State::SpectralFreeze(freeze) => freeze.sample(input, inputs[1]),
+                State::FrequencyShift(shifter) => shifter.sample(input),
                 State::PitchShift(pitch) => {
                     let [l, r] = pitch.sample([input, inputs[1]]);
                     self.secondary[index] = r;

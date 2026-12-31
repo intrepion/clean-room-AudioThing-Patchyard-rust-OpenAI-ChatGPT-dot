@@ -660,3 +660,132 @@ mod pitch_tests {
         assert_eq!(p.sample([0.25, -0.5]), [0.25, -0.5]);
     }
 }
+
+/// Single-sideband frequency translation with a windowed FIR Hilbert
+/// transformer. Finite bandwidth and ringing are inherent to this approximation.
+const HILBERT_LENGTH: usize = 127;
+const HILBERT_CENTER: usize = HILBERT_LENGTH / 2;
+#[derive(Debug, Clone)]
+pub(crate) struct FrequencyShift {
+    rate: f64,
+    history: [f64; HILBERT_LENGTH],
+    coefficients: [f64; HILBERT_LENGTH],
+    next: usize,
+    phase: f64,
+    frequency: crate::ramp::Ramp,
+    mix: crate::ramp::Ramp,
+}
+impl FrequencyShift {
+    pub(crate) fn new(rate: f64) -> Self {
+        use crate::ramp::Ramp;
+        let coefficients = std::array::from_fn(|i| {
+            let n = i as i32 - HILBERT_CENTER as i32;
+            if n % 2 == 0 {
+                0.0
+            } else {
+                let window =
+                    0.5 + 0.5 * (std::f64::consts::PI * f64::from(n) / HILBERT_CENTER as f64).cos();
+                2.0 * window / (std::f64::consts::PI * f64::from(n))
+            }
+        });
+        Self {
+            rate,
+            history: [0.0; HILBERT_LENGTH],
+            coefficients,
+            next: 0,
+            phase: 0.0,
+            frequency: Ramp::new(0.0),
+            mix: Ramp::new(1.0),
+        }
+    }
+    pub(crate) fn control(&mut self, id: u32, value: f64, live: bool) -> bool {
+        let ramp = match id {
+            150 if (-2000.0..=2000.0).contains(&value) => &mut self.frequency,
+            151 if (0.0..=1.0).contains(&value) => &mut self.mix,
+            _ => return false,
+        };
+        if live {
+            ramp.target(value, self.rate);
+        } else {
+            ramp.set_now(value);
+        }
+        true
+    }
+    pub(crate) fn sample(&mut self, input: f64) -> f64 {
+        let dry = if input.is_finite() {
+            input.clamp(-16.0, 16.0)
+        } else {
+            0.0
+        };
+        self.history[self.next] = dry;
+        let real = self.history[(self.next + HILBERT_LENGTH - HILBERT_CENTER) % HILBERT_LENGTH];
+        let mut imaginary = 0.0;
+        // Nonzero taps have even array indices (odd displacement from center).
+        for i in (0..HILBERT_LENGTH).step_by(2) {
+            imaginary += self.history[(self.next + HILBERT_LENGTH - i) % HILBERT_LENGTH]
+                * self.coefficients[i];
+        }
+        self.next = (self.next + 1) % HILBERT_LENGTH;
+        let (sin, cos) = (self.phase * std::f64::consts::TAU).sin_cos();
+        let wet = real * cos - imaginary * sin;
+        self.phase = (self.phase + self.frequency.tick() / self.rate).rem_euclid(1.0);
+        let mix = self.mix.tick();
+        (dry * (1.0 - mix) + wet * mix).clamp(-16.0, 16.0)
+    }
+}
+#[cfg(test)]
+mod frequency_shift_tests {
+    use super::*;
+    #[test]
+    fn sideband_frequency_shift_suppresses_opposite_sideband() {
+        let rate = 48000.0;
+        for shift in [500.0, -500.0] {
+            let mut s = FrequencyShift::new(rate);
+            assert!(s.control(150, shift, false));
+            let mut bins = [(0.0, 0.0); 2];
+            for i in 0..48000 {
+                let x = (std::f64::consts::TAU * 2000.0 * f64::from(i) / rate).sin();
+                let y = s.sample(x);
+                if i >= 24000 {
+                    for (j, hz) in [2000.0 + shift, 2000.0 - shift].into_iter().enumerate() {
+                        let (sin, cos) =
+                            (std::f64::consts::TAU * hz * f64::from(i) / rate).sin_cos();
+                        bins[j].0 += y * cos;
+                        bins[j].1 += y * sin;
+                    }
+                }
+            }
+            let powers = bins.map(|(re, im)| 2.0 * (re * re + im * im) / 24000.0_f64.powi(2));
+            assert!(
+                powers[0] > 0.45 && powers[1] < powers[0] * 1e-4,
+                "{powers:?}"
+            );
+        }
+    }
+    #[test]
+    fn frequency_shift_zero_is_delayed_unity_and_mix_ramps() {
+        let mut s = FrequencyShift::new(8000.0);
+        for i in 0..256 {
+            assert_eq!(
+                s.sample(if i == 0 { 0.5 } else { 0.0 }),
+                if i == 63 { 0.5 } else { 0.0 }
+            );
+        }
+        assert!(s.control(150, -2000.0, true));
+        assert!(s.control(151, 0.0, true));
+        for _ in 0..40 {
+            s.sample(0.25);
+        }
+        assert_eq!(s.sample(-0.5), -0.5);
+        assert_eq!(s.frequency.current(), -2000.0);
+        for (id, bad) in [
+            (150, -2001.0),
+            (150, 2001.0),
+            (151, -0.1),
+            (151, f64::NAN),
+            (152, 0.0),
+        ] {
+            assert!(!s.control(id, bad, false));
+        }
+    }
+}

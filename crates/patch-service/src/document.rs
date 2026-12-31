@@ -92,6 +92,8 @@ fn control(kind: ModuleKind, id: u32) -> Option<(f64, f64, bool)> {
         ) => Some((40.0, 2000.0, true)),
         (MultiTap, 120 | 122 | 124 | 126) => Some((1.0, 2000.0, true)),
         (MultiTap, 121 | 123 | 125 | 127) => Some((-1.0, 1.0, true)),
+        (FrequencyShift, 150) => Some((-2000.0, 2000.0, true)),
+        (FrequencyShift, 151) => Some((0.0, 1.0, true)),
         (PitchShift, 147) => Some((-12.0, 12.0, true)),
         (PitchShift, 148) => Some((20.0, 80.0, false)),
         (PitchShift, 149) => Some((0.0, 1.0, true)),

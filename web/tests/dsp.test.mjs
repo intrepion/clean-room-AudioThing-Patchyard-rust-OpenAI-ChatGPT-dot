@@ -1172,3 +1172,15 @@ test('stereo pitch shifter has independent octave shift and a zero-depth dry ram
  assert.equal(dsp.patch_control_live(ids.get(2),149,0),1);for(let i=0;i<240;i++)dsp.patch_input_frame(.25,-.5);
  assert.ok(Math.abs(dsp.patch_input_frame(.25,-.5)-.025)<1e-7);assert.ok(Math.abs(dsp.patch_right()+.05)<1e-7);
 });
+
+test('single-sideband shifter translates an isolated tone by Hz and rejects image sideband',async()=>{
+ const {instance}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url)));
+ const dsp=instance.exports,modules=catalog(dsp),code=name=>modules.find(m=>m.name===name).code;
+ assert.equal(code('Single-sideband frequency shifter'),95);
+ const model={nodes:[{id:1,code:code('Sine oscillator'),controls:{0:2000}},{id:2,code:95,controls:{150:500,151:1}},{id:3,code:code('Stereo monitor')}],cables:[{from:1,out:0,to:2,in:0},{from:2,out:0,to:3,in:0}]};
+ compilePatch(dsp,model,48000);dsp.patch_level(.1);
+ const bins=[[0,0],[0,0]];
+ for(let i=0;i<24000;i++){const y=dsp.patch_left();if(i>=12000)for(const [j,hz] of [2500,1500].entries()){bins[j][0]+=y*Math.cos(2*Math.PI*hz*i/48000);bins[j][1]+=y*Math.sin(2*Math.PI*hz*i/48000);}}
+ const p=bins.map(([r,i])=>r*r+i*i);
+ assert.ok(p[0]>p[1]*10000);
+});
