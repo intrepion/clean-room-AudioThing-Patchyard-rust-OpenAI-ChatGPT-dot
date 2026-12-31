@@ -8,6 +8,7 @@ import os
 
 root=Path(__file__).resolve().parent.parent/"crates/dsp"
 mutants=[
+ ("filter.rs","let wet = band * (1. - response) + (x - band) * response;","let wet = band * (1. - response) + (x + band) * response;","band notch complementary response"),
  ("modulation.rs","self.lines[i].write(dry + feedback * wet);","self.lines[i].write(dry - feedback * wet);","stereo flanger feedback polarity"),
  ("delay.rs","let delays = [(-signed).max(0.), signed.max(0.)];","let delays = [signed.max(0.), (-signed).max(0.)];","precedence delay channel sign"),
  ("noise.rs","self.target = if next > 1. {\n                    2. - next","self.target = if next > 1. {\n                    1.","random walk reflecting upper boundary"),

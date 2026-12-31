@@ -419,6 +419,16 @@ fn recent_module_control_dispatch_validates_native_plan_targets_and_live_policy(
             &[(344, -0.5, false), (345, 19., false)],
         ),
         (
+            StereoBandNotch,
+            RenderPlan::set_stereo_band_notch_control,
+            &[
+                (546, 1600., true),
+                (547, 2., true),
+                (548, 0.6, true),
+                (549, 0.8, true),
+            ],
+        ),
+        (
             StereoFlanger,
             RenderPlan::set_stereo_flanger_control,
             &[

@@ -309,3 +309,5 @@ The fixed 2,048-sample spectrum supports periodic Hann, rectangular, Hamming, an
 - **145, Stereo precedence microdelay:** signed delay chooses the late channel, with independent original dry channels, fractional interpolation down to zero, and a live original-mid anchor that optionally restores a stable mono wet component. Wet mix, offset, and anchor ramp live. Two preallocated 40 ms lines are counted exactly in the graph storage limit.
 
 - **146, Stereo comb flanger:** two independent preallocated 10 ms lines, relative bounded short comb sweep, shared LFO with phase spread or explicit external bipolar sweep, signed feedback, and live wet mix. Delay at minimum center and maximum depth remains at least one sample, so reads precede writes without a zero-delay loop. Both buffers count against the graph storage cap.
+
+- **147, Stereo band-pass notch morph:** normalized band response and complementary notch share one TPT coefficient set while channel state remains independent. Live response spans both, with half-strength dry response at the midpoint and exact dry endpoint through wet mix. Center frequency uses optional octave CV and a sample-rate-safe ceiling.

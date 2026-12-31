@@ -2447,3 +2447,13 @@ test('stereo comb flanger independent channels and signed short feedback taps',a
  for(let i=0;i<=480;i++){const want=start=>i>start&&(i-start)%96===0?.1*(-.5)**((i-start)/96-1):0;const x=dsp.patch_input_frame(i===0?1:0,i===3?.5:0);assert.ok(Math.abs(x-want(0))<1e-7);assert.ok(Math.abs(dsp.patch_right()-.5*want(3))<1e-7);}
  assert.equal(dsp.patch_control_live(ids.get(2),543,.25),1);assert.equal(dsp.patch_control_live(ids.get(2),545,1),0);
 });
+
+test('stereo band notch frequency responses complement at each sample and isolate channels',async()=>{
+ const module=await WebAssembly.compile(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url)));
+ const dsps=[new WebAssembly.Instance(module).exports,new WebAssembly.Instance(module).exports],modules=catalog(dsps[0]),code=name=>modules.find(m=>m.name===name).code;assert.equal(code('Stereo band-pass notch morph'),147);
+ for(let response=0;response<2;response++){
+  const dsp=dsps[response];compilePatch(dsp,{nodes:[{id:1,code:code('Stereo audio input')},{id:2,code:147,controls:{546:1000,547:2,548:response,549:1}},{id:3,code:code('Stereo monitor')}],cables:[{from:1,out:0,to:2,in:0},{from:2,out:0,to:3,in:0},{from:2,out:1,to:3,in:1}]},48000);dsp.patch_level(.1);for(let i=0;i<8192;i++)dsp.patch_input_frame(0,0);
+ }
+ let energy=[0,0];for(let i=0;i<4800;i++){const x=.2*Math.sin(2*Math.PI*1000*i/48000),a=dsps[0].patch_input_frame(x,0),b=dsps[1].patch_input_frame(x,0);assert.ok(Math.abs(a+b-x*.1)<1e-7);assert.equal(dsps[0].patch_right(),0);assert.equal(dsps[1].patch_right(),0);if(i>=2400){energy[0]+=a*a;energy[1]+=b*b;}}
+ assert.ok(energy[0]>.45);assert.ok(energy[1]<1e-8);
+});

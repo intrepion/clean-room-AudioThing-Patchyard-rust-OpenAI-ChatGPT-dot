@@ -1419,3 +1419,135 @@ mod cabinet_tests {
         assert_eq!(c.sample([0.25, -0.5]), [0.25, -0.5]);
     }
 }
+
+/// One shared coefficient set, independent channel state, complementary
+/// normalized band and notch outputs from the same TPT state.
+#[derive(Debug, Clone)]
+pub(crate) struct StereoBandNotch {
+    states: [MorphStage; 2],
+    rate: f64,
+    frequency: Ramp,
+    q: Ramp,
+    response: Ramp,
+    mix: Ramp,
+    effective_hz: f64,
+    effective_q: f64,
+    coefficients: [f64; 4],
+}
+impl StereoBandNotch {
+    pub(crate) fn new(rate: u32) -> Self {
+        Self {
+            states: [MorphStage::default(); 2],
+            rate: f64::from(rate),
+            frequency: Ramp::new(1000.),
+            q: Ramp::new(1.),
+            response: Ramp::new(0.),
+            mix: Ramp::new(1.),
+            effective_hz: 0.,
+            effective_q: 0.,
+            coefficients: [0.; 4],
+        }
+    }
+    pub(crate) fn control(&mut self, id: u32, value: f64, live: bool) -> bool {
+        let ramp = match id {
+            546 if (20. ..=16000.).contains(&value) => &mut self.frequency,
+            547 if (0.5..=8.).contains(&value) => &mut self.q,
+            548 if (0. ..=1.).contains(&value) => &mut self.response,
+            549 if (0. ..=1.).contains(&value) => &mut self.mix,
+            _ => return false,
+        };
+        if live {
+            ramp.target(value, self.rate);
+        } else {
+            ramp.set_now(value);
+        }
+        true
+    }
+    pub(crate) fn sample(&mut self, input: [f64; 2], cv: f64) -> [f64; 2] {
+        let base = self.frequency.tick();
+        let hz = (if cv == 0. {
+            base
+        } else {
+            base * cv.clamp(-10., 10.).exp2()
+        })
+        .clamp(5., self.rate * 0.45);
+        let q = self.q.tick();
+        if hz != self.effective_hz || q != self.effective_q {
+            self.effective_hz = hz;
+            self.effective_q = q;
+            let g = (PI * hz / self.rate).tan();
+            let k = 1. / q;
+            let a1 = 1. / (1. + g * (g + k));
+            let a2 = g * a1;
+            self.coefficients = [a1, a2, g * a2, k];
+        }
+        let [a1, a2, a3, k] = self.coefficients;
+        let response = self.response.tick();
+        let mix = self.mix.tick();
+        std::array::from_fn(|i| {
+            let x = input[i].clamp(-16., 16.);
+            let state = &mut self.states[i];
+            let v3 = x - state.s2;
+            let v1 = a1 * state.s1 + a2 * v3;
+            let v2 = state.s2 + a2 * state.s1 + a3 * v3;
+            state.s1 = (2. * v1 - state.s1).clamp(-64., 64.);
+            state.s2 = (2. * v2 - state.s2).clamp(-64., 64.);
+            let band = k * v1;
+            let wet = band * (1. - response) + (x - band) * response;
+            if mix == 0. {
+                x
+            } else {
+                (x * (1. - mix) + wet * mix).clamp(-16., 16.)
+            }
+        })
+    }
+}
+#[cfg(test)]
+mod stereo_band_notch_tests {
+    use super::*;
+    #[test]
+    fn normalized_band_and_notch_match_independent_filters_and_complement() {
+        for rate in [8000, 48000, 96000, 384000] {
+            for response in [0., 0.3, 0.5, 1.] {
+                let mut s = StereoBandNotch::new(rate);
+                for (id, v) in [(546, 1000.), (547, 2.), (548, response)] {
+                    assert!(s.control(id, v, false));
+                }
+                let mut band = Filter::new(f64::from(rate), FilterMode::Resonator);
+                let mut notch = Filter::new(f64::from(rate), FilterMode::Notch);
+                for f in [&mut band, &mut notch] {
+                    assert!(f.set_cutoff(1000.));
+                    assert!(f.set_resonance(2.));
+                }
+                for i in 0..4096 {
+                    let x = if i == 0 {
+                        0.25
+                    } else {
+                        (f64::from(i) * 0.017).sin() * 0.1
+                    };
+                    let b = band.sample(x, 0.);
+                    let n = notch.sample(x, 0.);
+                    let y = s.sample([x, 0.], 0.);
+                    assert!((y[0] - (b * (1. - response) + n * response)).abs() < 1e-12);
+                    assert_eq!(y[1], 0.);
+                    if response == 0.5 {
+                        assert!((y[0] - x * 0.5).abs() < 1e-12);
+                    }
+                }
+            }
+            let mut s = StereoBandNotch::new(rate);
+            assert!(s.control(546, 16000., false));
+            s.sample([0.1, -0.1], 10.);
+            assert_eq!(s.effective_hz, f64::from(rate) * 0.45);
+            assert!(s.control(549, 0., true));
+            for _ in 0..rate / 200 {
+                s.sample([0.25, -0.125], 0.);
+            }
+            assert_eq!(s.sample([0.25, -0.125], 0.), [0.25, -0.125]);
+            for (id, v) in [(546, 19.), (547, 8.1), (548, -0.1), (549, 1.1), (999, 0.)] {
+                assert!(!s.control(id, v, false));
+                assert!(!s.control(id, f64::NAN, true));
+            }
+        }
+    }
+}

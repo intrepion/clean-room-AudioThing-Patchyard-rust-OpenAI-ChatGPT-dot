@@ -1825,3 +1825,18 @@ test('stereo comb flanger sweep feedback and external mode roundtrip silently',a
  await expect(page.getByRole('checkbox',{name:'Stereo comb flanger external bipolar sweep (input 3)'})).toBeChecked();
  await expect(page.locator('#status')).toHaveText('Silent');
 });
+
+test('stereo band notch morph resonance and response roundtrip silently',async({page})=>{
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Silent');
+ await page.getByRole('searchbox',{name:'Search modules'}).fill('Stereo band-pass notch morph');
+ await page.getByRole('button',{name:'Add Stereo band-pass notch morph',exact:true}).click();
+ await page.getByRole('slider',{name:'Stereo band-pass notch morph resonance Q'}).fill('2.5');
+ await page.getByRole('slider',{name:'Stereo band-pass notch morph response (0 band-pass, 1 notch)'}).fill('.6');
+ await page.locator('#patch-file summary').click();const downloaded=page.waitForEvent('download');await page.getByRole('button',{name:'Download patch'}).click();
+ const file=await downloaded,stream=await file.createReadStream();let data='';for await(const c of stream)data+=c.toString();
+ expect(JSON.parse(data).patch.nodes.find(n=>n.code===147).controls).toMatchObject({547:2.5,548:.6});
+ await page.getByRole('slider',{name:'Stereo band-pass notch morph resonance Q'}).fill('1');
+ await page.getByLabel('Choose patch file').setInputFiles({name:'band-notch.json',mimeType:'application/json',buffer:Buffer.from(data)});
+ await page.getByRole('button',{name:'Import patch'}).click();await expect(page.locator('#file-status')).toContainText('Patch imported');
+ await expect(page.getByRole('slider',{name:'Stereo band-pass notch morph resonance Q'})).toHaveValue('2.5');await expect(page.locator('#status')).toHaveText('Silent');
+});

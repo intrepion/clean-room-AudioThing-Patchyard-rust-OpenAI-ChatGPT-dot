@@ -1770,3 +1770,22 @@ fn stereo_flanger_relative_depth_and_external_sweep_bounds() {
     base["patch"]["macros"][0]["mappings"] = json!([{"id":1,"parameter":543,"from":-0.9,"to":0.9}]);
     assert!(validate(&base.to_string()).is_ok());
 }
+
+#[test]
+fn stereo_band_notch_morph_control_bounds_and_live_mapping() {
+    let mut base = patch("Band notch");
+    base["patch"]["nodes"][0]["code"] = json!(code(ModuleKind::StereoBandNotch));
+    base["patch"]["nodes"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("hz");
+    base["patch"]["nodes"][0]["controls"] = json!({"546":1000,"547":2,"548":0.5,"549":1});
+    assert!(validate(&base.to_string()).is_ok());
+    for (id, v) in [("546", 19.), ("547", 8.1), ("548", -0.1), ("549", 1.1)] {
+        let mut invalid = base.clone();
+        invalid["patch"]["nodes"][0]["controls"][id] = json!(v);
+        assert!(validate(&invalid.to_string()).is_err(), "{id}");
+    }
+    base["patch"]["macros"][0]["mappings"] = json!([{"id":1,"parameter":548,"from":0,"to":1}]);
+    assert!(validate(&base.to_string()).is_ok());
+}

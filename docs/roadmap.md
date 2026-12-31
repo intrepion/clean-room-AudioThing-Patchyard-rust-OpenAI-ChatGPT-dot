@@ -308,7 +308,7 @@ The first 128 milestones remain an internal checkpoint. Use documented capabilit
 - [x] v0.295.0 — seeded bounded random-walk drift source with independent step and slew rates
 - [x] v0.296.0 — stereo precedence microdelay with independent dry channels and mono-compatibility blend
 - [x] v0.297.0 — stereo through-comb flanger with fractional delay modulation and signed feedback
-- [ ] v0.298.0 — phase-coherent stereo band-pass/notch morph with bounded resonance
+- [x] v0.298.0 — phase-coherent stereo band-pass/notch morph with bounded resonance
 - [ ] v0.299.0 — linked stereo parametric peaking equalizer with independently editable frequency, Q, and gain
 - [ ] v0.300.0 — stereo dual-shelf equalizer with independent crossover frequencies and signed shelf gain
 - [ ] v0.301.0 — linked stereo oversampled waveshaper with selectable transfer, bias, and wet mix

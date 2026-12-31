@@ -162,6 +162,7 @@ pub enum ModuleKind {
     RandomWalk,
     StereoPrecedence,
     StereoFlanger,
+    StereoBandNotch,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -320,6 +321,7 @@ impl ModuleKind {
         Self::RandomWalk,
         Self::StereoPrecedence,
         Self::StereoFlanger,
+        Self::StereoBandNotch,
     ];
     /// Dry bypass paths, independent of modulation/sidechain sockets. A unit
     /// feedback delay, source, sink, recorder, or channel-format converter
@@ -384,6 +386,7 @@ impl ModuleKind {
             | Self::StereoCrossfade
             | Self::StereoPrecedence
             | Self::StereoFlanger
+            | Self::StereoBandNotch
             | Self::Reverb
             | Self::StereoWidth
             | Self::StereoMatrix
@@ -419,6 +422,7 @@ impl ModuleKind {
                 | Self::StereoCrossfade
                 | Self::StereoPrecedence
                 | Self::StereoFlanger
+                | Self::StereoBandNotch
                 | Self::StereoPeakRms
                 | Self::Reverb
                 | Self::Spring
@@ -455,6 +459,7 @@ impl ModuleKind {
                 | Self::StereoCrossfade
                 | Self::StereoPrecedence
                 | Self::StereoFlanger
+                | Self::StereoBandNotch
                 | Self::Reverb
                 | Self::Spring
                 | Self::StereoCompressor
@@ -483,6 +488,11 @@ impl ModuleKind {
     }
     pub const fn descriptor(self) -> Descriptor {
         match self {
+            Self::StereoBandNotch => Descriptor {
+                name: "Stereo band-pass notch morph",
+                inputs: 3,
+                outputs: 2,
+            },
             Self::StereoFlanger => Descriptor {
                 name: "Stereo comb flanger",
                 inputs: 3,
