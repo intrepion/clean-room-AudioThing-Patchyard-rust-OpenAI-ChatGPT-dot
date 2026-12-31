@@ -2999,3 +2999,24 @@ test('aggregate band reports allowlist numerical fields and reject malformed sna
  assert.equal(encodeSpectrumBandReport({...band,channels:[{...band.channels[0],peakHz:123},band.channels[1]]},0),null);
  assert.equal(encodeSpectrumBandReport({...band,channels:[{...band.channels[0],sumSquaredAmplitude:NaN},band.channels[1]]},0),null);
 });
+
+test('spectral inspection boundaries reject malformed channels and inconsistent aggregate reports',async()=>{
+ const {drawPhaseScope,measureSpectrumBand,encodeSpectrumBandReport}=await import('../public/spectral-inspection.js');
+ const points=[],ctx={beginPath(){},moveTo(){},lineTo(){},stroke(){},fillRect(...args){if(args[2]===2&&args[3]===2)points.push(args);}},canvas={width:204,height:204,getContext:()=>ctx};
+ const a=new Float32Array([0,.25,.5,.25,0]),b=new Float32Array(5);
+ assert.equal(drawPhaseScope(canvas,[a]),0);assert.equal(drawPhaseScope(canvas,[[],[]]),0);assert.equal(drawPhaseScope(canvas,[b,b]),5);
+ const pairs=[a,b],f=(channels= pairs,rate=8000,size=8,low=0,high=4000)=>measureSpectrumBand(channels,rate,size,low,high);
+ for(const [channels,rate,size,low,high] of [
+  [null,8000,8,0,4000],[[a],8000,8,0,4000],[[a,[]],8000,8,0,4000],
+  [pairs,NaN,8,0,4000],[pairs,7999,8,0,4000],[pairs,384001,8,0,4000],
+  [pairs,8000,8.1,0,4000],[pairs,8000,0,0,4000],[pairs,8000,8194,0,4000],[pairs,8000,7,0,4000],
+  [pairs,8000,8,-1,4000],[pairs,8000,8,0,NaN]
+ ])assert.equal(f(channels,rate,size,low,high),null);
+ a[1]=-.2;assert.equal(f(),null);a[1]=.25;
+ const good=f(),report=(patch={},window=0)=>encodeSpectrumBandReport({...good,...patch},window);
+ for(const patch of [{sampleRate:Infinity},{sampleRate:7999},{sampleRate:384001},{fftSize:8.5},{fftSize:0},{fftSize:8194},{fftSize:7},{binHz:999},{lowHz:NaN},{highHz:NaN},{lowHz:-1},{lowHz:3000,highHz:2000},{highHz:4001},{firstBin:1},{lastBin:3},{lowHz:1,highHz:999,firstBin:1,lastBin:0},{channels:null},{channels:[a]}])assert.equal(report(patch),null);
+ assert.equal(report({},.5),null);
+ const left=good.channels[0],right=good.channels[1];
+ for(const c of [null,{...left,peakAmplitude:Infinity},{...left,peakAmplitude:-1},{...left,sumSquaredAmplitude:NaN},{...left,sumSquaredAmplitude:.1},{...right,peakHz:1},{...right,peakAmplitude:1,sumSquaredAmplitude:1},{...right,sumSquaredAmplitude:1},{...left,peakBin:1.1},{...left,peakBin:-1},{...left,peakBin:5},{...left,peakHz:123},{...left,peakAmplitude:0}])assert.equal(report({channels:[c,right]}),null);
+ assert.ok(report());assert.ok(report({channels:[right,right]}));
+});

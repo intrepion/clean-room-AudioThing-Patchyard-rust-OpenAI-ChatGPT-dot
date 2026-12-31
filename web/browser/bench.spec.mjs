@@ -2288,3 +2288,35 @@ test('explicit spectrum band report download contains aggregate readings only an
  expect(r.schema).toBe('signalweft-spectrum-band-v1');expect(r.channels).toHaveLength(2);expect(Object.keys(r.channels[0])).toEqual(['peakBin','peakHz','peakAmplitude','sumSquaredAmplitude']);expect(Object.keys(r)).toEqual(['schema','window','source','sampleRate','fftSize','lowHz','highHz','binHz','firstBin','lastBin','channels']);expect(r.channels[0].peakAmplitude).toBeGreaterThan(0);
  await page.getByRole('button',{name:'Stop audio'}).click();await expect(button).toBeDisabled();
 });
+
+test('spectral processing chain preserves exact offline WAV and receipt after offline re-import',async({page,context})=>{
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Silent');await expect(page.locator('#offline-status')).toHaveText('Offline ready.');
+ const data=await page.evaluate(async()=>{
+  const base=document.body.dataset.base,{catalog}=await import(base+'rack-bridge.js'),{encodePatch}=await import(base+'patch-file.js'),dsp=new WebAssembly.Instance(await WebAssembly.compileStreaming(fetch(base+'generated/dsp.wasm'))).exports,modules=catalog(dsp),code=name=>modules.find(m=>m.name===name).code;
+  const nodes=[
+   {id:1,code:code('Sine oscillator'),x:32,y:64,hz:220},
+   {id:2,code:code('Stereo spectral band'),x:280,y:64,controls:{604:100,605:500,606:50,607:0,608:1}},
+   {id:3,code:code('Stereo spectral gate'),x:528,y:64,controls:{609:-90,610:-90,611:0,612:0,613:1}},
+   {id:4,code:code('Stereo latency alignment'),x:776,y:64,controls:{641:1024}},
+   {id:5,code:code('Stereo monitor'),x:1024,y:64}
+  ],cables=[{from:1,out:0,to:2,in:0},{from:1,out:0,to:2,in:1}];
+  for(let i=2;i<5;i++)for(let c=0;c<2;c++)cables.push({from:i,out:c,to:i+1,in:c});
+  return encodePatch({next:6,nodes,cables,macros:Array.from({length:4},()=>({value:0,mappings:[]})),automation:[]},{name:'Spectral numeric chain',tags:['synthetic','verification']});
+ });
+ const load=async()=>{
+  await page.locator('#patch-file summary').click();
+  await page.getByLabel('Choose patch file').setInputFiles({name:'chain.signalweft.json',mimeType:'application/json',buffer:Buffer.from(data)});
+  await page.getByRole('button',{name:'Import patch',exact:true}).click();await expect(page.locator('#file-status')).toContainText('Patch imported');await expect(page.locator('#summary')).toHaveText('5 modules · 8 cables');await expect(page.locator('#status')).toHaveText('Silent');
+ };
+ const download=async(name)=>{const pending=page.waitForEvent('download');await page.getByRole('button',{name,exact:true}).click();const d=await pending,stream=await d.createReadStream(),parts=[];for await(const c of stream)parts.push(c);return Buffer.concat(parts);};
+ const render=async()=>{
+  await page.locator('#bounce summary').click();await page.getByLabel('Duration (seconds)',{exact:true}).fill('.25');await page.getByLabel('Prepare reproducibility receipt',{exact:true}).check();
+  const wav=await download('Render WAV');await expect(page.locator('#bounce-status')).toContainText('Reproducibility receipt is ready');const receipt=JSON.parse((await download('Download render receipt')).toString());return {wav,receipt};
+ };
+ await load();const first=await render(),{createHash}=await import('node:crypto');
+ expect(first.receipt.wavSha256).toBe(createHash('sha256').update(first.wav).digest('hex'));expect(first.receipt.settings.frames).toBe(12000);expect(first.receipt.media).toEqual([]);
+ expect(first.wav.subarray(44,44+1024*4).every(v=>v===0)).toBe(true);
+ let nonzero=0,peak=0,stereoEqual=true;for(let i=44;i+3<first.wav.length;i+=4){const l=first.wav.readInt16LE(i),r=first.wav.readInt16LE(i+2);stereoEqual&&=l===r;peak=Math.max(peak,Math.abs(l));if(l!==0)nonzero++;}expect(stereoEqual).toBe(true);expect(peak).toBeLessThanOrEqual(6554);expect(nonzero).toBeGreaterThan(3000);
+ await context.setOffline(true);await page.reload();await expect(page.locator('#status')).toHaveText('Silent');await load();const second=await render();
+ expect(second.wav).toEqual(first.wav);expect(second.receipt).toEqual(first.receipt);await expect(page.locator('#status')).toHaveText('Silent');await context.setOffline(false);
+});

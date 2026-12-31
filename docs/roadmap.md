@@ -362,7 +362,72 @@ The first 128 milestones remain an internal checkpoint. Use documented capabilit
 - [x] v0.349.0 — stereo phase scope with bounded in-memory vectors and channel correlation
 - [x] v0.350.0 — spectrum band cursors and exact numerical peak/energy inspection
 - [x] v0.351.0 — local spectral measurement export containing aggregate measurements only
-- [ ] v0.352.0 — integrated spectral signal chain, offline reproduction receipt, and exact cross-layout rehearsal
+- [x] v0.352.0 — integrated spectral signal chain, offline reproduction receipt, and exact cross-layout rehearsal
+
+- [ ] v0.353.0 — differential string pickup position and depth without changing feedback loop
+- [ ] v0.354.0 — seeded pluck excitation smoothing with bounded restart-only control
+- [ ] v0.355.0 — optional fourth modal percussion velocity input and latched strike response
+- [ ] v0.356.0 — driven waveguide pressure smoothing with separate time constant
+- [ ] v0.357.0 — coupled string resonators with independent tuning and bounded cross coupling
+- [ ] v0.358.0 — optional coupled-string cross-coupling polarity inversion
+- [ ] v0.359.0 — independent right-string decay ratio and damping bias
+- [ ] v0.360.0 — multi-rate physical-model partition invariance and uninstrumented block benchmark
+- [ ] v0.361.0 — shared rate-aware lookahead buffering metadata and impulse verification
+- [ ] v0.362.0 — conservative declared path ranges with explicit unknown and disconnected states
+- [ ] v0.363.0 — stopped-only browser monitor-route inspector at explicit reference rates
+- [ ] v0.364.0 — per-cable advisory frame-alignment suggestions without graph edits
+- [ ] v0.365.0 — detached validated single-route alignment insertion preserving downstream metadata
+- [ ] v0.366.0 — explicit manual alignment application with fresh review and atomic undo
+- [ ] v0.367.0 — transactional paired stereo alignment insertion preserving independent cable metadata
+- [ ] v0.368.0 — explicit paired alignment application with shared stale guards and atomic undo
+- [ ] v0.369.0 — reference-rate comparison for fixed-frame versus rate-dependent buffering
+- [ ] v0.370.0 — explicit aggregate-only latency comparison report with stale invalidation
+- [ ] v0.371.0 — shared batched buffering snapshot and measured diagnostic performance
+- [ ] v0.372.0 — browser WASM snapshot integration and exact individual-query parity
+- [ ] v0.373.0 — native stopped-only selected-module buffering inspector
+- [ ] v0.374.0 — native reference-rate cycle with exact limiter rounding
+- [ ] v0.375.0 — shared mobile buffering query ABI with distinct status values
+- [ ] v0.376.0 — Swift typed buffering ABI and authored identity mapping
+- [ ] v0.377.0 — native iOS inspector and reference picker with host checks
+- [ ] v0.378.0 — Kotlin JNI typed buffering query and numerical host checks
+- [ ] v0.379.0 — Android inspector selection and reference-rate presentation
+- [ ] v0.380.0 — device-independent exact native buffering verification probe
+- [ ] v0.381.0 — independently verify first-party CLAP compatibility against pinned validator and address observed defects
+- [ ] v0.382.0 — exact private Linux ARM64 desktop and CLAP archive verification
+- [ ] v0.383.0 — cross-platform native type checks, mobile host bridge, and local patch service acceptance
+- [ ] v0.384.0 — previous-candidate offline migration and full internal integration checkpoint
+- [ ] v0.385.0 — bounded directed graph selection traversal by authored identity
+- [ ] v0.386.0 — named keyboard-accessible upstream, downstream, adjacent, and connected selection
+- [ ] v0.387.0 — explicit replace or extend selection by module type
+- [ ] v0.388.0 — authored group anchor alignment with one atomic layout undo
+- [ ] v0.389.0 — deterministic group anchor distribution preserving endpoints
+- [ ] v0.390.0 — optional symmetric snapped group translation and fine keyboard override
+- [ ] v0.391.0 — dimension-aware bounded signal-flow DAG layout preview
+- [ ] v0.392.0 — explicit stale-checked layout preview, apply, cancel, and undo
+- [ ] v0.393.0 — explicit focus selected module or reveal its collapsed subrack
+- [ ] v0.394.0 — bounded rack minimap and coalesced named viewport panning
+- [ ] v0.395.0 — searchable paginated cable table keyed by stable authored endpoints
+- [ ] v0.396.0 — multi-cable selection and named endpoint focus without graph mutation
+- [ ] v0.397.0 — atomic selected cable appearance edits
+- [ ] v0.398.0 — validated stopped-only signed bulk cable gain edits
+- [ ] v0.399.0 — explicit reviewed bulk disconnection with stale checks and one undo
+- [ ] v0.400.0 — actual large rack browser workload and before/after DOM and timing comparison
+- [ ] v0.401.0 — unique preset rename retaining authored content, favorites, and recent references
+- [ ] v0.402.0 — reviewed preset replacement and stale independent writer protection
+- [ ] v0.403.0 — preset retagging with normalized filtering and portable metadata
+- [ ] v0.404.0 — explicit new-name preset duplication without copying favorite or recent flags
+- [ ] v0.405.0 — bounded authored identity preset comparison, not signal equivalence
+- [ ] v0.406.0 — explicit selected portable preset bundle export
+- [ ] v0.407.0 — strict local preset import dry-run and conflict/capacity review
+- [ ] v0.408.0 — explicit per-conflict keep or unique rename resolution
+- [ ] v0.409.0 — checked previous valid preset recovery and explicit unreadable-current replacement
+- [ ] v0.410.0 — all-slot macro mapping overview and named target focus
+- [ ] v0.411.0 — optional versioned internal macro assignments in portable subgraph text
+- [ ] v0.412.0 — explicit preserve or omit assignment paste policy with fresh IDs and bounded slots
+- [ ] v0.413.0 — atomic validated macro mapping endpoint and response editing
+- [ ] v0.414.0 — one-lane selected automation time transformation with exact compiled frames
+- [ ] v0.415.0 — explicit selected automation region duplication and collision rejection
+- [ ] v0.416.0 — integrated editor reliability, performance, and previous-version offline migration
 
 
 ## Consolidated development through v0.512
