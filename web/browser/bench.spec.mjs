@@ -544,3 +544,34 @@ test('new oscillator and quality controls survive a silent patch export and impo
  await expect(page.getByRole('slider',{name:'Additive oscillator partials'})).toHaveValue('13.5');
  await expect(page.locator('#status')).toHaveText('Silent');
 });
+
+test('random modulation and envelope authoring controls roundtrip without enabling audio',async({page})=>{
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Silent');
+ const search=page.getByRole('searchbox',{name:'Search modules'});
+ for(const name of ['Random trigger','Multi-segment envelope','Dual ADSR envelope','Transient detector']){
+  await search.fill(name);await page.getByRole('button',{name:'Add '+name,exact:true}).click();
+ }
+ await page.getByRole('slider',{name:'Random trigger seed'}).fill('123');
+ await page.getByRole('slider',{name:'Random trigger chance'}).fill('.7');
+ await page.getByRole('checkbox',{name:'Multi-segment envelope loop while gate held'}).check();
+ await page.getByRole('slider',{name:'Multi-segment envelope point 1 duration'}).fill('.05');
+ await page.getByRole('slider',{name:'Dual ADSR envelope b gate threshold'}).fill('.75');
+ await page.getByRole('slider',{name:'Transient detector holdoff'}).fill('120');
+ await page.getByRole('button',{name:'Random trigger 3 output 1',exact:true}).click();
+ await page.getByRole('button',{name:'Multi-segment envelope 4 input 1',exact:true}).click();
+ await page.locator('#patch-file summary').click();
+ const downloaded=page.waitForEvent('download');await page.getByRole('button',{name:'Download patch'}).click();
+ const file=await downloaded,stream=await file.createReadStream();let data='';for await(const c of stream)data+=c.toString();
+ const nodes=JSON.parse(data).patch.nodes;
+ expect(nodes.find(n=>n.code===68).controls[29]).toBe(123);
+ expect(nodes.find(n=>n.code===69).controls[41]).toBe(1);
+ expect(nodes.find(n=>n.code===70).controls[57]).toBe(.75);
+ expect(nodes.find(n=>n.code===71).controls[60]).toBe(120);
+ await page.getByRole('slider',{name:'Random trigger seed'}).fill('5');
+ await page.getByLabel('Choose patch file').setInputFiles({name:'envelopes.json',mimeType:'application/json',buffer:Buffer.from(data)});
+ await page.getByRole('button',{name:'Import patch'}).click();
+ await expect(page.locator('#file-status')).toContainText('Patch imported');
+ await expect(page.getByRole('slider',{name:'Random trigger seed'})).toHaveValue('123');
+ await expect(page.getByRole('checkbox',{name:'Multi-segment envelope loop while gate held'})).toBeChecked();
+ await expect(page.locator('#status')).toHaveText('Silent');
+});
