@@ -57,3 +57,6 @@ Run `cargo run --locked --release -p signalweft-dsp --example oscillator_quality
 | 96 kHz | 2× | 0.298 ms | 0.325 ms | 0.329 ms | 0.367 ms |
 
 Nominal block intervals are 2.667 ms and 1.333 ms respectively. Quality is optional because it costs more CPU and adds FIR delay; the fixture's >80% reduction in folded harmonic energy is an independent numerical test, not a claim regarding all signals. Source-file DSP coverage 7,116/7,315 lines (97.28%), 1,088/1,326 branches (82.05%), including embedded unit test bodies; all 10 focused semantic mutants killed.
+
+### v0.150 modulation and envelope batch regression (Omarchy ARM64, 2026-12-31)
+Exact code commit `affb5cf`. Uninstrumented existing workloads, 48 kHz, 128 frames: 14 nodes, 10,000 blocks p50 32.166 µs, p95 34.874 µs, p99 56.707 µs, max 373.120 µs; 256 nodes / 1,012 edges, 1,000 blocks p50 0.641 ms, p95 0.661 ms, p99 0.667 ms, max 0.676 ms. Nominal block interval 2.667 ms. Each process peak RSS 13,488 KiB. These regressions are not per-module or real audio-device latency measurements. DSP source-file coverage 7,856/8,060 lines (97.47%) and 1,213/1,458 branches (83.20%), including embedded unit test bodies; 10/10 focused semantic mutants killed. Browser automation verified the new modulation/envelope editor, seed and policy controls, and silent patch roundtrip on both URL layouts.
