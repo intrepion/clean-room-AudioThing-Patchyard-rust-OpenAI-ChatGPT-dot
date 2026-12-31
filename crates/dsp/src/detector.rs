@@ -225,3 +225,136 @@ mod level_tests {
         );
     }
 }
+
+/// Count rising bipolar crossings with a symmetric Schmitt threshold.
+/// A timeout prevents stale square/DC output when the source stops crossing.
+#[derive(Debug, Clone)]
+pub(crate) struct SubharmonicDivider {
+    rate: u32,
+    division: u8,
+    threshold: f64,
+    timeout: u32,
+    level: f64,
+    armed: bool,
+    active: bool,
+    count: u8,
+    age: u32,
+}
+impl SubharmonicDivider {
+    pub(crate) fn new(rate: u32) -> Self {
+        Self {
+            rate,
+            division: 2,
+            threshold: 0.05,
+            timeout: (f64::from(rate) * 0.2).round() as u32,
+            level: 0.5,
+            armed: false,
+            active: false,
+            count: 0,
+            age: 0,
+        }
+    }
+    pub(crate) fn control(&mut self, id: u32, value: f64) -> bool {
+        match id {
+            415 if (2. ..=16.).contains(&value) && value.fract() == 0. => {
+                self.division = value as u8;
+                self.count = 0;
+                self.active = false;
+            }
+            416 if (0.001..=1.).contains(&value) => {
+                self.threshold = value;
+                self.armed = false;
+                self.active = false;
+            }
+            417 if (0.01..=2.).contains(&value) => {
+                self.timeout = (f64::from(self.rate) * value).round().max(1.) as u32
+            }
+            418 if (0. ..=1.).contains(&value) => self.level = value,
+            _ => return false,
+        }
+        true
+    }
+    pub(crate) fn sample(&mut self, input: f64) -> f64 {
+        if input <= -self.threshold {
+            self.armed = true;
+        }
+        if self.armed && input >= self.threshold {
+            self.armed = false;
+            self.count = if self.active {
+                (self.count + 1) % self.division
+            } else {
+                0
+            };
+            self.age = 0;
+            self.active = true;
+        } else if self.active {
+            self.age = self.age.saturating_add(1);
+            if self.age >= self.timeout {
+                self.active = false;
+                self.count = 0;
+            }
+        }
+        if !self.active {
+            0.
+        } else if self.count < self.division.div_ceil(2) {
+            self.level
+        } else {
+            -self.level
+        }
+    }
+}
+#[cfg(test)]
+mod subharmonic_tests {
+    use super::*;
+    #[test]
+    fn divides_every_integer_crossing_cycle_and_hysteresis_rejects_chatter() {
+        for division in 2_u8..=16 {
+            let mut d = SubharmonicDivider::new(8000);
+            assert!(d.control(415, f64::from(division)));
+            assert_eq!(d.sample(1.), 0.);
+            assert_eq!(d.sample(-0.01), 0.);
+            assert_eq!(d.sample(0.1), 0.);
+            for i in 0..u16::from(division) * 3 {
+                d.sample(-1.);
+                let expected = if i % u16::from(division) < u16::from(division.div_ceil(2)) {
+                    0.5
+                } else {
+                    -0.5
+                };
+                assert_eq!(d.sample(1.), expected);
+                for x in [0.04, -0.04, 0.05, 0.9] {
+                    assert_eq!(d.sample(x), expected);
+                }
+            }
+        }
+    }
+    #[test]
+    fn silence_timeout_stops_dc_exactly_and_restarts_phase_at_every_rate() {
+        for rate in [8000, 48000, 96000, 384000] {
+            let mut d = SubharmonicDivider::new(rate);
+            assert!(d.control(417, 0.01));
+            assert!(d.control(418, 0.75));
+            assert_eq!(d.sample(-1.), 0.);
+            assert_eq!(d.sample(1.), 0.75);
+            for _ in 1..rate / 100 {
+                assert_eq!(d.sample(1.), 0.75);
+            }
+            assert_eq!(d.sample(1.), 0.);
+            for _ in 0..128 {
+                assert_eq!(d.sample(1.), 0.);
+            }
+            d.sample(-1.);
+            assert_eq!(d.sample(1.), 0.75);
+            assert_eq!(d.sample(-1.), 0.75);
+            assert_eq!(d.sample(1.), -0.75);
+            for _ in 1..rate / 100 {
+                assert_eq!(d.sample(0.), -0.75);
+            }
+            assert_eq!(d.sample(0.), 0.);
+            for (id, v) in [(415, 2.5), (416, 0.), (417, 2.1), (418, 1.1), (999, 1.)] {
+                assert!(!d.control(id, v));
+                assert!(!d.control(id, f64::NAN));
+            }
+        }
+    }
+}

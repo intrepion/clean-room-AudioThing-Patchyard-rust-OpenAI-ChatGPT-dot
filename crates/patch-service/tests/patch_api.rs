@@ -1060,3 +1060,26 @@ fn crusher_controls_require_integral_bits_hold_and_seed() {
         assert!(validate(&invalid.to_string()).is_err(), "{id}");
     }
 }
+
+#[test]
+fn subharmonic_divider_validates_integral_division_and_timeout() {
+    let mut base = patch("Divider");
+    base["patch"]["nodes"][0]["code"] = json!(code(ModuleKind::SubharmonicDivider));
+    base["patch"]["nodes"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("hz");
+    base["patch"]["nodes"][0]["controls"] = json!({"415":5,"416":0.05,"417":0.2,"418":0.5});
+    assert!(validate(&base.to_string()).is_ok());
+    for (id, v) in [
+        ("415", 2.5),
+        ("415", 17.),
+        ("416", 0.),
+        ("417", 0.),
+        ("418", 1.1),
+    ] {
+        let mut invalid = base.clone();
+        invalid["patch"]["nodes"][0]["controls"][id] = json!(v);
+        assert!(validate(&invalid.to_string()).is_err(), "{id}");
+    }
+}

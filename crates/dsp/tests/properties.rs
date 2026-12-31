@@ -419,6 +419,16 @@ fn recent_module_control_dispatch_validates_native_plan_targets_and_live_policy(
             &[(344, -0.5, false), (345, 19., false)],
         ),
         (
+            SubharmonicDivider,
+            RenderPlan::set_subharmonic_divider_control,
+            &[
+                (415, 5., false),
+                (416, 0.2, false),
+                (417, 0.1, false),
+                (418, 0.7, false),
+            ],
+        ),
+        (
             Crusher,
             RenderPlan::set_crusher_control,
             &[

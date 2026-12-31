@@ -2097,3 +2097,15 @@ test('bit reducer preparation controls preserve exact holds and optional bounded
  assert.ok(Math.abs(sum/1000-.02)<1e-6);
  assert.equal(dsp.patch_control(id,412,.5),0);assert.equal(dsp.patch_control(id,413,.5),0);assert.equal(dsp.patch_control_live(id,414,.5),0);
 });
+
+test('subharmonic divider tracks crossings and stops stale DC after an exact timeout',async()=>{
+ const {instance}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url))),dsp=instance.exports;
+ const modules=catalog(dsp),code=name=>modules.find(m=>m.name===name).code;assert.equal(code('Subharmonic crossing divider'),117);
+ const patch={nodes:[{id:1,code:code('Stereo audio input')},{id:2,code:117,controls:{415:5,416:.1,417:.01,418:.5}},{id:3,code:code('Stereo monitor')}],cables:[{from:1,out:0,to:2,in:0},{from:2,out:0,to:3,in:0}]};
+ const ids=compilePatch(dsp,patch,48000);dsp.patch_level(.1);for(let i=0;i<8192;i++)assert.equal(dsp.patch_input_frame(0,0),0);
+ const id=ids.get(2);
+ for(let i=0;i<10;i++){dsp.patch_input_frame(-1,0);assert.ok(Math.abs(dsp.patch_input_frame(1,0)-(i%5<3?.05:-.05))<1e-7);}
+ for(let i=1;i<480;i++)assert.ok(Math.abs(dsp.patch_input_frame(1,0)+.05)<1e-7);
+ assert.equal(dsp.patch_input_frame(1,0),0);
+ assert.equal(dsp.patch_control(id,415,3.5),0);assert.equal(dsp.patch_control_live(id,418,1),0);
+});

@@ -181,6 +181,10 @@ fn control(kind: ModuleKind, id: u32) -> Option<(f64, f64, bool)> {
         (MidiMono | PolySynth, 344) => Some((-12., 12., false)),
         (MidiMono | PolySynth, 345) => Some((1., 128., false)),
         (MidiMono | PolySynth, 346 | 347) => Some((0., 127., false)),
+        (SubharmonicDivider, 415) => Some((2., 16., false)),
+        (SubharmonicDivider, 416) => Some((0.001, 1., false)),
+        (SubharmonicDivider, 417) => Some((0.01, 2., false)),
+        (SubharmonicDivider, 418) => Some((0., 1., false)),
         (Crusher, 409) => Some((2., 24., false)),
         (Crusher, 410) => Some((1., 1024., false)),
         (Crusher, 411 | 412 | 414) => Some((0., 1., false)),
@@ -490,7 +494,7 @@ pub fn validate(raw: &str) -> Result<Metadata, &'static str> {
                     && value != 1.0)
                 || (matches!(
                     id,
-                    29 | 32 | 42 | 64 | 69 | 80 | 98 | 130..=134 | 155 | 199 | 200 | 202 | 205 | 238..=269 | 302..=334 | 337 | 338 | 341..=343 | 345..=349 | 353 | 376 | 382 | 409 | 410 | 413
+                    29 | 32 | 42 | 64 | 69 | 80 | 98 | 130..=134 | 155 | 199 | 200 | 202 | 205 | 238..=269 | 302..=334 | 337 | 338 | 341..=343 | 345..=349 | 353 | 376 | 382 | 409 | 410 | 413 | 415
                 ) && value.fract() != 0.0)
             {
                 return Err("invalid control");

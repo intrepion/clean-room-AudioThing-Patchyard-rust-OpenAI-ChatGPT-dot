@@ -276,7 +276,7 @@ The first 128 milestones remain an internal checkpoint. Use documented capabilit
 - [x] v0.263.0 — inharmonic modal percussion resonator with independently tuned decay
 - [x] v0.264.0 — band-selective harmonic exciter with wet/dry level matching
 - [x] v0.265.0 — seeded optional dither and bounded error feedback for bit reduction
-- [ ] v0.266.0 — subharmonic divider with hysteretic crossing and silence detection
+- [x] v0.266.0 — subharmonic divider with hysteretic crossing and silence detection
 - [ ] v0.267.0 — quadrature oscillator with independent sine/cosine outputs
 - [ ] v0.268.0 — through-zero linear frequency modulation and negative phase-step regression
 - [ ] v0.269.0 — bounded original/user-authored wavetable frame import and interpolation

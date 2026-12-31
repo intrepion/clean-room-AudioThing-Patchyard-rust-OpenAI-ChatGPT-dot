@@ -1322,3 +1322,19 @@ test('bit reducer optional seeded dither and error feedback roundtrip without pl
  await page.getByRole('button',{name:'Import patch'}).click();await expect(page.locator('#file-status')).toContainText('Patch imported');
  await expect(page.getByRole('checkbox',{name:'Sample / bit reducer enable triangular dither'})).toBeChecked();await expect(page.locator('#status')).toHaveText('Silent');
 });
+
+test('subharmonic divider controls survive patch roundtrip with no audio',async({page})=>{
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Silent');
+ await page.getByRole('searchbox',{name:'Search modules'}).fill('Subharmonic crossing divider');
+ await page.getByRole('button',{name:'Add Subharmonic crossing divider',exact:true}).click();
+ await page.getByRole('slider',{name:'Subharmonic crossing divider division'}).fill('5');
+ await page.getByRole('slider',{name:'Subharmonic crossing divider silence timeout'}).fill('.3');
+ await page.locator('#patch-file summary').click();
+ const downloaded=page.waitForEvent('download');await page.getByRole('button',{name:'Download patch'}).click();
+ const file=await downloaded,stream=await file.createReadStream();let data='';for await(const c of stream)data+=c.toString();
+ expect(JSON.parse(data).patch.nodes.find(n=>n.code===117).controls).toMatchObject({415:5,417:.3});
+ await page.getByRole('slider',{name:'Subharmonic crossing divider division'}).fill('2');
+ await page.getByLabel('Choose patch file').setInputFiles({name:'divider.json',mimeType:'application/json',buffer:Buffer.from(data)});
+ await page.getByRole('button',{name:'Import patch'}).click();await expect(page.locator('#file-status')).toContainText('Patch imported');
+ await expect(page.getByRole('slider',{name:'Subharmonic crossing divider division'})).toHaveValue('5');await expect(page.locator('#status')).toHaveText('Silent');
+});

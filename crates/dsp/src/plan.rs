@@ -8,7 +8,7 @@ use crate::delay::{
     Delay, DelayLine, DrivenWaveguide, MAX_DELAY_SECONDS, MultiTap, PluckedString, ReverseEcho,
     STRING_SECONDS, StereoDiffusion,
 };
-use crate::detector::{LevelDetector, TransientDetector};
+use crate::detector::{LevelDetector, SubharmonicDivider, TransientDetector};
 use crate::dynamics::{
     Compressor, CompressorSettings, DynamicEq, Limiter, Multiband, MultibandLimiter, NoiseGate,
     StereoCompressor, StereoDeEsser, StereoExpander, TransientShaper,
@@ -137,6 +137,7 @@ enum State {
     DrivenWaveguide(Box<DrivenWaveguide>),
     ModalPercussion(Box<ModalPercussion>),
     StereoExciter(Box<StereoExciter>),
+    SubharmonicDivider(SubharmonicDivider),
     Limiter(Limiter),
     MultibandLimiter(Box<MultibandLimiter>),
     NoiseGate(NoiseGate),
@@ -452,6 +453,9 @@ impl RenderPlan {
                     ModuleKind::RingMod => State::RingMod(RingMod::default()),
                     ModuleKind::DcBlock => State::DcBlock(DcBlock::new(sample_rate)),
                     ModuleKind::Math => State::Math(MathMode::default()),
+                    ModuleKind::SubharmonicDivider => {
+                        State::SubharmonicDivider(SubharmonicDivider::new(sample_rate))
+                    }
                     ModuleKind::StereoExciter => {
                         State::StereoExciter(Box::new(StereoExciter::new(sample_rate)))
                     }
@@ -1066,6 +1070,20 @@ impl RenderPlan {
             return false;
         };
         spring.control(parameter, value, false)
+    }
+    pub fn set_subharmonic_divider_control(
+        &mut self,
+        id: NodeId,
+        parameter: u32,
+        value: f64,
+    ) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        let State::SubharmonicDivider(d) = &mut self.steps[i].state else {
+            return false;
+        };
+        d.control(parameter, value)
     }
     pub fn set_stereo_exciter_control(&mut self, id: NodeId, parameter: u32, value: f64) -> bool {
         let Some(&i) = self.index.get(&id) else {
@@ -2492,6 +2510,7 @@ impl RenderPlan {
                     self.secondary[index] = r;
                     l
                 }
+                State::SubharmonicDivider(d) => d.sample(input),
                 State::StereoExciter(e) => {
                     let [l, r] = e.sample([input, inputs[1]]);
                     self.secondary[index] = r;
