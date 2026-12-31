@@ -2534,3 +2534,16 @@ test('24-bit signed PCM WAV decoder preserves sub-PCM16 source precision and pad
  assert.throws(()=>openSamplePreview(module,bytes.slice(0,-1)),/Invalid/);
  const bad=bytes.slice();new DataView(bad.buffer).setUint16(32,2,true);assert.throws(()=>openSamplePreview(module,bad),/Invalid/);
 });
+
+test('32-bit integer PCM WAV preserves tiny signed source values and handles extrema',async()=>{
+ const module=await WebAssembly.compile(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url)));
+ const {openSamplePreview}=await import('../public/sample-file.js');
+ const bytes=new Uint8Array(44+24),v=new DataView(bytes.buffer);
+ for(const [at,s] of [[0,'RIFF'],[8,'WAVE'],[12,'fmt '],[36,'data']])for(let i=0;i<4;i++)bytes[at+i]=s.charCodeAt(i);
+ v.setUint32(4,bytes.length-8,true);v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,2,true);v.setUint32(24,48000,true);v.setUint32(28,384000,true);v.setUint16(32,8,true);v.setUint16(34,32,true);v.setUint32(40,24,true);
+ [-2147483648,2147483647,-1,1,-1073741824,1073741824].forEach((n,i)=>v.setInt32(44+i*4,n,true));
+ const original=bytes.slice(),sample=openSamplePreview(module,bytes);assert.equal(sample.frames,3);assert.deepEqual(sample.preview(0,1).channels,[[[-1,-1]],[[1,1]]]);
+ assert.deepEqual(sample.preview(1,2).channels,[[[-1/2147483648,-1/2147483648]],[[1/2147483648,1/2147483648]]]);
+ assert.deepEqual(sample.preview(2,3).channels,[[[-.5,-.5]],[[.5,.5]]]);assert.deepEqual(bytes,original);
+ v.setUint16(32,4,true);assert.throws(()=>openSamplePreview(module,bytes),/Invalid/);
+});

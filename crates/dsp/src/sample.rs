@@ -31,17 +31,22 @@ fn u32_at(data: &[u8], at: usize) -> Option<u32> {
 enum SampleEncoding {
     Pcm16,
     Pcm24,
+    Pcm32,
 }
 impl SampleEncoding {
     fn bytes(self) -> usize {
         match self {
             Self::Pcm16 => 2,
             Self::Pcm24 => 3,
+            Self::Pcm32 => 4,
         }
     }
     fn decode(self, bytes: &[u8]) -> f32 {
         match self {
             Self::Pcm16 => f32::from(i16::from_le_bytes([bytes[0], bytes[1]])) / 32768.,
+            Self::Pcm32 => {
+                i32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]) as f32 / 2147483648.
+            }
             Self::Pcm24 => {
                 // Sign-extend the 24-bit integer before exact power-of-two scaling.
                 let signed = i32::from_le_bytes([0, bytes[0], bytes[1], bytes[2]]) >> 8;
@@ -82,6 +87,7 @@ impl SampleBuffer {
                 let encoding = match u16_at(chunk, 14) {
                     Some(16) => SampleEncoding::Pcm16,
                     Some(24) => SampleEncoding::Pcm24,
+                    Some(32) => SampleEncoding::Pcm32,
                     _ => return Err(WaveError::Format),
                 };
                 let channels = u16_at(chunk, 2).ok_or(WaveError::Format)? as usize;
@@ -886,6 +892,65 @@ mod pcm24_tests {
         );
         assert_eq!(
             SampleBuffer::from_wav(&wave24(1, 48000, &vec![0; MAX_SAMPLE_FRAMES + 1])).unwrap_err(),
+            WaveError::Size
+        );
+    }
+}
+
+#[cfg(test)]
+mod pcm32_tests {
+    use super::*;
+    fn wave32(channels: u16, rate: u32, samples: &[i32]) -> Vec<u8> {
+        let size = (samples.len() * 4) as u32;
+        let stride = channels * 4;
+        let mut out = Vec::new();
+        out.extend(b"RIFF");
+        out.extend((36 + size).to_le_bytes());
+        out.extend(b"WAVEfmt ");
+        out.extend(16u32.to_le_bytes());
+        out.extend(1u16.to_le_bytes());
+        out.extend(channels.to_le_bytes());
+        out.extend(rate.to_le_bytes());
+        out.extend((rate * u32::from(stride)).to_le_bytes());
+        out.extend(stride.to_le_bytes());
+        out.extend(32u16.to_le_bytes());
+        out.extend(b"data");
+        out.extend(size.to_le_bytes());
+        for v in samples {
+            out.extend(v.to_le_bytes());
+        }
+        out
+    }
+    #[test]
+    fn signed_pcm32_normalizes_small_values_and_extrema_with_f32_rounding() {
+        let data = wave32(
+            2,
+            48000,
+            &[i32::MIN, i32::MAX, -1, 1, -1073741824, 1073741824],
+        );
+        let b = SampleBuffer::from_wav(&data).unwrap();
+        assert_eq!(b.frames(), 3);
+        assert_eq!(b.frame(0), Some([-1., 1.]));
+        assert_eq!(b.frame(1), Some([-1. / 2147483648., 1. / 2147483648.]));
+        assert_eq!(b.frame(2), Some([-0.5, 0.5]));
+        let mono = SampleBuffer::from_wav(&wave32(1, 192000, &[i32::MIN, 1])).unwrap();
+        assert_eq!(mono.frame(0), Some([-1., -1.]));
+        assert_eq!(mono.frame(1), Some([1. / 2147483648.; 2]));
+        let mut bad = data.clone();
+        bad[32] = 4;
+        assert_eq!(SampleBuffer::from_wav(&bad).unwrap_err(), WaveError::Format);
+        let mut wrong = data.clone();
+        wrong[28] ^= 1;
+        assert_eq!(
+            SampleBuffer::from_wav(&wrong).unwrap_err(),
+            WaveError::Format
+        );
+        assert_eq!(
+            SampleBuffer::from_wav(&wave32(2, 48000, &[1])).unwrap_err(),
+            WaveError::Format
+        );
+        assert_eq!(
+            SampleBuffer::from_wav(&wave32(2, 48000, &vec![0; MAX_SAMPLE_FRAMES * 2])).unwrap_err(),
             WaveError::Size
         );
     }

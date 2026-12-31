@@ -1948,3 +1948,13 @@ test('local 24-bit PCM attachment accepts exact integer source without monitorin
  await expect(page.getByLabel('Trim end frame (exclusive)')).toHaveValue('3');
  await page.getByRole('button',{name:'Clear attachment'}).click();await expect(page.locator('#sample-status')).toContainText('No sample attached');
 });
+
+test('local 32-bit integer PCM WAV attaches without changing monitoring',async({page})=>{
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Silent');
+ await page.getByRole('button',{name:'Remove Sine oscillator 1'}).click();await page.getByRole('searchbox',{name:'Search modules'}).fill('WAV sample');await page.getByRole('button',{name:'Add WAV sample player',exact:true}).click();
+ await page.locator('#sample-player summary').click();
+ const frames=3,bytes=Buffer.alloc(44+frames*8);bytes.write('RIFF');bytes.writeUInt32LE(bytes.length-8,4);bytes.write('WAVEfmt ',8);bytes.writeUInt32LE(16,16);bytes.writeUInt16LE(1,20);bytes.writeUInt16LE(2,22);bytes.writeUInt32LE(48000,24);bytes.writeUInt32LE(384000,28);bytes.writeUInt16LE(8,32);bytes.writeUInt16LE(32,34);bytes.write('data',36);bytes.writeUInt32LE(frames*8,40);
+ [-2147483648,2147483647,-1,1,-1073741824,1073741824].forEach((n,i)=>bytes.writeInt32LE(n,44+i*4));
+ await page.getByLabel('Choose PCM WAV').setInputFiles({name:'numeric-32.wav',mimeType:'audio/wav',buffer:bytes});await page.getByRole('button',{name:'Attach sample'}).click();
+ await expect(page.locator('#sample-status')).toContainText('Attached numeric-32.wav');await expect(page.getByLabel('Trim end frame (exclusive)')).toHaveValue('3');await expect(page.locator('#status')).toHaveText('Silent');
+});
