@@ -18,10 +18,9 @@ export function addModule(model,code,catalog){
   model.nodes.push({id:model.next++,code,...place});
   return true;
 }
-// Detached, original-coordinate subgraph with only authored module controls,
-// internal edges, and opt-in authored MIDI events. Session media and macros
-// deliberately remain with the source.
-export function extractSubgraph(model,selected,copyMidi=false){
+// Detached authored module controls, internal edges, optional MIDI events,
+// and explicit internal macro assignments. Media and macro values stay local.
+export function extractSubgraph(model,selected,copyMidi=false,copyMacros=false){
  const unique=new Set(selected);
  if(!unique.size||unique.size!==selected.length)return null;
  const originals=model.nodes.filter(n=>unique.has(n.id));if(originals.length!==unique.size)return null;
@@ -29,7 +28,8 @@ export function extractSubgraph(model,selected,copyMidi=false){
  const nodes=originals.map(n=>({id:n.id,code:n.code,x:n.x-minX,y:n.y-minY,...(n.hz===undefined?{}:{hz:n.hz}),...(n.bypassed===undefined?{}:{bypassed:n.bypassed}),...(n.controls?{controls:{...n.controls}}:{})}));
  const cables=model.cables.filter(c=>unique.has(c.from)&&unique.has(c.to)).map(c=>({...c}));
  const midi=copyMidi?(model.midi??[]).filter(e=>unique.has(e.id)).map(e=>({...e})):[];
- return {nodes,cables,midi};
+ const macroMappings=copyMacros?(model.macros??[]).flatMap((macro,slot)=>macro.mappings.filter(m=>unique.has(m.id)).map(m=>({...m,slot}))):[];
+ return {nodes,cables,midi,...(copyMacros?{macroMappings}:{})};
 }
 function groupPlacement(existing,nodes){
  const width=Math.max(...nodes.map(n=>n.x)),height=Math.max(...nodes.map(n=>n.y));
@@ -45,6 +45,7 @@ function groupPlacement(existing,nodes){
 // Candidate validation is atomic; accepted copies preserve layout, use new IDs,
 // and retain ordering of equal-time MIDI events.
 export function appendSubgraph(model,fragment,catalog,validate){
+ if(fragment?.macroMappings?.length)return null; // Explicit mapping paste policy follows.
  if(!fragment?.nodes?.length||fragment.nodes.length+model.nodes.length>256||fragment.cables.length+model.cables.length>1024||
     fragment.midi.length+(model.midi?.length??0)>128||model.next+fragment.nodes.length>1_000_000_000)return null;
  const sourceIds=new Set(fragment.nodes.map(n=>n.id));

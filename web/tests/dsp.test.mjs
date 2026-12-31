@@ -3436,3 +3436,17 @@ test('macro mapping overview groups stable targets and rejects duplicated owners
  const invalid=structuredClone(model);invalid.macros[0].mappings=null;assert.equal(macroMappingRows(invalid,modules),null);invalid.macros[0].mappings=Array(65).fill(model.macros[0].mappings[0]);assert.equal(macroMappingRows(invalid,modules),null);
  invalid.macros[0].mappings=[{id:99,parameter:1,from:0,to:1}];assert.equal(macroMappingRows(invalid,modules),null);
 });
+
+test('subgraph version two optionally copies internal macro targets without media or macro values',()=>{
+ const modules=[{code:0,name:'Sine oscillator',inputs:2,outputs:1},{code:1,name:'Gain / mute',inputs:1,outputs:1}];
+ const model={next:3,nodes:[{id:1,code:0,x:0,y:0,hz:220},{id:2,code:1,x:20,y:30}],cables:[{from:1,out:0,to:2,in:0}],macros:Array.from({length:4},()=>({value:.5,mappings:[]})),automation:[]};
+ model.macros[0].mappings=[{id:1,parameter:0,from:220,to:440}];model.macros[1].mappings=[{id:2,parameter:2,from:0,to:1}];
+ const before=JSON.stringify(model),fragment=extractSubgraph(model,[1],false,true),text=encodeSubgraph(fragment),doc=JSON.parse(text);
+ assert.equal(doc.version,2);assert.deepEqual(doc.fragment.macroMappings,[{id:1,parameter:0,from:220,to:440,slot:0}]);assert.equal(Object.hasOwn(doc.fragment,'macros'),false);
+ const accepted=decodeSubgraph(text,modules,()=>{});assert.deepEqual(accepted.macroMappings,fragment.macroMappings);assert.equal(JSON.stringify(model),before);
+ const old=encodeSubgraph(extractSubgraph(model,[1]));assert.equal(JSON.parse(old).version,1);assert.equal(Object.hasOwn(decodeSubgraph(old,modules,()=>{}),'macroMappings'),false);
+ for(const bad of [null,[{...fragment.macroMappings[0],slot:4}],[{...fragment.macroMappings[0],id:2}],[{...fragment.macroMappings[0],from:0}],[fragment.macroMappings[0],fragment.macroMappings[0]]]){
+  const invalid=structuredClone(doc);invalid.fragment.macroMappings=bad;assert.throws(()=>decodeSubgraph(JSON.stringify(invalid),modules,()=>{}));
+ }
+ assert.equal(appendSubgraph(model,accepted,modules,()=>{}),null);assert.equal(JSON.stringify(model),before);
+});

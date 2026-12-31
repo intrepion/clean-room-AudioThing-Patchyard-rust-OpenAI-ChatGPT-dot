@@ -422,7 +422,7 @@ The first 128 milestones remain an internal checkpoint. Use documented capabilit
 - [x] v0.408.0 — explicit per-conflict keep or unique rename resolution
 - [x] v0.409.0 — checked previous valid preset recovery and explicit unreadable-current replacement
 - [x] v0.410.0 — all-slot macro mapping overview and named target focus
-- [ ] v0.411.0 — optional versioned internal macro assignments in portable subgraph text
+- [x] v0.411.0 — optional versioned internal macro assignments in portable subgraph text
 - [ ] v0.412.0 — explicit preserve or omit assignment paste policy with fresh IDs and bounded slots
 - [ ] v0.413.0 — atomic validated macro mapping endpoint and response editing
 - [ ] v0.414.0 — one-lane selected automation time transformation with exact compiled frames
