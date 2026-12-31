@@ -146,6 +146,7 @@ pub enum ModuleKind {
     StereoTransientShaper,
     StereoRmsGate,
     WindowComparator,
+    AsymmetricSlew,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -288,6 +289,7 @@ impl ModuleKind {
         Self::StereoTransientShaper,
         Self::StereoRmsGate,
         Self::WindowComparator,
+        Self::AsymmetricSlew,
     ];
     /// Dry bypass paths, independent of modulation/sidechain sockets. A unit
     /// feedback delay, source, sink, recorder, or channel-format converter
@@ -295,6 +297,7 @@ impl ModuleKind {
     pub const fn bypass_channels(self) -> u8 {
         match self {
             Self::Slew
+            | Self::AsymmetricSlew
             | Self::Attenuverter
             | Self::Quantizer
             | Self::Vca
@@ -440,6 +443,11 @@ impl ModuleKind {
     }
     pub const fn descriptor(self) -> Descriptor {
         match self {
+            Self::AsymmetricSlew => Descriptor {
+                name: "Asymmetric curve slew",
+                inputs: 2,
+                outputs: 1,
+            },
             Self::WindowComparator => Descriptor {
                 name: "Hysteretic window comparator",
                 inputs: 2,

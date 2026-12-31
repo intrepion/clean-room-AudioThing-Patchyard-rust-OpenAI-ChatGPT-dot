@@ -277,3 +277,5 @@ The fixed 2,048-sample spectrum supports periodic Hann, rectangular, Hamming, an
 - **129, Linked stereo RMS gate:** one mean-square stereo detector (or explicitly selected mono sidechain), dB open/close thresholds, RMS averaging time, exact linear attack/hold/release, and live closed-floor ramp. A single gain preserves stereo balance, default floor zero is silent when closed, and detector power comparisons avoid per-frame square roots. Eight bounded controls, with only floor live.
 
 - **130, Hysteretic window comparator:** two complementary binary gate outputs, inclusive symmetric entry half-width, an outward exit margin only while inside, and optional center-reference input. Three live controls; no delay, audio-state allocation, or stereo interpretation.
+
+- **131, Asymmetric curve slew:** independent live rise/fall times, selectable linear unit-per-time or exponential time-constant response, explicit track-now gate, and exact zero-time endpoints. Track updates retained state, so removing the gate does not jump to a stale value; the original rate-based slew retains all old behavior.

@@ -1,7 +1,8 @@
 //! Compile rack into an allocation-free, sample-clock execution plan.
 use crate::cellular::Cellular;
 use crate::control::{
-    Adsr, AdsrSettings, Affine, Edge, Follower, Quantizer, SampleHold, Slew, Trigger,
+    Adsr, AdsrSettings, Affine, AsymmetricSlew, Edge, Follower, Quantizer, SampleHold, Slew,
+    Trigger,
 };
 use crate::convolution::{Convolver, MAX_PLAN_IR_TAPS};
 use crate::delay::{
@@ -156,6 +157,7 @@ enum State {
     StereoTransientShaper(StereoTransientShaper),
     StereoRmsGate(StereoRmsGate),
     WindowComparator(WindowComparator),
+    AsymmetricSlew(AsymmetricSlew),
     Limiter(Limiter),
     MultibandLimiter(Box<MultibandLimiter>),
     NoiseGate(NoiseGate),
@@ -480,6 +482,9 @@ impl RenderPlan {
                     ModuleKind::RingMod => State::RingMod(RingMod::default()),
                     ModuleKind::DcBlock => State::DcBlock(DcBlock::new(sample_rate)),
                     ModuleKind::Math => State::Math(MathMode::default()),
+                    ModuleKind::AsymmetricSlew => {
+                        State::AsymmetricSlew(AsymmetricSlew::new(sample_rate))
+                    }
                     ModuleKind::WindowComparator => {
                         State::WindowComparator(WindowComparator::default())
                     }
@@ -1175,6 +1180,15 @@ impl RenderPlan {
         };
         spring.control(parameter, value, false)
     }
+    pub fn set_asymmetric_slew_control(&mut self, id: NodeId, parameter: u32, value: f64) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        let State::AsymmetricSlew(c) = &mut self.steps[i].state else {
+            return false;
+        };
+        c.control(parameter, value, false)
+    }
     pub fn set_window_comparator_control(
         &mut self,
         id: NodeId,
@@ -1544,6 +1558,7 @@ impl RenderPlan {
             (State::Oscillator(o), 0) => o.smooth_frequency(value, self.rate),
             (State::Oscillator(o), 1) => o.smooth_width(value, self.rate),
             (State::Oscillator(o), 12) => o.set_morph(value, Some(self.rate)),
+            (State::AsymmetricSlew(c), 494..=496) => c.control(parameter, value, true),
             (State::WindowComparator(c), 491..=493) => c.control(parameter, value),
             (State::StereoRmsGate(c), 483..=490) => c.control(parameter, value, true),
             (State::StereoTransientShaper(c), 477..=482) => c.control(parameter, value, true),
@@ -2774,6 +2789,7 @@ impl RenderPlan {
                     self.secondary[index] = r;
                     l
                 }
+                State::AsymmetricSlew(c) => c.sample(input, inputs[1]),
                 State::WindowComparator(c) => {
                     let [inside, outside] = c.sample(input, inputs[1]);
                     self.secondary[index] = outside;

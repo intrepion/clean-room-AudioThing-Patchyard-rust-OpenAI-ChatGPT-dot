@@ -181,6 +181,8 @@ fn control(kind: ModuleKind, id: u32) -> Option<(f64, f64, bool)> {
         (MidiMono | PolySynth, 344) => Some((-12., 12., false)),
         (MidiMono | PolySynth, 345) => Some((1., 128., false)),
         (MidiMono | PolySynth, 346 | 347) => Some((0., 127., false)),
+        (AsymmetricSlew, 494 | 495) => Some((0., 10., true)),
+        (AsymmetricSlew, 496) => Some((0., 1., false)),
         (WindowComparator, 491) => Some((-10., 10., true)),
         (WindowComparator, 492) => Some((0., 10., true)),
         (WindowComparator, 493) => Some((0., 2., true)),
@@ -559,6 +561,7 @@ pub fn validate(raw: &str) -> Result<Metadata, &'static str> {
                         | 452
                         | 482
                         | 490
+                        | 496
                 ) && value != 0.0
                     && value != 1.0)
                 || (matches!(

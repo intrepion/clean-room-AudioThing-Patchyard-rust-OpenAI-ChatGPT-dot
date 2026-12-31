@@ -1444,3 +1444,22 @@ fn window_comparator_validates_bounds_and_live_macros() {
     base["patch"]["macros"][0]["mappings"] = json!([{"id":1,"parameter":493,"from":0,"to":2}]);
     assert!(validate(&base.to_string()).is_ok());
 }
+
+#[test]
+fn asymmetric_curve_slew_controls_validate_times_mode_and_macros() {
+    let mut base = patch("Curve slew");
+    base["patch"]["nodes"][0]["code"] = json!(code(ModuleKind::AsymmetricSlew));
+    base["patch"]["nodes"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("hz");
+    base["patch"]["nodes"][0]["controls"] = json!({"494":0.1,"495":0.2,"496":1});
+    assert!(validate(&base.to_string()).is_ok());
+    for (id, v) in [("494", -0.01), ("495", 10.01), ("496", 0.5)] {
+        let mut invalid = base.clone();
+        invalid["patch"]["nodes"][0]["controls"][id] = json!(v);
+        assert!(validate(&invalid.to_string()).is_err(), "{id}");
+    }
+    base["patch"]["macros"][0]["mappings"] = json!([{"id":1,"parameter":494,"from":0,"to":10}]);
+    assert!(validate(&base.to_string()).is_ok());
+}

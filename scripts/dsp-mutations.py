@@ -8,6 +8,7 @@ import os
 
 root=Path(__file__).resolve().parent.parent/"crates/dsp"
 mutants=[
+ ("control.rs","let direction = usize::from(change < 0.);","let direction = usize::from(change > 0.);","asymmetric slew direction"),
  ("utility.rs","self.width + if self.inside { self.margin } else { 0. }","self.width + if self.inside { 0. } else { self.margin }","window comparator exit hysteresis"),
  ("dynamics.rs","self.power += (instant - self.power) * self.rms_coefficient;","self.power = instant * (self.rms_coefficient*0.0+1.0);","linked RMS detector time constant"),
  ("dynamics.rs","self.sustain.tick() * (-delta).max(0.)","self.sustain.tick() * delta.max(0.)","linked stereo transient independent tail"),

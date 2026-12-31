@@ -2276,3 +2276,14 @@ test('window comparator preserves entry and exit boundaries with complementary g
  }
  const id=ids.get(2);assert.equal(dsp.patch_control_live(id,493,0),1);assert.equal(dsp.patch_control_live(id,492,-1),0);assert.equal(dsp.patch_input_frame(.55,0),0);
 });
+
+test('asymmetric slew matches exponential attack and release and tracks on explicit gate',async()=>{
+ const {instance}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url))),dsp=instance.exports;
+ const modules=catalog(dsp),code=name=>modules.find(m=>m.name===name).code;assert.equal(code('Asymmetric curve slew'),131);
+ const patch={nodes:[{id:1,code:code('Stereo audio input')},{id:2,code:131,controls:{494:.1,495:.2,496:1}},{id:3,code:code('Stereo monitor')}],cables:[{from:1,out:0,to:2,in:0},{from:1,out:1,to:2,in:1},{from:2,out:0,to:3,in:0}]};
+ const ids=compilePatch(dsp,patch,48000);dsp.patch_level(.1);for(let i=0;i<8192;i++)dsp.patch_input_frame(0,0);
+ for(let i=1;i<=4800;i++)assert.ok(Math.abs(dsp.patch_input_frame(.5,0)-.05*(1-Math.exp(-i/4800)))<1e-7);
+ assert.ok(Math.abs(dsp.patch_input_frame(.5,1)-.05)<1e-7);
+ for(let i=1;i<=4800;i++)assert.ok(Math.abs(dsp.patch_input_frame(-.5,0)-.1*(-.5+Math.exp(-i/9600)))<1e-7);
+ const id=ids.get(2);assert.equal(dsp.patch_control_live(id,495,0),1);assert.ok(Math.abs(dsp.patch_input_frame(-.5,0)+.05)<1e-7);assert.equal(dsp.patch_control_live(id,496,0),0);
+});

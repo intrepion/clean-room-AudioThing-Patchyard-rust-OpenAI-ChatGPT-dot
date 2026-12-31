@@ -1574,3 +1574,19 @@ test('hysteretic window comparator entry and exit margin settings roundtrip sile
  await page.getByRole('button',{name:'Import patch'}).click();await expect(page.locator('#file-status')).toContainText('Patch imported');
  await expect(page.getByRole('slider',{name:'Hysteretic window comparator exit margin'})).toHaveValue('0.5');await expect(page.locator('#status')).toHaveText('Silent');
 });
+
+test('asymmetric curve slew distinct times and mode survive patch roundtrip silently',async({page})=>{
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Silent');
+ await page.getByRole('searchbox',{name:'Search modules'}).fill('Asymmetric curve slew');
+ await page.getByRole('button',{name:'Add Asymmetric curve slew',exact:true}).click();
+ await page.getByRole('slider',{name:'Asymmetric curve slew rise time'}).fill('.3');
+ await page.getByRole('slider',{name:'Asymmetric curve slew fall time'}).fill('.7');
+ await page.getByRole('checkbox',{name:'Asymmetric curve slew exponential response'}).check();
+ await page.locator('#patch-file summary').click();const downloaded=page.waitForEvent('download');await page.getByRole('button',{name:'Download patch'}).click();
+ const file=await downloaded,stream=await file.createReadStream();let data='';for await(const c of stream)data+=c.toString();
+ expect(JSON.parse(data).patch.nodes.find(n=>n.code===131).controls).toMatchObject({494:.3,495:.7,496:1});
+ await page.getByRole('checkbox',{name:'Asymmetric curve slew exponential response'}).uncheck();
+ await page.getByLabel('Choose patch file').setInputFiles({name:'curve-slew.json',mimeType:'application/json',buffer:Buffer.from(data)});
+ await page.getByRole('button',{name:'Import patch'}).click();await expect(page.locator('#file-status')).toContainText('Patch imported');
+ await expect(page.getByRole('checkbox',{name:'Asymmetric curve slew exponential response'})).toBeChecked();await expect(page.locator('#status')).toHaveText('Silent');
+});

@@ -685,3 +685,117 @@ mod quantizer_tests {
         assert_eq!(q.sample(1000.0), 10.0);
     }
 }
+
+/// Linear time is seconds per unit; exponential time is a 63.2% time constant.
+/// An explicit track input bypasses slew without leaving stale state.
+#[derive(Debug, Clone)]
+pub(crate) struct AsymmetricSlew {
+    rate: f64,
+    steps: [f64; 2],
+    coefficients: [f64; 2],
+    value: f64,
+    exponential: bool,
+}
+impl AsymmetricSlew {
+    pub(crate) fn new(rate: u32) -> Self {
+        let mut s = Self {
+            rate: f64::from(rate),
+            steps: [0.; 2],
+            coefficients: [0.; 2],
+            value: 0.,
+            exponential: false,
+        };
+        s.set_time(0, 0.1);
+        s.set_time(1, 0.2);
+        s
+    }
+    fn set_time(&mut self, direction: usize, seconds: f64) {
+        let count = seconds * self.rate;
+        self.steps[direction] = if count == 0. {
+            32.
+        } else {
+            (1. / count).min(32.)
+        };
+        self.coefficients[direction] = if count == 0. {
+            1.
+        } else {
+            -(-1. / count).exp_m1()
+        };
+    }
+    pub(crate) fn control(&mut self, id: u32, value: f64, live: bool) -> bool {
+        match id {
+            494..=495 if (0. ..=10.).contains(&value) => self.set_time((id - 494) as usize, value),
+            496 if !live && (value == 0. || value == 1.) => self.exponential = value == 1.,
+            _ => return false,
+        }
+        true
+    }
+    pub(crate) fn sample(&mut self, input: f64, track: f64) -> f64 {
+        if !input.is_finite() || !track.is_finite() {
+            return self.value;
+        }
+        let target = input.clamp(-16., 16.);
+        let change = target - self.value;
+        let direction = usize::from(change < 0.);
+        if track >= 0.5 {
+            self.value = target;
+        } else if self.exponential {
+            self.value = if change.abs() < 1e-12 {
+                target
+            } else {
+                self.value + change * self.coefficients[direction]
+            };
+        } else {
+            let step = self.steps[direction];
+            self.value = if change.abs() <= step {
+                target
+            } else {
+                self.value + step.copysign(change)
+            };
+        }
+        self.value
+    }
+}
+#[cfg(test)]
+mod asymmetric_curve_tests {
+    use super::*;
+    #[test]
+    fn linear_and_exponential_reference_preserve_direction_rate_and_track_state() {
+        for rate in [8000, 48000, 96000, 384000] {
+            let mut s = AsymmetricSlew::new(rate);
+            assert!(s.control(494, 0.1, true));
+            assert!(s.control(495, 0.2, true));
+            for i in 1..=rate / 20 {
+                let y = s.sample(1., 0.);
+                assert!((y - f64::from(i) / (0.1 * f64::from(rate))).abs() < 1e-11);
+            }
+            assert_eq!(s.sample(0.25, 1.), 0.25);
+            let expected = 0.25 - 1. / (0.2 * f64::from(rate));
+            assert!((s.sample(-1., 0.) - expected).abs() < 1e-12);
+            assert!(s.control(496, 1., false));
+            assert_eq!(s.sample(0., 1.), 0.);
+            for i in 1..=rate / 10 {
+                let y = s.sample(1., 0.);
+                let want = 1. - (-f64::from(i) / (0.1 * f64::from(rate))).exp();
+                assert!((y - want).abs() < 1e-11);
+            }
+            assert_eq!(s.sample(1., 1.), 1.);
+            for i in 1..=rate / 10 {
+                let y = s.sample(-1., 0.);
+                let want = -1. + 2. * (-f64::from(i) / (0.2 * f64::from(rate))).exp();
+                assert!((y - want).abs() < 1e-11);
+            }
+            assert!(s.control(494, 0., true));
+            assert_eq!(s.sample(2., 0.), 2.);
+            assert!(s.control(495, 0., true));
+            assert_eq!(s.sample(-2., 0.), -2.);
+            assert_eq!(s.sample(f64::NAN, 0.), -2.);
+            assert_eq!(s.sample(1., f64::NAN), -2.);
+            assert!(!s.control(496, 0., true));
+            assert!(!s.control(496, 0.5, false));
+            assert!(!s.control(494, -1., false));
+            assert!(!s.control(495, 11., false));
+            assert!(!s.control(999, 0., false));
+        }
+    }
+}
