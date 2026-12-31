@@ -1723,3 +1723,22 @@ fn random_walk_rate_amount_slew_and_seed_bounds_validate() {
     base["patch"]["macros"][0]["mappings"] = json!([{"id":1,"parameter":533,"from":0,"to":1}]);
     assert!(validate(&base.to_string()).is_ok());
 }
+
+#[test]
+fn stereo_precedence_delay_signed_offset_and_live_anchor_validate() {
+    let mut base = patch("Stereo precedence");
+    base["patch"]["nodes"][0]["code"] = json!(code(ModuleKind::StereoPrecedence));
+    base["patch"]["nodes"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("hz");
+    base["patch"]["nodes"][0]["controls"] = json!({"536":-10,"537":0.5,"538":0.2});
+    assert!(validate(&base.to_string()).is_ok());
+    for (id, v) in [("536", -40.1), ("537", 1.1), ("538", -0.1)] {
+        let mut invalid = base.clone();
+        invalid["patch"]["nodes"][0]["controls"][id] = json!(v);
+        assert!(validate(&invalid.to_string()).is_err(), "{id}");
+    }
+    base["patch"]["macros"][0]["mappings"] = json!([{"id":1,"parameter":536,"from":-40,"to":40}]);
+    assert!(validate(&base.to_string()).is_ok());
+}

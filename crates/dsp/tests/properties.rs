@@ -419,6 +419,11 @@ fn recent_module_control_dispatch_validates_native_plan_targets_and_live_policy(
             &[(344, -0.5, false), (345, 19., false)],
         ),
         (
+            StereoPrecedence,
+            RenderPlan::set_stereo_precedence_control,
+            &[(536, -15., true), (537, 0.8, true), (538, 0.2, true)],
+        ),
+        (
             RandomWalk,
             RenderPlan::set_random_walk_control,
             &[
@@ -1520,4 +1525,17 @@ fn imported_wavetable_bank_budget_is_atomic_and_shared() {
     assert!(plan.set_sample_buffer(ids[0], make(512)));
     assert!(plan.set_sample_buffer(ids[4], make(1536)));
     assert_eq!(plan.graph_budget(), before);
+}
+
+#[test]
+fn stereo_precedence_delay_charges_exact_bounded_storage() {
+    let mut rack = Rack::default();
+    rack.add(ModuleKind::StereoPrecedence).unwrap();
+    for rate in [8000, 48000, 96000, 384000] {
+        let p = RenderPlan::compile(&rack, rate).unwrap();
+        assert_eq!(
+            p.graph_budget().bounded_state_bytes,
+            2 * ((f64::from(rate) * 0.04).ceil() as usize + 2) * 4
+        );
+    }
 }

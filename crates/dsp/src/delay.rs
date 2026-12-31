@@ -1380,3 +1380,107 @@ mod reverse_tests {
         assert_eq!(r.sample(-0.25), -0.25);
     }
 }
+
+pub(crate) const PRECEDENCE_SECONDS: f64 = 0.04;
+/// Signed inter-channel delay, interpolating even below one sample from the
+/// current dry frame. An optional original-mid anchor trades width for a
+/// stable mono component in the wet signal.
+#[derive(Debug, Clone)]
+pub(crate) struct StereoPrecedence {
+    rate: f64,
+    lines: [DelayLine; 2],
+    shift: crate::ramp::Ramp,
+    mix: crate::ramp::Ramp,
+    anchor: crate::ramp::Ramp,
+}
+impl StereoPrecedence {
+    pub(crate) fn new(rate: u32) -> Self {
+        Self {
+            rate: f64::from(rate),
+            lines: std::array::from_fn(|_| DelayLine::new(rate, PRECEDENCE_SECONDS)),
+            shift: crate::ramp::Ramp::new(12.),
+            mix: crate::ramp::Ramp::new(0.5),
+            anchor: crate::ramp::Ramp::new(0.),
+        }
+    }
+    pub(crate) fn control(&mut self, id: u32, value: f64, live: bool) -> bool {
+        let ramp = match id {
+            536 if (-40. ..=40.).contains(&value) => &mut self.shift,
+            537 if (0. ..=1.).contains(&value) => &mut self.mix,
+            538 if (0. ..=1.).contains(&value) => &mut self.anchor,
+            _ => return false,
+        };
+        if live {
+            ramp.target(value, self.rate);
+        } else {
+            ramp.set_now(value);
+        }
+        true
+    }
+    pub(crate) fn sample(&mut self, input: [f64; 2]) -> [f64; 2] {
+        let dry = input.map(|x| x.clamp(-16., 16.));
+        let signed = self.shift.tick() * self.rate / 1000.;
+        let delays = [(-signed).max(0.), signed.max(0.)];
+        let mix = self.mix.tick();
+        let anchor = self.anchor.tick();
+        let mid = (dry[0] + dry[1]) * 0.5;
+        std::array::from_fn(|i| {
+            let offset = delays[i];
+            let shifted = if offset < 1. {
+                dry[i] * (1. - offset) + self.lines[i].read(1.) * offset
+            } else {
+                self.lines[i].read(offset)
+            };
+            self.lines[i].write(dry[i]);
+            let wet = shifted + (mid - shifted) * anchor;
+            if mix == 0. {
+                dry[i]
+            } else {
+                (dry[i] + (wet - dry[i]) * mix).clamp(-16., 16.)
+            }
+        })
+    }
+}
+#[cfg(test)]
+mod stereo_precedence_tests {
+    use super::*;
+    #[test]
+    fn signed_channel_impulse_fractional_subsample_and_anchor_are_exact() {
+        for shift in [-2., 2.] {
+            let mut s = StereoPrecedence::new(8000);
+            assert!(s.control(536, shift, false));
+            assert!(s.control(537, 1., false));
+            for i in 0..=20 {
+                let input = if i == 0 { [0.25, -0.5] } else { [0., 0.] };
+                let want = if shift < 0. {
+                    [
+                        if i == 16 { 0.25 } else { 0. },
+                        if i == 0 { -0.5 } else { 0. },
+                    ]
+                } else {
+                    [
+                        if i == 0 { 0.25 } else { 0. },
+                        if i == 16 { -0.5 } else { 0. },
+                    ]
+                };
+                assert_eq!(s.sample(input), want);
+            }
+        }
+        let mut s = StereoPrecedence::new(8000);
+        assert!(s.control(536, 0.0625, false));
+        assert!(s.control(537, 1., false));
+        assert_eq!(s.sample([0.25, -0.5]), [0.25, -0.25]);
+        assert_eq!(s.sample([0., 0.]), [0., -0.25]);
+        assert!(s.control(538, 1., false));
+        assert_eq!(s.sample([0.25, -0.5]), [-0.125, -0.125]);
+        assert!(s.control(537, 0., true));
+        for _ in 0..40 {
+            s.sample([0.25, -0.5]);
+        }
+        assert_eq!(s.sample([0.25, -0.5]), [0.25, -0.5]);
+        for (id, v) in [(536, -40.1), (537, 1.1), (538, -0.1), (999, 0.)] {
+            assert!(!s.control(id, v, false));
+            assert!(!s.control(id, f64::NAN, true));
+        }
+    }
+}

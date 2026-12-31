@@ -160,6 +160,7 @@ pub enum ModuleKind {
     SequentialSwitch,
     AhrEnvelope,
     RandomWalk,
+    StereoPrecedence,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -316,6 +317,7 @@ impl ModuleKind {
         Self::SequentialSwitch,
         Self::AhrEnvelope,
         Self::RandomWalk,
+        Self::StereoPrecedence,
     ];
     /// Dry bypass paths, independent of modulation/sidechain sockets. A unit
     /// feedback delay, source, sink, recorder, or channel-format converter
@@ -378,6 +380,7 @@ impl ModuleKind {
             | Self::StereoTransientShaper
             | Self::StereoRmsGate
             | Self::StereoCrossfade
+            | Self::StereoPrecedence
             | Self::Reverb
             | Self::StereoWidth
             | Self::StereoMatrix
@@ -411,6 +414,7 @@ impl ModuleKind {
                 | Self::StereoTransientShaper
                 | Self::StereoRmsGate
                 | Self::StereoCrossfade
+                | Self::StereoPrecedence
                 | Self::StereoPeakRms
                 | Self::Reverb
                 | Self::Spring
@@ -445,6 +449,7 @@ impl ModuleKind {
                 | Self::StereoTransientShaper
                 | Self::StereoRmsGate
                 | Self::StereoCrossfade
+                | Self::StereoPrecedence
                 | Self::Reverb
                 | Self::Spring
                 | Self::StereoCompressor
@@ -473,6 +478,11 @@ impl ModuleKind {
     }
     pub const fn descriptor(self) -> Descriptor {
         match self {
+            Self::StereoPrecedence => Descriptor {
+                name: "Stereo precedence microdelay",
+                inputs: 2,
+                outputs: 2,
+            },
             Self::RandomWalk => Descriptor {
                 name: "Bounded random walk",
                 inputs: 2,

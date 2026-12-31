@@ -2429,3 +2429,12 @@ test('bounded random walk freezes its phase while held and replays after reset',
  assert.equal(dsp.patch_input_frame(1,0),0);assert.deepEqual(read(),first);
  assert.equal(dsp.patch_control_live(ids.get(2),533,.2),1);assert.equal(dsp.patch_control_live(ids.get(2),535,7),0);
 });
+
+test('stereo precedence delay exact signed impulse and mono anchor',async()=>{
+ const {instance}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url))),dsp=instance.exports;
+ const modules=catalog(dsp),code=name=>modules.find(m=>m.name===name).code;assert.equal(code('Stereo precedence microdelay'),145);
+ const patch={nodes:[{id:1,code:code('Stereo audio input')},{id:2,code:145,controls:{536:1,537:1,538:0}},{id:3,code:code('Stereo monitor')}],cables:[{from:1,out:0,to:2,in:0},{from:1,out:1,to:2,in:1},{from:2,out:0,to:3,in:0},{from:2,out:1,to:3,in:1}]};
+ const ids=compilePatch(dsp,patch,48000);dsp.patch_level(.1);for(let i=0;i<8192;i++)dsp.patch_input_frame(0,0);
+ for(let i=0;i<=96;i++){const x=dsp.patch_input_frame(i===0?.25:0,i===0?-.5:0);assert.ok(Math.abs(x-(i===0?.025:0))<1e-7);assert.ok(Math.abs(dsp.patch_right()-(i===48?-.05:0))<1e-7);}
+ assert.equal(dsp.patch_control_live(ids.get(2),538,1),1);for(let i=0;i<240;i++)dsp.patch_input_frame(.25,-.5);assert.ok(Math.abs(dsp.patch_input_frame(.25,-.5)+.0125)<1e-7);assert.equal(dsp.patch_right(),dsp.patch_input_frame(.25,-.5));
+});

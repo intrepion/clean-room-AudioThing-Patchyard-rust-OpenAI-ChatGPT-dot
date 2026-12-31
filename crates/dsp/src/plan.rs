@@ -8,7 +8,8 @@ use crate::control::{
 use crate::convolution::{Convolver, MAX_PLAN_IR_TAPS};
 use crate::delay::{
     CrossFeedbackDelay, Delay, DelayLine, DrivenWaveguide, DuckingStereoDelay, MAX_DELAY_SECONDS,
-    MultiTap, PluckedString, ReverseEcho, STRING_SECONDS, StereoDiffusion, TunedComb,
+    MultiTap, PRECEDENCE_SECONDS, PluckedString, ReverseEcho, STRING_SECONDS, StereoDiffusion,
+    StereoPrecedence, TunedComb,
 };
 use crate::detector::{LevelDetector, StereoPeakRms, SubharmonicDivider, TransientDetector};
 use crate::dynamics::{
@@ -173,6 +174,7 @@ enum State {
     SequentialSwitch(SequentialSwitch),
     AhrEnvelope(AhrEnvelope),
     RandomWalk(RandomWalk),
+    StereoPrecedence(StereoPrecedence),
     Limiter(Limiter),
     MultibandLimiter(Box<MultibandLimiter>),
     NoiseGate(NoiseGate),
@@ -276,6 +278,9 @@ impl RenderPlan {
                 ModuleKind::ReverseEcho => 2 * DelayLine::capacity(sample_rate, MAX_DELAY_SECONDS),
                 ModuleKind::StereoDelay | ModuleKind::DuckingStereoDelay => {
                     2 * DelayLine::capacity(sample_rate, MAX_DELAY_SECONDS)
+                }
+                ModuleKind::StereoPrecedence => {
+                    2 * DelayLine::capacity(sample_rate, PRECEDENCE_SECONDS)
                 }
                 ModuleKind::StereoChorus => 2 * DelayLine::capacity(sample_rate, CHORUS_SECONDS),
                 ModuleKind::Chorus => DelayLine::capacity(sample_rate, CHORUS_SECONDS),
@@ -497,6 +502,9 @@ impl RenderPlan {
                     ModuleKind::RingMod => State::RingMod(RingMod::default()),
                     ModuleKind::DcBlock => State::DcBlock(DcBlock::new(sample_rate)),
                     ModuleKind::Math => State::Math(MathMode::default()),
+                    ModuleKind::StereoPrecedence => {
+                        State::StereoPrecedence(StereoPrecedence::new(sample_rate))
+                    }
                     ModuleKind::RandomWalk => State::RandomWalk(RandomWalk::new(sample_rate)),
                     ModuleKind::AhrEnvelope => State::AhrEnvelope(AhrEnvelope::new(sample_rate)),
                     ModuleKind::SequentialSwitch => {
@@ -1222,6 +1230,20 @@ impl RenderPlan {
         };
         spring.control(parameter, value, false)
     }
+    pub fn set_stereo_precedence_control(
+        &mut self,
+        id: NodeId,
+        parameter: u32,
+        value: f64,
+    ) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        let State::StereoPrecedence(c) = &mut self.steps[i].state else {
+            return false;
+        };
+        c.control(parameter, value, false)
+    }
     pub fn set_random_walk_control(&mut self, id: NodeId, parameter: u32, value: f64) -> bool {
         let Some(&i) = self.index.get(&id) else {
             return false;
@@ -1732,6 +1754,7 @@ impl RenderPlan {
             (State::Oscillator(o), 0) => o.smooth_frequency(value, self.rate),
             (State::Oscillator(o), 1) => o.smooth_width(value, self.rate),
             (State::Oscillator(o), 12) => o.set_morph(value, Some(self.rate)),
+            (State::StereoPrecedence(c), 536..=538) => c.control(parameter, value, true),
             (State::RandomWalk(c), 532..=535) => c.control(parameter, value, true),
             (State::VoltageSelector(c), 521..=522) => c.control(parameter, value, true),
             (State::StereoPeakRms(c), 511..=514) => c.control(parameter, value, true),
@@ -2965,6 +2988,11 @@ impl RenderPlan {
                 }
                 State::Reverb(reverb) => {
                     let [l, r] = reverb.sample([input, inputs[1]]);
+                    self.secondary[index] = r;
+                    l
+                }
+                State::StereoPrecedence(c) => {
+                    let [l, r] = c.sample([input, inputs[1]]);
                     self.secondary[index] = r;
                     l
                 }

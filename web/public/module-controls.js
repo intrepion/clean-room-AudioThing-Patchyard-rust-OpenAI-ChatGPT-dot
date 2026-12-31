@@ -22,6 +22,7 @@ const midiRoute=[{...slider(341,"Input channel bitmask",0,65535,1,65535),integer
 const noteRange=[{...slider(346,"Note range endpoint A",0,127,1,0),integer:true,restart:true},{...slider(347,"Note range endpoint B",0,127,1,127),integer:true,restart:true}];
 const tuningControls=[{...slider(344,"Fractional scale degree offset",-12,12,.01,0),restart:true},{...slider(345,"Equal octave divisions",1,128,1,12),integer:true,restart:true}];
 const panels={
+ "Stereo precedence microdelay":[slider(536,"Signed channel delay",-40,40,.1,12," ms"),slider(537,"Wet mix",0,1,.01,.5),slider(538,"Original mono anchor",0,1,.01,0)],
  "Bounded random walk":[slider(532,"Step rate",.01,50,.01,2," Hz"),slider(533,"Step amount",0,1,.01,.2),slider(534,"Slew time",0,10,.01,.1," s"),{...slider(535,"Seed",0,65535,1,1),restart:true,integer:true}],
  "Attack hold release envelope":[...[slider(526,"Attack",0,30,.001,.01," s"),slider(527,"Minimum hold",0,30,.001,.1," s"),slider(528,"Release",0,30,.001,.2," s"),slider(529,"Curvature",.25,4,.01,1)].map(c=>({...c,restart:true})),{id:530,label:"Hold while gate high",value:1,toggle:true,restart:true},{...slider(531,"Retrigger (0 reset, 1 continue, 2 ignore)",0,2,1,0),restart:true,integer:true}],
  "Clocked sequential switch":[{id:523,label:"Reverse direction",value:0,toggle:true,restart:true},{id:524,label:"Smooth transitions",value:1,toggle:true,restart:true},{...slider(525,"Initial lane (0 A, 1 B, 2 C)",0,2,1,0),restart:true,integer:true}],

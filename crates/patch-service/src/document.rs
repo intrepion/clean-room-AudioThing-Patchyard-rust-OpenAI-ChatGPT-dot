@@ -181,6 +181,8 @@ fn control(kind: ModuleKind, id: u32) -> Option<(f64, f64, bool)> {
         (MidiMono | PolySynth, 344) => Some((-12., 12., false)),
         (MidiMono | PolySynth, 345) => Some((1., 128., false)),
         (MidiMono | PolySynth, 346 | 347) => Some((0., 127., false)),
+        (StereoPrecedence, 536) => Some((-40., 40., true)),
+        (StereoPrecedence, 537 | 538) => Some((0., 1., true)),
         (RandomWalk, 532) => Some((0.01, 50., true)),
         (RandomWalk, 533) => Some((0., 1., true)),
         (RandomWalk, 534) => Some((0., 10., true)),

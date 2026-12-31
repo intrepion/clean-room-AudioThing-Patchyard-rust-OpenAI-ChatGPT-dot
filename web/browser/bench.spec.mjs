@@ -1792,3 +1792,19 @@ test('bounded random walk seed amount and slew roundtrip silently',async({page})
  await page.getByRole('button',{name:'Import patch'}).click();await expect(page.locator('#file-status')).toContainText('Patch imported');
  await expect(page.getByRole('slider',{name:'Bounded random walk seed'})).toHaveValue('42');await expect(page.locator('#status')).toHaveText('Silent');
 });
+
+test('stereo precedence signed delay mix and mono anchor roundtrip silently',async({page})=>{
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Silent');
+ await page.getByRole('searchbox',{name:'Search modules'}).fill('Stereo precedence microdelay');
+ await page.getByRole('button',{name:'Add Stereo precedence microdelay',exact:true}).click();
+ await page.getByRole('slider',{name:'Stereo precedence microdelay signed channel delay'}).fill('-10');
+ await page.getByRole('slider',{name:'Stereo precedence microdelay wet mix'}).fill('.7');
+ await page.getByRole('slider',{name:'Stereo precedence microdelay original mono anchor'}).fill('.3');
+ await page.locator('#patch-file summary').click();const downloaded=page.waitForEvent('download');await page.getByRole('button',{name:'Download patch'}).click();
+ const file=await downloaded,stream=await file.createReadStream();let data='';for await(const c of stream)data+=c.toString();
+ expect(JSON.parse(data).patch.nodes.find(n=>n.code===145).controls).toMatchObject({536:-10,537:.7,538:.3});
+ await page.getByRole('slider',{name:'Stereo precedence microdelay signed channel delay'}).fill('20');
+ await page.getByLabel('Choose patch file').setInputFiles({name:'precedence.json',mimeType:'application/json',buffer:Buffer.from(data)});
+ await page.getByRole('button',{name:'Import patch'}).click();await expect(page.locator('#file-status')).toContainText('Patch imported');
+ await expect(page.getByRole('slider',{name:'Stereo precedence microdelay signed channel delay'})).toHaveValue('-10');await expect(page.locator('#status')).toHaveText('Silent');
+});
