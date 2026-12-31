@@ -9,7 +9,7 @@ use winit::{
     application::ApplicationHandler,
     dpi::{LogicalSize, PhysicalSize},
     event::{ElementState, WindowEvent},
-    event_loop::{ActiveEventLoop, ControlFlow, EventLoop},
+    event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy},
     keyboard::{Key, NamedKey},
     window::{Window, WindowId},
 };
@@ -168,13 +168,29 @@ impl Graphics {
         Ok(())
     }
 }
-#[derive(Default)]
+enum UserEvent {
+    AudioFailed(u64),
+}
 struct App {
     graphics: Option<Graphics>,
     error: Option<String>,
     audio: Option<audio::AudioOutput>,
+    proxy: EventLoopProxy<UserEvent>,
+    audio_generation: u64,
 }
-impl ApplicationHandler for App {
+impl ApplicationHandler<UserEvent> for App {
+    fn user_event(&mut self, _loop_: &ActiveEventLoop, event: UserEvent) {
+        match event {
+            UserEvent::AudioFailed(generation) if generation == self.audio_generation => {
+                self.audio = None;
+                if let Some(g) = self.graphics.as_ref() {
+                    g.window
+                        .set_title("Signalweft • device lost • Space to retry");
+                }
+            }
+            _ => {}
+        }
+    }
     fn resumed(&mut self, loop_: &ActiveEventLoop) {
         if self.graphics.is_some() {
             return;
@@ -221,14 +237,23 @@ impl ApplicationHandler for App {
                     && event.logical_key == Key::Named(NamedKey::Space) =>
             {
                 if self.audio.is_some() {
+                    self.audio_generation = self.audio_generation.wrapping_add(1);
                     self.audio = None;
                     g.window
                         .set_title("Signalweft • audio off • Space to enable");
                 } else {
-                    match audio::AudioOutput::start(&starter_rack()) {
+                    self.audio_generation = self.audio_generation.wrapping_add(1);
+                    let generation = self.audio_generation;
+                    let proxy = self.proxy.clone();
+                    match audio::AudioOutput::start(&starter_rack(), move || {
+                        let _ = proxy.send_event(UserEvent::AudioFailed(generation));
+                    }) {
                         Ok(output) => {
+                            g.window.set_title(&format!(
+                                "Signalweft • {} • Space to stop",
+                                output.description
+                            ));
                             self.audio = Some(output);
-                            g.window.set_title("Signalweft • audio on • Space to stop");
                         }
                         Err(error) => {
                             g.window
@@ -238,6 +263,7 @@ impl ApplicationHandler for App {
                 }
             }
             WindowEvent::Focused(false) => {
+                self.audio_generation = self.audio_generation.wrapping_add(1);
                 self.audio = None;
                 g.window
                     .set_title("Signalweft • audio off • Space to enable");
@@ -359,9 +385,15 @@ fn main() -> Result<()> {
     if std::env::args().any(|arg| arg == "--verify-render") {
         return pollster::block_on(verify_render());
     }
-    let loop_ = EventLoop::new()?;
+    let loop_ = EventLoop::<UserEvent>::with_user_event().build()?;
     loop_.set_control_flow(ControlFlow::Wait);
-    let mut app = App::default();
+    let mut app = App {
+        graphics: None,
+        error: None,
+        audio: None,
+        proxy: loop_.create_proxy(),
+        audio_generation: 0,
+    };
     loop_.run_app(&mut app)?;
     if let Some(error) = app.error {
         Err(error.into())
