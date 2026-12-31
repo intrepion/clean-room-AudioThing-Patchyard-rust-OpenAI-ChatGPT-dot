@@ -24,7 +24,8 @@ enum State {
 #[derive(Debug, Clone)]
 struct Step {
     state: State,
-    sources: Vec<usize>,
+    sources: Vec<(usize, usize)>,
+    amplitude_connected: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -69,9 +70,14 @@ impl RenderPlan {
                 let sources = rack
                     .cables()
                     .filter(|c| c.destination.node == id)
-                    .map(|c| index[&c.source.node])
-                    .collect();
-                Ok(Step { state, sources })
+                    .map(|c| (usize::from(c.destination.index), index[&c.source.node]))
+                    .collect::<Vec<_>>();
+                let amplitude_connected = sources.iter().any(|&(port, _)| port == 1);
+                Ok(Step {
+                    state,
+                    sources,
+                    amplitude_connected,
+                })
             })
             .collect::<Result<Vec<_>, RackError>>()?;
         Ok(Self {
@@ -167,9 +173,20 @@ impl RenderPlan {
     pub fn sample(&mut self) -> f32 {
         let mut output = 0.0;
         for (index, step) in self.steps.iter_mut().enumerate() {
-            let input = step.sources.iter().map(|&i| self.values[i]).sum::<f64>();
+            let mut inputs = [0.0; 2];
+            for &(port, i) in &step.sources {
+                inputs[port] += self.values[i];
+            }
+            let input = inputs[0];
             self.values[index] = match &mut step.state {
-                State::Oscillator(osc) => osc.sample(self.rate, input),
+                State::Oscillator(osc) => {
+                    let amplitude = if step.amplitude_connected {
+                        inputs[1].clamp(0.0, 1.0)
+                    } else {
+                        1.0
+                    };
+                    osc.sample(self.rate, input) * amplitude
+                }
                 State::Constant(value) => *value,
                 State::Noise(noise) => noise.sample(),
                 State::Through => input,
@@ -195,7 +212,7 @@ impl RenderPlan {
                 *memory = step
                     .sources
                     .iter()
-                    .map(|&i| self.values[i])
+                    .map(|&(_, i)| self.values[i])
                     .sum::<f64>()
                     .clamp(-1.0, 1.0)
                     * 0.5;
@@ -385,6 +402,41 @@ mod tests {
         assert!((plan.values[plan.index[&osc]] - (880.0 / 48000.0 * TAU).sin()).abs() < 1e-12);
         assert!(plan.set_constant(cv, 10.0));
         assert!((0..2000).all(|_| plan.sample().is_finite()));
+    }
+
+    #[test]
+    fn amplitude_cv_is_separate_from_pitch_and_unconnected_is_unity() {
+        let mut rack = Rack::default();
+        let osc = rack.add(ModuleKind::Sine).unwrap();
+        let cv = rack.add(ModuleKind::Constant).unwrap();
+        let out = rack.add(ModuleKind::Output).unwrap();
+        connect(&mut rack, osc, out);
+        let dry = rack.clone();
+        rack.connect(Cable {
+            source: Port { node: cv, index: 0 },
+            destination: Port {
+                node: osc,
+                index: 1,
+            },
+        })
+        .unwrap();
+        let mut plan = RenderPlan::compile(&rack, 48000).unwrap();
+        let mut reference = RenderPlan::compile(&dry, 48000).unwrap();
+        plan.set_constant(cv, 0.25);
+        plan.set_monitor(0.2);
+        reference.set_monitor(0.2);
+        for _ in 0..2048 {
+            assert!((plan.sample() - reference.sample() * 0.25).abs() < 1e-7);
+        }
+        plan.set_constant(cv, -2.0);
+        assert!((0..128).all(|_| plan.sample() == 0.0));
+        plan.set_constant(cv, 8.0);
+        for _ in 0..128 {
+            reference.sample();
+        }
+        for _ in 0..128 {
+            assert!((plan.sample() - reference.sample()).abs() < 1e-7);
+        }
     }
 
     #[test]

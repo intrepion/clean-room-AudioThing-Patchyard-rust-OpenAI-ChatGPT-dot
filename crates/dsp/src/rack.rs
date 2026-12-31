@@ -36,22 +36,22 @@ impl ModuleKind {
         match self {
             Self::Sine => Descriptor {
                 name: "Sine oscillator",
-                inputs: 1,
+                inputs: 2,
                 outputs: 1,
             },
             Self::Saw => Descriptor {
                 name: "Saw oscillator",
-                inputs: 1,
+                inputs: 2,
                 outputs: 1,
             },
             Self::Triangle => Descriptor {
                 name: "Triangle oscillator",
-                inputs: 1,
+                inputs: 2,
                 outputs: 1,
             },
             Self::Pulse => Descriptor {
                 name: "Pulse oscillator",
-                inputs: 1,
+                inputs: 2,
                 outputs: 1,
             },
             Self::Noise => Descriptor {
