@@ -187,6 +187,53 @@ pub fn aiff_to_wav(data: &[u8]) -> Result<Vec<u8>, WaveError> {
     }
     Ok(out)
 }
+/// Convert an explicitly exported canonical stereo PCM16/24 WAV to AIFF.
+/// The strict canonical layout avoids guessing ancillary chunk semantics.
+pub fn canonical_wav_to_aiff(wav: &[u8]) -> Result<Vec<u8>, WaveError> {
+    let b = SampleBuffer::from_wav(wav)?;
+    if wav.len() < 44
+        || &wav[12..16] != b"fmt "
+        || u32_at(wav, 16) != Some(16)
+        || u16_at(wav, 20) != Some(1)
+        || u16_at(wav, 22) != Some(2)
+        || &wav[36..40] != b"data"
+    {
+        return Err(WaveError::Format);
+    }
+    let bits = u16_at(wav, 34).ok_or(WaveError::Format)?;
+    if !matches!(bits, 16 | 24) {
+        return Err(WaveError::Format);
+    }
+    let audio = &wav[44..];
+    let size = audio.len() as u32;
+    if u32_at(wav, 40) != Some(size) || audio.len() != b.frames() * usize::from(bits / 4) {
+        return Err(WaveError::Format);
+    }
+    let len = 54 + audio.len();
+    if len > MAX_WAV_BYTES {
+        return Err(WaveError::Size);
+    }
+    let rate = b.rate();
+    let exponent = 31 - rate.leading_zeros();
+    let mantissa = u64::from(rate) << (63 - exponent);
+    let mut out = Vec::with_capacity(len);
+    out.extend(b"FORM");
+    out.extend((len as u32 - 8).to_be_bytes());
+    out.extend(b"AIFFCOMM");
+    out.extend(18u32.to_be_bytes());
+    out.extend(2u16.to_be_bytes());
+    out.extend((b.frames() as u32).to_be_bytes());
+    out.extend(bits.to_be_bytes());
+    out.extend((16383u16 + exponent as u16).to_be_bytes());
+    out.extend(mantissa.to_be_bytes());
+    out.extend(b"SSND");
+    out.extend((size + 8).to_be_bytes());
+    out.extend([0u8; 8]);
+    for sample in audio.chunks_exact(usize::from(bits / 8)) {
+        out.extend(sample.iter().rev().copied());
+    }
+    Ok(out)
+}
 impl SampleBuffer {
     pub fn from_wav(data: &[u8]) -> Result<Self, WaveError> {
         if data.len() > MAX_WAV_BYTES || data.len() < 12 {
@@ -2920,5 +2967,37 @@ mod sample_float_export_tests {
                 .edited_wav_precision([0, MAX_SAMPLE_FRAMES], false, [0, 0], false, 0, 32)
                 .is_none()
         );
+    }
+}
+
+#[cfg(test)]
+mod aiff_export_tests {
+    use super::*;
+    #[test]
+    fn canonical_stereo_pcm_roundtrips_exact_bytes_through_aiff() {
+        for rate in [8000, 44100, 48000, 96000, 192000] {
+            let b = SampleBuffer {
+                rate,
+                frames: vec![[-1., 0.5], [1. / 8388608., -1. / 8388608.]].into(),
+            };
+            for bits in [16, 24] {
+                let wav = b
+                    .edited_wav_precision([0, 2], false, [0, 0], false, 0, bits)
+                    .unwrap();
+                let aiff = canonical_wav_to_aiff(&wav).unwrap();
+                assert_eq!(be_u16(&aiff, 20), Some(2));
+                assert_eq!(be_u16(&aiff, 26), Some(bits));
+                assert_eq!(aiff_rate(&aiff[28..38]), Some(rate));
+                assert_eq!(be_u32(&aiff, 22), Some(2));
+                assert_eq!(aiff_to_wav(&aiff).unwrap(), wav);
+            }
+            assert!(
+                canonical_wav_to_aiff(
+                    &b.edited_wav_precision([0, 2], false, [0, 0], false, 0, 32)
+                        .unwrap()
+                )
+                .is_err()
+            );
+        }
     }
 }

@@ -341,7 +341,7 @@ The first 128 milestones remain an internal checkpoint. Use documented capabilit
 - [x] v0.328.0 — sampled granular cloud with fixed-size voice pool and seeded position variation
 - [x] v0.329.0 — explicit PCM24 edited-copy export with exact signed quantization and source retention
 - [x] v0.330.0 — explicit float32 edited-copy export with finite and bounded format validation
-- [ ] v0.331.0 — local AIFF stereo export with exact endian and extended-rate fields
+- [x] v0.331.0 — local AIFF stereo export with exact endian and extended-rate fields
 - [ ] v0.332.0 — bounded authored sample region marker labels and explicit portable preservation
 - [ ] v0.333.0 — transient-derived sample marker suggestions from deterministic numerical onset detection
 - [ ] v0.334.0 — responsive zoomable sample waveform with frame-accurate marker navigation

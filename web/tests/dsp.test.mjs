@@ -2798,3 +2798,14 @@ test('edited float32 copy retains tiny normalized source values with an exact fa
  assert.equal(out.length,66);assert.equal(o.getUint16(20,true),3);assert.equal(o.getUint32(46,true),1);assert.equal(o.getFloat32(58,true),v.getFloat32(44,true));assert.equal(o.getFloat32(62,true),v.getFloat32(48,true));
  assert.deepEqual(openSamplePreview(module,out).preview(0,1).channels,sample.preview(0,1).channels);
 });
+
+test('explicit edited AIFF export roundtrips canonical WAV precision and source unchanged',async()=>{
+ const module=await WebAssembly.compile(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url))),{openSamplePreview,convertAiff}=await import('../public/sample-file.js'),{wavHeader}=await import('../public/bounce.js');
+ const bytes=wavHeader(2,44100),view=new DataView(bytes.buffer);view.setInt16(44,8192,true);view.setInt16(46,-8192,true);view.setInt16(48,16384,true);view.setInt16(50,-16384,true);
+ const original=bytes.slice(),preview=openSamplePreview(module,bytes);
+ for(const bits of [16,24]){
+  const wav=preview.edit(0,2,false,0,0,true,0,false,0,44100,bits),aiff=preview.exportAiff(0,2,false,0,0,true,0,false,0,44100,bits);
+  assert.equal(aiff.length,wav.length+10);assert.deepEqual(convertAiff(module,aiff).bytes,wav);
+ }
+ assert.deepEqual(bytes,original);assert.throws(()=>preview.exportAiff(0,2,false,0,0,false,0,false,0,44100,32),/supports/);
+});

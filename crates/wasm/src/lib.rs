@@ -662,6 +662,18 @@ pub extern "C" fn sample_preview_precision_edit(
     })
 }
 #[unsafe(no_mangle)]
+pub extern "C" fn sample_preview_aiff_export() -> usize {
+    PATCH.with(|p| {
+        let mut p = p.borrow_mut();
+        let wav = std::mem::take(&mut p.preview_output);
+        let Ok(aiff) = signalweft_dsp::sample::canonical_wav_to_aiff(&wav) else {
+            return 0;
+        };
+        p.preview_output = aiff;
+        p.preview_output.as_ptr() as usize
+    })
+}
+#[unsafe(no_mangle)]
 pub extern "C" fn sample_preview_edit_len() -> usize {
     PATCH.with(|p| p.borrow().preview_output.len())
 }

@@ -8,6 +8,7 @@ import os
 
 root=Path(__file__).resolve().parent.parent/"crates/dsp"
 mutants=[
+ ('sample.rs', 'for sample in audio.chunks_exact(usize::from(bits / 8)) {\n        out.extend(sample.iter().rev().copied());', 'for sample in audio.chunks_exact(usize::from(bits / 8)) {\n        out.extend(sample.iter().copied());', 'AIFF edited copy endian conversion'),
  ('sample.rs', 'out.extend((frames.len() as u32).to_le_bytes());', 'out.extend((frames.len() as u32 + 1).to_le_bytes());', 'edited float WAV fact frame count'),
  ('sample.rs', 'f64::from(x * fade) * gain * 8388608.', 'f64::from(x * fade) * gain * 32768.', 'edited PCM24 exact quantization scale'),
  ('sample.rs', 'let window = 1. - (2. * f64::from(g.age) / f64::from(g.length - 1) - 1.).abs();', 'let window = 1. - (2. * f64::from(g.age) / f64::from(g.length) - 1.).abs();', 'sample cloud exact triangular endpoint'),
@@ -26,7 +27,7 @@ mutants=[
  ('sample.rs', 'end - 1 - index', 'start + index', 'sample selected range reverse order'),
  ('sample.rs', 'i as f32 / (fade_in - 1) as f32', 'i as f32 / fade_in as f32', 'sample fade exact boundary'),
  ('sample.rs', 'be_u32(chunk, 4) != Some(0)', 'be_u32(chunk, 4).is_none()', 'AIFF unsupported sound block mode'),
- ('sample.rs', 'out.extend(sample.iter().rev().copied());', 'out.extend(sample.iter().copied());', 'AIFF signed endian conversion'),
+ ('sample.rs', '\n    for sample in audio.chunks_exact(sample_bytes) {\n        out.extend(sample.iter().rev().copied());', '\n    for sample in audio.chunks_exact(sample_bytes) {\n        out.extend(sample.iter().copied());', 'AIFF signed endian conversion'),
  ('sample.rs', 'u16_at(chunk, 18) != Some(bits)', 'u16_at(chunk, 18).is_none()', 'extensible WAV valid bits equality'),
  ('sample.rs', '(-1. ..=1.).contains(&value)', '(-2. ..=2.).contains(&value)', 'normalized float32 WAV bounds'),
  ('sample.rs', 'Self::Pcm8 => (f32::from(bytes[0]) - 128.) / 128.,', 'Self::Pcm8 => (f32::from(bytes[0]) - 127.) / 128.,', 'unsigned PCM8 midpoint'),

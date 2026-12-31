@@ -80,6 +80,12 @@ export function openSamplePreview(module,bytes){
   const ptr=dsp.sample_preview_precision_edit(start,end,Number(Boolean(normalize))+(reverse?2:0)+4*channelMode+(prepared?20:0),fadeIn,fadeOut,bits),length=dsp.sample_preview_edit_len();
   if(!ptr||length!==(bits===32?58:44)+(end-start)*(bits/4)||length>MAX_WAV_BYTES)throw Error('Sample edit failed');
   return new Uint8Array(dsp.memory.buffer,ptr,length).slice();
+ },exportAiff(start,end,normalize=false,fadeIn=0,fadeOut=0,reverse=false,channelMode=0,removeDc=false,seam=0,targetRate=rate,bits=16){
+  if(![16,24].includes(bits))throw Error("AIFF export supports PCM16 or PCM24.");
+  const wav=this.edit(start,end,normalize,fadeIn,fadeOut,reverse,channelMode,removeDc,seam,targetRate,bits);
+  const ptr=dsp.sample_preview_aiff_export(),length=dsp.sample_preview_edit_len();
+  if(!ptr||length!==wav.length+10||length>MAX_WAV_BYTES)throw Error("AIFF export failed");
+  return new Uint8Array(dsp.memory.buffer,ptr,length).slice();
  }};
 }
 
