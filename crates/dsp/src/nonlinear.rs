@@ -551,3 +551,120 @@ mod tape_tests {
         assert_eq!(a.sample(f64::NAN), 0.0);
     }
 }
+
+/// Independently designed amplifier-style circuit abstraction, not a model
+/// of a named amplifier: input highpass, nonlinear drive, three-band tone
+/// recombination, level, and parallel mix.
+#[derive(Debug, Clone)]
+pub(crate) struct Amp {
+    rate: f64,
+    pre: crate::filter::Crossover,
+    low: crate::filter::Crossover,
+    high: crate::filter::Crossover,
+    controls: [crate::ramp::Ramp; 6],
+}
+impl Amp {
+    pub(crate) fn new(rate: f64) -> Self {
+        use crate::{filter::Crossover, ramp::Ramp};
+        Self {
+            rate,
+            pre: Crossover::new(rate, 45.0),
+            low: Crossover::new(rate, 300.0),
+            high: Crossover::new(rate, 2400.0),
+            controls: [
+                Ramp::new(2.0),
+                Ramp::new(1.0),
+                Ramp::new(1.0),
+                Ramp::new(1.0),
+                Ramp::new(1.0),
+                Ramp::new(1.0),
+            ],
+        }
+    }
+    pub(crate) fn control(&mut self, id: u32, value: f64, live: bool) -> bool {
+        let valid = match id {
+            105 => (0.1..=20.0).contains(&value),
+            106..=109 => (0.0..=2.0).contains(&value),
+            110 => (0.0..=1.0).contains(&value),
+            _ => false,
+        };
+        if !valid {
+            return false;
+        }
+        let ramp = &mut self.controls[(id - 105) as usize];
+        if live {
+            ramp.target(value, self.rate);
+        } else {
+            ramp.set_now(value);
+        }
+        true
+    }
+    pub(crate) fn sample(&mut self, input: f64) -> f64 {
+        let dry = if input.is_finite() {
+            input.clamp(-16.0, 16.0)
+        } else {
+            0.0
+        };
+        let [drive, bass, mid, treble, level, mix] = self.controls.each_mut().map(|r| r.tick());
+        let [_, pre] = self.pre.sample(dry, 0.0);
+        let wet = (pre * drive).tanh();
+        let [l, remainder] = self.low.sample(wet, 0.0);
+        let [m, h] = self.high.sample(remainder, 0.0);
+        let shaped = (l * bass + m * mid + h * treble) * level;
+        (dry * (1.0 - mix) + shaped * mix).clamp(-16.0, 16.0)
+    }
+}
+#[cfg(test)]
+mod amp_tests {
+    use super::*;
+    #[test]
+    fn amp_neutral_tone_reconstructs_driven_highpass_and_tone_weights_match_reference() {
+        let rate = 48000.0;
+        let mut amp = Amp::new(rate);
+        let mut pre = crate::filter::Crossover::new(rate, 45.0);
+        for i in 0..4800 {
+            let x = 0.7 * (f64::from(i) * 0.07).sin();
+            let [_, h] = pre.sample(x, 0.0);
+            assert!((amp.sample(x) - (2.0 * h).tanh()).abs() < 1e-12);
+        }
+        let mut amp = Amp::new(rate);
+        let mut pre = crate::filter::Crossover::new(rate, 45.0);
+        let mut low = crate::filter::Crossover::new(rate, 300.0);
+        let mut high = crate::filter::Crossover::new(rate, 2400.0);
+        for (id, v) in [
+            (105, 4.0),
+            (106, 0.5),
+            (107, 1.3),
+            (108, 0.2),
+            (109, 0.7),
+            (110, 0.6),
+        ] {
+            assert!(amp.control(id, v, false));
+        }
+        for i in 0..4800 {
+            let x = 0.7 * (f64::from(i) * 0.07).sin();
+            let [_, p] = pre.sample(x, 0.0);
+            let [l, rest] = low.sample((4.0 * p).tanh(), 0.0);
+            let [m, h] = high.sample(rest, 0.0);
+            assert!(
+                (amp.sample(x) - (0.4 * x + 0.6 * 0.7 * (0.5 * l + 1.3 * m + 0.2 * h))).abs()
+                    < 1e-12
+            );
+        }
+        for (id, bad) in [
+            (105, 0.0),
+            (106, 2.1),
+            (107, -0.1),
+            (109, f64::NAN),
+            (110, 1.1),
+            (111, 0.0),
+        ] {
+            assert!(!amp.control(id, bad, false));
+        }
+        assert!(amp.control(110, 0.0, true));
+        for _ in 0..240 {
+            amp.sample(0.25);
+        }
+        assert_eq!(amp.sample(0.125), 0.125);
+    }
+}

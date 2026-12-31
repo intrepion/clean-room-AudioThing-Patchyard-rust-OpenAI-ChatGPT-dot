@@ -101,6 +101,7 @@ pub enum ModuleKind {
     TransientShaper,
     DiodeShaper,
     Tape,
+    Amp,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -198,6 +199,7 @@ impl ModuleKind {
         Self::TransientShaper,
         Self::DiodeShaper,
         Self::Tape,
+        Self::Amp,
     ];
     /// Only true left/right audio pairs qualify; pitch/gate and M/S sockets do not.
     pub const fn stereo_inputs(self) -> bool {
@@ -229,6 +231,11 @@ impl ModuleKind {
     }
     pub const fn descriptor(self) -> Descriptor {
         match self {
+            Self::Amp => Descriptor {
+                name: "Amplifier tone stack",
+                inputs: 1,
+                outputs: 1,
+            },
             Self::Tape => Descriptor {
                 name: "Tape coloration",
                 inputs: 1,

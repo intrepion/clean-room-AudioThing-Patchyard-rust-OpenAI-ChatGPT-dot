@@ -1010,3 +1010,18 @@ test('tape coloration matches biased dc transfer and supports a live dry ramp',a
  for(let i=0;i<240;i++)dsp.patch_input_frame(.5,0);
  assert.ok(Math.abs(dsp.patch_input_frame(.5,0)-.05)<1e-7);
 });
+
+test('amp tone controls can mute bands independently and dry mix remains transparent',async()=>{
+ const {instance}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url)));
+ const dsp=instance.exports,modules=catalog(dsp),code=name=>modules.find(m=>m.name===name).code;
+ assert.equal(code('Amplifier tone stack'),86);
+ const model={nodes:[{id:1,code:code('Stereo audio input')},{id:2,code:86,controls:{105:4,106:0,107:0,108:0,109:1,110:1}},{id:3,code:code('Stereo monitor')}],cables:[{from:1,out:0,to:2,in:0},{from:2,out:0,to:3,in:0}]};
+ const ids=compilePatch(dsp,model,48000);dsp.patch_level(.1);
+ for(let i=0;i<8192;i++)assert.equal(dsp.patch_input_frame(.5*Math.sin(i*.1),0),0);
+ assert.equal(dsp.patch_control_live(ids.get(2),108,1),1);
+ let peak=0;for(let i=0;i<2048;i++)peak=Math.max(peak,Math.abs(dsp.patch_input_frame(.5*Math.sin(i*.5),0)));
+ assert.ok(peak>.01);
+ assert.equal(dsp.patch_control_live(ids.get(2),110,0),1);
+ for(let i=0;i<240;i++)dsp.patch_input_frame(.25,0);
+ assert.ok(Math.abs(dsp.patch_input_frame(.25,0)-.025)<1e-7);
+});

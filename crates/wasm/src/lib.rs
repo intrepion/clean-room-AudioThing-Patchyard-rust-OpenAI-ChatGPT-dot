@@ -284,6 +284,7 @@ pub extern "C" fn patch_control(id: u32, parameter: u32, value: f64) -> u32 {
             84..=94 => plan.set_multiband_control(id, parameter, value),
             95..=97 => plan.set_transient_shaper(id, parameter, value),
             100..=104 => plan.set_tape_control(id, parameter, value),
+            105..=110 => plan.set_amp_control(id, parameter, value),
             _ => false,
         })
     })

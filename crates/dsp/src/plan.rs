@@ -16,7 +16,7 @@ use crate::midi::{MidiEvent, MidiMono, MpeZone, NoteId, PolySynth, VoiceModulati
 use crate::mixer::Mixer;
 use crate::modulation::{CHORUS_SECONDS, Chorus, FLANGER_SECONDS, Flanger, Phaser, RingMod};
 use crate::noise::{Noise, PinkNoise, RandomTrigger, RandomVoltage};
-use crate::nonlinear::{Crusher, ShapeMode, Shaper, Tape};
+use crate::nonlinear::{Amp, Crusher, ShapeMode, Shaper, Tape};
 use crate::oscillator::{Oscillator, Waveform};
 use crate::probe::{Impulse, Sweep};
 use crate::rack::{Cable, ModuleKind, NodeId, Rack, RackError};
@@ -92,6 +92,7 @@ enum State {
     Phaser(Phaser),
     Shaper(Shaper),
     Tape(Tape),
+    Amp(Box<Amp>),
     Crusher(Crusher),
     RingMod(RingMod),
     DcBlock(DcBlock),
@@ -276,6 +277,7 @@ impl RenderPlan {
                     ModuleKind::Chorus => State::Chorus(Chorus::new(sample_rate)),
                     ModuleKind::Flanger => State::Flanger(Flanger::new(sample_rate)),
                     ModuleKind::Phaser => State::Phaser(Phaser::new(sample_rate)),
+                    ModuleKind::Amp => State::Amp(Box::new(Amp::new(f64::from(sample_rate)))),
                     ModuleKind::Tape => State::Tape(Tape::new(f64::from(sample_rate))),
                     ModuleKind::DiodeShaper => State::Shaper(Shaper::new(ShapeMode::Diode(0.5))),
                     ModuleKind::Waveshape => State::Shaper(Shaper::new(ShapeMode::Soft)),
@@ -651,6 +653,16 @@ impl RenderPlan {
         tape.control(parameter, value, false)
     }
 
+    pub fn set_amp_control(&mut self, id: NodeId, parameter: u32, value: f64) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        let State::Amp(amp) = &mut self.steps[i].state else {
+            return false;
+        };
+        amp.control(parameter, value, false)
+    }
+
     /// Live automation ramps continuous controls for 5 ms. Initial patch setup can
     /// still use the immediate setters. Gain and mute already smooth the output.
     pub fn smooth_control(&mut self, id: NodeId, parameter: u32, value: f64) -> bool {
@@ -695,6 +707,7 @@ impl RenderPlan {
             (State::Multiband(dynamics), 84 | 85 | 92) => dynamics.control(parameter, value, true),
             (State::TransientShaper(shaper), 95..=97) => shaper.control(parameter, value, true),
             (State::Tape(tape), 100..=104) => tape.control(parameter, value, true),
+            (State::Amp(amp), 105..=110) => amp.control(parameter, value, true),
             (State::Constant(r), 4) if (-10.0..=10.0).contains(&value) => {
                 r.target(value, self.rate);
                 true
@@ -1566,6 +1579,7 @@ impl RenderPlan {
                 State::Phaser(phaser) => phaser.sample(input),
                 State::Shaper(shaper) => shaper.sample(input),
                 State::Tape(tape) => tape.sample(input),
+                State::Amp(amp) => amp.sample(input),
                 State::Crusher(crusher) => crusher.sample(input),
                 State::RingMod(ring) => ring.sample(input, inputs[1]),
                 State::DcBlock(f) => f.sample(input),
