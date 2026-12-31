@@ -147,6 +147,26 @@ impl Editor {
         self.output_cursor = 0;
         self.status = self.focus_description();
     }
+    /// Stopped-only declared buffering at a reference rate, not device latency.
+    pub fn inspect_buffering(&mut self, rate: u32) {
+        use signalweft_dsp::plan::DeclaredPathLatency::{Disconnected, Known, Unknown};
+        let Some(id) = self.selected else {
+            self.status = "SELECT A MODULE TO INSPECT".into();
+            return;
+        };
+        let Ok(plan) = RenderPlan::compile(&self.rack, rate) else {
+            self.status = "BUFFERING UNAVAILABLE".into();
+            return;
+        };
+        self.status = match plan.declared_path_latency(id) {
+            Some(Known { earliest, latest }) => {
+                format!("DECLARED {earliest}-{latest} FRAMES AT {rate} HZ")
+            }
+            Some(Unknown) => "DECLARED BUFFERING UNKNOWN".into(),
+            Some(Disconnected) => "NO CONNECTED AUDIO PATH".into(),
+            None => "BUFFERING UNAVAILABLE".into(),
+        };
+    }
     pub fn focus_description(&self) -> String {
         let Some(id) = self.selected else {
             return "No module selected".into();
@@ -476,7 +496,7 @@ impl Mesh {
         self.text(
             18.,
             47.,
-            "SPACE AUDIO   M MIDI   P PORT   N INPUT   V LISTEN   B BUFFER   ESC CLOSE",
+            "SPACE AUDIO   M MIDI   P PORT   N INPUT   V LISTEN   B BUFFER   K PATH   ESC CLOSE",
             1.5,
             TEXT,
         );
@@ -892,5 +912,58 @@ mod keyboard_socket_tests {
         e.cancel_pending();
         assert!(e.pending.is_none());
         assert!(e.port(dest, 2, false).is_none());
+    }
+}
+
+#[cfg(test)]
+mod buffering_tests {
+    use super::*;
+    #[test]
+    fn stopped_native_inspector_uses_shared_known_disconnected_and_unknown_path_rules() {
+        let mut e = Editor::default();
+        e.inspect_buffering(48000);
+        assert_eq!(e.status, "SELECT A MODULE TO INSPECT");
+        let sink = e
+            .rack
+            .nodes()
+            .find(|(_, kind)| *kind == ModuleKind::StereoOutput)
+            .unwrap()
+            .0;
+        e.selected = Some(sink);
+        e.inspect_buffering(48000);
+        assert_eq!(e.status, "DECLARED 0-0 FRAMES AT 48000 HZ");
+        e.inspect_buffering(0);
+        assert_eq!(e.status, "BUFFERING UNAVAILABLE");
+        let band = e.rack.add(ModuleKind::StereoSpectralBand).unwrap();
+        e.selected = Some(band);
+        e.inspect_buffering(48000);
+        assert_eq!(e.status, "NO CONNECTED AUDIO PATH");
+        let source = e
+            .rack
+            .nodes()
+            .find(|(_, kind)| *kind == ModuleKind::Sine)
+            .unwrap()
+            .0;
+        e.rack
+            .connect(Cable {
+                source: Port {
+                    node: source,
+                    index: 0,
+                },
+                destination: Port {
+                    node: band,
+                    index: 0,
+                },
+            })
+            .unwrap();
+        e.inspect_buffering(48000);
+        assert_eq!(e.status, "DECLARED 1024-1024 FRAMES AT 48000 HZ");
+        let delay = e.rack.add(ModuleKind::Delay).unwrap();
+        e.selected = Some(delay);
+        e.inspect_buffering(48000);
+        assert_eq!(e.status, "DECLARED BUFFERING UNKNOWN");
+        e.selected = NodeId::from_raw(u32::MAX);
+        e.inspect_buffering(48000);
+        assert_eq!(e.status, "BUFFERING UNAVAILABLE");
     }
 }

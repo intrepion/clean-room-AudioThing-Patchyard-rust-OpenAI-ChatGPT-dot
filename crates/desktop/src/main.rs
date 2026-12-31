@@ -598,6 +598,16 @@ impl ApplicationHandler<UserEvent> for App {
                         }
                         false
                     }
+                    Key::Character(ref key)
+                        if !event.repeat && key.as_str().eq_ignore_ascii_case("k") =>
+                    {
+                        if self.audio.is_some() {
+                            self.editor.status = "STOP AUDIO TO INSPECT PATH".into();
+                        } else {
+                            self.editor.inspect_buffering(48000);
+                        }
+                        false
+                    }
                     Key::Character(ref key) if key.as_str().eq_ignore_ascii_case("x") => {
                         self.editor.cancel_pending();
                         false

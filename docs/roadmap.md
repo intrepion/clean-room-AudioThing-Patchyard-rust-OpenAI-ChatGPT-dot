@@ -384,7 +384,7 @@ The first 128 milestones remain an internal checkpoint. Use documented capabilit
 - [x] v0.370.0 — explicit aggregate-only latency comparison report with stale invalidation
 - [x] v0.371.0 — shared batched buffering snapshot and measured diagnostic performance
 - [x] v0.372.0 — browser WASM snapshot integration and exact individual-query parity
-- [ ] v0.373.0 — native stopped-only selected-module buffering inspector
+- [x] v0.373.0 — native stopped-only selected-module buffering inspector
 - [ ] v0.374.0 — native reference-rate cycle with exact limiter rounding
 - [ ] v0.375.0 — shared mobile buffering query ABI with distinct status values
 - [ ] v0.376.0 — Swift typed buffering ABI and authored identity mapping

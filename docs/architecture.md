@@ -455,3 +455,5 @@ The fixed 2,048-sample spectrum supports periodic Hann, rectangular, Hamming, an
 - A shared batched declared-latency snapshot computes the same conservative ranges in one pass through execution order and returns entries sorted by stable node ID. Explicit single-node queries retain their early stop. The full-capacity diagnostic benchmark compares repeated queries with the batched snapshot without audio rendering.
 
 - The browser inspector, comparison, and fresh route-application check use one bounded shared-Rust latency snapshot per compiled graph, copying at most 256 ID/range pairs immediately from WASM. Existing single-node queries remain available. A fresh snapshot reflects changed alignment controls and never mutates a previously copied report.
+
+- The dependency-light native rack editor exposes the same conservative Rust path diagnostic on K while stopped at its explicit 48 kHz reference rate. It distinguishes unknown and disconnected paths in the native rendered status bar and title, does not open audio devices or edit the graph, and has synthetic native tests for all status classes.
