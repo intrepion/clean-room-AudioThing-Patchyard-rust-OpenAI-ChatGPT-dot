@@ -31,6 +31,8 @@ cargo audit
     cd web
     npm run build
     npm test
+    npm run test:editor-coverage
+    npm run test:editor-mutations
     npx playwright test
     export SIGNALWEFT_BASE=/clean-room-AudioThing-Patchyard-rust-OpenAI-ChatGPT-dot/
     npm run build

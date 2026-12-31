@@ -1,12 +1,13 @@
 {
   "name": "signalweft-web",
-  "version": "0.252.0",
+  "version": "0.253.0",
   "private": true,
   "type": "module",
   "scripts": {
     "build": "cargo build --manifest-path ../Cargo.toml --locked --release --target wasm32-unknown-unknown -p signalweft-wasm && node prepare-wasm.mjs && astro build && node build-offline.mjs",
     "test": "node --test tests/*.test.mjs",
-    "test:editor-coverage": "node editor-coverage.mjs"
+    "test:editor-coverage": "node editor-coverage.mjs",
+    "test:editor-mutations": "node editor-mutations.mjs"
   },
   "dependencies": {
     "astro": "7.5.5"

@@ -1931,3 +1931,30 @@ test('deterministic generated patch and preset corruptions reject without alteri
   }
  }
 });
+
+test('draft limits, malformed revisions, quota errors, and exhausted revisions fail without overwriting pairs',async()=>{
+ const {instance}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url))),dsp=instance.exports,modules=catalog(dsp);
+ const validate=p=>compilePatch(dsp,p,48000),model=newRack(modules);model.macros=newMacros();model.automation=[];
+ const metadata={name:'Draft bounds',tags:[]},file=encodePatch(model,metadata),map=new Map(),storage={getItem:k=>map.get(k)??null,setItem:(k,v)=>map.set(k,v)};
+ for(const raw of [' '.repeat(1024*1024+1),JSON.stringify({version:2,revision:1,file}),JSON.stringify({version:1,revision:0,file}),JSON.stringify({version:1,revision:1.5,file}),JSON.stringify({version:1,revision:1,file:42})]){
+  map.set(DRAFT_KEYS[0],raw);const state=readDrafts(storage,modules,validate);assert.deepEqual(state.invalid,[0]);assert.equal(state.current,null);
+  assert.throws(()=>writeDraft(storage,state,model,metadata),/preserved/);assert.equal(map.get(DRAFT_KEYS[0]),raw);
+ }
+ const maximal=JSON.stringify({version:1,revision:Number.MAX_SAFE_INTEGER,file});map.set(DRAFT_KEYS[0],maximal);
+ const exhausted=readDrafts(storage,modules,validate);model.nodes[0].hz=331;
+ assert.throws(()=>writeDraft(storage,exhausted,model,metadata),/revision limit/);assert.equal(map.get(DRAFT_KEYS[0]),maximal);
+ map.set(DRAFT_KEYS[0],JSON.stringify({version:1,revision:1,file}));
+ const state=readDrafts(storage,modules,validate);
+ assert.throws(()=>writeDraft({...storage,setItem(){throw Error('quota');}},state,model,metadata),/quota/);
+ assert.throws(()=>writeDraft(storage,{...state,rawSlots:null},model,metadata),/another tab/);
+});
+test('transfer size and shape limits reject nulls, missing fields, and invalid review identity',async()=>{
+ const {instance}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url))),dsp=instance.exports,modules=catalog(dsp);
+ const validate=p=>compilePatch(dsp,p,48000),model=newRack(modules);model.macros=newMacros();model.automation=[];
+ const file=encodePatch(model,{name:'Transfer bounds',tags:[]}),t={schema:'signalweft.patch-transfer',version:1,sourceId:'source',sourceRevision:'1',documentJson:file};
+ const {inspectTransfer,prepareReview,reviewedPatch,MAX_TRANSFER_BYTES}=await import('../public/transfer-review.js');
+ for(const raw of [null,' '.repeat(MAX_TRANSFER_BYTES+1),'é'.repeat(MAX_TRANSFER_BYTES/2+1),'null','[]',JSON.stringify({...t,sourceId:1}),JSON.stringify({...t,sourceRevision:1}),JSON.stringify({...t,documentJson:null}),JSON.stringify({...t,schema:'other'}),JSON.stringify({...t,other:'field',sourceId:undefined})])assert.throws(()=>inspectTransfer(raw,modules,validate));
+ const local={document:file,drafts:[null,null],attachmentGeneration:0},review=prepareReview(JSON.stringify(t),local,modules,validate);
+ assert.throws(()=>reviewedPatch(null,local,modules,validate),/changed/);
+ assert.throws(()=>reviewedPatch(review,{...local,drafts:[null]},modules,validate),/changed/);
+});

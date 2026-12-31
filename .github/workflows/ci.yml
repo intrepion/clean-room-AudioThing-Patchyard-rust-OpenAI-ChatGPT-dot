@@ -60,5 +60,6 @@ jobs:
       - run: npm run build
       - run: npm test
       - run: npm run test:editor-coverage
+      - run: npm run test:editor-mutations
       - run: npx playwright install --with-deps chromium
       - run: npx playwright test

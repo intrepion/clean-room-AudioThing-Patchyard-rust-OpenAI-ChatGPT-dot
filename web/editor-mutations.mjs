@@ -1,0 +1,30 @@
+// Focused defensive semantic mutations in isolated copies of first-party code.
+// A test failure, not a syntax/import failure, is required to kill a mutant.
+import {cpSync,mkdtempSync,readFileSync,rmSync,writeFileSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {spawnSync} from 'node:child_process';
+const dir=mkdtempSync(join(tmpdir(),'signalweft-editor-mutants-'));
+const cases=[
+ ['strict-json.js','if(keys.has(key))throw Error','if(false)throw Error','strict JSON scanner','duplicate keys'],
+ ['draft.js','rawSlots.some((raw,i)=>raw!==state.rawSlots[i])','false','stale separate draft writers','stale draft protection'],
+ ['transfer-review.js','local.attachmentGeneration!==review.attachmentGeneration','false','portable transfer review rejects','attachment identity'],
+ ['transfer-review.js','BigInt(t.sourceRevision)>9223372036854775807n','false','portable transfer review rejects','revision bound'],
+ ['preset-library.js','if(incoming.has(name))throw Error','if(false)throw Error','portable preset bundles preserve','duplicate preset names'],
+];
+try{
+ for(const item of ['public','src/lib','tests'])cpSync(item,join(dir,item),{recursive:true});
+ writeFileSync(join(dir,'package.json'),'{"type":"module"}');
+ const run=pattern=>spawnSync(process.execPath,['--test','--test-name-pattern='+pattern,'tests/dsp.test.mjs'],{cwd:dir,encoding:'utf8',timeout:20000});
+ for(const [name,anchor,replacement,pattern,label] of cases){
+  const path=join(dir,'public',name),source=readFileSync(path,'utf8');
+  if(source.split(anchor).length!==2)throw Error('Mutation anchor not unique: '+label);
+  const baseline=run(pattern);
+  if(baseline.status!==0||!baseline.stdout.includes('ℹ pass 1'))throw Error('Invalid baseline: '+label+'\n'+baseline.stdout+'\n'+baseline.stderr);
+  writeFileSync(path,source.replace(anchor,replacement));
+  const result=run(pattern);writeFileSync(path,source);
+  if(result.status!==1||!result.stdout.includes('AssertionError')||!result.stdout.includes('ℹ fail 1'))throw Error('Mutation survived or failed for unrelated reason: '+label+'\n'+result.stdout+'\n'+result.stderr);
+  console.log('KILLED '+label);
+ }
+ console.log('Killed '+cases.length+'/'+cases.length+' focused editor semantic mutants');
+}finally{rmSync(dir,{recursive:true,force:true});}
