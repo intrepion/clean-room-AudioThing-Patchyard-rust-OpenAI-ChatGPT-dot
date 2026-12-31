@@ -38,7 +38,7 @@ use crate::modulation::{
     StereoTremoloPan, WOW_FLUTTER_SECONDS, WowFlutter,
 };
 use crate::noise::{Noise, PinkNoise, RandomScaleStep, RandomTrigger, RandomVoltage, RandomWalk};
-use crate::nonlinear::{Amp, Crusher, ShapeMode, Shaper, StereoExciter, Tape};
+use crate::nonlinear::{Amp, Crusher, ShapeMode, Shaper, StereoExciter, StereoWaveshaper, Tape};
 use crate::oscillator::{AnalyticMorph, Oscillator, QuadratureOscillator, Waveform};
 use crate::pattern::PatternSequencer;
 use crate::probe::{Impulse, Sweep};
@@ -179,6 +179,7 @@ enum State {
     StereoBandNotch(StereoBandNotch),
     StereoPeakingEq(StereoPeakingEq),
     StereoDualShelf(StereoDualShelf),
+    StereoWaveshaper(Box<StereoWaveshaper>),
     Limiter(Limiter),
     MultibandLimiter(Box<MultibandLimiter>),
     NoiseGate(NoiseGate),
@@ -347,7 +348,13 @@ impl RenderPlan {
             .filter(|(_, k)| *k == ModuleKind::GraphRecorder)
             .count()
             * GraphRecorder::storage_bytes(sample_rate);
+        let waveshaper_bytes = rack
+            .nodes()
+            .filter(|(_, kind)| *kind == ModuleKind::StereoWaveshaper)
+            .count()
+            * std::mem::size_of::<StereoWaveshaper>();
         let bounded_state_bytes = delay_bytes
+            + waveshaper_bytes
             + diffusion_bytes
             + cross_delay_bytes
             + limiter_bytes
@@ -507,6 +514,9 @@ impl RenderPlan {
                     ModuleKind::RingMod => State::RingMod(RingMod::default()),
                     ModuleKind::DcBlock => State::DcBlock(DcBlock::new(sample_rate)),
                     ModuleKind::Math => State::Math(MathMode::default()),
+                    ModuleKind::StereoWaveshaper => {
+                        State::StereoWaveshaper(Box::new(StereoWaveshaper::new(sample_rate)))
+                    }
                     ModuleKind::StereoDualShelf => {
                         State::StereoDualShelf(StereoDualShelf::new(sample_rate))
                     }
@@ -1247,6 +1257,20 @@ impl RenderPlan {
         };
         spring.control(parameter, value, false)
     }
+    pub fn set_stereo_waveshaper_control(
+        &mut self,
+        id: NodeId,
+        parameter: u32,
+        value: f64,
+    ) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        let State::StereoWaveshaper(c) = &mut self.steps[i].state else {
+            return false;
+        };
+        c.control(parameter, value, false)
+    }
     pub fn set_stereo_dual_shelf_control(
         &mut self,
         id: NodeId,
@@ -1822,6 +1846,7 @@ impl RenderPlan {
             (State::Oscillator(o), 0) => o.smooth_frequency(value, self.rate),
             (State::Oscillator(o), 1) => o.smooth_width(value, self.rate),
             (State::Oscillator(o), 12) => o.set_morph(value, Some(self.rate)),
+            (State::StereoWaveshaper(c), 559..=563) => c.control(parameter, value, true),
             (State::StereoDualShelf(c), 554..=558) => c.control(parameter, value, true),
             (State::StereoPeakingEq(c), 550..=553) => c.control(parameter, value, true),
             (State::StereoBandNotch(c), 546..=549) => c.control(parameter, value, true),
@@ -3060,6 +3085,11 @@ impl RenderPlan {
                 }
                 State::Reverb(reverb) => {
                     let [l, r] = reverb.sample([input, inputs[1]]);
+                    self.secondary[index] = r;
+                    l
+                }
+                State::StereoWaveshaper(c) => {
+                    let [l, r] = c.sample([input, inputs[1]]);
                     self.secondary[index] = r;
                     l
                 }

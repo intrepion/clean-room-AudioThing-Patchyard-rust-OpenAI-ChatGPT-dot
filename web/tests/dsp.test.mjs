@@ -2478,3 +2478,13 @@ test('stereo dual shelf EQ reaches independent DC and Nyquist gain endpoints',as
  assert.ok(Math.abs(dsp.patch_input_frame(.05,.05)-.005*10**(12/20))<1e-7);assert.ok(Math.abs(dsp.patch_right()-.005*10**(-6/20))<1e-7);
  assert.equal(dsp.patch_control_live(ids.get(2),556,0),1);assert.equal(dsp.patch_control_live(ids.get(2),557,0),1);for(let i=0;i<240;i++)dsp.patch_input_frame(.2,-.1);assert.ok(Math.abs(dsp.patch_input_frame(.2,-.1)-.02)<1e-7);assert.ok(Math.abs(dsp.patch_right()+.01)<1e-7);
 });
+
+test('stereo oversampled waveshaper analytic DC transfer and silent opposite channel',async()=>{
+ const {instance}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url))),dsp=instance.exports;
+ const modules=catalog(dsp),code=name=>modules.find(m=>m.name===name).code;assert.equal(code('Stereo oversampled waveshaper'),150);
+ const patch={nodes:[{id:1,code:code('Stereo audio input')},{id:2,code:150,controls:{559:4,560:.75,561:.2,562:0,563:1}},{id:3,code:code('Stereo monitor')}],cables:[{from:1,out:0,to:2,in:0},{from:1,out:1,to:2,in:1},{from:2,out:0,to:3,in:0},{from:2,out:1,to:3,in:1}]};
+ const ids=compilePatch(dsp,patch,48000);dsp.patch_level(.1);for(let i=0;i<8192;i++)dsp.patch_input_frame(0,0);
+ for(let i=0;i<128;i++)dsp.patch_input_frame(.25,0);
+ const want=.1*(.25*.25+.75*(Math.tanh(1.8)-Math.tanh(.8)));assert.ok(Math.abs(dsp.patch_input_frame(.25,0)-want)<1e-7);assert.equal(dsp.patch_right(),0);
+ assert.equal(dsp.patch_control_live(ids.get(2),562,1),0);assert.equal(dsp.patch_control_live(ids.get(2),561,-.2),1);
+});

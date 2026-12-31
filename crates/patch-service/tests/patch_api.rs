@@ -1833,3 +1833,28 @@ fn stereo_dual_shelf_frequency_gain_and_mix_bounds() {
     base["patch"]["macros"][0]["mappings"] = json!([{"id":1,"parameter":557,"from":-18,"to":18}]);
     assert!(validate(&base.to_string()).is_ok());
 }
+
+#[test]
+fn stereo_waveshaper_drive_bias_mix_curve_quality_bounds() {
+    let mut base = patch("Stereo waveshaper");
+    base["patch"]["nodes"][0]["code"] = json!(code(ModuleKind::StereoWaveshaper));
+    base["patch"]["nodes"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("hz");
+    base["patch"]["nodes"][0]["controls"] = json!({"559":4,"560":0.75,"561":0.2,"562":3,"563":1});
+    assert!(validate(&base.to_string()).is_ok());
+    for (id, v) in [
+        ("559", 0.),
+        ("560", 1.1),
+        ("561", 1.1),
+        ("562", 1.5),
+        ("563", 0.5),
+    ] {
+        let mut invalid = base.clone();
+        invalid["patch"]["nodes"][0]["controls"][id] = json!(v);
+        assert!(validate(&invalid.to_string()).is_err(), "{id}");
+    }
+    base["patch"]["macros"][0]["mappings"] = json!([{"id":1,"parameter":559,"from":0.1,"to":20}]);
+    assert!(validate(&base.to_string()).is_ok());
+}

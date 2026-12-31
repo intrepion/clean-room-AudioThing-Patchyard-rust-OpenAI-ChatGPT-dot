@@ -1871,3 +1871,19 @@ test('stereo dual shelf EQ independent frequency and signed gain roundtrip silen
  await page.getByRole('button',{name:'Import patch'}).click();await expect(page.locator('#file-status')).toContainText('Patch imported');
  await expect(page.getByRole('slider',{name:'Stereo dual shelf EQ low shelf gain'})).toHaveValue('6');await expect(page.locator('#status')).toHaveText('Silent');
 });
+
+test('stereo oversampled waveshaper bias curve and quality roundtrip silently',async({page})=>{
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Silent');
+ await page.getByRole('searchbox',{name:'Search modules'}).fill('Stereo oversampled waveshaper');
+ await page.getByRole('button',{name:'Add Stereo oversampled waveshaper',exact:true}).click();
+ await page.getByRole('slider',{name:'Stereo oversampled waveshaper input bias'}).fill('.3');
+ await page.getByRole('slider',{name:'Stereo oversampled waveshaper curve (0 soft, 1 rational, 2 cubic, 3 arctan, 4 fold)'}).fill('4');
+ await page.getByRole('checkbox',{name:'Stereo oversampled waveshaper oversampling (auto)'}).uncheck();
+ await page.locator('#patch-file summary').click();const downloaded=page.waitForEvent('download');await page.getByRole('button',{name:'Download patch'}).click();
+ const file=await downloaded,stream=await file.createReadStream();let data='';for await(const c of stream)data+=c.toString();
+ expect(JSON.parse(data).patch.nodes.find(n=>n.code===150).controls).toMatchObject({561:.3,562:4,563:0});
+ await page.getByRole('checkbox',{name:'Stereo oversampled waveshaper oversampling (auto)'}).check();
+ await page.getByLabel('Choose patch file').setInputFiles({name:'stereo-waveshaper.json',mimeType:'application/json',buffer:Buffer.from(data)});
+ await page.getByRole('button',{name:'Import patch'}).click();await expect(page.locator('#file-status')).toContainText('Patch imported');
+ await expect(page.getByRole('checkbox',{name:'Stereo oversampled waveshaper oversampling (auto)'})).not.toBeChecked();await expect(page.locator('#status')).toHaveText('Silent');
+});

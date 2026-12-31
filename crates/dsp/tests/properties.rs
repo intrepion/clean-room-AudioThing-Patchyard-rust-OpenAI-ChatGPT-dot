@@ -419,6 +419,17 @@ fn recent_module_control_dispatch_validates_native_plan_targets_and_live_policy(
             &[(344, -0.5, false), (345, 19., false)],
         ),
         (
+            StereoWaveshaper,
+            RenderPlan::set_stereo_waveshaper_control,
+            &[
+                (559, 2., true),
+                (560, 0.7, true),
+                (561, 0.3, true),
+                (562, 3., false),
+                (563, 0., false),
+            ],
+        ),
+        (
             StereoDualShelf,
             RenderPlan::set_stereo_dual_shelf_control,
             &[

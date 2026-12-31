@@ -998,3 +998,152 @@ mod amp_tests {
         assert_eq!(amp.sample(0.125), 0.125);
     }
 }
+
+/// Linked controls, independent fixed oversampling histories, and a
+/// zero-input bias correction. Dry and wet enter the same decimator to
+/// preserve their relative timing in oversampled mode.
+#[derive(Debug, Clone)]
+pub(crate) struct StereoWaveshaper {
+    rate: f64,
+    drive: crate::ramp::Ramp,
+    mix: crate::ramp::Ramp,
+    bias: crate::ramp::Ramp,
+    mode: ShapeMode,
+    oversampling: [Option<Oversampling>; 2],
+}
+impl StereoWaveshaper {
+    pub(crate) fn new(rate: u32) -> Self {
+        let rate = f64::from(rate);
+        use crate::ramp::Ramp;
+        Self {
+            rate,
+            drive: Ramp::new(1.),
+            mix: Ramp::new(1.),
+            bias: Ramp::new(0.),
+            mode: ShapeMode::Soft,
+            oversampling: std::array::from_fn(|_| Oversampling::new(rate)),
+        }
+    }
+    pub(crate) fn control(&mut self, id: u32, value: f64, live: bool) -> bool {
+        let ramp = match id {
+            559 if (0.1..=20.).contains(&value) => &mut self.drive,
+            560 if (0. ..=1.).contains(&value) => &mut self.mix,
+            561 if (-1. ..=1.).contains(&value) => &mut self.bias,
+            562 if !live && (0. ..=4.).contains(&value) && value.fract() == 0. => {
+                self.mode = match value as u8 {
+                    1 => ShapeMode::Rational,
+                    2 => ShapeMode::Cubic,
+                    3 => ShapeMode::Arctan,
+                    4 => ShapeMode::Fold,
+                    _ => ShapeMode::Soft,
+                };
+                return true;
+            }
+            563 if !live && (value == 0. || value == 1.) => {
+                self.oversampling = std::array::from_fn(|_| {
+                    if value == 1. {
+                        Oversampling::new(self.rate)
+                    } else {
+                        None
+                    }
+                });
+                return true;
+            }
+            _ => return false,
+        };
+        if live {
+            ramp.target(value, self.rate);
+        } else {
+            ramp.set_now(value);
+        }
+        true
+    }
+    pub(crate) fn sample(&mut self, input: [f64; 2]) -> [f64; 2] {
+        let drive = self.drive.tick();
+        let mix = self.mix.tick();
+        let bias = self.bias.tick();
+        let mode = self.mode;
+        let zero = shape(mode, drive, 1., bias);
+        let curve = |x: f64| {
+            let wet = shape(mode, drive, 1., x + bias) - zero;
+            x * (1. - mix) + wet * mix
+        };
+        std::array::from_fn(|i| {
+            let x = input[i].clamp(-16., 16.);
+            let y = if let Some(o) = self.oversampling[i].as_mut() {
+                o.sample(x, curve)
+            } else {
+                curve(x)
+            };
+            y.clamp(-16., 16.)
+        })
+    }
+}
+#[cfg(test)]
+mod stereo_waveshaper_tests {
+    use super::*;
+    #[test]
+    fn independent_channels_bias_correction_rate_policy_and_direct_endpoints() {
+        for rate in [8000, 48000, 96000, 192000, 384000] {
+            let mut s = StereoWaveshaper::new(rate);
+            let factor = if rate <= 48000 {
+                4
+            } else if rate <= 96000 {
+                2
+            } else {
+                1
+            };
+            assert_eq!(s.oversampling[0].as_ref().map_or(1, |o| o.factor), factor);
+            for (id, v) in [(559, 4.), (560, 0.75), (561, 0.2), (562, 0.)] {
+                assert!(s.control(id, v, false));
+            }
+            for _ in 0..128 {
+                s.sample([0.25, 0.]);
+            }
+            let want = 0.25 * 0.25 + 0.75 * ((4_f64 * 0.45).tanh() - (4_f64 * 0.2).tanh());
+            let y = s.sample([0.25, 0.]);
+            assert!((y[0] - want).abs() < 1e-12);
+            assert_eq!(y[1], 0.);
+            assert!(s.control(563, 0., false));
+            assert!(s.control(560, 1., false));
+            for mode in 0..=4 {
+                assert!(s.control(562, f64::from(mode), false));
+                assert_eq!(s.sample([0., 0.]), [0., 0.]);
+                let expected = |x: f64| {
+                    let a = 4. * x;
+                    match mode {
+                        0 => a.tanh(),
+                        1 => a / (1. + a.abs()),
+                        2 => {
+                            let c = a.clamp(-1.5, 1.5);
+                            c * (1. - 4. * c * c / 27.)
+                        }
+                        3 => std::f64::consts::FRAC_2_PI * (std::f64::consts::FRAC_PI_2 * a).atan(),
+                        _ => 1. - ((a + 1.).rem_euclid(4.) - 2.).abs(),
+                    }
+                };
+                let y = s.sample([0.25, -0.1]);
+                assert!((y[0] - (expected(0.45) - expected(0.2))).abs() < 1e-12);
+                assert!((y[1] - (expected(0.1) - expected(0.2))).abs() < 1e-12);
+            }
+            assert!(s.control(560, 0., true));
+            for _ in 0..rate / 200 {
+                s.sample([0.25, -0.125]);
+            }
+            assert_eq!(s.sample([0.25, -0.125]), [0.25, -0.125]);
+            for (id, v) in [
+                (559, 0.),
+                (560, 1.1),
+                (561, 1.1),
+                (562, 1.5),
+                (563, 0.5),
+                (999, 0.),
+            ] {
+                assert!(!s.control(id, v, false));
+                assert!(!s.control(id, f64::NAN, true));
+            }
+            assert!(!s.control(562, 1., true));
+            assert!(!s.control(563, 1., true));
+        }
+    }
+}
