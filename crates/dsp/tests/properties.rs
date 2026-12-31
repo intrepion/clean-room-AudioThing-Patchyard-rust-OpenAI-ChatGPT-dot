@@ -337,6 +337,16 @@ fn recent_module_control_dispatch_validates_native_plan_targets_and_live_policy(
             &[(147, 7.0, true), (148, 45.0, false), (149, 0.6, true)],
         ),
         (
+            SamplePlayer,
+            RenderPlan::set_sample_player_control,
+            &[
+                (194, 1., false),
+                (195, 0.25, false),
+                (196, 0.75, false),
+                (197, 0.2, false),
+            ],
+        ),
+        (
             StereoBalance,
             RenderPlan::set_stereo_balance_control,
             &[(191, -0.5, true), (192, 200., true), (193, 1., true)],

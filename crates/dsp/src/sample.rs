@@ -218,6 +218,23 @@ mod recorder_tests {
         assert_eq!(GraphRecorder::new(384000).frames.len(), MAX_SAMPLE_FRAMES);
     }
 }
+#[derive(Debug, Clone)]
+struct LoopSettings {
+    enabled: bool,
+    a: f64,
+    b: f64,
+    fade: f64,
+}
+impl Default for LoopSettings {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            a: 0.,
+            b: 1.,
+            fade: 0.,
+        }
+    }
+}
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Player {
     buffer: Option<SampleBuffer>,
@@ -225,16 +242,74 @@ pub(crate) struct Player {
     active: bool,
     held: bool,
     started: bool,
+    settings: LoopSettings,
+    start: usize,
+    end: usize,
+    overlap: usize,
 }
 impl Player {
     pub(crate) fn load(&mut self, buffer: SampleBuffer) {
-        *self = Self {
-            buffer: Some(buffer),
-            ..Self::default()
-        };
+        self.buffer = Some(buffer);
+        self.reset_voice();
+        self.update_region();
+    }
+    fn reset_voice(&mut self) {
+        self.position = 0;
+        self.active = false;
+        self.held = false;
+        self.started = false;
+    }
+    fn update_region(&mut self) {
+        let n = self.frames();
+        if n == 0 {
+            self.start = 0;
+            self.end = 0;
+            self.overlap = 0;
+            return;
+        }
+        if self.settings.enabled {
+            // A/B markers are sorted, so crossing them never creates an invalid
+            // patch. Coincident markers select one source frame.
+            self.start =
+                ((self.settings.a.min(self.settings.b) * n as f64).floor() as usize).min(n - 1);
+            self.end = ((self.settings.a.max(self.settings.b) * n as f64).ceil() as usize)
+                .clamp(self.start + 1, n);
+            self.overlap = ((self.end - self.start) as f64 * self.settings.fade).floor() as usize;
+        } else {
+            self.start = 0;
+            self.end = n;
+            self.overlap = 0;
+        }
+    }
+    pub(crate) fn control(&mut self, id: u32, value: f64) -> bool {
+        match id {
+            194 if value == 0. || value == 1. => self.settings.enabled = value == 1.,
+            195 if (0.0..=1.0).contains(&value) => self.settings.a = value,
+            196 if (0.0..=1.0).contains(&value) => self.settings.b = value,
+            197 if (0.0..=0.25).contains(&value) => self.settings.fade = value,
+            _ => return false,
+        }
+        self.reset_voice();
+        self.update_region();
+        true
     }
     pub(crate) fn frames(&self) -> usize {
         self.buffer.as_ref().map_or(0, SampleBuffer::frames)
+    }
+    fn read_region(&self, buffer: &SampleBuffer, position: u64, den: u64) -> [f64; 2] {
+        let index = (position / den) as usize;
+        let f = (position % den) as f64 / den as f64;
+        let a = buffer.frames[self.start + index];
+        let b = if self.start + index + 1 < self.end {
+            buffer.frames[self.start + index + 1]
+        } else if self.settings.enabled && self.overlap == 0 {
+            buffer.frames[self.start]
+        } else if self.settings.enabled {
+            a
+        } else {
+            [0.; 2]
+        };
+        [0, 1].map(|c| f64::from(a[c]) + (f64::from(b[c]) - f64::from(a[c])) * f)
     }
     pub(crate) fn sample(&mut self, gate: f64, connected: bool, rate: u32) -> [f64; 2] {
         let Some(buffer) = self.buffer.as_ref() else {
@@ -248,19 +323,27 @@ impl Player {
         }
         self.held = high;
         if !self.active {
-            return [0.0; 2];
+            return [0.; 2];
         }
-        let denominator = u64::from(rate);
-        let index = (self.position / denominator) as usize;
-        if index >= buffer.frames.len() {
-            self.active = false;
-            return [0.0; 2];
+        let den = u64::from(rate);
+        let length = (self.end - self.start) as u64 * den;
+        let overlap = self.overlap as u64 * den;
+        if self.position >= length {
+            if !self.settings.enabled {
+                self.active = false;
+                return [0.; 2];
+            }
+            self.position = overlap + (self.position - length) % (length - overlap);
         }
-        let fraction = (self.position % denominator) as f64 / f64::from(rate);
-        let a = buffer.frames[index];
-        let b = buffer.frames.get(index + 1).copied().unwrap_or([0.0; 2]);
+        let mut value = self.read_region(buffer, self.position, den);
+        if overlap > 0 && self.position >= length - overlap {
+            let head = self.position - (length - overlap);
+            let f = head as f64 / overlap as f64;
+            let next = self.read_region(buffer, head, den);
+            value = [0, 1].map(|c| value[c] * (1. - f) + next[c] * f);
+        }
         self.position += u64::from(buffer.rate);
-        [0, 1].map(|c| f64::from(a[c]) + (f64::from(b[c]) - f64::from(a[c])) * fraction)
+        value
     }
 }
 
@@ -305,6 +388,35 @@ mod tests {
         corrupt[20] = 3;
         assert!(SampleBuffer::from_wav(&corrupt).is_err());
         assert!(SampleBuffer::from_wav(&wave(1, 48000, &vec![0; MAX_SAMPLE_FRAMES + 1])).is_err());
+    }
+    #[test]
+    fn loop_markers_crossfade_and_resampling_have_exact_boundaries() {
+        let buffer = SampleBuffer::from_wav(&wave(1, 8000, &[0, 8192, 16384, 24576])).unwrap();
+        let mut p = Player::default();
+        for (id, value) in [(194, 1.), (195, 0.75), (196, 0.25)] {
+            assert!(p.control(id, value));
+        }
+        p.load(buffer);
+        for expected in [0.25, 0.375, 0.5, 0.375, 0.25, 0.375, 0.5, 0.375] {
+            assert_eq!(p.sample(0., false, 16000), [expected; 2]);
+        }
+        assert!(p.control(195, 0.5));
+        assert!(p.control(196, 0.5));
+        for _ in 0..10 {
+            assert_eq!(p.sample(0., false, 8000), [0.5; 2]);
+        }
+        let buffer =
+            SampleBuffer::from_wav(&wave(1, 8000, &[0, 0, 0, 0, 0, 16384, 16384, 16384])).unwrap();
+        assert!(p.control(195, 0.));
+        assert!(p.control(196, 1.));
+        assert!(p.control(197, 0.25));
+        p.load(buffer);
+        assert!(!p.control(197, 0.26));
+        for expected in [
+            0., 0., 0., 0., 0., 0.5, 0.5, 0.25, 0., 0., 0., 0.5, 0.5, 0.25, 0.,
+        ] {
+            assert_eq!(p.sample(0., false, 8000), [expected; 2]);
+        }
     }
     #[test]
     fn mono_interpolation_one_shot_and_edge_retrigger() {

@@ -192,7 +192,7 @@ The first 128 milestones remain an internal checkpoint. Use documented capabilit
 - [x] v0.183.0 — noise gate with hysteresis and hold
 - [x] v0.184.0 — stereo balance and low-frequency mono utility
 - [x] v0.185.0 — buffer recorder opt-in and explicit duration limits
-- [ ] v0.186.0 — loop points and crossfaded boundaries
+- [x] v0.186.0 — loop points and crossfaded boundaries
 - [ ] v0.187.0 — sample playback reverse and retrigger
 - [ ] v0.188.0 — sample waveform trim and normalize preview
 - [ ] v0.189.0 — sampler polyphony and voice limits

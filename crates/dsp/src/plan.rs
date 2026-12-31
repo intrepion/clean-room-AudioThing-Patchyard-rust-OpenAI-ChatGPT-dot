@@ -987,6 +987,15 @@ impl RenderPlan {
         };
         balance.control(parameter, value, false)
     }
+    pub fn set_sample_player_control(&mut self, id: NodeId, parameter: u32, value: f64) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        let State::SamplePlayer(player) = &mut self.steps[i].state else {
+            return false;
+        };
+        player.control(parameter, value)
+    }
     /// Live automation ramps continuous controls for 5 ms. Initial patch setup can
     /// still use the immediate setters. Gain and mute already smooth the output.
     pub fn smooth_control(&mut self, id: NodeId, parameter: u32, value: f64) -> bool {
