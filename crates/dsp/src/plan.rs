@@ -8,6 +8,7 @@ use std::collections::BTreeMap;
 enum State {
     Oscillator(Oscillator),
     Noise(Noise),
+    Constant(f64),
     Through,
     Gain {
         current: f64,
@@ -55,6 +56,7 @@ impl RenderPlan {
                     ModuleKind::Noise => State::Noise(Noise::new(
                         u64::from(id.get()).wrapping_mul(0x9e3779b97f4a7c15),
                     )),
+                    ModuleKind::Constant => State::Constant(0.0),
                     ModuleKind::Through => State::Through,
                     ModuleKind::Gain => State::Gain {
                         current: 1.0,
@@ -106,6 +108,30 @@ impl RenderPlan {
         true
     }
 
+    pub fn set_frequency(&mut self, id: NodeId, hz: f64) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        let State::Oscillator(osc) = &mut self.steps[i].state else {
+            return false;
+        };
+        osc.set_frequency(hz, self.rate)
+    }
+
+    pub fn set_constant(&mut self, id: NodeId, value: f64) -> bool {
+        if !value.is_finite() || !(-10.0..=10.0).contains(&value) {
+            return false;
+        }
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        let State::Constant(constant) = &mut self.steps[i].state else {
+            return false;
+        };
+        *constant = value;
+        true
+    }
+
     pub fn set_noise_seed(&mut self, id: NodeId, seed: u64) -> bool {
         let Some(&i) = self.index.get(&id) else {
             return false;
@@ -143,7 +169,8 @@ impl RenderPlan {
         for (index, step) in self.steps.iter_mut().enumerate() {
             let input = step.sources.iter().map(|&i| self.values[i]).sum::<f64>();
             self.values[index] = match &mut step.state {
-                State::Oscillator(osc) => osc.sample(self.rate),
+                State::Oscillator(osc) => osc.sample(self.rate, input),
+                State::Constant(value) => *value,
                 State::Noise(noise) => noise.sample(),
                 State::Through => input,
                 State::Gain {
@@ -336,6 +363,28 @@ mod tests {
         assert_eq!(x, y);
         assert!(x.iter().any(|&v| v.abs() > 0.08));
         assert!(x.iter().all(|&v| v.is_finite() && v.abs() <= 0.1));
+    }
+
+    #[test]
+    fn frequency_cv_is_exponential_and_bounded() {
+        let mut rack = Rack::default();
+        let osc = rack.add(ModuleKind::Sine).unwrap();
+        let cv = rack.add(ModuleKind::Constant).unwrap();
+        let out = rack.add(ModuleKind::Output).unwrap();
+        connect(&mut rack, cv, osc);
+        connect(&mut rack, osc, out);
+        let mut plan = RenderPlan::compile(&rack, 48000).unwrap();
+        assert!(plan.set_frequency(osc, 440.0));
+        assert!(!plan.set_frequency(osc, 22000.0));
+        assert!(!plan.set_frequency(cv, 440.0));
+        assert!(!plan.set_constant(cv, 11.0));
+        assert!(plan.set_constant(cv, 1.0));
+        plan.set_monitor(0.2);
+        assert_eq!(plan.sample(), 0.0);
+        plan.sample();
+        assert!((plan.values[plan.index[&osc]] - (880.0 / 48000.0 * TAU).sin()).abs() < 1e-12);
+        assert!(plan.set_constant(cv, 10.0));
+        assert!((0..2000).all(|_| plan.sample().is_finite()));
     }
 
     #[test]

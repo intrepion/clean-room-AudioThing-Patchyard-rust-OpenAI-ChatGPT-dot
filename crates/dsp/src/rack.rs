@@ -17,6 +17,7 @@ pub enum ModuleKind {
     Triangle,
     Pulse,
     Noise,
+    Constant,
     Through,
     Gain,
     UnitDelay,
@@ -35,26 +36,31 @@ impl ModuleKind {
         match self {
             Self::Sine => Descriptor {
                 name: "Sine oscillator",
-                inputs: 0,
+                inputs: 1,
                 outputs: 1,
             },
             Self::Saw => Descriptor {
                 name: "Saw oscillator",
-                inputs: 0,
+                inputs: 1,
                 outputs: 1,
             },
             Self::Triangle => Descriptor {
                 name: "Triangle oscillator",
-                inputs: 0,
+                inputs: 1,
                 outputs: 1,
             },
             Self::Pulse => Descriptor {
                 name: "Pulse oscillator",
-                inputs: 0,
+                inputs: 1,
                 outputs: 1,
             },
             Self::Noise => Descriptor {
                 name: "White noise",
+                inputs: 0,
+                outputs: 1,
+            },
+            Self::Constant => Descriptor {
+                name: "Constant control",
                 inputs: 0,
                 outputs: 1,
             },
@@ -287,7 +293,9 @@ mod tests {
         let b = rack.add(ModuleKind::Output).unwrap();
         let c = rack.add(ModuleKind::Sine).unwrap();
         assert_eq!(rack.connect(cable(b, a)), Err(RackError::InvalidPort));
-        assert_eq!(rack.connect(cable(a, c)), Err(RackError::InvalidPort));
+        let mut invalid = cable(a, c);
+        invalid.destination.index = 9;
+        assert_eq!(rack.connect(invalid), Err(RackError::InvalidPort));
         let mut wrong = cable(a, b);
         wrong.source.index = 1;
         assert_eq!(rack.connect(wrong), Err(RackError::InvalidPort));

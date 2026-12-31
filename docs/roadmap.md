@@ -14,7 +14,7 @@ One implementation branch, one PR only after v0.128. Each numbered item is a tes
 - [x] v0.10.0 — triangle oscillator
 - [x] v0.11.0 — pulse oscillator and width
 - [x] v0.12.0 — deterministic noise generator
-- [ ] v0.13.0 — frequency control voltage
+- [x] v0.13.0 — frequency control voltage
 - [ ] v0.14.0 — amplitude control voltage
 - [ ] v0.15.0 — sine LFO
 - [ ] v0.16.0 — tempo-synced LFO

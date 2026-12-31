@@ -36,8 +36,21 @@ impl Oscillator {
         true
     }
 
-    pub(crate) fn sample(&mut self, rate: f64) -> f64 {
-        let step = self.frequency / rate;
+    pub(crate) fn set_frequency(&mut self, hz: f64, rate: f64) -> bool {
+        if !hz.is_finite() || !(0.0..=rate * 0.45).contains(&hz) {
+            return false;
+        }
+        self.frequency = hz;
+        true
+    }
+
+    pub(crate) fn sample(&mut self, rate: f64, pitch_cv: f64) -> f64 {
+        let hz = if pitch_cv == 0.0 {
+            self.frequency
+        } else {
+            self.frequency * pitch_cv.clamp(-10.0, 10.0).exp2()
+        };
+        let step = (hz / rate).min(0.45);
         let value = match self.waveform {
             Waveform::Sine => (self.phase * TAU).sin(),
             // A polynomial band-limited step suppresses the discontinuity at the wrap.
@@ -81,7 +94,7 @@ mod tests {
         for x in [0.0, 1.0, f64::NAN, f64::INFINITY] {
             assert!(!osc.set_width(x));
         }
-        let sum = (0..80).map(|_| osc.sample(8000.0)).sum::<f64>();
+        let sum = (0..80).map(|_| osc.sample(8000.0, 0.0)).sum::<f64>();
         assert!((sum / 80.0 + 0.5).abs() < 1e-10);
         assert!(!Oscillator::new(Waveform::Sine).set_width(0.25));
     }
@@ -92,7 +105,7 @@ mod tests {
         osc.frequency = 1000.0;
         let expected = [-1.0, -0.5, 0.0, 0.5, 1.0, 0.5, 0.0, -0.5, -1.0];
         for e in expected {
-            assert!((osc.sample(8000.0) - e).abs() < 1e-12);
+            assert!((osc.sample(8000.0, 0.0) - e).abs() < 1e-12);
         }
     }
 
@@ -102,7 +115,7 @@ mod tests {
         oscillator.frequency = 800.0;
         let mut actual: [f64; 11] = [0.0; 11];
         for x in &mut actual {
-            *x = oscillator.sample(8000.0);
+            *x = oscillator.sample(8000.0, 0.0);
         }
         let expected = [0.0, -0.8, -0.6, -0.4, -0.2, 0.0, 0.2, 0.4, 0.6, 0.8, 0.0];
         for (a, e) in actual.into_iter().zip(expected) {
