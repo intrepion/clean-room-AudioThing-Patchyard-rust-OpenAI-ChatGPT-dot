@@ -1198,3 +1198,23 @@ test('de-esser displays linked attenuation in muted playback and clears it on st
  await expect.poll(async()=>Number((await page.locator('#deesser-status').textContent())?.match(/#4 ([\d.]+) dB/)?.[1]??0)).toBeGreaterThan(5);
  await page.getByRole('button',{name:'Stop audio'}).click();await expect(page.locator('#deesser-status')).toHaveText('Silent');
 });
+
+test('dynamic EQ signed depth and independent envelope settings survive patch roundtrip',async({page})=>{
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Silent');
+ await page.getByRole('searchbox',{name:'Search modules'}).fill('Linked stereo dynamic EQ');
+ await page.getByRole('button',{name:'Add Linked stereo dynamic EQ',exact:true}).click();
+ await page.getByRole('slider',{name:'Linked stereo dynamic EQ maximum band change'}).fill('9');
+ await page.getByRole('slider',{name:'Linked stereo dynamic EQ attack'}).fill('.03');
+ await page.getByRole('slider',{name:'Linked stereo dynamic EQ release'}).fill('.24');
+ await page.locator('#patch-file summary').click();
+ const downloaded=page.waitForEvent('download');await page.getByRole('button',{name:'Download patch'}).click();
+ const file=await downloaded,stream=await file.createReadStream();let data='';for await(const c of stream)data+=c.toString();
+ expect(JSON.parse(data).patch.nodes.find(n=>n.code===111).controls).toMatchObject({371:9,372:.03,373:.24});
+ await page.getByRole('slider',{name:'Linked stereo dynamic EQ maximum band change'}).fill('-8');
+ await page.getByLabel('Choose patch file').setInputFiles({name:'dynamic-eq.json',mimeType:'application/json',buffer:Buffer.from(data)});
+ await page.getByRole('button',{name:'Import patch'}).click();
+ await expect(page.locator('#file-status')).toContainText('Patch imported');
+ await expect(page.getByRole('slider',{name:'Linked stereo dynamic EQ maximum band change'})).toHaveValue('9');
+ await expect(page.getByRole('slider',{name:'Linked stereo dynamic EQ release'})).toHaveValue('0.24');
+ await expect(page.locator('#status')).toHaveText('Silent');
+});

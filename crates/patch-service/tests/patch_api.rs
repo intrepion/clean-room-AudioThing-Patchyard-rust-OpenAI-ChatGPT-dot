@@ -884,3 +884,33 @@ fn deesser_controls_are_bounded_and_preparation_only() {
     base["patch"]["macros"][0]["mappings"] = json!([{"id":1,"parameter":362,"from":-80,"to":0}]);
     assert!(validate(&base.to_string()).is_err());
 }
+
+#[test]
+fn dynamic_eq_signed_depth_and_preparation_controls_validate() {
+    let mut base = patch("Dynamic EQ test");
+    base["patch"]["nodes"][0]["code"] = json!(code(ModuleKind::DynamicEq));
+    base["patch"]["nodes"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("hz");
+    base["patch"]["nodes"][0]["controls"] =
+        json!({"367":1000,"368":2,"369":-24,"370":12,"371":-6,"372":0.01,"373":0.1});
+    assert!(validate(&base.to_string()).is_ok());
+    base["patch"]["nodes"][0]["controls"]["371"] = json!(18);
+    assert!(validate(&base.to_string()).is_ok());
+    for (id, value) in [
+        ("367", 19.),
+        ("368", 13.),
+        ("369", 1.),
+        ("370", 0.),
+        ("371", -19.),
+        ("372", -1.),
+        ("373", 3.),
+    ] {
+        let mut bad = base.clone();
+        bad["patch"]["nodes"][0]["controls"][id] = json!(value);
+        assert!(validate(&bad.to_string()).is_err(), "{id}");
+    }
+    base["patch"]["macros"][0]["mappings"] = json!([{"id":1,"parameter":371,"from":-18,"to":18}]);
+    assert!(validate(&base.to_string()).is_err());
+}

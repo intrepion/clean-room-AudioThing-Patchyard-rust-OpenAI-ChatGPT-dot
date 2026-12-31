@@ -198,6 +198,189 @@ impl StereoExpander {
     }
 }
 
+/// Envelope-controlled, constant-peak normalized stereo resonator band.
+#[derive(Debug, Clone)]
+pub(crate) struct DynamicEq {
+    band: [crate::filter::Filter; 2],
+    rate: f64,
+    threshold_db: f64,
+    span_db: f64,
+    maximum_db: f64,
+    attack: f64,
+    release: f64,
+    activation: f64,
+}
+impl DynamicEq {
+    pub(crate) fn new(rate: u32) -> Self {
+        let rate = f64::from(rate);
+        let mut band = std::array::from_fn(|_| {
+            crate::filter::Filter::new(rate, crate::filter::FilterMode::Resonator)
+        });
+        for f in &mut band {
+            let _ = f.set_resonance(2.);
+        }
+        Self {
+            band,
+            rate,
+            threshold_db: -24.,
+            span_db: 12.,
+            maximum_db: -6.,
+            attack: coefficient(0.01, rate),
+            release: coefficient(0.1, rate),
+            activation: 0.,
+        }
+    }
+    pub(crate) fn control(&mut self, id: u32, value: f64) -> bool {
+        match id {
+            367 if (20. ..=16000.).contains(&value) => {
+                for f in &mut self.band {
+                    let _ = f.set_cutoff(value.min(0.45 * self.rate));
+                }
+            }
+            368 if (0.5..=12.).contains(&value) => {
+                for f in &mut self.band {
+                    let _ = f.set_resonance(value);
+                }
+            }
+            369 if (-80. ..=0.).contains(&value) => self.threshold_db = value,
+            370 if (1. ..=48.).contains(&value) => self.span_db = value,
+            371 if (-18. ..=18.).contains(&value) => self.maximum_db = value,
+            372 if (0. ..=2.).contains(&value) => self.attack = coefficient(value, self.rate),
+            373 if (0. ..=2.).contains(&value) => self.release = coefficient(value, self.rate),
+            _ => return false,
+        }
+        true
+    }
+    fn modulation(&mut self, peak: f64) -> f64 {
+        let level = 20. * peak.max(1e-12).log10();
+        let target = ((level - self.threshold_db) / self.span_db).clamp(0., 1.);
+        let coefficient = if target > self.activation {
+            self.attack
+        } else {
+            self.release
+        };
+        self.activation =
+            (self.activation + (target - self.activation) * coefficient).clamp(0., 1.);
+        10_f64.powf(self.maximum_db * self.activation / 20.) - 1.
+    }
+    pub(crate) fn sample(&mut self, input: [f64; 2]) -> [f64; 2] {
+        let dry = input.map(|v| v.clamp(-16., 16.));
+        let band = [
+            self.band[0].sample(dry[0], 0.),
+            self.band[1].sample(dry[1], 0.),
+        ];
+        let change = self.modulation(band[0].abs().max(band[1].abs()));
+        std::array::from_fn(|i| (dry[i] + band[i] * change).clamp(-16., 16.))
+    }
+}
+
+#[cfg(test)]
+mod dynamic_eq_tests {
+    use super::*;
+    #[test]
+    fn envelope_has_rate_scaled_independent_attack_release_and_signed_depth() {
+        for rate in [8000, 48000, 96000, 384000] {
+            let mut e = DynamicEq::new(rate);
+            for (id, v) in [
+                (369, -40.),
+                (370, 20.),
+                (371, 12.),
+                (372, 0.01),
+                (373, 0.02),
+            ] {
+                assert!(e.control(id, v));
+            }
+            assert_eq!(e.modulation(0.), 0.);
+            for _ in 0..rate / 100 {
+                e.modulation(1.);
+            }
+            let rise = 1. - (-1_f64).exp();
+            assert!((e.activation - rise).abs() < 1e-10);
+            for _ in 0..rate / 50 {
+                e.modulation(0.);
+            }
+            assert!((e.activation - rise * (-1_f64).exp()).abs() < 1e-10);
+            assert!(e.control(372, 0.));
+            assert!(e.control(373, 0.));
+            let half = e.modulation(10_f64.powf(-30. / 20.));
+            assert!((half - (10_f64.powf(6. / 20.) - 1.)).abs() < 1e-12);
+            assert!(e.control(371, -12.));
+            assert!((e.modulation(1.) - (10_f64.powf(-12. / 20.) - 1.)).abs() < 1e-12);
+            for (id, v) in [
+                (367, 19.),
+                (368, 13.),
+                (369, 1.),
+                (370, 0.),
+                (371, 19.),
+                (372, -1.),
+                (373, 3.),
+                (999, 0.),
+            ] {
+                assert!(!e.control(id, v));
+                assert!(!e.control(id, f64::NAN));
+            }
+        }
+    }
+    #[test]
+    fn centered_tone_boost_and_cut_off_band_unity_and_stereo_linkage() {
+        let rate = 48000;
+        for depth in [-12., 12.] {
+            let mut e = DynamicEq::new(rate);
+            for (id, v) in [
+                (367, 1000.),
+                (368, 4.),
+                (369, -60.),
+                (370, 6.),
+                (371, depth),
+                (372, 0.),
+                (373, 0.),
+            ] {
+                assert!(e.control(id, v));
+            }
+            let mut sum_in = 0.;
+            let mut sum_out = 0.;
+            // Quadrature inputs keep the detector well above the transition.
+            for i in 0..4800 {
+                let phase = std::f64::consts::TAU * 1000. * f64::from(i) / f64::from(rate);
+                let x = [0.2 * phase.sin(), 0.2 * phase.cos()];
+                let y = e.sample(x);
+                if i > 2400 {
+                    sum_in += x[0] * x[0] + x[1] * x[1];
+                    sum_out += y[0] * y[0] + y[1] * y[1];
+                }
+            }
+            assert!((10. * (sum_out / sum_in).log10() - depth).abs() < 1e-6);
+            let mut e = DynamicEq::new(rate);
+            for (id, v) in [
+                (367, 1000.),
+                (368, 4.),
+                (369, -60.),
+                (370, 6.),
+                (371, depth),
+                (372, 0.),
+                (373, 0.),
+            ] {
+                assert!(e.control(id, v));
+            }
+            let mut sum_in = 0.;
+            let mut sum_out = 0.;
+            for i in 0..48000 {
+                let x = 0.2 * (std::f64::consts::TAU * 20. * f64::from(i) / f64::from(rate)).sin();
+                let y = e.sample([x, -0.5 * x]);
+                assert!((y[1] + 0.5 * y[0]).abs() < 1e-12);
+                if i > 24000 {
+                    sum_in += x * x;
+                    sum_out += y[0] * y[0];
+                }
+            }
+            assert!((10. * (sum_out / sum_in).log10()).abs() < 0.1);
+            assert!(e.control(367, 16000.));
+            assert!(e.control(371, 0.));
+            assert_eq!(e.sample([0.1, -0.3]), [0.1, -0.3]);
+        }
+    }
+}
+
 /// Split-band stereo de-esser: high-pass extraction, common peak detector,
 /// and subtraction of the attenuated band from each independent dry channel.
 #[derive(Debug, Clone)]

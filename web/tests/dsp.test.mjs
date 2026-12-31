@@ -1992,3 +1992,18 @@ test('de-esser attenuation meter identifies each module and reports bypass, not 
  assert.equal(dsp.patch_control_live(id,361,6000),0);assert.equal(dsp.patch_control(id,366,37),0);
  assert.equal(dsp.patch_bypass(id,1),1);assert.equal(dsp.patch_deesser_reduction_db(id),0);
 });
+
+test('dynamic EQ controls deliver signed center gain on a linked stereo signal without affecting unity',async()=>{
+ const {instance}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url))),dsp=instance.exports;
+ const modules=catalog(dsp),code=name=>modules.find(m=>m.name===name).code;assert.equal(code('Linked stereo dynamic EQ'),111);
+ const patch={nodes:[{id:1,code:code('Stereo audio input')},{id:2,code:111,controls:{367:1000,368:4,369:-60,370:6,371:12,372:0,373:0}},{id:3,code:code('Stereo monitor')}],cables:[{from:1,out:0,to:2,in:0},{from:1,out:1,to:2,in:1},{from:2,out:0,to:3,in:0},{from:2,out:1,to:3,in:1}]};
+ const ids=compilePatch(dsp,patch,48000);dsp.patch_level(.1);
+ const id=ids.get(2);
+ for(const depth of [12,-12,0]){
+  assert.equal(dsp.patch_control(id,371,depth),1);
+  let dry=0,wet=0;
+  for(let i=0;i<12000;i++){const phi=2*Math.PI*1000*i/48000,l=.2*Math.sin(phi),r=.2*Math.cos(phi);const y=dsp.patch_input_frame(l,r),z=dsp.patch_right();if(i>=10000){dry+=l*l+r*r;wet+=y*y+z*z;}}
+  assert.ok(Math.abs(10*Math.log10(wet/(dry*.01))-depth)<1e-4);
+ }
+ assert.equal(dsp.patch_control_live(id,371,6),0);assert.equal(dsp.patch_control(id,370,0),0);assert.equal(dsp.patch_control(id,371,19),0);
+});

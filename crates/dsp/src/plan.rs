@@ -7,7 +7,7 @@ use crate::convolution::{Convolver, MAX_PLAN_IR_TAPS};
 use crate::delay::{Delay, DelayLine, MAX_DELAY_SECONDS, MultiTap, ReverseEcho};
 use crate::detector::{LevelDetector, TransientDetector};
 use crate::dynamics::{
-    Compressor, CompressorSettings, Limiter, Multiband, MultibandLimiter, NoiseGate,
+    Compressor, CompressorSettings, DynamicEq, Limiter, Multiband, MultibandLimiter, NoiseGate,
     StereoCompressor, StereoDeEsser, StereoExpander, TransientShaper,
 };
 use crate::envelope::SegmentEnvelope;
@@ -127,6 +127,7 @@ enum State {
     StereoCompressor(StereoCompressor),
     StereoExpander(StereoExpander),
     StereoDeEsser(Box<StereoDeEsser>),
+    DynamicEq(Box<DynamicEq>),
     Limiter(Limiter),
     MultibandLimiter(Box<MultibandLimiter>),
     NoiseGate(NoiseGate),
@@ -433,6 +434,9 @@ impl RenderPlan {
                     ModuleKind::RingMod => State::RingMod(RingMod::default()),
                     ModuleKind::DcBlock => State::DcBlock(DcBlock::new(sample_rate)),
                     ModuleKind::Math => State::Math(MathMode::default()),
+                    ModuleKind::DynamicEq => {
+                        State::DynamicEq(Box::new(DynamicEq::new(sample_rate)))
+                    }
                     ModuleKind::StereoDeEsser => {
                         State::StereoDeEsser(Box::new(StereoDeEsser::new(sample_rate)))
                     }
@@ -1029,6 +1033,15 @@ impl RenderPlan {
             return false;
         };
         spring.control(parameter, value, false)
+    }
+    pub fn set_dynamic_eq_control(&mut self, id: NodeId, parameter: u32, value: f64) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        let State::DynamicEq(eq) = &mut self.steps[i].state else {
+            return false;
+        };
+        eq.control(parameter, value)
     }
     pub fn set_stereo_deesser_control(&mut self, id: NodeId, parameter: u32, value: f64) -> bool {
         let Some(&i) = self.index.get(&id) else {
@@ -2389,6 +2402,11 @@ impl RenderPlan {
                 }
                 State::Reverb(reverb) => {
                     let [l, r] = reverb.sample([input, inputs[1]]);
+                    self.secondary[index] = r;
+                    l
+                }
+                State::DynamicEq(e) => {
+                    let [l, r] = e.sample([input, inputs[1]]);
                     self.secondary[index] = r;
                     l
                 }

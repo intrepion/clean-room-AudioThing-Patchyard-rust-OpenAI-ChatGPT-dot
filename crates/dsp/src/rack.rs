@@ -126,6 +126,7 @@ pub enum ModuleKind {
     Calibration,
     StereoExpander,
     StereoDeEsser,
+    DynamicEq,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -248,6 +249,7 @@ impl ModuleKind {
         Self::Calibration,
         Self::StereoExpander,
         Self::StereoDeEsser,
+        Self::DynamicEq,
     ];
     /// Dry bypass paths, independent of modulation/sidechain sockets. A unit
     /// feedback delay, source, sink, recorder, or channel-format converter
@@ -304,6 +306,7 @@ impl ModuleKind {
             | Self::StereoCompressor
             | Self::StereoExpander
             | Self::StereoDeEsser
+            | Self::DynamicEq
             | Self::StereoBalance => 2,
             _ => 0,
         }
@@ -319,6 +322,7 @@ impl ModuleKind {
                 | Self::StereoCompressor
                 | Self::StereoExpander
                 | Self::StereoDeEsser
+                | Self::DynamicEq
                 | Self::StereoBalance
                 | Self::GraphRecorder
                 | Self::MonoMerge
@@ -339,6 +343,7 @@ impl ModuleKind {
                 | Self::StereoCompressor
                 | Self::StereoExpander
                 | Self::StereoDeEsser
+                | Self::DynamicEq
                 | Self::StereoBalance
                 | Self::GraphRecorder
                 | Self::Mixer
@@ -359,6 +364,11 @@ impl ModuleKind {
     }
     pub const fn descriptor(self) -> Descriptor {
         match self {
+            Self::DynamicEq => Descriptor {
+                name: "Linked stereo dynamic EQ",
+                inputs: 2,
+                outputs: 2,
+            },
             Self::StereoDeEsser => Descriptor {
                 name: "Linked stereo de-esser",
                 inputs: 2,

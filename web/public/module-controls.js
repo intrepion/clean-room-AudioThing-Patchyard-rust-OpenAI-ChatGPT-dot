@@ -22,6 +22,7 @@ const midiRoute=[{...slider(341,"Input channel bitmask",0,65535,1,65535),integer
 const noteRange=[{...slider(346,"Note range endpoint A",0,127,1,0),integer:true,restart:true},{...slider(347,"Note range endpoint B",0,127,1,127),integer:true,restart:true}];
 const tuningControls=[{...slider(344,"Fractional scale degree offset",-12,12,.01,0),restart:true},{...slider(345,"Equal octave divisions",1,128,1,12),integer:true,restart:true}];
 const panels={
+ "Linked stereo dynamic EQ":[slider(367,"Center frequency",20,16000,1,1000," Hz"),slider(368,"Bandwidth Q",.5,12,.01,2),slider(369,"Threshold",-80,0,1,-24," dB"),slider(370,"Transition span",1,48,1,12," dB"),slider(371,"Maximum band change",-18,18,.5,-6," dB"),slider(372,"Attack",0,2,.001,.01," s"),slider(373,"Release",0,2,.001,.1," s")].map(c=>({...c,restart:true})),
  "Linked stereo de-esser":[slider(361,"Crossover frequency",500,12000,10,6000," Hz"),slider(362,"Threshold",-80,0,1,-24," dB"),slider(363,"Ratio",1,20,.1,4,"×"),slider(364,"Attack",0,2,.001,.002," s"),slider(365,"Release",0,2,.001,.05," s"),slider(366,"Maximum attenuation",0,36,1,12," dB")].map(c=>({...c,restart:true})),
  "Linked stereo expander":[...[
  slider(354,"Threshold",-80,0,1,-30," dB"),slider(355,"Ratio",1,20,.1,2,"×"),

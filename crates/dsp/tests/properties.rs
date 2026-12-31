@@ -419,6 +419,19 @@ fn recent_module_control_dispatch_validates_native_plan_targets_and_live_policy(
             &[(344, -0.5, false), (345, 19., false)],
         ),
         (
+            DynamicEq,
+            RenderPlan::set_dynamic_eq_control,
+            &[
+                (367, 2000., false),
+                (368, 3., false),
+                (369, -30., false),
+                (370, 10., false),
+                (371, 6., false),
+                (372, 0.02, false),
+                (373, 0.2, false),
+            ],
+        ),
+        (
             StereoDeEsser,
             RenderPlan::set_stereo_deesser_control,
             &[
