@@ -819,7 +819,7 @@ impl ModuleKind {
             },
             Self::ModalPercussion => Descriptor {
                 name: "Inharmonic modal percussion",
-                inputs: 3,
+                inputs: 4,
                 outputs: 1,
             },
             Self::DrivenWaveguide => Descriptor {

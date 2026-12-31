@@ -3039,3 +3039,13 @@ test('pluck excitation smoothing preserves exact neutral compatibility and repea
  };
  const neutral=run(null),shaded=run(.75);assert.deepEqual(neutral,run(0));assert.deepEqual(shaded,run(.75));assert.notDeepEqual(shaded,neutral);assert.ok(shaded.every(Number.isFinite));assert.ok(shaded.some(v=>Math.abs(v)>1e-5));
 });
+
+test('modal optional fourth input scales gate strikes at trigger without changing legacy unconnected velocity',async()=>{
+ const module=await WebAssembly.compile(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url))),run=(velocity,connected)=>{
+  const d=new WebAssembly.Instance(module).exports,code=name=>catalog(d).find(m=>m.name===name).code;
+  const patch={nodes:[{id:1,code:code('Stereo audio input')},{id:2,code:code('Inharmonic modal percussion')},{id:3,code:code('Stereo monitor')}],cables:[{from:1,out:0,to:2,in:1},{from:2,out:0,to:3,in:0}]};if(connected)patch.cables.push({from:1,out:1,to:2,in:3});
+  compilePatch(d,patch,48000);d.patch_level(.1);for(let i=0;i<8192;i++)d.patch_input_frame(0,0);
+  return Array.from({length:512},(_,i)=>d.patch_input_frame(i<256?1:0,i===0?velocity:0));
+ };
+ const a=run(0,false),b=run(.5,true),c=run(0,true);assert.ok(a.some(v=>Math.abs(v)>1e-4));assert.ok(b.every((x,i)=>Math.abs(x-a[i]/2)<1e-7));assert.ok(c.every(x=>x===0));
+});

@@ -93,7 +93,17 @@ impl ModalPercussion {
         self.previous_hz = 0.;
         true
     }
+    #[cfg(test)]
     pub(crate) fn sample(&mut self, excitation: f64, gate: f64, cv: f64) -> f64 {
+        self.sample_velocity(excitation, gate, cv, 1.)
+    }
+    pub(crate) fn sample_velocity(
+        &mut self,
+        excitation: f64,
+        gate: f64,
+        cv: f64,
+        velocity: f64,
+    ) -> f64 {
         let hz = (if cv == 0. {
             self.hz
         } else {
@@ -109,6 +119,11 @@ impl ModalPercussion {
         let input = (excitation
             + if self.edge.update(gate) {
                 self.strike
+                    * if velocity.is_finite() {
+                        velocity.clamp(0., 1.)
+                    } else {
+                        0.
+                    }
             } else {
                 0.
             })
@@ -181,6 +196,34 @@ mod modal_tests {
                 let y = a.sample(100., 0., 0.);
                 assert!(y.is_finite() && y.abs() <= 16.);
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod modal_velocity_tests {
+    use super::*;
+    #[test]
+    fn strike_velocity_scales_only_rising_edge_and_does_not_modify_external_excitation() {
+        let mut normal = ModalPercussion::new(8000);
+        let mut half = normal.clone();
+        let mut zero = normal.clone();
+        for i in 0..256 {
+            let gate = if i < 128 { 1. } else { 0. };
+            let a = normal.sample(0., gate, 0.);
+            let b = half.sample_velocity(0., gate, 0., if i == 0 { 0.5 } else { 1. });
+            let c = zero.sample_velocity(0., gate, 0., if i == 0 { f64::NAN } else { 1. });
+            assert!((b - a * 0.5).abs() < 1e-12);
+            assert_eq!(c, 0.);
+        }
+        let mut a = ModalPercussion::new(8000);
+        let mut b = a.clone();
+        for i in 0..64 {
+            let input = if i == 0 { 0.5 } else { 0. };
+            assert_eq!(
+                a.sample(input, 0., 0.),
+                b.sample_velocity(input, 0., 0., 0.)
+            );
         }
     }
 }

@@ -419,3 +419,5 @@ The fixed 2,048-sample spectrum supports periodic Hann, rectangular, Hamming, an
 - Plucked string differential pickup adds an optional, bounded output-only comb at a configurable fraction of the loop period. Zero pickup amount is the exact previous output and avoids the extra read. The string feedback, excitation, and deterministic pitch/decay remain unchanged; no new buffer is allocated.
 
 - Optional seeded pluck excitation smoothing changes the noise burst spectrum without modifying loop damping, pitch, or decay. Zero smoothing follows the previous exact noise stream. Filter state clears per strike, and the single-scalar state requires no additional allocation.
+
+- Inharmonic modal percussion accepts optional fourth-port strike velocity. Unconnected velocity is unity, nonfinite values map to zero, and a connected 0–1 signal scales only the rising-edge gate strike. Independent external excitation, tuning, and decay remain unchanged.

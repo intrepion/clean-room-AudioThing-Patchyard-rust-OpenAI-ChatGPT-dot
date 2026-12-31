@@ -2331,3 +2331,8 @@ test('plucked string excitation smoothing is a bounded restart-only authoring co
  await page.goto('./');await page.getByRole('searchbox',{name:'Search modules'}).fill('Plucked string resonator');await page.getByRole('button',{name:'Add Plucked string resonator',exact:true}).click();await page.getByRole('slider',{name:'Plucked string resonator excitation smoothing'}).fill('.75');
  await page.locator('#patch-file summary').click();const pending=page.waitForEvent('download');await page.getByRole('button',{name:'Download patch'}).click();const d=await pending,stream=await d.createReadStream();let data='';for await(const c of stream)data+=c.toString();expect(JSON.parse(data).patch.nodes.some(n=>n.controls?.[644]===.75)).toBe(true);await expect(page.locator('#status')).toHaveText('Silent');
 });
+
+test('modal percussion velocity is an optional fourth authorable input',async({page})=>{
+ await page.goto('./');for(const kind of ['Constant control','Inharmonic modal percussion']){await page.getByRole('searchbox',{name:'Search modules'}).fill(kind);await page.getByRole('button',{name:'Add '+kind,exact:true}).click();}
+ await page.getByRole('button',{name:'Constant control 3 output 1',exact:true}).click();await page.getByRole('button',{name:'Inharmonic modal percussion 4 input 4',exact:true}).click();await page.locator('#patch-file summary').click();const pending=page.waitForEvent('download');await page.getByRole('button',{name:'Download patch'}).click();const d=await pending,stream=await d.createReadStream();let data='';for await(const c of stream)data+=c.toString();expect(JSON.parse(data).patch.cables.some(c=>c.from===3&&c.to===4&&c.in===3)).toBe(true);await expect(page.locator('#status')).toHaveText('Silent');
+});

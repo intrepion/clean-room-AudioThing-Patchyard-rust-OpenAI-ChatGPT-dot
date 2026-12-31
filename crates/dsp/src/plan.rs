@@ -3573,7 +3573,14 @@ impl RenderPlan {
                     self.secondary[index] = r;
                     l
                 }
-                State::ModalPercussion(m) => m.sample(input, inputs[1], inputs[2]),
+                State::ModalPercussion(m) => {
+                    let velocity = if step.sources.iter().any(|(port, _, _, _)| *port == 3) {
+                        inputs[3]
+                    } else {
+                        1.
+                    };
+                    m.sample_velocity(input, inputs[1], inputs[2], velocity)
+                }
                 State::DrivenWaveguide(s) => s.sample(input, inputs[1], inputs[2]),
                 State::PluckedString(s) => s.sample(input, inputs[1], inputs[2]),
                 State::StereoDiffusion(e) => {
