@@ -5,8 +5,8 @@ use crate::{
     midi::MidiReader,
 };
 use cpal::{
-    FromSample, Sample, SampleFormat, SizedSample, Stream, StreamConfig, SupportedStreamConfig,
-    SupportedStreamConfigRange,
+    BufferSize, FromSample, Sample, SampleFormat, SizedSample, Stream, StreamConfig,
+    SupportedBufferSize, SupportedStreamConfig, SupportedStreamConfigRange,
     traits::{DeviceTrait, HostTrait, StreamTrait},
 };
 use signalweft_dsp::{
@@ -24,27 +24,38 @@ pub struct AudioOutput {
     monitor: Arc<AtomicBool>,
     failed: Arc<AtomicBool>,
     pub description: String,
+    pub buffer_description: String,
     meter: Arc<MeterMailbox>,
 }
 impl AudioOutput {
-    pub fn start(rack: &Rack, notify: impl Fn() + Send + Sync + 'static) -> Result<Self> {
-        Self::start_routed(rack, None, notify)
+    pub fn start(
+        rack: &Rack,
+        buffer: Option<u32>,
+        notify: impl Fn() + Send + Sync + 'static,
+    ) -> Result<Self> {
+        Self::start_routed(rack, None, buffer, notify)
     }
     pub fn start_routed(
         rack: &Rack,
         midi: Option<(MidiReader, NodeId)>,
+        buffer: Option<u32>,
         notify: impl Fn() + Send + Sync + 'static,
     ) -> Result<Self> {
-        Self::start_mode(rack, midi, false, notify)
+        Self::start_mode(rack, midi, false, buffer, notify)
     }
-    pub fn start_input(rack: &Rack, notify: impl Fn() + Send + Sync + 'static) -> Result<Self> {
+    pub fn start_input(
+        rack: &Rack,
+        buffer: Option<u32>,
+        notify: impl Fn() + Send + Sync + 'static,
+    ) -> Result<Self> {
         validate_input_rack(rack)?;
-        Self::start_mode(rack, None, true, notify)
+        Self::start_mode(rack, None, true, buffer, notify)
     }
     fn start_mode(
         rack: &Rack,
         midi: Option<(MidiReader, NodeId)>,
         input_enabled: bool,
+        buffer: Option<u32>,
         notify: impl Fn() + Send + Sync + 'static,
     ) -> Result<Self> {
         let device = cpal::default_host()
@@ -68,7 +79,10 @@ impl AudioOutput {
             supported.sample_format()
         );
         let format = supported.sample_format();
-        let config: StreamConfig = supported.into();
+        let (buffer_size, buffer_description) = negotiate_buffer(buffer, *supported.buffer_size())?;
+        let mut config: StreamConfig = supported.into();
+        config.buffer_size = buffer_size;
+        let description = format!("{description} • {buffer_description}");
         if config.channels == 0 {
             return Err("Invalid output channel count".into());
         }
@@ -88,7 +102,7 @@ impl AudioOutput {
         let notify: Arc<dyn Fn() + Send + Sync> = Arc::new(notify);
         let (input, reader) = if input_enabled {
             let (lease, reader) =
-                InputLease::prepare(config.sample_rate, failed.clone(), notify.clone())?;
+                InputLease::prepare(config.sample_rate, buffer, failed.clone(), notify.clone())?;
             (Some(lease), Some(reader))
         } else {
             (None, None)
@@ -140,6 +154,7 @@ impl AudioOutput {
             monitor,
             failed,
             description,
+            buffer_description,
             meter,
         })
     }
@@ -161,6 +176,32 @@ impl AudioOutput {
     }
     pub fn failed(&self) -> bool {
         self.failed.load(Ordering::Relaxed)
+    }
+}
+/// An advertised range only describes what can be requested. Actual callback
+/// sizes are measured separately, and unknown capability uses host defaults.
+pub(crate) fn negotiate_buffer(
+    request: Option<u32>,
+    supported: SupportedBufferSize,
+) -> Result<(BufferSize, String)> {
+    let Some(request) = request else {
+        return Ok((BufferSize::Default, "host buffer default".into()));
+    };
+    if !(32..=8192).contains(&request) {
+        return Err("Audio buffer request must be 32–8192 frames".into());
+    }
+    match supported {
+        SupportedBufferSize::Range { min, max } if min.max(32) <= max.min(8192) => {
+            let selected = request.clamp(min.max(32), max.min(8192));
+            Ok((
+                BufferSize::Fixed(selected),
+                format!("buffer request {request} → {selected} frames"),
+            ))
+        }
+        _ => Ok((
+            BufferSize::Default,
+            format!("buffer request {request}; host default (no compatible advertised range)"),
+        )),
     }
 }
 fn validate_input_rack(rack: &Rack) -> Result<()> {
@@ -321,11 +362,11 @@ mod tests {
     #[test]
     fn input_policy_rejects_missing_input_and_recorder_before_any_device() {
         let mut rack = crate::starter_rack();
-        assert!(AudioOutput::start_input(&rack, || {}).is_err());
+        assert!(AudioOutput::start_input(&rack, None, || {}).is_err());
         rack.add(ModuleKind::StereoInput).unwrap();
         assert!(validate_input_rack(&rack).is_ok());
         rack.add(ModuleKind::GraphRecorder).unwrap();
-        assert!(AudioOutput::start_input(&rack, || {}).is_err());
+        assert!(AudioOutput::start_input(&rack, None, || {}).is_err());
     }
     #[test]
     fn input_monitor_mutes_the_output_but_keeps_aggregate_measurement() {
@@ -400,6 +441,60 @@ mod negotiation_tests {
     use cpal::SupportedBufferSize;
     fn range(ch: u16, min: u32, max: u32, format: SampleFormat) -> SupportedStreamConfigRange {
         SupportedStreamConfigRange::new(ch, min, max, SupportedBufferSize::Unknown, format)
+    }
+    #[test]
+    fn buffer_negotiation_respects_app_and_device_ranges_without_claiming_callback_size() {
+        for (req, supported, expected) in [
+            (
+                None,
+                SupportedBufferSize::Range { min: 64, max: 512 },
+                BufferSize::Default,
+            ),
+            (
+                Some(128),
+                SupportedBufferSize::Range { min: 64, max: 512 },
+                BufferSize::Fixed(128),
+            ),
+            (
+                Some(32),
+                SupportedBufferSize::Range { min: 64, max: 512 },
+                BufferSize::Fixed(64),
+            ),
+            (
+                Some(8192),
+                SupportedBufferSize::Range { min: 64, max: 512 },
+                BufferSize::Fixed(512),
+            ),
+            (Some(128), SupportedBufferSize::Unknown, BufferSize::Default),
+            (
+                Some(128),
+                SupportedBufferSize::Range { min: 0, max: 0 },
+                BufferSize::Default,
+            ),
+            (
+                Some(128),
+                SupportedBufferSize::Range {
+                    min: 9000,
+                    max: 10000,
+                },
+                BufferSize::Default,
+            ),
+            (
+                Some(128),
+                SupportedBufferSize::Range { min: 512, max: 64 },
+                BufferSize::Default,
+            ),
+        ] {
+            assert_eq!(negotiate_buffer(req, supported).unwrap().0, expected);
+        }
+        assert!(negotiate_buffer(Some(31), SupportedBufferSize::Unknown).is_err());
+        assert!(negotiate_buffer(Some(8193), SupportedBufferSize::Unknown).is_err());
+        assert!(
+            negotiate_buffer(Some(64), SupportedBufferSize::Range { min: 128, max: 512 })
+                .unwrap()
+                .1
+                .contains("64 → 128")
+        );
     }
     #[test]
     fn prefers_compatible_stereo_default_and_selects_safe_fallback() {

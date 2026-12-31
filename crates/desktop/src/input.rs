@@ -124,6 +124,7 @@ impl InputLease {
     /// Only reachable from an explicit user input command. No automatic retries.
     pub fn prepare(
         rate: u32,
+        buffer: Option<u32>,
         failed: Arc<AtomicBool>,
         notify: Arc<dyn Fn() + Send + Sync>,
     ) -> Result<(Self, Reader), Box<dyn std::error::Error>> {
@@ -137,10 +138,13 @@ impl InputLease {
             .unwrap_or_default();
         let supported = negotiate(default, ranges.into_iter(), rate)
             .ok_or("No input format matching output sample rate; no resampling")?;
-        let config: StreamConfig = supported.into();
+        let (buffer_size, buffer_description) =
+            crate::audio::negotiate_buffer(buffer, *supported.buffer_size())?;
+        let mut config: StreamConfig = supported.into();
+        config.buffer_size = buffer_size;
         let format = supported.sample_format();
         let description = format!(
-            "{} ch input, {} Hz, {:?}",
+            "{} ch input, {} Hz, {:?}, {buffer_description}",
             config.channels, config.sample_rate, format
         );
         let (writer, reader) = queue();

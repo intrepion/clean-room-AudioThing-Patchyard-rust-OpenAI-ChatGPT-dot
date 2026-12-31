@@ -11,6 +11,7 @@ with the browser (for example, native patch file persistence is not implemented)
 
 - Space explicitly enables/stops the output audio stream. Focus loss stops
   audio; device errors stop the stream and require a conscious retry.
+- B cycles the preferred audio buffer while stopped (host default, 64, 128, 256, 512, and 1,024 frames). Alternatively, pass `--audio-buffer FRAMES` (32–8,192). Known ranges clamp the preference; an unknown/incompatible reported range uses the host default. Input and output negotiate independently, and the live title reports actual callback frame ranges separately from the request. No device is reopened by changing the preference.
 - M enables/stops MIDI only with a polyphonic voice bank in the current rack.
   Use `--list-midi` to enumerate ports intentionally, and `--midi-port INDEX`
   to select one when multiple ports exist. No device is opened by default.

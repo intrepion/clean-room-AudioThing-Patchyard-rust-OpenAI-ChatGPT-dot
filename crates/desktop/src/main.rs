@@ -218,6 +218,7 @@ struct App {
     audio_generation: u64,
     midi: Option<midi::MidiLease>,
     midi_port: Option<usize>,
+    audio_buffer: Option<u32>,
     editor: Editor,
     cursor: Point,
     last_meter_draw: std::time::Instant,
@@ -246,7 +247,7 @@ impl ApplicationHandler<UserEvent> for App {
             let window = Arc::new(
                 loop_.create_window(
                     Window::default_attributes()
-                        .with_title("Signalweft • Space: audio • M: MIDI • N: input")
+                        .with_title("Signalweft • Space: audio • M: MIDI • N: input • B: buffer")
                         .with_inner_size(LogicalSize::new(1000, 650)),
                 )?,
             );
@@ -288,15 +289,19 @@ impl ApplicationHandler<UserEvent> for App {
                     self.audio = None;
                     self.midi = None;
                     g.window
-                        .set_title("Signalweft • Space: audio • M: MIDI • N: input");
+                        .set_title("Signalweft • Space: audio • M: MIDI • N: input • B: buffer");
                     g.window.request_redraw();
                 } else {
                     self.audio_generation = self.audio_generation.wrapping_add(1);
                     let generation = self.audio_generation;
                     let proxy = self.proxy.clone();
-                    match audio::AudioOutput::start(&self.editor.rack, move || {
-                        let _ = proxy.send_event(UserEvent::AudioFailed(generation));
-                    }) {
+                    match audio::AudioOutput::start(
+                        &self.editor.rack,
+                        self.audio_buffer,
+                        move || {
+                            let _ = proxy.send_event(UserEvent::AudioFailed(generation));
+                        },
+                    ) {
                         Ok(output) => {
                             g.window.set_title(&format!(
                                 "Signalweft • {} • Space to stop",
@@ -329,9 +334,13 @@ impl ApplicationHandler<UserEvent> for App {
                 } else {
                     let generation = self.audio_generation;
                     let proxy = self.proxy.clone();
-                    match audio::AudioOutput::start_input(&self.editor.rack, move || {
-                        let _ = proxy.send_event(UserEvent::AudioFailed(generation));
-                    }) {
+                    match audio::AudioOutput::start_input(
+                        &self.editor.rack,
+                        self.audio_buffer,
+                        move || {
+                            let _ = proxy.send_event(UserEvent::AudioFailed(generation));
+                        },
+                    ) {
                         Ok(output) => {
                             g.window.set_title(&format!(
                                 "Signalweft • {} • V to listen, N to stop",
@@ -364,12 +373,30 @@ impl ApplicationHandler<UserEvent> for App {
                     g.window.request_redraw();
                 }
             }
+            WindowEvent::KeyboardInput { event, .. }
+                if event.state == ElementState::Pressed
+                    && !event.repeat
+                    && event.logical_key == Key::Character("b".into()) =>
+            {
+                if self.audio.is_some() {
+                    g.window
+                        .set_title("Signalweft • stop audio before changing buffer preference");
+                } else {
+                    self.audio_buffer = next_buffer(self.audio_buffer);
+                    g.window.set_title(&format!(
+                        "Signalweft • preferred buffer {} • B cycle • Space to start",
+                        self.audio_buffer
+                            .map_or("host default".into(), |v| format!("{v} frames"))
+                    ));
+                }
+                g.window.request_redraw();
+            }
             WindowEvent::Focused(false) => {
                 self.audio_generation = self.audio_generation.wrapping_add(1);
                 self.audio = None;
                 self.midi = None;
                 g.window
-                    .set_title("Signalweft • Space: audio • M: MIDI • N: input");
+                    .set_title("Signalweft • Space: audio • M: MIDI • N: input • B: buffer");
                 g.window.request_redraw();
             }
             WindowEvent::KeyboardInput { event, .. }
@@ -402,6 +429,7 @@ impl ApplicationHandler<UserEvent> for App {
                         let audio = audio::AudioOutput::start_routed(
                             rack,
                             Some((reader, target)),
+                            self.audio_buffer,
                             move || {
                                 let _ = proxy.send_event(UserEvent::AudioFailed(generation));
                             },
@@ -551,8 +579,9 @@ impl ApplicationHandler<UserEvent> for App {
                         .and_then(audio::AudioOutput::processor_metrics)
                 {
                     g.window.set_title(&format!(
-                        "Signalweft • {} • {} frames / {} blocks • {}–{} frames/block • load {:.1}%",
+                        "Signalweft • {} • {} • {} frames / {} blocks • {}–{} actual frames/block • load {:.1}%",
                         self.audio.as_ref().map_or("audio on",|a|if a.input_enabled(){if a.input_monitor(){"input monitoring ON (V mute)"}else{"input muted (V listen)"}}else{"audio on"}),
+                        self.audio.as_ref().map_or("",|a|a.buffer_description.as_str()),
                         m.frames, m.blocks, m.min_block_frames, m.max_block_frames,
                         if m.timed_budget_ns>0 {100.0*m.elapsed_ns as f64/m.timed_budget_ns as f64}else{0.0}
                     ));
@@ -698,6 +727,37 @@ async fn verify_render() -> Result<()> {
     );
     Ok(())
 }
+fn next_buffer(current: Option<u32>) -> Option<u32> {
+    match current {
+        None => Some(64),
+        Some(64) => Some(128),
+        Some(128) => Some(256),
+        Some(256) => Some(512),
+        Some(512) => Some(1024),
+        _ => None,
+    }
+}
+fn parse_buffer(args: &[String]) -> Result<Option<u32>> {
+    let mut matches = args
+        .iter()
+        .enumerate()
+        .filter(|(_, arg)| arg.as_str() == "--audio-buffer");
+    let Some((index, _)) = matches.next() else {
+        return Ok(None);
+    };
+    if matches.next().is_some() {
+        return Err("Duplicate --audio-buffer".into());
+    }
+    let value = args
+        .get(index + 1)
+        .ok_or("Missing --audio-buffer frames")?
+        .parse::<u32>()
+        .map_err(|_| "Invalid --audio-buffer frames")?;
+    if !(32..=8192).contains(&value) {
+        return Err("--audio-buffer must be 32–8192 frames".into());
+    }
+    Ok(Some(value))
+}
 fn main() -> Result<()> {
     let _silent = RenderPlan::compile(&starter_rack(), 48000).map_err(|e| format!("{e:?}"))?;
     if std::env::args().any(|arg| arg == "--verify-render") {
@@ -719,6 +779,7 @@ fn main() -> Result<()> {
                 .and_then(|v| v.parse::<usize>().map_err(|_| "Invalid MIDI index"))
         })
         .transpose()?;
+    let audio_buffer = parse_buffer(&args)?;
     let loop_ = EventLoop::<UserEvent>::with_user_event().build()?;
     loop_.set_control_flow(ControlFlow::Wait);
     let mut app = App {
@@ -729,6 +790,7 @@ fn main() -> Result<()> {
         audio_generation: 0,
         midi: None,
         midi_port,
+        audio_buffer,
         editor: Editor::default(),
         cursor: Point::new(0., 0.),
         last_meter_draw: std::time::Instant::now(),
@@ -744,6 +806,28 @@ fn main() -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn buffer_cli_and_keyboard_preferences_are_bounded() {
+        let parse =
+            |args: &[&str]| parse_buffer(&args.iter().map(|s| s.to_string()).collect::<Vec<_>>());
+        assert_eq!(parse(&[]).unwrap(), None);
+        assert_eq!(parse(&["--audio-buffer", "128"]).unwrap(), Some(128));
+        for args in [
+            &["--audio-buffer"][..],
+            &["--audio-buffer", "x"],
+            &["--audio-buffer", "31"],
+            &["--audio-buffer", "8193"],
+            &["--audio-buffer", "128", "--audio-buffer", "256"],
+        ] {
+            assert!(parse(args).is_err());
+        }
+        let mut value = None;
+        for expected in [Some(64), Some(128), Some(256), Some(512), Some(1024), None] {
+            value = next_buffer(value);
+            assert_eq!(value, expected);
+        }
+        assert_eq!(next_buffer(Some(77)), None);
+    }
     #[test]
     fn starter_graph_silent() {
         let rack = starter_rack();
