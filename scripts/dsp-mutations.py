@@ -18,6 +18,10 @@ mutants=[
  ("rack.rs","if draft.insert(cable, gain).is_some() {","if draft.insert(cable, gain).is_none() {","duplicate cable check"),
  ("transport.rs","if beat < 0 {","if beat <= 0 {","host preroll boundary"),
  ("utility.rs","if b.abs() < 1e-12 {","if b.abs() < 0.0 {","safe divide by zero"),
+ ("granular.rs","wet * (2.0 / self.density as f64) * mix","wet * mix","granular density normalization"),
+ ("reverb.rs","let injection = if self.frozen {","let injection = if !self.frozen {","reverb wet input isolation"),
+ ("spring.rs","let y = delayed - g * x;","let y = delayed + g * x;","spring allpass energy"),
+ ("dynamics.rs","let peak = if self.external {","let peak = if !self.external {","explicit stereo sidechain"),
 ]
 with tempfile.TemporaryDirectory(prefix="signalweft-dsp-mutations-") as tmp:
     path=Path(tmp)

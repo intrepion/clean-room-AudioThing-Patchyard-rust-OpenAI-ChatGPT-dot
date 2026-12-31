@@ -66,3 +66,14 @@ Exact code commit `0eb4071`. Uninstrumented existing workloads, 48 kHz, 128 fram
 
 ### v0.166 hybrid convolution performance (Omarchy ARM64, 2026-12-31)
 `cargo run --locked --release -p signalweft-dsp --example convolution_bench`: synthetic stereo 8,192-tap IR, 48 kHz, 256 blocks of 128 frames. Independent direct reference p50 0.999 ms, p99 1.020 ms; actual hybrid render rack p50 0.052 ms, p99 0.076 ms (~13.5× p99 speedup despite rack overhead). Maximum f32 output error 0 in this fixture. Internal direct-versus-partitioned tests cover non-multiple lengths and 16,384 taps. Nominal interval 2.667 ms. No real audio device, recording, or external material was involved; these are not system-wide latency guarantees.
+
+### Granular and stereo room chain (v0.181.0)
+
+Omarchy ARM64, uninstrumented release, no other build or browser workload during measurement. Run `cargo build --locked --release -p signalweft-dsp --example room_bench && target/release/examples/room_bench`. A deterministic six-node graph uses white noise, granular history, stereo network reverb, dispersive spring reverb, linked stereo compressor, and stereo monitor. Warmup: 512 blocks. Measurement: 10,000 blocks at 48 kHz, 128 frames, one serial render thread. No audio device or recording.
+
+| Configuration | p50 | p95 | p99 | Maximum | Total |
+|---|---:|---:|---:|---:|---:|
+| Default controls | 19.791 µs | 21.625 µs | 43.873 µs | 50.998 µs | 204.303 ms |
+| Eight overlapping 60 ms grains, +7 semitones, 20 s modulated room, reflections and diffusion | 31.166 µs | 36.707 µs | 53.623 µs | 75.664 µs | 319.026 ms |
+
+Dense p99 is 2.01% of the 2.667 ms block deadline on this machine; this is a synthetic CPU-only render measurement, not device latency or a real-time guarantee.

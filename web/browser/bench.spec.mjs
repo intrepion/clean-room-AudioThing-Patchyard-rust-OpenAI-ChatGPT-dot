@@ -635,3 +635,33 @@ test('local impulse response attachment renders synthetic coefficients and is ne
  await page.reload();await expect(page.locator('#status')).toHaveText('Silent');
  await page.locator('#sample-player summary').click();await expect(page.locator('#sample-status')).toHaveText('No sample attached.');
 });
+
+test('granular and stereo room effects roundtrip authored control settings without audio',async({page})=>{
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Silent');
+ const search=page.getByRole('searchbox',{name:'Search modules'});
+ for(const name of ['Granular history','Stereo network reverb','Dispersive spring reverb','Linked stereo compressor']){
+  await search.fill(name);await page.getByRole('button',{name:'Add '+name,exact:true}).click();
+ }
+ await page.getByRole('slider',{name:'Granular history overlap (0 two, 1 four, 2 eight)'}).fill('2');
+ await page.getByRole('slider',{name:'Granular history pitch'}).fill('7');
+ await page.getByRole('checkbox',{name:'Granular history freeze history'}).check();
+ await page.getByRole('slider',{name:'Stereo network reverb modulation depth'}).fill('2.5');
+ await page.getByRole('checkbox',{name:'Stereo network reverb freeze tail'}).check();
+ await page.getByRole('slider',{name:'Dispersive spring reverb dispersion'}).fill('.4');
+ await page.getByRole('checkbox',{name:'Linked stereo compressor external sidechain (input 3)'}).check();
+ await page.locator('#patch-file summary').click();
+ const downloaded=page.waitForEvent('download');await page.getByRole('button',{name:'Download patch'}).click();
+ const file=await downloaded,stream=await file.createReadStream();let data='';for await(const c of stream)data+=c.toString();
+ const nodes=JSON.parse(data).patch.nodes;
+ const byId=id=>nodes.find(n=>n.id===id).controls;
+ expect(byId(3)).toMatchObject({153:7,155:2,156:1});
+ expect(byId(4)).toMatchObject({164:2.5,170:1});
+ expect(byId(5)).toMatchObject({166:.4});
+ expect(byId(6)).toMatchObject({176:1});
+ await page.getByRole('checkbox',{name:'Stereo network reverb freeze tail'}).uncheck();
+ await page.getByLabel('Choose patch file').setInputFiles({name:'rooms.json',mimeType:'application/json',buffer:Buffer.from(data)});
+ await page.getByRole('button',{name:'Import patch'}).click();
+ await expect(page.locator('#file-status')).toContainText('Patch imported');
+ await expect(page.getByRole('checkbox',{name:'Stereo network reverb freeze tail'})).toBeChecked();
+ await expect(page.locator('#status')).toHaveText('Silent');
+});
