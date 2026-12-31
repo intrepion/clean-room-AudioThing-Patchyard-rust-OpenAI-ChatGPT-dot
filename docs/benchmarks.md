@@ -295,3 +295,8 @@ Measured Omarchy ARM64, exact v0.394 baseline and v0.400 candidate, serial dispo
 | 256/1024 | 1024/24 | 171008/4080 | 1083.4/238.6 | 41.600/45.800/53.900 |
 
 One serial import measurement at each size, and 48 query measurements per candidate. Import variability is not a statistical speedup claim. Query p50 remains around 41 ms on this host, so further row-editor optimization could improve interaction latency.
+
+Repeated v0.416 large-rack workload (Omarchy ARM64, disposable muted Chromium):
+
+- 128 nodes/512 cables: 24 rows, 4080 cable-list descendants, 149.9 ms single import, query p50/p95/p99 45.800/50.000/77.000 ms.
+- 256 nodes/1024 cables: 24 rows, 4080 cable-list descendants, 247.2 ms single import, query p50/p95/p99 46.400/52.200/63.800 ms.

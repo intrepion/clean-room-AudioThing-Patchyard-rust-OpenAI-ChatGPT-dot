@@ -2679,3 +2679,27 @@ test('automation region duplicate retains original points and rejects occupied d
  await page.getByLabel('Time offset (seconds)',{exact:true}).fill('3');await page.getByRole('button',{name:'Duplicate selected at offset'}).click();await expect(page.locator('#automation-points li')).toHaveCount(4);await expect(page.locator('#automation-points')).toContainText('Macro 1 at 4 s → 50%');
  await page.getByRole('button',{name:'Undo',exact:true}).click();await expect(page.locator('#automation-points li')).toHaveCount(2);await expect(page.locator('#status')).toHaveText('Silent');
 });
+
+test('integrated editor workflow preserves fresh macro ownership, automation and preset offline',async({page,context})=>{
+ await page.goto('./');await expect(page.locator('#offline-status')).toHaveText('Offline ready.');await expect(page.locator('#status')).toHaveText('Silent');
+ await page.getByLabel('Search modules').fill('Gain / mute');await page.getByRole('button',{name:'Add Gain / mute',exact:true}).click();
+ await page.getByRole('button',{name:'Sine oscillator 1 output 1',exact:true}).click();await page.getByRole('button',{name:'Gain / mute 3 input 1',exact:true}).click();
+ await page.locator('#macros > summary').click();
+ for(const [label,from,to] of [['Sine oscillator 1 Frequency','220','440'],['Gain / mute 3 Gain','0','1']]){
+  await page.locator('#macro-target').selectOption({label});await page.locator('#macro-from').fill(from);await page.locator('#macro-to').fill(to);await page.getByRole('button',{name:'Add mapping',exact:true}).click();
+ }
+ for(const time of ['1','2']){await page.getByLabel('Time (seconds)',{exact:true}).fill(time);await page.getByRole('button',{name:'Add automation point',exact:true}).click();}
+ await page.getByRole('checkbox',{name:'Include point Macro 1 at 1 s',exact:true}).check();await page.getByRole('checkbox',{name:'Include point Macro 1 at 2 s',exact:true}).check();
+ await page.getByLabel('Time scale',{exact:true}).fill('2');await page.getByLabel('Time offset (seconds)',{exact:true}).fill('.5');await page.getByRole('button',{name:'Transform selected points',exact:true}).click();
+ await page.getByLabel('Time offset (seconds)',{exact:true}).fill('4');await page.getByRole('button',{name:'Duplicate selected at offset',exact:true}).click();await expect(page.locator('#automation-points li')).toHaveCount(4);
+ await page.locator('#group summary').click();await page.getByLabel('Modules to duplicate').selectOption(['1','3']);await page.getByLabel('Include internal macro assignments in clipboard').check();await page.getByRole('button',{name:'Copy selected group to text',exact:true}).click();await page.getByLabel('Pasted macro assignments',{exact:true}).selectOption('preserve');await page.getByRole('button',{name:'Paste validated group',exact:true}).click();
+ await expect(page.locator('#summary')).toHaveText('5 modules · 4 cables');await expect(page.locator('#macro-mappings')).toContainText('Sine oscillator 4 Frequency');await expect(page.locator('#macro-mappings')).toContainText('Gain / mute 5 Gain');
+ await page.getByRole('button',{name:'Preview signal-flow layout',exact:true}).click();await page.getByRole('button',{name:'Apply layout',exact:true}).click();await expect(page.locator('#summary')).toHaveText('5 modules · 4 cables');
+ await page.locator('#patch-file summary').click();await page.getByLabel('Patch name',{exact:true}).fill('Editor acceptance');await page.locator('#presets summary').click();await page.getByRole('button',{name:'Save current as preset'}).click();
+ const download=async(name)=>{const pending=page.waitForEvent('download');await page.getByRole('button',{name,exact:true}).click();const file=await pending,stream=await file.createReadStream(),parts=[];for await(const chunk of stream)parts.push(chunk);return Buffer.concat(parts);};
+ const before=JSON.parse((await download('Download patch')).toString());expect(before.patch.macros[0].mappings.map(m=>m.id).sort((a,b)=>a-b)).toEqual([1,3,4,5]);expect(before.patch.automation.map(p=>p.seconds)).toEqual([1.5,3.5,5.5,7.5]);
+ await page.getByLabel('New name for Editor acceptance',{exact:true}).fill('Recovered editor');await page.getByRole('button',{name:'Rename preset Editor acceptance',exact:true}).click();
+ await expect(page.locator('#draft-status')).toHaveText('Draft saved locally.');
+ await context.setOffline(true);await page.reload();await expect(page.locator('#status')).toHaveText('Silent');await expect(page.locator('#summary')).toHaveText('5 modules · 4 cables');await page.locator('#presets summary').click();await page.getByRole('button',{name:'Load preset Recovered editor',exact:true}).click();await page.locator('#patch-file summary').click();
+ const after=JSON.parse((await download('Download patch')).toString());expect(after.patch).toEqual(before.patch);expect(after.metadata.name).toBe('Recovered editor');await expect(page.locator('#status')).toHaveText('Silent');await context.setOffline(false);
+});

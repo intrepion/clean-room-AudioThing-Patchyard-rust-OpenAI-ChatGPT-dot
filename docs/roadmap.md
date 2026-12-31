@@ -427,7 +427,7 @@ The first 128 milestones remain an internal checkpoint. Use documented capabilit
 - [x] v0.413.0 — atomic validated macro mapping endpoint and response editing
 - [x] v0.414.0 — one-lane selected automation time transformation with exact compiled frames
 - [x] v0.415.0 — explicit selected automation region duplication and collision rejection
-- [ ] v0.416.0 — integrated editor reliability, performance, and previous-version offline migration
+- [x] v0.416.0 — integrated editor reliability, performance, and previous-version offline migration
 
 
 ## Consolidated development through v0.512
