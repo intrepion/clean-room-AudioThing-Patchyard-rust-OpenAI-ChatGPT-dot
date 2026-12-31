@@ -120,6 +120,7 @@ pub enum ModuleKind {
     PolySample,
     PatternSequencer,
     Cellular,
+    MidiClock,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -236,6 +237,7 @@ impl ModuleKind {
         Self::PolySample,
         Self::PatternSequencer,
         Self::Cellular,
+        Self::MidiClock,
     ];
     /// Only true left/right audio pairs qualify; pitch/gate and M/S sockets do not.
     pub const fn stereo_inputs(self) -> bool {
@@ -283,6 +285,11 @@ impl ModuleKind {
     }
     pub const fn descriptor(self) -> Descriptor {
         match self {
+            Self::MidiClock => Descriptor {
+                name: "MIDI realtime clock",
+                inputs: 0,
+                outputs: 2,
+            },
             Self::Cellular => Descriptor {
                 name: "Cellular grid sequencer",
                 inputs: 2,

@@ -18,7 +18,9 @@ use crate::freeze::SpectralFreeze;
 use crate::granular::Granular;
 use crate::lfo::Lfo;
 use crate::meter::{Meter, MeterReading};
-use crate::midi::{MidiEvent, MidiMono, MpeZone, NoteId, PolySynth, VoiceModulation};
+use crate::midi::{
+    MidiClock, MidiEvent, MidiMono, MidiRealtime, MpeZone, NoteId, PolySynth, VoiceModulation,
+};
 use crate::mixer::Mixer;
 use crate::modulation::{
     CHORUS_SECONDS, Chorus, FLANGER_SECONDS, Flanger, FrequencyShift, PITCH_SECONDS, Phaser,
@@ -137,6 +139,7 @@ enum State {
     Cellular(Cellular),
     Arpeggiator(Arpeggiator),
     MidiMono(Box<MidiMono>),
+    MidiClock(MidiClock),
     PolySynth(Box<PolySynth>),
 }
 
@@ -400,6 +403,7 @@ impl RenderPlan {
                     ModuleKind::PatternSequencer => State::PatternSequencer(Box::default()),
                     ModuleKind::PitchSequence => State::PitchSequence(Box::default()),
                     ModuleKind::Arpeggiator => State::Arpeggiator(Arpeggiator::default()),
+                    ModuleKind::MidiClock => State::MidiClock(MidiClock::default()),
                     ModuleKind::MidiMono => State::MidiMono(Box::default()),
                     ModuleKind::PolySynth => {
                         State::PolySynth(Box::new(PolySynth::new(sample_rate)))
@@ -1649,6 +1653,16 @@ impl RenderPlan {
         };
         midi.set_channel(channel)
     }
+    pub fn midi_realtime_event(&mut self, id: NodeId, event: MidiRealtime) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        let State::MidiClock(clock) = &mut self.steps[i].state else {
+            return false;
+        };
+        clock.event(event);
+        true
+    }
     pub fn midi_event(&mut self, id: NodeId, event: MidiEvent) -> bool {
         let Some(&i) = self.index.get(&id) else {
             return false;
@@ -1876,6 +1890,11 @@ impl RenderPlan {
                 State::Constant(value) => value.tick(),
                 State::Lfo(lfo) => lfo.sample(self.rate, bpm),
                 State::PolySynth(poly) => poly.sample(),
+                State::MidiClock(clock) => {
+                    let [pulse, phase] = clock.sample();
+                    self.secondary[index] = phase;
+                    pulse
+                }
                 State::MidiMono(midi) => {
                     let [pitch, gate] = midi.sample();
                     self.secondary[index] = gate;

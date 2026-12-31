@@ -1,7 +1,11 @@
 //! Explicit native MIDI input lease. The audio callback consumes bounded SPSC events
 //! from atomics; no heap allocation, mutex, or device enumeration on that callback.
 use midir::{Ignore, MidiInput, MidiInputConnection};
-use signalweft_dsp::{midi::MidiEvent, plan::RenderPlan, rack::NodeId};
+use signalweft_dsp::{
+    midi::{MidiEvent, MidiRealtime},
+    plan::RenderPlan,
+    rack::NodeId,
+};
 use std::sync::{
     Arc,
     atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering},
@@ -19,6 +23,7 @@ pub struct MidiWriter(Arc<Queue>);
 pub struct MidiReader(Arc<Queue>);
 enum Message {
     Event(MidiEvent),
+    Realtime(MidiRealtime),
     Silence(u8),
 }
 fn decode(bytes: &[u8]) -> Option<Message> {
@@ -29,7 +34,9 @@ fn decode(bytes: &[u8]) -> Option<Message> {
     {
         Some(Message::Silence(bytes[0] & 15))
     } else {
-        MidiEvent::parse(bytes).map(Message::Event)
+        MidiRealtime::parse(bytes)
+            .map(Message::Realtime)
+            .or_else(|| MidiEvent::parse(bytes).map(Message::Event))
     }
 }
 pub fn queue() -> (MidiWriter, MidiReader) {
@@ -56,7 +63,7 @@ impl MidiWriter {
         }
         let packed = (bytes.len() as u32) << 24
             | u32::from(bytes[0])
-            | u32::from(bytes[1]) << 8
+            | u32::from(*bytes.get(1).unwrap_or(&0)) << 8
             | u32::from(*bytes.get(2).unwrap_or(&0)) << 16;
         q.slots[head % CAPACITY].store(packed, Ordering::Relaxed);
         q.head.store(head.wrapping_add(1), Ordering::Release);
@@ -82,6 +89,9 @@ impl MidiReader {
             match decode(&bytes[..usize::from(bytes[3])]) {
                 Some(Message::Event(event)) => {
                     plan.midi_event(target, event);
+                }
+                Some(Message::Realtime(event)) => {
+                    plan.midi_realtime_event(target, event);
                 }
                 Some(Message::Silence(channel)) => {
                     plan.silence_midi_channel(target, channel);
@@ -152,12 +162,25 @@ mod tests {
     use super::*;
     use signalweft_dsp::rack::{ModuleKind, Rack};
     #[test]
+    fn realtime_single_bytes_survive_bounded_queue_without_device() {
+        let mut rack = Rack::default();
+        let id = rack.add(ModuleKind::MidiClock).unwrap();
+        let mut plan = RenderPlan::compile(&rack, 48000).unwrap();
+        let (mut writer, mut reader) = queue();
+        for status in [0xfa, 0xf8, 0xfc, 0xfb, 0xf8] {
+            assert!(writer.push(&[status]));
+            assert!(reader.drain(&mut plan, id));
+            plan.sample_stereo();
+        }
+        assert!(!writer.push(&[0xfe]));
+    }
+    #[test]
     fn ordered_synthetic_midi_and_overflow_fail_closed() {
         let mut rack = Rack::default();
         let id = rack.add(ModuleKind::PolySynth).unwrap();
         let mut plan = RenderPlan::compile(&rack, 48000).unwrap();
         let (mut writer, mut reader) = queue();
-        assert!(!writer.push(&[0xf8]));
+        assert!(writer.push(&[0xf8]));
         assert!(writer.push(&[0x90, 69, 100]));
         assert!(reader.drain(&mut plan, id));
         assert_eq!(plan.active_voices(id), Some(1));

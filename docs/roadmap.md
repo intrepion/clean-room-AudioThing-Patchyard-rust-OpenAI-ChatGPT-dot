@@ -207,7 +207,7 @@ The first 128 milestones remain an internal checkpoint. Use documented capabilit
 - [x] v0.198.0 — pattern chain and reversible editing
 - [x] v0.199.0 — grid-based cellular automaton sequencer
 - [x] v0.200.0 — sample-accurate host tempo changes
-- [ ] v0.201.0 — MIDI clock/start/stop/continue decode
+- [x] v0.201.0 — MIDI clock/start/stop/continue decode
 - [ ] v0.202.0 — MIDI CC learn and parameter assignment
 - [ ] v0.203.0 — MIDI channel filtering and mapping
 - [ ] v0.204.0 — polyphonic expression lane editor

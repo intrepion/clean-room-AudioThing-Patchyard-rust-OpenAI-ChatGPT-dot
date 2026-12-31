@@ -2,6 +2,6 @@
 
 Target: v0.1024.0. Branch: dev/v0.128. No PR before all 1024 milestones are implemented and verified. Work on Omarchy, serial builds, bounded disk. No cloud resources, system installs, or publication without authorization.
 
-Current: v0.200.0 — sample-accurate host tempo changes. Bounded 128-event absolute-render-frame tempo queue consumed before the target sample. Preserves integer phase, supports sorted insertion and explicit clearing, rejects past/duplicate events and invalid BPM. Optional patch transport timeline with initial tempo, play state, and millisecond events compiled to actual sample rate; exact native integration test passed.
+Current: v0.201.0 — MIDI clock/start/stop/continue decode. MIDI realtime clock module 105: exact complete F8/FA/FB/FC decoding, 24 PPQN phase, start reset, stop suppresses pending pulses, continue preserves position. Host and WASM event entry points and safe native single-byte queue packing verified synthetically. Native device timing reception remains disabled by default; no MIDI device opened.
 
-Next: v0.201.0 — MIDI clock/start/stop/continue decode.
+Next: v0.202.0 — MIDI CC learn and parameter assignment.

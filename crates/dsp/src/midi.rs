@@ -72,6 +72,96 @@ impl MidiEvent {
         }
     }
 }
+/// Complete single-byte realtime messages. No MIDI device is opened here.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MidiRealtime {
+    Clock,
+    Start,
+    Stop,
+    Continue,
+}
+impl MidiRealtime {
+    pub fn parse(bytes: &[u8]) -> Option<Self> {
+        match bytes {
+            [0xf8] => Some(Self::Clock),
+            [0xfa] => Some(Self::Start),
+            [0xfc] => Some(Self::Stop),
+            [0xfb] => Some(Self::Continue),
+            _ => None,
+        }
+    }
+}
+#[derive(Debug, Clone, Default)]
+pub(crate) struct MidiClock {
+    playing: bool,
+    ticks: u64,
+    pending: bool,
+    phase: u8,
+}
+impl MidiClock {
+    pub(crate) fn event(&mut self, event: MidiRealtime) {
+        match event {
+            MidiRealtime::Start => {
+                self.playing = true;
+                self.ticks = 0;
+                self.phase = 0;
+                self.pending = false;
+            }
+            MidiRealtime::Stop => {
+                self.playing = false;
+                self.pending = false;
+            }
+            MidiRealtime::Continue => self.playing = true,
+            MidiRealtime::Clock if self.playing => {
+                self.pending = true;
+                self.ticks = self.ticks.saturating_add(1);
+                self.phase = (self.phase + 1) % 24;
+            }
+            MidiRealtime::Clock => {}
+        }
+    }
+    pub(crate) fn sample(&mut self) -> [f64; 2] {
+        let pulse = self.playing && std::mem::take(&mut self.pending);
+        [f64::from(pulse), f64::from(self.phase) / 24.]
+    }
+}
+#[cfg(test)]
+mod realtime_tests {
+    use super::*;
+    #[test]
+    fn complete_realtime_bytes_and_ppqn_start_stop_continue() {
+        let mut m = MidiClock::default();
+        for (status, expected) in [
+            (0xf8, MidiRealtime::Clock),
+            (0xfa, MidiRealtime::Start),
+            (0xfc, MidiRealtime::Stop),
+            (0xfb, MidiRealtime::Continue),
+        ] {
+            assert_eq!(MidiRealtime::parse(&[status]), Some(expected));
+        }
+        for bytes in [&[][..], &[0xfe], &[0xf8, 0], &[0x90, 60, 100]] {
+            assert!(MidiRealtime::parse(bytes).is_none());
+        }
+        m.event(MidiRealtime::Clock);
+        assert_eq!(m.sample(), [0., 0.]);
+        m.event(MidiRealtime::Start);
+        for i in 1..=24 {
+            m.event(MidiRealtime::Clock);
+            assert_eq!(m.sample(), [1., f64::from(i % 24) / 24.]);
+            assert_eq!(m.sample()[0], 0.);
+        }
+        m.event(MidiRealtime::Clock);
+        m.event(MidiRealtime::Stop);
+        assert_eq!(m.sample(), [0., 1. / 24.]);
+        m.event(MidiRealtime::Clock);
+        assert_eq!(m.sample(), [0., 1. / 24.]);
+        m.event(MidiRealtime::Continue);
+        m.event(MidiRealtime::Clock);
+        assert_eq!(m.sample(), [1., 2. / 24.]);
+        m.event(MidiRealtime::Start);
+        assert_eq!(m.sample(), [0., 0.]);
+    }
+}
 fn bend_octaves(value: u16, range: f64) -> f64 {
     let delta = f64::from(value) - 8192.0;
     let normalized = if delta < 0.0 {
