@@ -144,6 +144,7 @@ pub enum ModuleKind {
     StereoFilterMorph,
     StereoTiltEq,
     StereoTransientShaper,
+    StereoRmsGate,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -284,6 +285,7 @@ impl ModuleKind {
         Self::StereoFilterMorph,
         Self::StereoTiltEq,
         Self::StereoTransientShaper,
+        Self::StereoRmsGate,
     ];
     /// Dry bypass paths, independent of modulation/sidechain sockets. A unit
     /// feedback delay, source, sink, recorder, or channel-format converter
@@ -343,6 +345,7 @@ impl ModuleKind {
             | Self::StereoFilterMorph
             | Self::StereoTiltEq
             | Self::StereoTransientShaper
+            | Self::StereoRmsGate
             | Self::Reverb
             | Self::StereoWidth
             | Self::StereoMatrix
@@ -374,6 +377,7 @@ impl ModuleKind {
                 | Self::StereoFilterMorph
                 | Self::StereoTiltEq
                 | Self::StereoTransientShaper
+                | Self::StereoRmsGate
                 | Self::Reverb
                 | Self::Spring
                 | Self::StereoCompressor
@@ -405,6 +409,7 @@ impl ModuleKind {
                 | Self::StereoFilterMorph
                 | Self::StereoTiltEq
                 | Self::StereoTransientShaper
+                | Self::StereoRmsGate
                 | Self::Reverb
                 | Self::Spring
                 | Self::StereoCompressor
@@ -433,6 +438,11 @@ impl ModuleKind {
     }
     pub const fn descriptor(self) -> Descriptor {
         match self {
+            Self::StereoRmsGate => Descriptor {
+                name: "Linked stereo RMS gate",
+                inputs: 3,
+                outputs: 2,
+            },
             Self::StereoTransientShaper => Descriptor {
                 name: "Linked stereo transient shaper",
                 inputs: 3,

@@ -1159,6 +1159,223 @@ mod multiband_tests {
     }
 }
 
+/// Linked stereo mean-square detector with Schmitt open/close thresholds
+/// and exact sample hold. One linear gain envelope preserves stereo balance.
+#[derive(Debug, Clone)]
+pub(crate) struct StereoRmsGate {
+    rate: f64,
+    threshold_db: f64,
+    hysteresis_db: f64,
+    open_power: f64,
+    close_power: f64,
+    rms_coefficient: f64,
+    power: f64,
+    attack_frames: u32,
+    release_frames: u32,
+    hold: u32,
+    remaining: u32,
+    opened: bool,
+    gain_steps: u64,
+    floor: crate::ramp::Ramp,
+    external: bool,
+}
+impl StereoRmsGate {
+    pub(crate) fn new(rate: u32) -> Self {
+        let rate = f64::from(rate);
+        Self {
+            rate,
+            threshold_db: -30.,
+            hysteresis_db: 6.,
+            open_power: 10_f64.powf(-3.),
+            close_power: 10_f64.powf(-3.6),
+            rms_coefficient: coefficient(0.01, rate),
+            power: 0.,
+            attack_frames: (0.005 * rate).round().max(1.) as u32,
+            release_frames: (0.1 * rate).round().max(1.) as u32,
+            hold: (0.05 * rate).round() as u32,
+            remaining: 0,
+            opened: false,
+            gain_steps: 0,
+            floor: crate::ramp::Ramp::new(0.),
+            external: false,
+        }
+    }
+    fn update_thresholds(&mut self) {
+        self.open_power = 10_f64.powf(self.threshold_db / 10.);
+        self.close_power = 10_f64.powf((self.threshold_db - self.hysteresis_db) / 10.);
+    }
+    fn gain_scale(&self) -> u64 {
+        u64::from(self.attack_frames) * u64::from(self.release_frames)
+    }
+    fn configure_ramp(&mut self, attack: bool, frames: u32) {
+        let gain = self.gain_steps as f64 / self.gain_scale() as f64;
+        if attack {
+            self.attack_frames = frames;
+        } else {
+            self.release_frames = frames;
+        }
+        self.gain_steps = (gain * self.gain_scale() as f64).round() as u64;
+    }
+    pub(crate) fn control(&mut self, id: u32, value: f64, live: bool) -> bool {
+        match id {
+            483 if !live && (-80. ..=0.).contains(&value) => {
+                self.threshold_db = value;
+                self.update_thresholds();
+            }
+            484 if !live && (0. ..=24.).contains(&value) => {
+                self.hysteresis_db = value;
+                self.update_thresholds();
+            }
+            485 if !live && (1. ..=200.).contains(&value) => {
+                self.rms_coefficient = coefficient(value / 1000., self.rate)
+            }
+            486 if !live && (0. ..=2000.).contains(&value) => {
+                self.configure_ramp(true, (value / 1000. * self.rate).round().max(1.) as u32)
+            }
+            487 if !live && (0. ..=1000.).contains(&value) => {
+                self.hold = (value / 1000. * self.rate).round() as u32
+            }
+            488 if !live && (0. ..=2000.).contains(&value) => {
+                self.configure_ramp(false, (value / 1000. * self.rate).round().max(1.) as u32)
+            }
+            489 if (0. ..=1.).contains(&value) => {
+                if live {
+                    self.floor.target(value, self.rate);
+                } else {
+                    self.floor.set_now(value);
+                }
+            }
+            490 if !live && (value == 0. || value == 1.) => self.external = value == 1.,
+            _ => return false,
+        }
+        true
+    }
+    fn advance_gain(&mut self, power: f64) -> f64 {
+        if power >= self.open_power {
+            self.opened = true;
+            self.remaining = self.hold;
+        } else if self.opened {
+            if power >= self.close_power {
+                self.remaining = self.hold;
+            } else if self.remaining > 0 {
+                self.remaining -= 1;
+            } else {
+                self.opened = false;
+            }
+        }
+        // Numerator and denominator are integers below 2^53 at every
+        // supported rate. Both directions reach their exact endpoint without
+        // accumulating rounding error, including after a partial reversal.
+        let scale = self.gain_scale();
+        self.gain_steps = if self.opened {
+            (self.gain_steps + u64::from(self.release_frames)).min(scale)
+        } else {
+            self.gain_steps
+                .saturating_sub(u64::from(self.attack_frames))
+        };
+        self.gain_steps as f64 / scale as f64
+    }
+    pub(crate) fn sample(&mut self, input: [f64; 2], sidechain: f64) -> [f64; 2] {
+        let dry = input.map(|v| v.clamp(-16., 16.));
+        let instant = if self.external {
+            sidechain.clamp(-16., 16.).powi(2)
+        } else {
+            (dry[0] * dry[0] + dry[1] * dry[1]) * 0.5
+        };
+        self.power += (instant - self.power) * self.rms_coefficient;
+        let gain = self.advance_gain(self.power);
+        let floor = self.floor.tick();
+        dry.map(|v| v * (floor + (1. - floor) * gain))
+    }
+}
+#[cfg(test)]
+mod rms_gate_tests {
+    use super::*;
+    #[test]
+    fn hysteresis_and_hold_have_exact_sample_edges() {
+        let mut g = StereoRmsGate::new(8000);
+        for (id, v) in [(483, -20.), (484, 6.), (486, 0.), (487, 1.), (488, 0.)] {
+            assert!(g.control(id, v, false));
+        }
+        assert_eq!(g.advance_gain(0.009), 0.);
+        assert_eq!(g.advance_gain(0.01), 1.);
+        assert_eq!(g.advance_gain(0.004), 1.);
+        for _ in 0..8 {
+            assert_eq!(g.advance_gain(0.), 1.);
+        }
+        assert_eq!(g.advance_gain(0.), 0.);
+        assert_eq!(g.advance_gain(0.004), 0.);
+        assert_eq!(g.advance_gain(0.02), 1.);
+    }
+    #[test]
+    fn linear_ramps_hit_exact_endpoints_and_reverse_without_discontinuity() {
+        let mut g = StereoRmsGate::new(8000);
+        for (id, v) in [(483, -20.), (486, 0.875), (487, 0.), (488, 1.375)] {
+            assert!(g.control(id, v, false));
+        }
+        for i in 1..=3 {
+            assert_eq!(g.advance_gain(1.), f64::from(i) / 7.);
+        }
+        assert_eq!(g.advance_gain(0.), 26. / 77.);
+        for _ in 0..5 {
+            g.advance_gain(1.);
+        }
+        assert_eq!(g.advance_gain(1.), 1.);
+        for i in 1..=11 {
+            assert_eq!(g.advance_gain(0.), f64::from(11 - i) / 11.);
+        }
+        assert_eq!(g.advance_gain(0.), 0.);
+        assert!(g.control(486, 1.25, false));
+        assert_eq!(g.advance_gain(1.), 0.1);
+        assert!(g.control(488, 2.5, false));
+        assert_eq!(g.advance_gain(0.), 0.05);
+    }
+    #[test]
+    fn detector_power_and_gain_are_rate_scaled_and_sidechain_is_opt_in() {
+        for rate in [8000, 48000, 96000, 384000] {
+            let mut g = StereoRmsGate::new(rate);
+            for (id, v) in [(483, -20.), (485, 10.), (486, 0.), (487, 0.), (488, 0.)] {
+                assert!(g.control(id, v, false));
+            }
+            for _ in 0..rate / 100 {
+                let y = g.sample([0.2, -0.1], 0.);
+                assert_eq!(y[1], -y[0] * 0.5);
+            }
+            let expected = 0.025 * (1. - (-1_f64).exp());
+            assert!((g.power - expected).abs() < 1e-12);
+            assert!(g.opened);
+            let mut ext = StereoRmsGate::new(rate);
+            assert!(ext.control(490, 1., false));
+            for _ in 0..rate / 100 {
+                assert_eq!(ext.sample([1., 0.5], 0.), [0., 0.]);
+            }
+            for _ in 0..rate / 10 {
+                ext.sample([0.2, -0.1], 1.);
+            }
+            assert!(ext.opened);
+            for (id, v) in [
+                (483, -81.),
+                (484, 25.),
+                (485, 0.),
+                (486, -1.),
+                (487, 1001.),
+                (488, 2001.),
+                (489, 1.1),
+                (490, 0.5),
+                (999, 1.),
+            ] {
+                assert!(!g.control(id, v, false));
+                assert!(!g.control(id, f64::NAN, true));
+            }
+            assert!(!g.control(485, 2., true));
+            assert!(g.control(489, 1., true));
+            for _ in 0..rate / 200 {
+                g.sample([0.3, -0.1], 0.);
+            }
+            assert_eq!(g.sample([0.3, -0.1], 0.), [0.3, -0.1]);
+        }
+    }
+}
 /// Shared fast/slow magnitude envelope; one bounded gain for both channels.
 /// Separate time controls deliberately keep the fast envelope faster.
 #[derive(Debug, Clone)]

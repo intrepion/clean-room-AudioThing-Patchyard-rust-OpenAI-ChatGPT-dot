@@ -419,6 +419,20 @@ fn recent_module_control_dispatch_validates_native_plan_targets_and_live_policy(
             &[(344, -0.5, false), (345, 19., false)],
         ),
         (
+            StereoRmsGate,
+            RenderPlan::set_stereo_rms_gate_control,
+            &[
+                (483, -24., false),
+                (484, 8., false),
+                (485, 20., false),
+                (486, 10., false),
+                (487, 70., false),
+                (488, 120., false),
+                (489, 0.2, true),
+                (490, 1., false),
+            ],
+        ),
+        (
             StereoTransientShaper,
             RenderPlan::set_stereo_transient_shaper_control,
             &[

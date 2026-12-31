@@ -1396,3 +1396,32 @@ fn linked_transient_shaper_has_separate_time_bounds_and_sidechain_toggle() {
     base["patch"]["macros"][0]["mappings"] = json!([{"id":1,"parameter":477,"from":-1,"to":1}]);
     assert!(validate(&base.to_string()).is_ok());
 }
+
+#[test]
+fn stereo_rms_gate_has_bounded_envelope_time_hold_floor_and_toggle() {
+    let mut base = patch("Stereo RMS gate");
+    base["patch"]["nodes"][0]["code"] = json!(code(ModuleKind::StereoRmsGate));
+    base["patch"]["nodes"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("hz");
+    base["patch"]["nodes"][0]["controls"] =
+        json!({"483":-30,"484":6,"485":10,"486":5,"487":50,"488":100,"489":0,"490":1});
+    assert!(validate(&base.to_string()).is_ok());
+    for (id, v) in [
+        ("483", -81.),
+        ("484", 25.),
+        ("485", 0.),
+        ("486", -1.),
+        ("487", 1001.),
+        ("488", 2001.),
+        ("489", 1.1),
+        ("490", 0.5),
+    ] {
+        let mut invalid = base.clone();
+        invalid["patch"]["nodes"][0]["controls"][id] = json!(v);
+        assert!(validate(&invalid.to_string()).is_err(), "{id}");
+    }
+    base["patch"]["macros"][0]["mappings"] = json!([{"id":1,"parameter":489,"from":0,"to":1}]);
+    assert!(validate(&base.to_string()).is_ok());
+}

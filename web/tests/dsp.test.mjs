@@ -2256,3 +2256,12 @@ test('linked stereo transient shaping preserves pan and independent rise and tai
  let a=0,b=0;for(let i=0;i<9600;i++){const x=i<2400?.4:.05;a+=(x-a)*(1-Math.exp(-1/96));b+=(x-b)*(1-Math.exp(-1/2400));const delta=(a-b)/(a+b+.01),want=.1*x*(1+.75*(.8*Math.max(0,delta)-.6*Math.max(0,-delta)));const got=dsp.patch_input_frame(x,-x*.25);assert.ok(Math.abs(got-want)<1e-7);assert.ok(Math.abs(dsp.patch_right()+got*.25)<1e-8);}
  const id=ids.get(2);assert.equal(dsp.patch_control_live(id,477,-1),1);assert.equal(dsp.patch_control_live(id,481,60),0);
 });
+
+test('stereo RMS gate links channel gain and opens only after detector energy reaches threshold',async()=>{
+ const {instance}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url))),dsp=instance.exports;
+ const modules=catalog(dsp),code=name=>modules.find(m=>m.name===name).code;assert.equal(code('Linked stereo RMS gate'),129);
+ const patch={nodes:[{id:1,code:code('Stereo audio input')},{id:2,code:129,controls:{483:-20,484:6,485:10,486:0,487:0,488:0,489:0,490:0}},{id:3,code:code('Stereo monitor')}],cables:[{from:1,out:0,to:2,in:0},{from:1,out:1,to:2,in:1},{from:2,out:0,to:3,in:0},{from:2,out:1,to:3,in:1}]};
+ const ids=compilePatch(dsp,patch,48000);dsp.patch_level(.1);for(let i=0;i<8192;i++)dsp.patch_input_frame(0,0);
+ let power=0;for(let i=0;i<1000;i++){power+=(.025-power)*(1-Math.exp(-1/480));const l=dsp.patch_input_frame(.2,-.1),want=power>=.01?.02:0;assert.ok(Math.abs(l-want)<1e-7);assert.ok(Math.abs(dsp.patch_right()+l*.5)<1e-7);}
+ const id=ids.get(2);assert.equal(dsp.patch_control_live(id,489,1),1);assert.equal(dsp.patch_control_live(id,485,20),0);
+});
