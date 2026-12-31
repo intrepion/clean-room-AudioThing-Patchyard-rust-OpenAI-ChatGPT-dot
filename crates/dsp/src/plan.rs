@@ -1901,6 +1901,17 @@ impl RenderPlan {
         poly.set_mpe_zone(zone)
     }
 
+    pub fn set_midi_tuning_control(&mut self, id: NodeId, parameter: u32, value: f64) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        match &mut self.steps[i].state {
+            State::MidiMono(m) => m.tuning_control(parameter, value),
+            State::PolySynth(p) => p.tuning_control(parameter, value),
+            _ => false,
+        }
+    }
+
     pub fn set_midi_tuning(&mut self, id: NodeId, tuning: Tuning) -> bool {
         let Some(&i) = self.index.get(&id) else {
             return false;

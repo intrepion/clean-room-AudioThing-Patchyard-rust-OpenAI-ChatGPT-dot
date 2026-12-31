@@ -1467,3 +1467,17 @@ test('MIDI realtime and explicit one-shot CC learn dispatch without devices',asy
  assert.equal(dsp.patch_midi_short(ids.get(1),0xb2,7,0,3),0);
  dsp.patch_left();assert.equal(dsp.patch_right(),0);
 });
+
+test('fractional scale degrees retune held MIDI CV in actual WASM',async()=>{
+ const {instance}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url)));
+ const dsp=instance.exports,code=name=>catalog(dsp).find(m=>m.name===name).code;
+ const model={nodes:[{id:1,code:code('MIDI note / gate'),controls:{344:.5,345:19}},{id:2,code:code('Stereo monitor')}],cables:[{from:1,out:0,to:2,in:0},{from:1,out:1,to:2,in:1}]};
+ const ids=compilePatch(dsp,model,8000);dsp.patch_level(.1);for(let i=0;i<1000;i++)dsp.patch_left();
+ assert.equal(dsp.patch_midi_short(ids.get(1),0x90,69,100,3),1);
+ assert.ok(Math.abs(dsp.patch_left()-.1*.5/19)<1e-7);
+ assert.ok(Math.abs(dsp.patch_right()-.1)<1e-7);
+ assert.equal(dsp.patch_control(ids.get(1),344,-.5),1);
+ assert.ok(Math.abs(dsp.patch_left()+.1*.5/19)<1e-7);
+ assert.equal(dsp.patch_midi_short(ids.get(1),0x80,69,0,3),1);
+ dsp.patch_left();assert.equal(dsp.patch_right(),0);
+});

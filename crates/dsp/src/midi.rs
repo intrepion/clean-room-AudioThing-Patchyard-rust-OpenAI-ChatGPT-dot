@@ -432,6 +432,7 @@ pub(crate) struct MidiMono {
     bend: u16,
     bend_range: f64,
     tuning: Tuning,
+    degree_offset: f64,
 }
 impl Default for MidiMono {
     fn default() -> Self {
@@ -443,6 +444,7 @@ impl Default for MidiMono {
             bend: 8192,
             bend_range: 2.0,
             tuning: Tuning::default(),
+            degree_offset: 0.0,
         }
     }
 }
@@ -453,12 +455,28 @@ impl MidiMono {
             self.pitch = 0.0;
         }
     }
+    pub(crate) fn tuning_control(&mut self, parameter: u32, value: f64) -> bool {
+        match parameter {
+            344 if (-12.0..=12.0).contains(&value) => self.degree_offset = value,
+            345 if (1.0..=128.0).contains(&value) && value.fract() == 0.0 => {
+                self.tuning = Tuning::equal_divisions(value as usize).unwrap();
+            }
+            _ => return false,
+        }
+        self.refresh_tuning();
+        true
+    }
     pub(crate) fn set_tuning(&mut self, tuning: Tuning) {
         self.tuning = tuning;
+        self.refresh_tuning();
+    }
+    fn refresh_tuning(&mut self) {
         if self.len > 0 {
             self.pitch = self
                 .tuning
-                .octave_cv(self.held[self.len - 1])
+                .fractional_cv(
+                    (f64::from(self.held[self.len - 1]) + self.degree_offset).clamp(0., 127.),
+                )
                 .unwrap_or(0.0);
         }
     }
@@ -508,7 +526,9 @@ impl MidiMono {
         if self.len > 0 {
             self.pitch = self
                 .tuning
-                .octave_cv(self.held[self.len - 1])
+                .fractional_cv(
+                    (f64::from(self.held[self.len - 1]) + self.degree_offset).clamp(0., 127.),
+                )
                 .unwrap_or(0.0);
         }
         true
@@ -696,6 +716,7 @@ pub(crate) struct PolySynth {
     zone: MpeZone,
     timbre: [u8; 16],
     tuning: Tuning,
+    degree_offset: f64,
     age: u64,
 }
 impl PolySynth {
@@ -715,6 +736,7 @@ impl PolySynth {
             zone: MpeZone::Off,
             timbre: [0; 16],
             tuning: Tuning::default(),
+            degree_offset: 0.0,
             age: 0,
         }
     }
@@ -725,11 +747,28 @@ impl PolySynth {
             }
         }
     }
+    pub(crate) fn tuning_control(&mut self, parameter: u32, value: f64) -> bool {
+        match parameter {
+            344 if (-12.0..=12.0).contains(&value) => self.degree_offset = value,
+            345 if (1.0..=128.0).contains(&value) && value.fract() == 0.0 => {
+                self.tuning = Tuning::equal_divisions(value as usize).unwrap();
+            }
+            _ => return false,
+        }
+        self.refresh_tuning();
+        true
+    }
     pub(crate) fn set_tuning(&mut self, tuning: Tuning) {
         self.tuning = tuning;
+        self.refresh_tuning();
+    }
+    fn refresh_tuning(&mut self) {
         for v in &mut self.voices[..self.limit] {
             if let Some(key) = v.key {
-                v.frequency = self.tuning.frequency(key.note).unwrap_or(0.0);
+                v.frequency = self
+                    .tuning
+                    .fractional_cv((f64::from(key.note) + self.degree_offset).clamp(0., 127.))
+                    .map_or(0., |cv| 440. * cv.exp2());
             }
         }
     }
@@ -844,7 +883,10 @@ impl PolySynth {
                 self.voices[i] = PolyVoice {
                     key: Some(key),
                     phase: 0.0,
-                    frequency: self.tuning.frequency(key.note).unwrap_or(0.0),
+                    frequency: self
+                        .tuning
+                        .fractional_cv((f64::from(key.note) + self.degree_offset).clamp(0., 127.))
+                        .map_or(0., |cv| 440. * cv.exp2()),
                     modulation: VoiceModulation::default(),
                     lfo_phase: 0.0,
                     velocity,
@@ -1226,6 +1268,28 @@ mod poly_tests {
         assert!((mono.sample()[0] - 1.5_f64.log2()).abs() < 1e-12);
     }
 
+    #[test]
+    fn degree_offset_retunes_held_and_fresh_notes_without_reset() {
+        let mut p = PolySynth::new(48000);
+        p.event(on(0, 69));
+        p.sample();
+        let phase = p.voices[0].phase;
+        assert!(p.tuning_control(345, 19.));
+        assert!(p.tuning_control(344, 0.5));
+        assert_eq!(p.voices[0].phase, phase);
+        assert!((p.voices[0].frequency - 440. * (0.5_f64 / 19.).exp2()).abs() < 1e-10);
+        assert!(p.event(on(1, 70)));
+        assert!((p.voices[1].frequency - 440. * (1.5_f64 / 19.).exp2()).abs() < 1e-10);
+        let mut m = MidiMono::default();
+        assert!(m.tuning_control(345, 19.));
+        m.event(on(0, 69));
+        assert!(m.tuning_control(344, -0.5));
+        assert!((m.sample()[0] + 0.5 / 19.).abs() < 1e-12);
+        assert_eq!(m.sample()[1], 1.);
+        assert!(!m.tuning_control(345, 1.5));
+        assert!(!m.tuning_control(344, f64::NAN));
+        assert!(!p.tuning_control(345, 129.));
+    }
     #[test]
     fn allocation_and_independent_note_release() {
         let mut p = PolySynth::new(48000);

@@ -347,6 +347,16 @@ fn recent_module_control_dispatch_validates_native_plan_targets_and_live_policy(
             &[(341, 3., false), (342, 0., false)],
         ),
         (
+            MidiMono,
+            RenderPlan::set_midi_tuning_control,
+            &[(344, 0.5, false), (345, 19., false)],
+        ),
+        (
+            PolySynth,
+            RenderPlan::set_midi_tuning_control,
+            &[(344, -0.5, false), (345, 19., false)],
+        ),
+        (
             MidiCc,
             RenderPlan::set_midi_cc_control,
             &[

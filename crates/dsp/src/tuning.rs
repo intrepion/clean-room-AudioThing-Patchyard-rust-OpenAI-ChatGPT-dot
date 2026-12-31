@@ -93,6 +93,31 @@ impl Tuning {
             period: previous,
         })
     }
+    /// An original equal division of the octave, with no external scale data.
+    pub fn equal_divisions(count: usize) -> Option<Self> {
+        if !(1..=128).contains(&count) {
+            return None;
+        }
+        let mut degrees = [0.0; 128];
+        for (i, v) in degrees[..count].iter_mut().enumerate() {
+            *v = i as f64 / count as f64;
+        }
+        Some(Self {
+            degrees,
+            count,
+            period: 1.0,
+        })
+    }
+    /// Interpolate adjacent scale degrees in log-frequency space.
+    pub fn fractional_cv(&self, note: f64) -> Option<f64> {
+        if !note.is_finite() || !(0.0..=127.0).contains(&note) {
+            return None;
+        }
+        let low = note.floor() as u8;
+        let a = self.octave_cv(low)?;
+        let b = self.octave_cv(low.saturating_add(1).min(127))?;
+        Some(a + (b - a) * note.fract())
+    }
     pub fn degrees(&self) -> usize {
         self.count
     }
@@ -128,6 +153,23 @@ mod tests {
         assert_eq!(tuning.frequency(72), Some(880.0));
         assert_eq!(tuning.frequency(66), Some(220.0));
         assert!((tuning.frequency(68).unwrap() - 330.0).abs() < 1e-10);
+    }
+    #[test]
+    fn fractional_degrees_interpolate_actual_intervals_and_wrap() {
+        let t = Tuning::parse_scala("Synthetic\n3\n200.0\n3/2\n2").unwrap();
+        for x in [0.0_f64, 12.5, 68.5, 69.5, 70.5, 71.5, 127.] {
+            let a = t.octave_cv(x.floor() as u8).unwrap();
+            let b = t.octave_cv((x.ceil() as u8).min(127)).unwrap();
+            assert!((t.fractional_cv(x).unwrap() - (a + b) * 0.5).abs() < 1e-12);
+        }
+        assert_eq!(t.fractional_cv(f64::NAN), None);
+        assert_eq!(t.fractional_cv(-0.01), None);
+        assert_eq!(t.fractional_cv(127.01), None);
+        assert!(Tuning::equal_divisions(0).is_none());
+        assert!(Tuning::equal_divisions(129).is_none());
+        let t = Tuning::equal_divisions(19).unwrap();
+        assert_eq!(t.degrees(), 19);
+        assert!((t.fractional_cv(69.5).unwrap() - 0.5 / 19.).abs() < 1e-12);
     }
     #[test]
     fn invalid_scale_is_rejected_and_default_is_equal_temperament() {
