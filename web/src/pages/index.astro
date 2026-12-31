@@ -5,12 +5,12 @@ const base=import.meta.env.BASE_URL;
 <html lang="en">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Signalweft · Modular rack</title><link rel="icon" href="data:,"></head>
 <body data-base={base}>
-<header><div class="brand">SIGNAL<span>WEFT</span><small> / MODULAR AUDIO</small></div><small>MODULAR AUDIO / 0.75.0</small></header>
+<header><div class="brand">SIGNAL<span>WEFT</span><small> / MODULAR AUDIO</small></div><small>MODULAR AUDIO / 0.76.0</small></header>
 <main>
 <div class="top"><div><div class="eyebrow">01 / PATCH WORKSPACE</div><h1>Modular rack</h1><p>Patch independent modules into a signal chain. Audio starts only when enabled.</p></div><div class="monitor"><label for="level">Monitor <output id="percent">25%</output></label><input id="level" type="range" min="0" max="100" value="25"><button id="toggle" disabled>Enable audio</button><span id="status" role="status">Loading engine…</span></div></div>
 <div class="workspace">
 <aside><div class="aside-top"><h2>Module library</h2><span id="module-count"></span></div><label for="search" class="sr">Search modules</label><input id="search" type="search" placeholder="Search modules…"><ul id="library"></ul></aside>
-<section class="editor" aria-label="Rack workspace"><div class="editorbar"><strong>Untitled patch</strong><label class="pair-toggle"><input id="stereo-pair" type="checkbox" checked> Link stereo pairs</label><div class="view-controls"><button id="zoom-out" aria-label="Zoom out">−</button><output id="zoom-display" aria-label="Zoom level">100%</output><button id="zoom-in" aria-label="Zoom in">+</button><button id="fit">Fit patch</button></div><span id="summary"></span></div><div id="viewport"><div id="stage"><div id="canvas" aria-label="Patch canvas" aria-describedby="keyboard-help"></div></div></div><div class="help" id="notice" role="status">Select an output socket, then an input socket to connect.</div><details class="patch-manager"><summary>Keyboard patch manager</summary><form id="manager-form"><label for="manager-source">From output</label><select id="manager-source"></select><label for="manager-dest">To input</label><select id="manager-dest"></select><button type="submit" id="manager-connect">Connect sockets</button></form><p id="keyboard-help">Select a module header and use arrow keys to move it. Hold Shift for smaller steps. Use the named socket menus or Tab and Enter to connect cables. Escape cancels a pending connection.</p></details><details class="patch-manager" id="modulation"><summary>Modulation range preview</summary><p>Static probe at steady state, not a measured signal: constants use their configured value, and other sources are swept independently from −1 to +1. Select a module to inspect.</p><div id="modulation-rows" aria-live="polite"></div></details><details class="wire-list"><summary>Patch cables</summary><ul id="cables"></ul></details></section>
+<section class="editor" aria-label="Rack workspace"><div class="editorbar"><strong>Untitled patch</strong><label class="pair-toggle"><input id="stereo-pair" type="checkbox" checked> Link stereo pairs</label><div class="view-controls"><button id="zoom-out" aria-label="Zoom out">−</button><output id="zoom-display" aria-label="Zoom level">100%</output><button id="zoom-in" aria-label="Zoom in">+</button><button id="fit">Fit patch</button></div><span id="summary"></span></div><div id="viewport"><div id="stage"><div id="canvas" aria-label="Patch canvas" aria-describedby="keyboard-help"></div></div></div><div class="help" id="notice" role="status">Select an output socket, then an input socket to connect.</div><details class="patch-manager"><summary>Keyboard patch manager</summary><form id="manager-form"><label for="manager-source">From output</label><select id="manager-source"></select><label for="manager-dest">To input</label><select id="manager-dest"></select><button type="submit" id="manager-connect">Connect sockets</button></form><p id="keyboard-help">Select a module header and use arrow keys to move it. Hold Shift for smaller steps. Use the named socket menus or Tab and Enter to connect cables. Escape cancels a pending connection.</p></details><details class="patch-manager" id="modulation"><summary>Modulation range preview</summary><p>Static probe at steady state, not a measured signal: constants use their configured value, and other sources are swept independently from −1 to +1. Select a module to inspect.</p><div id="modulation-rows" aria-live="polite"></div></details><details class="patch-manager" id="macros"><summary>Macro controls</summary><p>Map one knob to multiple module controls. Ranges can run in either direction; each control has one macro owner.</p><form id="macro-form"><label for="macro-slot">Macro</label><select id="macro-slot"><option value="0">Macro 1</option><option value="1">Macro 2</option><option value="2">Macro 3</option><option value="3">Macro 4</option></select><label for="macro-value">Value <output id="macro-readout">0%</output></label><input id="macro-value" type="range" min="0" max="1" step=".01" value="0"><label for="macro-target">Target control</label><select id="macro-target"></select><label for="macro-from">From</label><input id="macro-from" type="number" step="any" required><label for="macro-to">To</label><input id="macro-to" type="number" step="any" required><button type="submit">Add mapping</button></form><ul id="macro-mappings"></ul><p id="macro-status" role="status"></p></details><details class="wire-list"><summary>Patch cables</summary><ul id="cables"></ul></details></section>
 </div>
 <p class="footnote">Original implementation · Local signal processing · Keep monitoring volume low.</p>
 </main>
@@ -23,6 +23,7 @@ const library=by('library'),canvas=by('canvas'),status=by('status'),notice=by('n
 const {catalog,compilePatch}=await import(/* @vite-ignore */ base+'rack-bridge.js');
 const {controlsFor,controlValue}=await import(/* @vite-ignore */ base+'module-controls.js');
 const {previews}=await import(/* @vite-ignore */ base+'modulation-preview.js');
+const {newMacros,addMapping,pruneMappings,applyMacro}=await import(/* @vite-ignore */ base+'macros.js');
 let module:WebAssembly.Module, model:any, modules:any[],validator:any;
 let context:AudioContext|undefined,node:AudioWorkletNode|undefined;
 let selected:number|undefined;
@@ -128,6 +129,65 @@ function refreshModulation(){
   item.append(el('strong',row.label+' · Input '+(row.port+1)),document.createTextNode(' | '+row.count+' cable(s) | CV '+fmt(row.min)+' to '+fmt(row.max)+' | '+fmt(row.low)+' to '+fmt(row.high)+' '+row.unit));target.append(item);
  }
 }
+const macroSlot=by('macro-slot') as HTMLSelectElement,macroTarget=by('macro-target') as HTMLSelectElement;
+const macroValue=by('macro-value') as HTMLInputElement,macroFrom=by('macro-from') as HTMLInputElement,macroTo=by('macro-to') as HTMLInputElement;
+function selectedMacro(){return model.macros[Number(macroSlot.value)];}
+function selectedControl(){
+ const [id,parameter]=macroTarget.value.split(':').map(Number);
+ const n=model.nodes.find((x:any)=>x.id===id);
+ return n&&controlsFor(meta(n.code).name).find((c:any)=>c.id===parameter);
+}
+function macroBounds(){
+ const c=selectedControl();
+ for(const field of [macroFrom,macroTo]){
+  field.disabled=!c;field.min=c?String(c.min):'';field.max=c?String(c.max):'';
+ }
+ macroFrom.value=c?String(c.min):'';macroTo.value=c?String(c.max):'';
+}
+function refreshMacros(){
+ const old=macroTarget.value,options=[];
+ for(const n of model.nodes)for(const c of controlsFor(meta(n.code).name).filter((c:any)=>!c.toggle)){
+  const o=el('option',meta(n.code).name+' '+n.id+' '+c.label) as HTMLOptionElement;
+  o.value=n.id+':'+c.id;options.push(o);
+ }
+ macroTarget.replaceChildren(...options);
+ if(options.some(o=>o.value===old))macroTarget.value=old;
+ macroBounds();
+ macroValue.value=String(selectedMacro().value);by('macro-readout').textContent=Math.round(selectedMacro().value*100)+'%';
+ by('macro-mappings').replaceChildren(...selectedMacro().mappings.map((m:any,i:number)=>{
+  const n=model.nodes.find((n:any)=>n.id===m.id);
+  const c=controlsFor(meta(n.code).name).find((c:any)=>c.id===m.parameter);
+  const label=meta(n.code).name+' '+n.id+' '+c.label;
+  const li=el('li',label+': '+m.from+' → '+m.to+' ');
+  const remove=el('button','Remove');remove.setAttribute('type','button');remove.setAttribute('aria-label','Remove mapping '+label);
+  remove.addEventListener('click',()=>{selectedMacro().mappings.splice(i,1);refreshMacros();});li.append(remove);return li;
+ }));
+}
+function showMacroEdits(edits:any[]){
+ for(const e of edits){
+  const n=model.nodes.find((n:any)=>n.id===e.id),c=controlsFor(meta(n.code).name).find((c:any)=>c.id===e.parameter);
+  const input=canvas.querySelector<HTMLInputElement>('[data-control="'+e.id+':'+e.parameter+'"]');
+  if(input)input.value=String(e.value);
+  const output=canvas.querySelector<HTMLElement>('[data-control-readout="'+e.id+':'+e.parameter+'"]');
+  if(output)output.textContent=String(Number(e.value.toFixed(3)))+(c.unit??'');
+  node?.port.postMessage({id:e.id,control:{id:e.parameter,value:e.value}});
+ }
+ refreshModulation();
+}
+macroSlot.addEventListener('change',()=>refreshMacros());
+macroTarget.addEventListener('change',macroBounds);
+macroValue.addEventListener('input',()=>{
+ const value=Number(macroValue.value),edits=applyMacro(model,modules,Number(macroSlot.value),value);
+ if(edits){by('macro-readout').textContent=Math.round(value*100)+'%';showMacroEdits(edits);}
+});
+by('macro-form').addEventListener('submit',e=>{
+ e.preventDefault();const [id,parameter]=macroTarget.value.split(':').map(Number);
+ const slot=Number(macroSlot.value);
+ if(!addMapping(model,modules,slot,{id,parameter,from:Number(macroFrom.value),to:Number(macroTo.value)})){
+  by('macro-status').textContent='Mapping rejected: choose a unique control and valid range.';return;
+ }
+ by('macro-status').textContent='Mapping added.';refreshMacros();
+});
 function refreshManager(){
  const source=by('manager-source') as HTMLSelectElement, dest=by('manager-dest') as HTMLSelectElement;
  const oldSource=source.value,oldDest=dest.value;
@@ -173,17 +233,17 @@ function render(){
    applyZoom();drawCables();notice.textContent=m.name+' moved to '+n.x+', '+n.y+'.';card.scrollIntoView({block:'nearest',inline:'nearest'});
   });head.append(handle);attachDrag(handle,card,n);card.classList.toggle('selected',selected===n.id);
   const remove=el('button','×','remove');remove.setAttribute('aria-label','Remove '+m.name+' '+n.id);
-  remove.addEventListener('click',async()=>{await stop();removeModule(model,n.id);if(selected===n.id)selected=undefined;if(pending?.from===n.id)pending=undefined;render();notice.textContent=m.name+' removed.';});head.append(remove);card.append(head);
+  remove.addEventListener('click',async()=>{await stop();removeModule(model,n.id);pruneMappings(model);if(selected===n.id)selected=undefined;if(pending?.from===n.id)pending=undefined;render();notice.textContent=m.name+' removed.';});head.append(remove);card.append(head);
   const body=el('div',undefined,'card-body');
   const panel=controlsFor(m.name);
   if(!panel.length)body.append(el('p',m.inputs+' inputs · '+m.outputs+' outputs'));
   for(const control of panel){
    const lbl=el('label',control.label+' '),input=el('input') as HTMLInputElement;
    const name=m.name+' '+control.label.toLowerCase();
-   input.setAttribute('aria-label',name);
+   input.setAttribute('aria-label',name);input.dataset.control=n.id+':'+control.id;
    const value=controlValue(n,control);
    const display=(v:number)=>String(Number(v.toFixed(3)))+(control.unit??'');
-   const output=el('output',display(value));
+   const output=el('output',display(value));output.dataset.controlReadout=n.id+':'+control.id;
    input.type=control.toggle?'checkbox':'range';
    if(control.toggle){input.checked=value===1;lbl.append(input);body.append(lbl);}
    else{
@@ -206,7 +266,7 @@ function render(){
  const w=Math.max(980,...model.nodes.map((n:any)=>n.x+235)),h=Math.max(580,...model.nodes.map((n:any)=>n.y+Math.max(215,(canvas.querySelector<HTMLElement>('[data-id="'+n.id+'"]')?.offsetHeight??0)+20)));
  canvas.style.width=w+'px';canvas.style.height=h+'px';applyZoom();
  by('summary').textContent=model.nodes.length+' modules · '+model.cables.length+' cables';
- drawCables();refreshCableList();refreshManager();refreshModulation();
+ drawCables();refreshCableList();refreshManager();refreshModulation();refreshMacros();
 }
 async function stop(){if(context){const c=context;context=undefined;node=undefined;await c.close().catch(()=>{});}status.textContent='Silent';toggle.textContent='Enable audio';refreshModulation();}
 async function start(){
@@ -220,7 +280,7 @@ async function start(){
 }
 try{
  module=await WebAssembly.compileStreaming(fetch(base+'generated/dsp.wasm'));
- validator=new WebAssembly.Instance(module).exports;modules=catalog(validator);model=newRack(modules);
+ validator=new WebAssembly.Instance(module).exports;modules=catalog(validator);model=newRack(modules);model.macros=newMacros();
  refreshLibrary();render();status.textContent='Silent';toggle.disabled=false;
 }catch(e){status.textContent='Engine unavailable';notice.textContent=String(e);}
 search.addEventListener('input',refreshLibrary);

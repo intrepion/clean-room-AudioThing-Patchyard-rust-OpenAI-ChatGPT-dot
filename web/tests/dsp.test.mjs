@@ -143,3 +143,19 @@ test('static modulation probe distinguishes constants, polarity, summed sources,
  assert.equal(previews(model,modules,5,8000)[0].high,3600);
  assert.deepEqual(previews(model,modules,999),[]);
 });
+import {newMacros,addMapping,pruneMappings,applyMacro} from '../public/macros.js';
+test('macros map multiple controls, allow inverted ranges, reject duplicate and bad ranges, and prune removed modules',async()=>{
+ const bytes=await readFile(new URL('../public/generated/dsp.wasm',import.meta.url));
+ const {instance}=await WebAssembly.instantiate(bytes);const dsp=instance.exports,modules=catalog(dsp);
+ const model=newRack(modules);model.macros=newMacros();
+ addModule(model,modules.find(m=>m.name==='Gain / mute').code,modules);
+ assert.equal(addMapping(model,modules,0,{id:1,parameter:0,from:220,to:440}),true);
+ assert.equal(addMapping(model,modules,0,{id:3,parameter:2,from:1,to:0}),true);
+ assert.equal(addMapping(model,modules,1,{id:1,parameter:0,from:220,to:440}),false);
+ assert.equal(addMapping(model,modules,1,{id:3,parameter:3,from:0,to:1}),false);
+ assert.equal(addMapping(model,modules,1,{id:3,parameter:2,from:0,to:3}),false);
+ assert.equal(applyMacro(model,modules,0,-1),null);
+ assert.deepEqual(applyMacro(model,modules,0,.5),[{id:1,parameter:0,value:330},{id:3,parameter:2,value:.5}]);
+ compilePatch(dsp,model,48000);
+ removeModule(model,3);pruneMappings(model);assert.equal(model.macros[0].mappings.length,1);
+});

@@ -184,3 +184,16 @@ test('modulation preview updates from actual cable edits and controls',async({pa
  await page.getByRole('slider',{name:'Cable gain Constant control 3 output 1 → Sine oscillator 1 input 1'}).fill('-1');
  await expect(page.locator('#modulation-rows')).toContainText('110 to 110 Hz');
 });
+test('macro slider maps oscillator pitch and inverted gain and removes stale mappings',async({page})=>{
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Silent');
+ await page.getByRole('searchbox',{name:'Search modules'}).fill('Gain / mute');await page.getByRole('button',{name:'Add Gain / mute',exact:true}).click();
+ await page.locator('#macros summary').click();
+ const target=page.getByLabel('Target control'),from=page.getByLabel('From',{exact:true}),to=page.getByLabel('To',{exact:true});
+ await target.selectOption({label:'Sine oscillator 1 Frequency'});await from.fill('220');await to.fill('440');await page.getByRole('button',{name:'Add mapping'}).click();
+ await target.selectOption({label:'Gain / mute 3 Gain'});await from.fill('1');await to.fill('0');await page.getByRole('button',{name:'Add mapping'}).click();
+ await page.locator('#macro-value').fill('.5');
+ await expect(page.locator('#pitch')).toHaveValue('330');
+ await expect(page.getByRole('slider',{name:'Gain / mute gain'})).toHaveValue('.5'.replace(/^\./,'0.'));
+ await page.getByRole('button',{name:'Remove Gain / mute 3',exact:true}).click();
+ await expect(page.locator('#macro-mappings li')).toHaveCount(1);
+});
