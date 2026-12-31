@@ -2109,3 +2109,16 @@ test('subharmonic divider tracks crossings and stops stale DC after an exact tim
  assert.equal(dsp.patch_input_frame(1,0),0);
  assert.equal(dsp.patch_control(id,415,3.5),0);assert.equal(dsp.patch_control_live(id,418,1),0);
 });
+
+test('quadrature oscillator outputs independent sine and cosine without implicit stereo linking',async()=>{
+ const {instance}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url))),dsp=instance.exports;
+ const modules=catalog(dsp),code=name=>modules.find(m=>m.name===name).code;assert.equal(code('Quadrature oscillator'),118);
+ assert.equal(modules[118].stereoOut,false);
+ const patch={nodes:[{id:1,code:code('Stereo audio input')},{id:2,code:118,controls:{419:1000,420:.25,421:1}},{id:3,code:code('Stereo monitor')}],cables:[{from:1,out:0,to:2,in:0},{from:1,out:1,to:2,in:1},{from:2,out:0,to:3,in:0},{from:2,out:1,to:3,in:1}]};
+ const ids=compilePatch(dsp,patch,48000);dsp.patch_level(.1);for(let i=0;i<8200;i++)dsp.patch_input_frame(0,0);
+ for(let i=0;i<48;i++){
+  const l=dsp.patch_input_frame(0,i===0?1:0),r=dsp.patch_right(),phi=Math.PI/2+2*Math.PI*i/48;
+  assert.ok(Math.abs(l-.1*Math.sin(phi))<1e-7&&Math.abs(r-.1*Math.cos(phi))<1e-7);
+ }
+ assert.equal(dsp.patch_control_live(ids.get(2),419,500),0);
+});

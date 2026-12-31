@@ -181,6 +181,8 @@ fn control(kind: ModuleKind, id: u32) -> Option<(f64, f64, bool)> {
         (MidiMono | PolySynth, 344) => Some((-12., 12., false)),
         (MidiMono | PolySynth, 345) => Some((1., 128., false)),
         (MidiMono | PolySynth, 346 | 347) => Some((0., 127., false)),
+        (QuadratureOscillator, 419) => Some((20., 20000., false)),
+        (QuadratureOscillator, 420 | 421) => Some((0., 1., false)),
         (SubharmonicDivider, 415) => Some((2., 16., false)),
         (SubharmonicDivider, 416) => Some((0.001, 1., false)),
         (SubharmonicDivider, 417) => Some((0.01, 2., false)),

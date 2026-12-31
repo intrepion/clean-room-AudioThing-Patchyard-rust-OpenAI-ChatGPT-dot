@@ -890,3 +890,91 @@ mod live_control_tests {
         assert!(!Oscillator::new(Waveform::Sine).smooth_width(0.25, 8000.0));
     }
 }
+
+/// One deterministic phase accumulator, independent sine and cosine outputs.
+/// The sockets are I/Q, not an implied stereo pair.
+#[derive(Debug, Clone)]
+pub(crate) struct QuadratureOscillator {
+    rate: f64,
+    hz: f64,
+    phase: f64,
+    reset_phase: f64,
+    amplitude: f64,
+    edge: crate::control::Edge,
+}
+impl QuadratureOscillator {
+    pub(crate) fn new(rate: u32) -> Self {
+        Self {
+            rate: f64::from(rate),
+            hz: 220.,
+            phase: 0.,
+            reset_phase: 0.,
+            amplitude: 0.5,
+            edge: Default::default(),
+        }
+    }
+    pub(crate) fn control(&mut self, id: u32, value: f64) -> bool {
+        match id {
+            419 if (20. ..=20000.).contains(&value) => self.hz = value,
+            420 if (0. ..=1.).contains(&value) => self.reset_phase = value,
+            421 if (0. ..=1.).contains(&value) => self.amplitude = value,
+            _ => return false,
+        }
+        true
+    }
+    pub(crate) fn sample(&mut self, cv: f64, gate: f64) -> [f64; 2] {
+        if self.edge.update(gate) {
+            self.phase = self.reset_phase.rem_euclid(1.);
+        }
+        let (s, c) = (std::f64::consts::TAU * self.phase).sin_cos();
+        let hz = (if cv == 0. {
+            self.hz
+        } else {
+            self.hz * cv.clamp(-10., 10.).exp2()
+        })
+        .min(self.rate * 0.45);
+        self.phase = (self.phase + hz / self.rate).rem_euclid(1.);
+        [s * self.amplitude, c * self.amplitude]
+    }
+}
+#[cfg(test)]
+mod quadrature_tests {
+    use super::*;
+    #[test]
+    fn exact_phase_relation_pitch_cv_and_hysteretic_reset() {
+        let mut q = QuadratureOscillator::new(48000);
+        assert!(q.control(419, 500.));
+        assert!(q.control(421, 1.));
+        for i in 0..128 {
+            let [s, c] = q.sample(1., 0.);
+            let (want_s, want_c) = (std::f64::consts::TAU * f64::from(i) / 48.).sin_cos();
+            assert!((s - want_s).abs() < 1e-12 && (c - want_c).abs() < 1e-12);
+            assert!((s * s + c * c - 1.).abs() < 1e-12);
+        }
+        assert!(q.control(420, 0.25));
+        let [s, c] = q.sample(0., 1.);
+        assert!((s - 1.).abs() < 1e-12 && c.abs() < 1e-12);
+        let [_, c] = q.sample(0., 1.);
+        assert!(c < 0.);
+        q.sample(0., 0.);
+        assert!((q.sample(0., 1.)[0] - 1.).abs() < 1e-12);
+        for (id, v) in [(419, 19.), (420, 1.1), (421, -0.1), (999, 1.)] {
+            assert!(!q.control(id, v));
+            assert!(!q.control(id, f64::NAN));
+        }
+    }
+    #[test]
+    fn maximum_pitch_is_nyquist_safe_and_equal_power_at_every_supported_rate() {
+        for rate in [8000, 48000, 96000, 384000] {
+            let mut q = QuadratureOscillator::new(rate);
+            assert!(q.control(419, 20000.));
+            let first = q.sample(10., 0.);
+            assert_eq!(first, [0., 0.5]);
+            assert!((q.phase - 0.45).abs() < 1e-12);
+            for _ in 0..1000 {
+                let [s, c] = q.sample(10., 0.);
+                assert!((s * s + c * c - 0.25).abs() < 1e-12);
+            }
+        }
+    }
+}

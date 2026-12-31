@@ -419,6 +419,11 @@ fn recent_module_control_dispatch_validates_native_plan_targets_and_live_policy(
             &[(344, -0.5, false), (345, 19., false)],
         ),
         (
+            QuadratureOscillator,
+            RenderPlan::set_quadrature_control,
+            &[(419, 440., false), (420, 0.25, false), (421, 0.8, false)],
+        ),
+        (
             SubharmonicDivider,
             RenderPlan::set_subharmonic_divider_control,
             &[

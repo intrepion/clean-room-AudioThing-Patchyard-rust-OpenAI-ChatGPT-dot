@@ -1338,3 +1338,19 @@ test('subharmonic divider controls survive patch roundtrip with no audio',async(
  await page.getByRole('button',{name:'Import patch'}).click();await expect(page.locator('#file-status')).toContainText('Patch imported');
  await expect(page.getByRole('slider',{name:'Subharmonic crossing divider division'})).toHaveValue('5');await expect(page.locator('#status')).toHaveText('Silent');
 });
+
+test('quadrature oscillator stores phase and amplitude controls without playback',async({page})=>{
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Silent');
+ await page.getByRole('searchbox',{name:'Search modules'}).fill('Quadrature oscillator');
+ await page.getByRole('button',{name:'Add Quadrature oscillator',exact:true}).click();
+ await page.getByRole('slider',{name:'Quadrature oscillator reset phase'}).fill('.25');
+ await page.getByRole('slider',{name:'Quadrature oscillator amplitude'}).fill('.6');
+ await page.locator('#patch-file summary').click();
+ const downloaded=page.waitForEvent('download');await page.getByRole('button',{name:'Download patch'}).click();
+ const file=await downloaded,stream=await file.createReadStream();let data='';for await(const c of stream)data+=c.toString();
+ expect(JSON.parse(data).patch.nodes.find(n=>n.code===118).controls).toMatchObject({420:.25,421:.6});
+ await page.getByRole('slider',{name:'Quadrature oscillator reset phase'}).fill('0');
+ await page.getByLabel('Choose patch file').setInputFiles({name:'quadrature.json',mimeType:'application/json',buffer:Buffer.from(data)});
+ await page.getByRole('button',{name:'Import patch'}).click();await expect(page.locator('#file-status')).toContainText('Patch imported');
+ await expect(page.getByRole('slider',{name:'Quadrature oscillator reset phase'})).toHaveValue('0.25');await expect(page.locator('#status')).toHaveText('Silent');
+});

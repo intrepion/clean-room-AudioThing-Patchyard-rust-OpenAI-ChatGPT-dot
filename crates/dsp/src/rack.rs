@@ -133,6 +133,7 @@ pub enum ModuleKind {
     ModalPercussion,
     StereoExciter,
     SubharmonicDivider,
+    QuadratureOscillator,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -262,6 +263,7 @@ impl ModuleKind {
         Self::ModalPercussion,
         Self::StereoExciter,
         Self::SubharmonicDivider,
+        Self::QuadratureOscillator,
     ];
     /// Dry bypass paths, independent of modulation/sidechain sockets. A unit
     /// feedback delay, source, sink, recorder, or channel-format converter
@@ -386,6 +388,11 @@ impl ModuleKind {
     }
     pub const fn descriptor(self) -> Descriptor {
         match self {
+            Self::QuadratureOscillator => Descriptor {
+                name: "Quadrature oscillator",
+                inputs: 2,
+                outputs: 2,
+            },
             Self::SubharmonicDivider => Descriptor {
                 name: "Subharmonic crossing divider",
                 inputs: 1,

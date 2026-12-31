@@ -33,7 +33,7 @@ use crate::modulation::{
 };
 use crate::noise::{Noise, PinkNoise, RandomTrigger, RandomVoltage};
 use crate::nonlinear::{Amp, Crusher, ShapeMode, Shaper, StereoExciter, Tape};
-use crate::oscillator::{Oscillator, Waveform};
+use crate::oscillator::{Oscillator, QuadratureOscillator, Waveform};
 use crate::pattern::PatternSequencer;
 use crate::probe::{Impulse, Sweep};
 use crate::rack::{Cable, ModuleKind, NodeId, Rack, RackError};
@@ -138,6 +138,7 @@ enum State {
     ModalPercussion(Box<ModalPercussion>),
     StereoExciter(Box<StereoExciter>),
     SubharmonicDivider(SubharmonicDivider),
+    QuadratureOscillator(QuadratureOscillator),
     Limiter(Limiter),
     MultibandLimiter(Box<MultibandLimiter>),
     NoiseGate(NoiseGate),
@@ -453,6 +454,9 @@ impl RenderPlan {
                     ModuleKind::RingMod => State::RingMod(RingMod::default()),
                     ModuleKind::DcBlock => State::DcBlock(DcBlock::new(sample_rate)),
                     ModuleKind::Math => State::Math(MathMode::default()),
+                    ModuleKind::QuadratureOscillator => {
+                        State::QuadratureOscillator(QuadratureOscillator::new(sample_rate))
+                    }
                     ModuleKind::SubharmonicDivider => {
                         State::SubharmonicDivider(SubharmonicDivider::new(sample_rate))
                     }
@@ -1070,6 +1074,15 @@ impl RenderPlan {
             return false;
         };
         spring.control(parameter, value, false)
+    }
+    pub fn set_quadrature_control(&mut self, id: NodeId, parameter: u32, value: f64) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        let State::QuadratureOscillator(q) = &mut self.steps[i].state else {
+            return false;
+        };
+        q.control(parameter, value)
     }
     pub fn set_subharmonic_divider_control(
         &mut self,
@@ -2509,6 +2522,11 @@ impl RenderPlan {
                     let [l, r] = reverb.sample([input, inputs[1]]);
                     self.secondary[index] = r;
                     l
+                }
+                State::QuadratureOscillator(q) => {
+                    let [s, c] = q.sample(input, inputs[1]);
+                    self.secondary[index] = c;
+                    s
                 }
                 State::SubharmonicDivider(d) => d.sample(input),
                 State::StereoExciter(e) => {

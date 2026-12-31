@@ -21,6 +21,7 @@ mutants=[
  ("granular.rs","wet * (2.0 / self.density as f64) * mix","wet * mix","granular density normalization"),
  ("reverb.rs","let injection = if self.frozen {","let injection = if !self.frozen {","reverb wet input isolation"),
  ("spring.rs","let y = delayed - g * x;","let y = delayed + g * x;","spring allpass energy"),
+ ("oscillator.rs","[s * self.amplitude, c * self.amplitude]","[s * self.amplitude, s * self.amplitude]","quadrature phase separation"),
  ("detector.rs","self.age >= self.timeout","self.age > self.timeout","subharmonic silence deadline"),
  ("nonlinear.rs","self.feedback * self.error + noise","0. * self.error + noise","crusher quantization error feedback"),
  ("nonlinear.rs","(self.dry_power / self.wet_power).sqrt()","(self.wet_power / self.dry_power).sqrt()","exciter wet level matching"),

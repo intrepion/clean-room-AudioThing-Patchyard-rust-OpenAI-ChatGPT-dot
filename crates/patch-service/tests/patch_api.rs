@@ -1083,3 +1083,20 @@ fn subharmonic_divider_validates_integral_division_and_timeout() {
         assert!(validate(&invalid.to_string()).is_err(), "{id}");
     }
 }
+
+#[test]
+fn quadrature_controls_validate_frequency_reset_and_amplitude() {
+    let mut base = patch("Quadrature");
+    base["patch"]["nodes"][0]["code"] = json!(code(ModuleKind::QuadratureOscillator));
+    base["patch"]["nodes"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("hz");
+    base["patch"]["nodes"][0]["controls"] = json!({"419":220,"420":0.25,"421":0.5});
+    assert!(validate(&base.to_string()).is_ok());
+    for (id, v) in [("419", 19.), ("420", 1.1), ("421", -0.1)] {
+        let mut invalid = base.clone();
+        invalid["patch"]["nodes"][0]["controls"][id] = json!(v);
+        assert!(validate(&invalid.to_string()).is_err(), "{id}");
+    }
+}
