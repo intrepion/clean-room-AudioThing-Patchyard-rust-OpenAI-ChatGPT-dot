@@ -6,6 +6,7 @@ import {join} from 'node:path';
 import {spawnSync} from 'node:child_process';
 const dir=mkdtempSync(join(tmpdir(),'signalweft-editor-mutants-'));
 const cases=[
+ ['rack-layout.js','depth.get(id)+1','depth.get(id)','DAG layout preview is dimension aware','directed graph depth columns'],
  ['rack-layout.js','Math.sign(value)*Math.round','Math.round','optional movement snap uses','symmetric movement snap'],
  ['rack-layout.js','a[axis]-b[axis]||a.id-b.id','a[axis]-b[axis]||b.id-a.id','anchor distribution is deterministic','stable layout tie order'],
  ['rack-layout.js',"edge==='low'?min","edge==='low'?max",'layout alignment preserves','low edge alignment'],

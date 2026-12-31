@@ -3205,7 +3205,7 @@ test('matching module type selection supports explicit replace and extend',()=>{
  for(const nodes of [null,Array(257).fill({id:1}),[{id:1,code:1},{id:1,code:2}]])assert.equal(kindSelection({nodes},1,[],false),null);
 });
 
-import {alignAnchors,distributeAnchors,snapTranslation,keyboardMovementStep} from '../public/rack-layout.js';
+import {alignAnchors,distributeAnchors,snapTranslation,keyboardMovementStep,previewDagLayout} from '../public/rack-layout.js';
 test('layout alignment preserves authored routing and rejects invalid or collapsed selection',()=>{
  const model={nodes:[{id:3,x:60,y:101},{id:1,x:0,y:300},{id:2,x:8192,y:8192},{id:4,x:121,y:64}],cables:[{from:3,to:1}]};
  const original=JSON.stringify(model),pick=[3,1,4];
@@ -3238,4 +3238,20 @@ test('optional movement snap uses rigid symmetric translation and fine keyboard 
  assert.deepEqual(snapTranslation(12.5,-12.5,false),[12.5,-12.5]);
  assert.equal(snapTranslation(NaN,0,true),null);assert.equal(snapTranslation(0,Infinity,true),null);assert.equal(snapTranslation(0,0,'enabled'),null);
  assert.equal(keyboardMovementStep(false,false),10);assert.equal(keyboardMovementStep(false,true),20);assert.equal(keyboardMovementStep(true,true),1);
+});
+
+test('DAG layout preview is dimension aware, bounded, detached, and rejects cycles',()=>{
+ const model={nodes:[{id:4,x:400,y:100},{id:2,x:20,y:10},{id:1,x:100,y:200},{id:3,x:50,y:250}],cables:[{from:1,to:2},{from:1,to:3},{from:2,to:4},{from:3,to:4}]};
+ const ids=[1,2,3,4],sizes=[{id:1,width:100,height:80},{id:2,width:110,height:40},{id:3,width:90,height:100},{id:4,width:150,height:60}],before=JSON.stringify(model);
+ assert.deepEqual(previewDagLayout(model,ids,sizes,[]),[{id:4,x:270,y:10},{id:2,x:140,y:10},{id:1,x:20,y:10},{id:3,x:140,y:70}]);
+ assert.deepEqual(previewDagLayout(model,ids,sizes,[{x:0,y:0,width:500,height:500}]),[{id:4,x:770,y:0},{id:2,x:640,y:0},{id:1,x:520,y:0},{id:3,x:640,y:60}]);
+ assert.equal(previewDagLayout(model,ids,sizes,[{x:0,y:0,width:8192,height:8192}]),null);
+ assert.equal(JSON.stringify(model),before);
+ assert.equal(previewDagLayout({...model,cables:[...model.cables,{from:4,to:1}]},ids,sizes,[]),null);
+ assert.ok(previewDagLayout({...model,cables:[...model.cables,{from:1,to:9}]},ids,sizes,[]));
+ assert.ok(previewDagLayout({...model,cables:[]},ids,sizes,[{x:0,y:0,width:8192,height:200}]));
+ for(const s of [null,[],sizes.map(n=>({...n,id:1})),sizes.map(n=>({...n,width:8192})),sizes.map(n=>({...n,height:8192})),sizes.map(n=>({...n,width:0})),sizes.map(n=>({...n,height:1.5})),sizes.map(n=>n.id===1?{...n,id:8}:n)])assert.equal(previewDagLayout(model,ids,s,[]),null);
+ for(const o of [null,[null],[{x:-1,y:0,width:1,height:1}],[{x:1,y:-1,width:1,height:1}],[{x:1,y:0,width:0,height:1}],[{x:1,y:0,width:1,height:0}],Array(257).fill({x:0,y:0,width:1,height:1})])assert.equal(previewDagLayout(model,ids,sizes,o),null);
+ assert.equal(previewDagLayout({...model,cables:null},ids,sizes,[]),null);assert.equal(previewDagLayout({...model,cables:Array(1025).fill({from:1,to:2})},ids,sizes,[]),null);
+ assert.equal(previewDagLayout(model,[1],sizes,[]),null);
 });

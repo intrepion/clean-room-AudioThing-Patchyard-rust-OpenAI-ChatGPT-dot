@@ -40,3 +40,53 @@ export function snapTranslation(dx,dy,enabled){
 export function keyboardMovementStep(fine,enabled){
  return fine?1:enabled?MOVEMENT_GRID:10;
 }
+
+const LAYOUT_GAP=20,LAYOUT_LIMIT=8192;
+const sizeOK=n=>Number.isInteger(n)&&n>0&&n<=LAYOUT_LIMIT;
+const rectOK=r=>r&&validCoordinate(r.x)&&validCoordinate(r.y)&&sizeOK(r.width)&&sizeOK(r.height);
+// The selected induced DAG is placed in depth columns. Use a conservative
+// rectangular footprint to avoid unselected card rectangles; reject if it
+// cannot fit rather than moving unrelated modules or stacking cards.
+export function previewDagLayout(model,ids,sizes,obstacles){
+ const anchors=selectedAnchors(model,ids,2);
+ if(!anchors||!Array.isArray(sizes)||sizes.length!==anchors.length||!Array.isArray(obstacles)||obstacles.length>256||obstacles.some(o=>!rectOK(o)))return null;
+ if(!Array.isArray(model.cables)||model.cables.length>1024)return null;
+ const ordered=[...anchors].sort((a,b)=>a.id-b.id),nodes=new Set(ordered.map(n=>n.id)),dimensions=new Map(sizes.map(s=>[s.id,s]));
+ if(dimensions.size!==nodes.size||ordered.some(n=>{const s=dimensions.get(n.id);return !s||!sizeOK(s.width)||!sizeOK(s.height);}))return null;
+ const next=new Map(ordered.map(n=>[n.id,[]])),indegree=new Map(ordered.map(n=>[n.id,0])),depth=new Map(ordered.map(n=>[n.id,0]));
+ for(const {from,to} of model.cables){
+  if(!nodes.has(from)||!nodes.has(to))continue;
+  next.get(from).push(to);indegree.set(to,indegree.get(to)+1);
+ }
+ const queue=ordered.filter(n=>indegree.get(n.id)===0).map(n=>n.id);
+ for(let i=0;i<queue.length;i++){
+  const id=queue[i];
+  for(const other of next.get(id)){
+   depth.set(other,Math.max(depth.get(other),depth.get(id)+1));const d=indegree.get(other)-1;indegree.set(other,d);
+   if(d===0)queue.push(other);
+  }
+ }
+ if(queue.length!==ordered.length)return null;
+ const columns=Array.from({length:1+Math.max(...depth.values())},()=>[]);
+ for(const n of ordered)columns[depth.get(n.id)].push(n.id);
+ const layout=[];let x=0,height=0;
+ for(const col of columns){
+  let y=0,maxWidth=0;
+  for(const id of col){const s=dimensions.get(id);layout.push({id,x,y});y+=s.height+LAYOUT_GAP;maxWidth=Math.max(maxWidth,s.width);}
+  height=Math.max(height,y-LAYOUT_GAP);x+=maxWidth+LAYOUT_GAP;
+ }
+ const width=x-LAYOUT_GAP;
+ if(width>LAYOUT_LIMIT||height>LAYOUT_LIMIT)return null;
+ const fits=(x,y)=>x>=0&&y>=0&&x+width<=LAYOUT_LIMIT&&y+height<=LAYOUT_LIMIT&&obstacles.every(o=>
+  x+width+LAYOUT_GAP<=o.x||o.x+o.width+LAYOUT_GAP<=x||y+height+LAYOUT_GAP<=o.y||o.y+o.height+LAYOUT_GAP<=y);
+ let ox=Math.min(...anchors.map(n=>n.x)),oy=Math.min(...anchors.map(n=>n.y));
+ if(!fits(ox,oy)){
+  const xs=[...new Set([0,...obstacles.map(o=>o.x+o.width+LAYOUT_GAP)])].sort((a,b)=>a-b);
+  const ys=[...new Set([0,...obstacles.map(o=>o.y+o.height+LAYOUT_GAP)])].sort((a,b)=>a-b);
+  let found=false;
+  search:for(const y of ys)for(const x of xs)if(fits(x,y)){ox=x;oy=y;found=true;break search;}
+  if(!found)return null;
+ }
+ const positions=new Map(layout.map(n=>[n.id,{x:n.x+ox,y:n.y+oy}]));
+ return anchors.map(n=>({id:n.id,...positions.get(n.id)}));
+}
