@@ -12,6 +12,7 @@ use crate::noise::Noise;
 use crate::nonlinear::{Crusher, ShapeMode, Shaper};
 use crate::oscillator::{Oscillator, Waveform};
 use crate::rack::{ModuleKind, NodeId, Rack, RackError};
+use crate::utility::{DcBlock, MathMode};
 use std::collections::BTreeMap;
 
 #[derive(Debug, Clone)]
@@ -56,6 +57,8 @@ enum State {
     Shaper(Shaper),
     Crusher(Crusher),
     RingMod(RingMod),
+    DcBlock(DcBlock),
+    Math(MathMode),
 }
 
 #[derive(Debug, Clone)]
@@ -147,6 +150,8 @@ impl RenderPlan {
                     ModuleKind::Wavefold => State::Shaper(Shaper::new(ShapeMode::Fold)),
                     ModuleKind::Crusher => State::Crusher(Crusher::default()),
                     ModuleKind::RingMod => State::RingMod(RingMod::default()),
+                    ModuleKind::DcBlock => State::DcBlock(DcBlock::new(sample_rate)),
+                    ModuleKind::Math => State::Math(MathMode::default()),
                     ModuleKind::Mixer => State::Mixer(Mixer::default()),
                     ModuleKind::MonoSplit => State::MonoSplit,
                     ModuleKind::MonoMerge => State::MonoMerge,
@@ -478,6 +483,26 @@ impl RenderPlan {
         ring.configure(mix, am)
     }
 
+    pub fn set_dc_cutoff(&mut self, id: NodeId, hz: f64) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        let State::DcBlock(filter) = &mut self.steps[i].state else {
+            return false;
+        };
+        filter.configure(hz)
+    }
+    pub fn set_math(&mut self, id: NodeId, mode: MathMode) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        let State::Math(current) = &mut self.steps[i].state else {
+            return false;
+        };
+        *current = mode;
+        true
+    }
+
     pub fn set_noise_seed(&mut self, id: NodeId, seed: u64) -> bool {
         let Some(&i) = self.index.get(&id) else {
             return false;
@@ -577,6 +602,8 @@ impl RenderPlan {
                 State::Shaper(shaper) => shaper.sample(input),
                 State::Crusher(crusher) => crusher.sample(input),
                 State::RingMod(ring) => ring.sample(input, inputs[1]),
+                State::DcBlock(f) => f.sample(input),
+                State::Math(mode) => mode.sample(input, inputs[1]),
                 State::Chorus(chorus) => {
                     let [l, r] = chorus.sample(input);
                     self.secondary[index] = r;
@@ -1582,6 +1609,36 @@ mod tests {
         assert!(plan.set_ring_mod(ring, 0.0, false));
         plan.sample();
         assert_eq!(plan.values[plan.index[&ring]], 0.5);
+    }
+
+    #[test]
+    fn math_and_dc_blocker_route_control_signal() {
+        let mut rack = Rack::default();
+        let a = rack.add(ModuleKind::Constant).unwrap();
+        let b = rack.add(ModuleKind::Constant).unwrap();
+        let math = rack.add(ModuleKind::Math).unwrap();
+        let dc = rack.add(ModuleKind::DcBlock).unwrap();
+        connect(&mut rack, a, math);
+        rack.connect(Cable {
+            source: Port { node: b, index: 0 },
+            destination: Port {
+                node: math,
+                index: 1,
+            },
+        })
+        .unwrap();
+        connect(&mut rack, math, dc);
+        let mut plan = RenderPlan::compile(&rack, 8000).unwrap();
+        assert!(plan.set_math(math, MathMode::Multiply));
+        assert!(plan.set_dc_cutoff(dc, 100.0));
+        plan.set_constant(a, 0.5);
+        plan.set_constant(b, -1.0);
+        plan.sample();
+        assert_eq!(plan.values[plan.index[&dc]], -0.5);
+        for _ in 0..512 {
+            plan.sample();
+        }
+        assert!(plan.values[plan.index[&dc]].abs() < 1e-12);
     }
 
     #[test]

@@ -14,6 +14,7 @@ mod nonlinear;
 mod oscillator;
 pub mod plan;
 pub mod rack;
+pub mod utility;
 
 /// A bounded, phase-continuous test oscillator with smoothed output gain.
 #[derive(Debug, Clone)]

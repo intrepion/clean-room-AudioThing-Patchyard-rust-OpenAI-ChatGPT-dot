@@ -50,6 +50,8 @@ pub enum ModuleKind {
     Wavefold,
     Crusher,
     RingMod,
+    DcBlock,
+    Math,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -239,6 +241,16 @@ impl ModuleKind {
             },
             Self::RingMod => Descriptor {
                 name: "Ring / AM modulator",
+                inputs: 2,
+                outputs: 1,
+            },
+            Self::DcBlock => Descriptor {
+                name: "DC blocker",
+                inputs: 1,
+                outputs: 1,
+            },
+            Self::Math => Descriptor {
+                name: "Signal math",
                 inputs: 2,
                 outputs: 1,
             },
