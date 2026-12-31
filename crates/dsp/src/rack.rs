@@ -169,6 +169,7 @@ pub enum ModuleKind {
     StereoDcRemoval,
     FrequencyWidth,
     StereoAgc,
+    SampleScrub,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -334,6 +335,7 @@ impl ModuleKind {
         Self::StereoDcRemoval,
         Self::FrequencyWidth,
         Self::StereoAgc,
+        Self::SampleScrub,
     ];
     /// Dry bypass paths, independent of modulation/sidechain sockets. A unit
     /// feedback delay, source, sink, recorder, or channel-format converter
@@ -513,11 +515,17 @@ impl ModuleKind {
                 | Self::Rotary
                 | Self::SamplePlayer
                 | Self::PolySample
+                | Self::SampleScrub
                 | Self::Calibration
         )
     }
     pub const fn descriptor(self) -> Descriptor {
         match self {
+            Self::SampleScrub => Descriptor {
+                name: "Voltage-controlled WAV scrub",
+                inputs: 2,
+                outputs: 2,
+            },
             Self::StereoAgc => Descriptor {
                 name: "Linked stereo automatic gain",
                 inputs: 3,

@@ -2097,3 +2097,10 @@ test('sample falling gate release mode and time roundtrip silently',async({page}
  await page.locator('#patch-file summary').click();const downloaded=page.waitForEvent('download');await page.getByRole('button',{name:'Download patch'}).click();const file=await downloaded,stream=await file.createReadStream();let data='';for await(const c of stream)data+=c.toString();
  expect(JSON.parse(data).patch.nodes.some(n=>n.controls?.[584]===1&&n.controls?.[585]===250)).toBe(true);await expect(page.locator('#status')).toHaveText('Silent');
 });
+
+test('voltage-controlled WAV scrub attaches local source and authors position without monitoring',async({page})=>{
+ await page.goto('./');await page.getByRole('button',{name:'Remove Sine oscillator 1'}).click();await page.getByRole('searchbox',{name:'Search modules'}).fill('Voltage-controlled WAV scrub');await page.getByRole('button',{name:'Add Voltage-controlled WAV scrub',exact:true}).click();await page.getByRole('slider',{name:'Voltage-controlled WAV scrub position (+ input 1 cv)'}).fill('.5');
+ await page.locator('#sample-player summary').click();const bytes=Buffer.alloc(48);bytes.write('RIFF');bytes.writeUInt32LE(40,4);bytes.write('WAVEfmt ',8);bytes.writeUInt32LE(16,16);bytes.writeUInt16LE(1,20);bytes.writeUInt16LE(2,22);bytes.writeUInt32LE(48000,24);bytes.writeUInt32LE(192000,28);bytes.writeUInt16LE(4,32);bytes.writeUInt16LE(16,34);bytes.write('data',36);bytes.writeUInt32LE(4,40);bytes.writeInt16LE(8192,44);
+ await page.getByLabel('Choose PCM WAV').setInputFiles({name:'numeric-scrub.wav',mimeType:'audio/wav',buffer:bytes});await page.getByRole('button',{name:'Attach sample'}).click();await expect(page.locator('#sample-status')).toContainText('Attached numeric-scrub.wav');
+ await page.locator('#patch-file summary').click();const downloaded=page.waitForEvent('download');await page.getByRole('button',{name:'Export patch and attached WAVs'}).click();const file=await downloaded,stream=await file.createReadStream();let data='';for await(const c of stream)data+=c.toString();const bundle=JSON.parse(data);expect(bundle.media).toHaveLength(1);await expect(page.locator('#status')).toHaveText('Silent');
+});

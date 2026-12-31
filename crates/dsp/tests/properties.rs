@@ -435,6 +435,18 @@ fn recent_module_control_dispatch_validates_native_plan_targets_and_live_policy(
             &[(581, 1., false)],
         ),
         (
+            SampleScrub,
+            RenderPlan::set_sample_scrub_control,
+            &[
+                (586, 0.4, true),
+                (587, -0.5, true),
+                (588, 0.2, false),
+                (589, 0.8, false),
+                (590, 0.5, true),
+                (591, 1., false),
+            ],
+        ),
+        (
             StereoAgc,
             RenderPlan::set_stereo_agc_control,
             &[
@@ -1500,12 +1512,13 @@ fn graph_budget_reports_capped_storage_media_and_bypass_without_changing_limits(
     let delay = rack.add(StereoDelay).unwrap();
     let player = rack.add(SamplePlayer).unwrap();
     let poly = rack.add(PolySample).unwrap();
+    let scrub = rack.add(SampleScrub).unwrap();
     let ir = rack.add(Convolver).unwrap();
     let out = rack.add(StereoOutput).unwrap();
     rack.connect(edge(delay, 0, out, 0)).unwrap();
     let mut p = RenderPlan::compile(&rack, 48000).unwrap();
     let budget = p.graph_budget();
-    assert_eq!(budget.nodes, 5);
+    assert_eq!(budget.nodes, 6);
     assert_eq!(budget.cables, 1);
     assert_eq!(budget.sample_rate, 48000);
     assert!(budget.bounded_state_bytes > 0);
@@ -1528,22 +1541,23 @@ fn graph_budget_reports_capped_storage_media_and_bypass_without_changing_limits(
     let buffer = signalweft_dsp::sample::SampleBuffer::from_wav(&wav).unwrap();
     assert!(p.set_sample_buffer(player, buffer.clone()));
     assert!(p.set_sample_buffer(poly, buffer.clone()));
+    assert!(p.set_sample_buffer(scrub, buffer.clone()));
     assert!(p.set_sample_buffer(ir, buffer));
     assert!(p.set_bypass(delay, true));
     let b = p.graph_budget();
-    assert_eq!(b.sample_frames, 2);
+    assert_eq!(b.sample_frames, 3);
     assert_eq!(b.ir_taps, 1);
     assert_eq!(b.bypassed_nodes, 1);
     assert_eq!(
         b.fields(),
         [
-            5,
+            6,
             256,
             1,
             1024,
             budget.bounded_state_bytes,
             33554432,
-            2,
+            3,
             262144,
             1,
             32768,

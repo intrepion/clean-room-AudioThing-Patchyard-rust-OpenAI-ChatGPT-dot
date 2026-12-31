@@ -1994,3 +1994,18 @@ fn sample_gated_release_validates_boolean_and_bounded_duration() {
     base["patch"]["nodes"][0]["controls"] = json!({"584":1,"585":2001});
     assert!(validate(&base.to_string()).is_err());
 }
+
+#[test]
+fn scrub_module_controls_and_asset_types_validate() {
+    let mut base = patch("Sample scrub");
+    base["patch"]["nodes"][0]["code"] = json!(code(ModuleKind::SampleScrub));
+    base["patch"]["nodes"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("hz");
+    base["patch"]["nodes"][0]["controls"] =
+        json!({"586":0.25,"587":-1,"588":0.2,"589":0.8,"590":0.5,"591":1});
+    assert!(validate(&base.to_string()).is_ok());
+    base["patch"]["nodes"][0]["controls"] = json!({"591":0.5});
+    assert!(validate(&base.to_string()).is_err());
+}

@@ -2266,3 +2266,150 @@ mod sample_gate_release_tests {
         assert!(!p.control(585, 2001.));
     }
 }
+
+/// Explicitly attached sample, addressable with a normalized control position.
+/// No phase accumulator, no allocation in the callback, and optional gate.
+#[derive(Debug, Clone)]
+pub(crate) struct SampleScrub {
+    buffer: Option<SampleBuffer>,
+    rate: f64,
+    position: crate::ramp::Ramp,
+    depth: crate::ramp::Ramp,
+    level: crate::ramp::Ramp,
+    markers: [f64; 2],
+    region: [usize; 2],
+    cubic: bool,
+}
+impl SampleScrub {
+    pub(crate) fn new(rate: u32) -> Self {
+        Self {
+            buffer: None,
+            rate: f64::from(rate),
+            position: crate::ramp::Ramp::new(0.),
+            depth: crate::ramp::Ramp::new(1.),
+            level: crate::ramp::Ramp::new(1.),
+            markers: [0., 1.],
+            region: [0, 0],
+            cubic: false,
+        }
+    }
+    pub(crate) fn frames(&self) -> usize {
+        self.buffer.as_ref().map_or(0, SampleBuffer::frames)
+    }
+    fn update_region(&mut self) {
+        let n = self.frames();
+        if n == 0 {
+            return;
+        }
+        let a = (self.markers[0].min(self.markers[1]) * n as f64).floor() as usize;
+        let b = (self.markers[0].max(self.markers[1]) * n as f64).ceil() as usize;
+        let start = a.min(n - 1);
+        self.region = [start, b.clamp(start + 1, n)];
+    }
+    pub(crate) fn load(&mut self, buffer: SampleBuffer) {
+        self.buffer = Some(buffer);
+        self.update_region();
+    }
+    pub(crate) fn control(&mut self, id: u32, value: f64, live: bool) -> bool {
+        match id {
+            586 | 590 if (0.0..=1.).contains(&value) => {
+                let r = if id == 586 {
+                    &mut self.position
+                } else {
+                    &mut self.level
+                };
+                if live {
+                    r.target(value, self.rate);
+                } else {
+                    r.set_now(value);
+                }
+                true
+            }
+            587 if (-1.0..=1.).contains(&value) => {
+                if live {
+                    self.depth.target(value, self.rate);
+                } else {
+                    self.depth.set_now(value);
+                }
+                true
+            }
+            588 | 589 if !live && (0.0..=1.).contains(&value) => {
+                self.markers[(id - 588) as usize] = value;
+                self.update_region();
+                true
+            }
+            591 if !live && (value == 0. || value == 1.) => {
+                self.cubic = value == 1.;
+                true
+            }
+            _ => false,
+        }
+    }
+    pub(crate) fn sample(&mut self, cv: f64, gate: f64, connected: bool) -> [f64; 2] {
+        let position = self.position.tick();
+        let depth = self.depth.tick();
+        let level = self.level.tick();
+        let Some(b) = self.buffer.as_ref() else {
+            return [0.; 2];
+        };
+        if connected && (!gate.is_finite() || gate < 0.5) {
+            return [0.; 2];
+        }
+        let [start, end] = self.region;
+        let x = (position
+            + if cv.is_finite() {
+                cv.clamp(-1., 1.) * depth
+            } else {
+                0.
+            })
+        .clamp(0., 1.)
+            * (end - start - 1) as f64;
+        let i = start + x.floor() as usize;
+        let f = x.fract();
+        let a = b.frames[i];
+        let next = b.frames[(i + 1).min(end - 1)];
+        let v = if self.cubic && f != 0. {
+            cubic_sample(
+                b.frames[i.saturating_sub(1).max(start)],
+                a,
+                next,
+                b.frames[(i + 2).min(end - 1)],
+                f,
+            )
+        } else {
+            std::array::from_fn(|c| f64::from(a[c]) + (f64::from(next[c]) - f64::from(a[c])) * f)
+        };
+        v.map(|x| x * level)
+    }
+}
+#[cfg(test)]
+mod sample_scrub_tests {
+    use super::*;
+    #[test]
+    fn region_cv_gate_and_interpolation_are_bounded() {
+        let mut s = SampleScrub::new(48000);
+        assert_eq!(s.sample(1., 1., false), [0.; 2]);
+        s.load(SampleBuffer {
+            rate: 48000,
+            frames: vec![[1.; 2], [0.; 2], [0.5, -0.5], [1.; 2]].into(),
+        });
+        assert!(s.control(588, 0.25, false));
+        assert!(s.control(589, 0.75, false));
+        assert_eq!(s.sample(0., 0., false), [0.; 2]);
+        assert_eq!(s.sample(0.5, 1., false), [0.25, -0.25]);
+        assert_eq!(s.sample(1., 1., false), [0.5, -0.5]);
+        assert_eq!(s.sample(1., 0., true), [0.; 2]);
+        assert_eq!(s.sample(1., 1., true), [0.5, -0.5]);
+        assert!(s.control(591, 1., false));
+        assert_eq!(s.sample(0.25, 1., true), [0.078125, -0.078125]);
+        assert!(s.control(586, 0.5, false));
+        assert!(s.control(587, -1., false));
+        assert_eq!(s.sample(1., 1., false), [0.; 2]);
+        assert!(!s.control(591, 0.5, false));
+        assert!(!s.control(588, 0.2, true));
+        assert!(!s.control(590, f64::NAN, true));
+        assert!(s.control(589, 0.25, false));
+        assert_eq!(s.sample(1., 1., false), [0.; 2]);
+        assert_eq!(s.frames(), 4);
+    }
+}

@@ -359,3 +359,5 @@ The fixed 2,048-sample spectrum supports periodic Hann, rectangular, Hamming, an
 - Sample playback control 583 selects reflected loop traversal with fixed-point period 2 × (region frames − 1). It preserves old wrapping defaults, bounds cubic neighbors to the reflected region, and explicitly disables wrapping overlap for ping-pong mode.
 
 - Sample controls 584/585 select optional gate-release semantics and bounded duration. Falling edges arm a deterministic integer frame countdown without allocating; both wrapping and reflected playback apply the same stereo gain, and restart cancels release.
+
+- Module 154, voltage-controlled WAV scrub, is an addressable stereo source with CV/gate (not a stereo input pair), bounded region interpolation, optional cubic mode, ramped position/depth/level, and shared sample storage cap. Attachment, graph accounting, and private bundles use the existing local media contract.

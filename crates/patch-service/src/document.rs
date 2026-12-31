@@ -181,6 +181,9 @@ fn control(kind: ModuleKind, id: u32) -> Option<(f64, f64, bool)> {
         (MidiMono | PolySynth, 344) => Some((-12., 12., false)),
         (MidiMono | PolySynth, 345) => Some((1., 128., false)),
         (MidiMono | PolySynth, 346 | 347) => Some((0., 127., false)),
+        (SampleScrub, 586 | 590) => Some((0., 1., true)),
+        (SampleScrub, 587) => Some((-1., 1., true)),
+        (SampleScrub, 588 | 589 | 591) => Some((0., 1., false)),
         (StereoAgc, 572) => Some((-40., -6., false)),
         (StereoAgc, 573 | 574) => Some((0., 24., false)),
         (StereoAgc, 575) => Some((1., 1000., false)),
@@ -595,6 +598,7 @@ pub fn validate(raw: &str) -> Result<Metadata, &'static str> {
                 kind,
                 ModuleKind::SamplePlayer
                     | ModuleKind::PolySample
+                    | ModuleKind::SampleScrub
                     | ModuleKind::Convolver
                     | ModuleKind::Wavetable
             ) || asset.sha256.len() != 64
@@ -647,6 +651,7 @@ pub fn validate(raw: &str) -> Result<Metadata, &'static str> {
                         | 581
                         | 583
                         | 584
+                        | 591
                 ) && value != 0.0
                     && value != 1.0)
                 || (matches!(

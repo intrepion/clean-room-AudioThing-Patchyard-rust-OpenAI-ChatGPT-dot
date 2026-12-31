@@ -2726,3 +2726,14 @@ test('sample gated release counts exact frames and never changes the unconnected
  assert.equal(dsp.patch_control(ids.get(3),4,0),1);for(const gain of [.75,.5,.25,0,0]){assert.ok(Math.abs(dsp.patch_left()-.05*gain)<1e-7);assert.ok(Math.abs(dsp.patch_right()+.025*gain)<1e-7);}
  assert.equal(dsp.patch_control_live(ids.get(1),584,0),0);
 });
+
+test('sample scrub addresses an isolated attached region',async()=>{
+ const module=await WebAssembly.compile(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url))),{wavHeader}=await import('../public/bounce.js');
+ const dsp=new WebAssembly.Instance(module).exports,code=name=>catalog(dsp).find(m=>m.name===name).code,bytes=wavHeader(4,48000),view=new DataView(bytes.buffer);
+ [16384,0,16384,0].forEach((v,i)=>{view.setInt16(44+i*4,v,true);view.setInt16(46+i*4,-v,true);});
+ const model={nodes:[{id:1,code:code('Voltage-controlled WAV scrub'),controls:{588:.25,589:.75,586:.5}},{id:2,code:code('Stereo monitor')}],cables:[{from:1,out:0,to:2,in:0},{from:1,out:1,to:2,in:1}]};
+ const ids=compilePatch(dsp,model,48000);dsp.patch_level(.1);for(let i=0;i<4096;i++)dsp.patch_left();attachSample(dsp,ids,{id:1,bytes});
+ assert.ok(Math.abs(dsp.patch_left()-.025)<1e-7);assert.ok(Math.abs(dsp.patch_right()+.025)<1e-7);
+ assert.equal(dsp.patch_control_live(ids.get(1),586,1),1);for(let i=0;i<240;i++)dsp.patch_left();assert.ok(Math.abs(dsp.patch_left()-.05)<1e-7);
+ assert.equal(dsp.patch_control_live(ids.get(1),588,0),0);assert.equal(dsp.patch_control(ids.get(1),591,.5),0);
+});
