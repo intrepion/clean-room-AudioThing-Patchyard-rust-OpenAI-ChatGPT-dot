@@ -367,6 +367,16 @@ impl RenderPlan {
         true
     }
 
+    pub fn set_wave_morph(&mut self, id: NodeId, value: f64) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        let State::Oscillator(osc) = &mut self.steps[i].state else {
+            return false;
+        };
+        osc.set_morph(value, None)
+    }
+
     /// Live automation ramps continuous controls for 5 ms. Initial patch setup can
     /// still use the immediate setters. Gain and mute already smooth the output.
     pub fn smooth_control(&mut self, id: NodeId, parameter: u32, value: f64) -> bool {
@@ -382,6 +392,7 @@ impl RenderPlan {
         match (&mut self.steps[i].state, parameter) {
             (State::Oscillator(o), 0) => o.smooth_frequency(value, self.rate),
             (State::Oscillator(o), 1) => o.smooth_width(value, self.rate),
+            (State::Oscillator(o), 12) => o.set_morph(value, Some(self.rate)),
             (State::Constant(r), 4) if (-10.0..=10.0).contains(&value) => {
                 r.target(value, self.rate);
                 true

@@ -490,3 +490,20 @@ test('analytic wavetable is a stable catalog module and renders bounded repeatab
  assert.ok(Math.max(...values)>.05&&Math.max(...values)<=.1);
  assert.ok(Math.min(...values)<-.05);
 });
+
+test('wavetable morph controls are validated and smoothly reach phase-matched sine',async()=>{
+ const module=await WebAssembly.compile(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url)));
+ const a=new WebAssembly.Instance(module).exports,b=new WebAssembly.Instance(module).exports;
+ const modules=catalog(a),out=modules.find(m=>m.name==='Stereo monitor').code;
+ const model={nodes:[{id:1,code:57,controls:{0:640,12:0}},{id:2,code:out}],cables:[{from:1,out:0,to:2,in:0}]};
+ const id=compilePatch(a,model,48000).get(1);model.nodes[0].controls[12]=1;
+ compilePatch(b,model,48000);a.patch_level(.1);b.patch_level(.1);
+ assert.equal(controlsFor('Wavetable oscillator')[1].id,12);
+ assert.equal(a.patch_control(id,12,1.1),0);
+ assert.equal(a.patch_control_live(id,12,-.1),0);
+ let differ=false;
+ for(let i=0;i<120;i++){if(a.patch_left()!==b.patch_left())differ=true;}
+ assert.ok(differ);assert.equal(a.patch_control_live(id,12,1),1);
+ for(let i=0;i<240;i++){a.patch_left();b.patch_left();}
+ for(let i=0;i<1024;i++)assert.equal(a.patch_left(),b.patch_left());
+});

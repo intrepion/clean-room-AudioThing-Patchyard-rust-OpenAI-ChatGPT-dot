@@ -264,6 +264,7 @@ pub extern "C" fn patch_control(id: u32, parameter: u32, value: f64) -> u32 {
             7 => plan.set_filter_resonance(id, value),
             8..=10 => plan.set_sweep_control(id, parameter, value),
             11 => plan.set_stereo_width(id, value),
+            12 => plan.set_wave_morph(id, value),
             _ => false,
         })
     })

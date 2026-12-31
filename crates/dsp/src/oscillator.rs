@@ -17,6 +17,7 @@ pub(crate) struct Oscillator {
     phase: f64,
     frequency: Ramp,
     width: Ramp,
+    morph: Ramp,
     tables: Option<&'static crate::wavetable::Bank>,
 }
 
@@ -27,6 +28,7 @@ impl Oscillator {
             phase: 0.0,
             frequency: Ramp::new(220.0),
             width: Ramp::new(0.5),
+            morph: Ramp::new(0.0),
             tables: (waveform == Waveform::Wavetable).then(crate::wavetable::tables),
         }
     }
@@ -63,6 +65,18 @@ impl Oscillator {
         self.width.target(width, rate);
         true
     }
+    pub(crate) fn set_morph(&mut self, value: f64, rate: Option<f64>) -> bool {
+        if self.waveform != Waveform::Wavetable || !(0.0..=1.0).contains(&value) {
+            return false;
+        }
+        if let Some(rate) = rate {
+            self.morph.target(value, rate);
+        } else {
+            self.morph.set_now(value);
+        }
+        true
+    }
+
     pub(crate) fn sample(&mut self, rate: f64, pitch_cv: f64) -> f64 {
         let frequency = self.frequency.tick();
         let width = self.width.tick();
@@ -82,9 +96,12 @@ impl Oscillator {
                 .clamp(-1.0, 1.0)
             }
             Waveform::Triangle => triangle(self.phase, step),
-            Waveform::Wavetable => {
-                crate::wavetable::sample(self.tables.expect("compiled table"), self.phase, step)
-            }
+            Waveform::Wavetable => crate::wavetable::morph(
+                self.tables.expect("compiled table"),
+                self.phase,
+                step,
+                self.morph.tick(),
+            ),
             Waveform::Saw => 2.0 * self.phase - 1.0 - correction(self.phase, step),
         };
         self.phase = (self.phase + step).fract();
@@ -211,6 +228,40 @@ mod tests {
                 assert!((triangle(phase, step) + triangle(phase + 0.5, step)).abs() < 1e-12);
             }
         }
+    }
+
+    #[test]
+    fn wavetable_morph_keeps_phase_and_ramps_exactly() {
+        let mut wave = Oscillator::new(Waveform::Wavetable);
+        let rate = 8000.0;
+        assert!(wave.set_frequency(100.0, rate));
+        for bad in [-0.1, 1.1, f64::NAN, f64::INFINITY] {
+            assert!(!wave.set_morph(bad, None));
+        }
+        assert!(!Oscillator::new(Waveform::Sine).set_morph(0.5, None));
+        let bank = wave.tables.unwrap();
+        assert!(wave.set_morph(0.25, None));
+        wave.sample(rate, 0.0);
+        assert_eq!(wave.phase, 100.0 / rate);
+        assert!(wave.set_morph(1.0, Some(rate)));
+        for i in 1..=40 {
+            let previous = wave.phase;
+            let expected = crate::wavetable::morph(
+                bank,
+                previous,
+                100.0 / rate,
+                0.25 + 0.75 * f64::from(i) / 40.0,
+            );
+            assert!((wave.sample(rate, 0.0) - expected).abs() < 1e-12);
+            assert_eq!(wave.phase, (previous + 100.0 / rate).fract());
+        }
+        assert_eq!(wave.morph.current(), 1.0);
+        assert!(wave.set_morph(0.0, Some(rate)));
+        wave.sample(rate, 0.0);
+        let before = wave.morph.current();
+        assert!(wave.set_morph(0.5, Some(rate)));
+        wave.sample(rate, 0.0);
+        assert!((wave.morph.current() - (before + (0.5 - before) / 40.0)).abs() < 1e-12);
     }
 
     #[test]

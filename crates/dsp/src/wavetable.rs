@@ -54,6 +54,19 @@ pub(crate) fn sample(bank: &Bank, phase: f64, step: f64) -> f64 {
     b + t * (a - b)
 }
 
+/// Morph in place between the rich analytic waveform and its fundamental.
+/// Both read identical phase and retain the same anti-alias band constraints.
+pub(crate) fn morph(bank: &Bank, phase: f64, step: f64, amount: f64) -> f64 {
+    if amount == 1.0 {
+        return interpolate(&bank[0], phase);
+    }
+    let rich = sample(bank, phase, step);
+    if amount == 0.0 {
+        return rich;
+    }
+    rich + amount * (interpolate(&bank[0], phase) - rich)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -80,6 +93,21 @@ mod tests {
         assert!(
             (interpolate(&bank[0], phase) - f64::from(bank[0][LENGTH - 1]) * 0.5).abs() < 1e-12
         );
+    }
+
+    #[test]
+    fn morph_endpoints_and_midpoint_use_identical_phase() {
+        let bank = tables();
+        for i in 0..LENGTH {
+            let phase = (i as f64 + 0.4) / LENGTH as f64;
+            for step in [0.0, 0.01, 0.1, 0.45] {
+                let rich = sample(bank, phase, step);
+                let sine = interpolate(&bank[0], phase);
+                assert_eq!(morph(bank, phase, step, 0.0), rich);
+                assert_eq!(morph(bank, phase, step, 1.0), sine);
+                assert!((morph(bank, phase, step, 0.5) - (rich + sine) * 0.5).abs() < 1e-12);
+            }
+        }
     }
 
     #[test]
