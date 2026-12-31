@@ -6,7 +6,7 @@ use crate::delay::{Delay, DelayLine, MAX_DELAY_SECONDS};
 use crate::detector::{LevelDetector, TransientDetector};
 use crate::dynamics::{Compressor, CompressorSettings, Limiter};
 use crate::envelope::SegmentEnvelope;
-use crate::filter::{Eq3, Filter, FilterMode, Ladder, ResonatorPair};
+use crate::filter::{Eq3, Filter, FilterMode, Ladder, ResonatorBank, ResonatorPair};
 use crate::granular::Granular;
 use crate::lfo::Lfo;
 use crate::meter::{Meter, MeterReading};
@@ -58,6 +58,7 @@ enum State {
     Filter(Filter),
     Ladder(Ladder),
     ResonatorPair(ResonatorPair),
+    ResonatorBank(Box<ResonatorBank>),
     Through,
     Gain {
         current: f64,
@@ -218,6 +219,9 @@ impl RenderPlan {
                     ModuleKind::Vca => State::Vca {
                         level: Ramp::new(1.0),
                     },
+                    ModuleKind::ResonatorBank => {
+                        State::ResonatorBank(Box::new(ResonatorBank::new(f64::from(sample_rate))))
+                    }
                     ModuleKind::ResonatorPair => {
                         State::ResonatorPair(ResonatorPair::new(f64::from(sample_rate)))
                     }
@@ -578,10 +582,11 @@ impl RenderPlan {
         let Some(&i) = self.index.get(&id) else {
             return false;
         };
-        let State::ResonatorPair(pair) = &mut self.steps[i].state else {
-            return false;
-        };
-        pair.control(parameter, value, false)
+        match &mut self.steps[i].state {
+            State::ResonatorPair(pair) => pair.control(parameter, value, false),
+            State::ResonatorBank(bank) => bank.control(parameter, value, false),
+            _ => false,
+        }
     }
 
     /// Live automation ramps continuous controls for 5 ms. Initial patch setup can
@@ -622,6 +627,7 @@ impl RenderPlan {
             (State::Comparator(comparator), 65..=66) => comparator.control(parameter, value),
             (State::Ladder(filter), 67..=68) => filter.control(parameter, value, true),
             (State::ResonatorPair(pair), 70..=73) => pair.control(parameter, value, true),
+            (State::ResonatorBank(bank), 74..=79) => bank.control(parameter, value, true),
             (State::Constant(r), 4) if (-10.0..=10.0).contains(&value) => {
                 r.target(value, self.rate);
                 true
@@ -1459,6 +1465,7 @@ impl RenderPlan {
                 State::Sweep(sweep) => sweep.sample(self.rate),
                 State::Filter(filter) => filter.sample(input, inputs[1]),
                 State::Ladder(filter) => filter.sample(input, inputs[1]),
+                State::ResonatorBank(bank) => bank.sample(input, inputs[1]),
                 State::ResonatorPair(pair) => {
                     let [a, b] = pair.sample(input, inputs[1]);
                     self.secondary[index] = b;

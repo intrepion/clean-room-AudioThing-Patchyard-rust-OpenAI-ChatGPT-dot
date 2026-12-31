@@ -897,3 +897,18 @@ test('parallel resonators expose independent band outputs and preserve unaffecte
  for(let i=0;i<24000;i++){const a=dsp.patch_left(),b=dsp.patch_right();if(i>=12000){l+=a*a;r+=b*b;}}
  assert.ok(Math.abs(l-r)<1e-5);
 });
+
+test('resonator bank has bounded damping and the live wet/dry ramp reaches exact dry output',async()=>{
+ const {instance}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url)));
+ const dsp=instance.exports,modules=catalog(dsp),code=name=>modules.find(m=>m.name===name).code;
+ assert.equal(code('Resonator bank'),79);
+ const model={nodes:[{id:1,code:code('Stereo audio input')},{id:2,code:79,controls:{74:440,75:660,76:880,77:1320,78:0,79:1}},{id:3,code:code('Stereo monitor')}],cables:[{from:1,out:0,to:2,in:0},{from:2,out:0,to:3,in:0}]};
+ const ids=compilePatch(dsp,model,48000);dsp.patch_level(.1);
+ let peak=0;for(let i=0;i<4800;i++){const x=dsp.patch_input_frame(i===0?1:0,0);peak=Math.max(peak,Math.abs(x));}
+ assert.ok(peak>0&&peak<=.1);
+ assert.equal(dsp.patch_control(ids.get(2),78,1.1),0);
+ assert.equal(dsp.patch_control_live(ids.get(2),78,1),1);
+ assert.equal(dsp.patch_control_live(ids.get(2),79,0),1);
+ for(let i=0;i<8192;i++)dsp.patch_input_frame(.25,0);
+ assert.ok(Math.abs(dsp.patch_input_frame(.25,0)-.025)<1e-7);
+});

@@ -10,6 +10,7 @@ const envelopeControls=[{id:41,label:"Loop while gate held",value:0,toggle:true,
 const adsrControls=[slider(43,"Attack curve",0,1,.01,0),slider(44,"Release curve",0,1,.01,0),slider(45,"Attack",0,30,.001,.01," s"),slider(46,"Decay",0,30,.001,.2," s"),slider(47,"Sustain",0,1,.01,.65),slider(48,"Release",0,30,.001,.3," s")].map(c=>({...c,restart:true}));
 const gateControls=[{...slider(55,"Gate threshold",.01,1,.01,.5),restart:true},{...slider(56,"Gate hysteresis",0,1,.01,0),restart:true}];
 const panels={
+ "Resonator bank":[...[440,660,880,1320].map((hz,i)=>slider(74+i,"Frequency "+(i+1),5,3500,1,hz," Hz")),slider(78,"Damping",0,1,.01,.5),slider(79,"Mix",0,1,.01,1)],
  "Parallel resonators":[slider(70,"A frequency",5,3500,1,440," Hz"),slider(71,"A Q",.5,12,.01,4),slider(72,"B frequency",5,3500,1,880," Hz"),slider(73,"B Q",.5,12,.01,4)],
  "Ladder filter":[slider(67,"Cutoff",5,3200,1,1000," Hz"),slider(68,"Feedback",0,3.5,.01,0),{...slider(69,"Mode (0 low, 1 band, 2 high)",0,2,1,0),integer:true,restart:true}],
  "CV rectifier":[{...slider(64,"Mode (0 full, 1 positive, 2 negative)",0,2,1,0),integer:true,restart:true}],

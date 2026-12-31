@@ -576,3 +576,144 @@ mod resonator_tests {
         }
     }
 }
+
+/// Four bounded parallel resonators. Damping maps to Q with increased
+/// resolution near the broad/short-decay end of the control.
+#[derive(Debug, Clone)]
+pub(crate) struct ResonatorBank {
+    filters: [Filter; 4],
+    mix: Ramp,
+    rate: f64,
+}
+impl ResonatorBank {
+    pub(crate) fn new(rate: f64) -> Self {
+        let mut filters = std::array::from_fn(|_| Filter::new(rate, FilterMode::Resonator));
+        for (f, hz) in filters.iter_mut().zip([440.0, 660.0, 880.0, 1320.0]) {
+            f.set_cutoff(hz);
+            f.set_resonance(Self::q(0.5));
+        }
+        Self {
+            filters,
+            mix: Ramp::new(1.0),
+            rate,
+        }
+    }
+    fn q(damping: f64) -> f64 {
+        0.5 + 11.5 * (1.0 - damping).powi(2)
+    }
+    pub(crate) fn control(&mut self, parameter: u32, value: f64, live: bool) -> bool {
+        match parameter {
+            74..=77 => {
+                let filter = &mut self.filters[(parameter - 74) as usize];
+                if live {
+                    filter.smooth_cutoff(value)
+                } else {
+                    filter.set_cutoff(value)
+                }
+            }
+            78 if (0.0..=1.0).contains(&value) => {
+                let q = Self::q(value);
+                for f in &mut self.filters {
+                    if live {
+                        f.smooth_resonance(q);
+                    } else {
+                        f.set_resonance(q);
+                    }
+                }
+                true
+            }
+            79 if (0.0..=1.0).contains(&value) => {
+                if live {
+                    self.mix.target(value, self.rate);
+                } else {
+                    self.mix.set_now(value);
+                }
+                true
+            }
+            _ => false,
+        }
+    }
+    pub(crate) fn sample(&mut self, input: f64, cv: f64) -> f64 {
+        let wet = self
+            .filters
+            .iter_mut()
+            .map(|f| f.sample(input, cv))
+            .sum::<f64>()
+            * 0.25;
+        let mix = self.mix.tick();
+        (input.clamp(-16.0, 16.0) * (1.0 - mix) + wet * mix).clamp(-16.0, 16.0)
+    }
+}
+#[cfg(test)]
+mod bank_tests {
+    use super::*;
+    #[test]
+    fn bank_matches_four_independent_resonators_and_dry_mix() {
+        let rate = 48000.0;
+        let mut bank = ResonatorBank::new(rate);
+        let mut reference =
+            std::array::from_fn::<_, 4, _>(|_| Filter::new(rate, FilterMode::Resonator));
+        for (i, (f, hz)) in reference
+            .iter_mut()
+            .zip([220.0, 440.0, 660.0, 880.0])
+            .enumerate()
+        {
+            assert!(bank.control(74 + i as u32, hz, false));
+            assert!(f.set_cutoff(hz));
+            assert!(f.set_resonance(ResonatorBank::q(0.2)));
+        }
+        assert!(bank.control(78, 0.2, false));
+        assert!(bank.control(79, 0.65, false));
+        for i in 0..4096 {
+            let input = (2.0 * PI * 660.0 * f64::from(i) / rate).sin();
+            let expected = 0.35 * input
+                + 0.65
+                    * reference
+                        .iter_mut()
+                        .map(|f| f.sample(input, 0.0))
+                        .sum::<f64>()
+                    * 0.25;
+            assert!((bank.sample(input, 0.0) - expected).abs() < 1e-12);
+        }
+        assert!(bank.control(79, 0.0, true));
+        for _ in 0..240 {
+            bank.sample(0.2, 0.0);
+        }
+        assert_eq!(bank.sample(0.125, 0.0), 0.125);
+        for (id, bad) in [
+            (73, 0.0),
+            (80, 0.0),
+            (74, 0.0),
+            (75, f64::NAN),
+            (78, -0.1),
+            (78, 1.1),
+            (79, 1.1),
+        ] {
+            assert!(!bank.control(id, bad, false));
+        }
+    }
+    #[test]
+    fn increased_damping_shortens_the_impulse_tail() {
+        let mut high = ResonatorBank::new(48000.0);
+        let mut low = high.clone();
+        assert!(high.control(78, 1.0, false));
+        assert!(low.control(78, 0.0, false));
+        high.sample(1.0, 0.0);
+        low.sample(1.0, 0.0);
+        let mut energies = [0.0; 2];
+        for i in 0..4800 {
+            let y = [high.sample(0.0, 0.0), low.sample(0.0, 0.0)];
+            if i >= 480 {
+                for c in 0..2 {
+                    energies[c] += y[c] * y[c];
+                }
+            }
+        }
+        assert!(energies[1] > energies[0] * 100.0, "{energies:?}");
+        assert!(low.control(78, 1.0, true));
+        for _ in 0..240 {
+            low.sample(0.0, 0.0);
+        }
+        assert!(low.filters.iter().all(|f| f.q.current() == 0.5));
+    }
+}
