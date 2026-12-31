@@ -22,6 +22,7 @@ pub enum ModuleKind {
     Adsr,
     Gate,
     Trigger,
+    Follower,
     Through,
     Gain,
     UnitDelay,
@@ -85,6 +86,11 @@ impl ModuleKind {
             },
             Self::Trigger => Descriptor {
                 name: "Trigger pulse",
+                inputs: 1,
+                outputs: 1,
+            },
+            Self::Follower => Descriptor {
+                name: "Envelope follower",
                 inputs: 1,
                 outputs: 1,
             },

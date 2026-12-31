@@ -266,3 +266,72 @@ mod edge_tests {
         }
     }
 }
+
+#[derive(Debug, Clone)]
+pub(crate) struct Follower {
+    attack: f64,
+    release: f64,
+    value: f64,
+}
+impl Follower {
+    pub(crate) fn new(rate: f64) -> Self {
+        let mut state = Self {
+            attack: 1.0,
+            release: 1.0,
+            value: 0.0,
+        };
+        state.configure(0.01, 0.1, rate);
+        state
+    }
+    pub(crate) fn configure(&mut self, attack: f64, release: f64, rate: f64) -> bool {
+        if ![attack, release]
+            .into_iter()
+            .all(|v| v.is_finite() && (0.0..=10.0).contains(&v))
+        {
+            return false;
+        }
+        fn alpha(seconds: f64, rate: f64) -> f64 {
+            if seconds == 0.0 {
+                1.0
+            } else {
+                -(-1.0 / (seconds * rate)).exp_m1()
+            }
+        }
+        self.attack = alpha(attack, rate);
+        self.release = alpha(release, rate);
+        true
+    }
+    pub(crate) fn sample(&mut self, input: f64) -> f64 {
+        let target = input.abs().min(1.0);
+        let alpha = if target > self.value {
+            self.attack
+        } else {
+            self.release
+        };
+        self.value += (target - self.value) * alpha;
+        self.value
+    }
+}
+
+#[cfg(test)]
+mod follower_tests {
+    use super::*;
+    #[test]
+    fn follows_rectified_steps_with_separate_time_constants() {
+        let mut f = Follower::new(8000.0);
+        assert!(f.configure(0.01, 0.02, 8000.0));
+        assert!(!f.configure(0.01, f64::INFINITY, 8000.0));
+        for _ in 0..80 {
+            f.sample(-1.0);
+        }
+        assert!((f.value - (1.0 - (-1.0_f64).exp())).abs() < 1e-12);
+        let peak = f.value;
+        for _ in 0..160 {
+            f.sample(0.0);
+        }
+        assert!((f.value - peak * (-1.0_f64).exp()).abs() < 1e-12);
+        assert!(f.configure(0.0, 0.0, 8000.0));
+        assert_eq!(f.sample(-9.0), 1.0);
+        assert_eq!(f.sample(0.0), 0.0);
+    }
+}

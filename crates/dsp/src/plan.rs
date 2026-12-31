@@ -1,5 +1,5 @@
 //! Compile rack into an allocation-free, sample-clock execution plan.
-use crate::control::{Adsr, AdsrSettings, Edge, Trigger};
+use crate::control::{Adsr, AdsrSettings, Edge, Follower, Trigger};
 use crate::lfo::Lfo;
 use crate::noise::Noise;
 use crate::oscillator::{Oscillator, Waveform};
@@ -15,6 +15,7 @@ enum State {
     Adsr(Adsr),
     Gate(Edge),
     Trigger(Trigger),
+    Follower(Follower),
     Through,
     Gain {
         current: f64,
@@ -69,6 +70,7 @@ impl RenderPlan {
                     ModuleKind::Adsr => State::Adsr(Adsr::default()),
                     ModuleKind::Gate => State::Gate(Edge::default()),
                     ModuleKind::Trigger => State::Trigger(Trigger::default()),
+                    ModuleKind::Follower => State::Follower(Follower::new(f64::from(sample_rate))),
                     ModuleKind::Through => State::Through,
                     ModuleKind::Gain => State::Gain {
                         current: 1.0,
@@ -198,6 +200,16 @@ impl RenderPlan {
         trigger.set_duration(seconds)
     }
 
+    pub fn set_follower(&mut self, id: NodeId, attack: f64, release: f64) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        let State::Follower(follower) = &mut self.steps[i].state else {
+            return false;
+        };
+        follower.configure(attack, release, self.rate)
+    }
+
     pub fn set_noise_seed(&mut self, id: NodeId, seed: u64) -> bool {
         let Some(&i) = self.index.get(&id) else {
             return false;
@@ -255,6 +267,7 @@ impl RenderPlan {
                     f64::from(edge.high())
                 }
                 State::Trigger(trigger) => trigger.sample(input, self.rate),
+                State::Follower(follower) => follower.sample(input),
                 State::Noise(noise) => noise.sample(),
                 State::Through => input,
                 State::Gain {
@@ -620,6 +633,23 @@ mod tests {
         plan.set_constant(cv, 1.0);
         plan.sample();
         assert_eq!(plan.values[plan.index[&trigger]], 1.0);
+    }
+
+    #[test]
+    fn follower_can_route_rectified_audio_as_control() {
+        let mut rack = Rack::default();
+        let cv = rack.add(ModuleKind::Constant).unwrap();
+        let follower = rack.add(ModuleKind::Follower).unwrap();
+        connect(&mut rack, cv, follower);
+        let mut plan = RenderPlan::compile(&rack, 48000).unwrap();
+        assert!(plan.set_follower(follower, 0.0, 0.0));
+        assert!(!plan.set_follower(cv, 0.0, 0.0));
+        plan.set_constant(cv, -0.75);
+        plan.sample();
+        assert_eq!(plan.values[plan.index[&follower]], 0.75);
+        plan.set_constant(cv, 0.0);
+        plan.sample();
+        assert_eq!(plan.values[plan.index[&follower]], 0.0);
     }
 
     #[test]
