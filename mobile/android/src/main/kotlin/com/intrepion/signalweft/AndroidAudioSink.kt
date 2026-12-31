@@ -1,5 +1,7 @@
 package com.intrepion.signalweft
 
+import android.content.Context
+import android.media.AudioFocusRequest
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioManager
@@ -11,7 +13,19 @@ import android.os.Process
 import java.util.concurrent.atomic.AtomicBoolean
 
 /** API 26+, stereo PCM float output. No microphone permission or input route. */
-class AndroidAudioSink : StereoSink {
+class AndroidAudioSink(context: Context) : StereoSink {
+    private val manager = requireNotNull(context.getSystemService(AudioManager::class.java))
+    private val focusLost = AtomicBoolean(false)
+    private var hasFocus = false
+    private val attributes = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
+        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build()
+    private val focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+        .setAudioAttributes(attributes)
+        .setAcceptsDelayedFocusGain(false)
+        .setWillPauseWhenDucked(true)
+        .setOnAudioFocusChangeListener({ change ->
+            if (change != AudioManager.AUDIOFOCUS_GAIN) focusLost.set(true)
+        }, Handler(Looper.getMainLooper())).build()
     private val routeChanged = AtomicBoolean(false)
     private val track: AudioTrack
     override val sampleRate: Int
@@ -29,8 +43,7 @@ class AndroidAudioSink : StereoSink {
         val minimum = AudioTrack.getMinBufferSize(rate, AudioFormat.CHANNEL_OUT_STEREO, AudioFormat.ENCODING_PCM_FLOAT)
         require(minimum > 0) { "Stereo float output unavailable" }
         track = AudioTrack.Builder()
-            .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
-                .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
+            .setAudioAttributes(attributes)
             .setAudioFormat(AudioFormat.Builder().setSampleRate(rate)
                 .setChannelMask(AudioFormat.CHANNEL_OUT_STEREO)
                 .setEncoding(AudioFormat.ENCODING_PCM_FLOAT).build())
@@ -52,12 +65,14 @@ class AndroidAudioSink : StereoSink {
 
     override fun start() {
         Process.setThreadPriority(Process.THREAD_PRIORITY_AUDIO)
+        check(manager.requestAudioFocus(focus) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) { "Audio focus denied" }
+        hasFocus = true
         track.play()
         check(track.playState == AudioTrack.PLAYSTATE_PLAYING)
     }
 
     override fun write(samples: FloatArray, offset: Int, length: Int): Int {
-        if (routeChanged.get()) return -1
+        if (routeChanged.get() || focusLost.get()) return -1
         return track.write(samples, offset, length, AudioTrack.WRITE_NON_BLOCKING)
     }
 
@@ -67,7 +82,7 @@ class AndroidAudioSink : StereoSink {
             if (track.playState == AudioTrack.PLAYSTATE_PLAYING) track.pause()
             track.flush()
         } finally {
-            track.release()
+            try { track.release() } finally { if (hasFocus) manager.abandonAudioFocusRequest(focus) }
         }
     }
 }

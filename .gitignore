@@ -8,3 +8,7 @@
 /web/playwright-report/
 *.profraw
 *.profdata
+/mobile/android/.gradle/
+/mobile/android/.kotlin/
+/mobile/android/build/
+/mobile/android/local.properties

@@ -22,7 +22,7 @@ class RackActivity : Activity() {
     private lateinit var controls: LinearLayout
     private lateinit var level: SeekBar
     private val catalog by lazy { RackEngine.catalog() }
-    private val player = PlaybackController { AndroidAudioSink() }
+    private val player = PlaybackController { AndroidAudioSink(applicationContext) }
     private val handler = Handler(Looper.getMainLooper())
     private var pending: Pair<Int, Int>? = null
     private val poll = object : Runnable {
