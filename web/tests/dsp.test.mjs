@@ -277,3 +277,17 @@ test('favorite and recent filters preserve ordering, survive storage migration, 
  const old=readLibrary({getItem:()=>JSON.stringify({version:1,entries:[{file}]})});
  assert.equal(old.entries[0].favorite,false);assert.deepEqual(old.recent,[]);
 });
+import {readDrafts,writeDraft,DRAFT_KEYS} from '../public/draft.js';
+test('alternating autosave slots recover the latest valid patch and preserve a previous revision on failure',async()=>{
+ const bytes=await readFile(new URL('../public/generated/dsp.wasm',import.meta.url));const {instance}=await WebAssembly.instantiate(bytes);
+ const dsp=instance.exports,modules=catalog(dsp),model=newRack(modules);model.macros=newMacros();model.automation=[];
+ const validate=m=>{compilePatch(dsp,m,48000);compileAutomation(m,modules,48000);};
+ const map=new Map(),storage={getItem:k=>map.get(k)??null,setItem:(k,v)=>map.set(k,v)},metadata={name:'Draft',tags:[]};
+ let state=readDrafts(storage,modules,validate);state=writeDraft(storage,state,model,metadata);
+ assert.equal(writeDraft(storage,state,model,metadata),state);
+ model.nodes[0].hz=330;state=writeDraft(storage,state,model,metadata);
+ let read=readDrafts(storage,modules,validate);assert.equal(read.current.patch.nodes[0].hz,330);assert.equal(read.previous.patch.nodes[0].hz,220);
+ model.nodes[0].hz=550;assert.throws(()=>writeDraft({setItem(){throw Error('quota');}},state,model,metadata));
+ assert.equal(readDrafts(storage,modules,validate).current.patch.nodes[0].hz,330);
+ map.set(DRAFT_KEYS[state.current.slot],'{broken');read=readDrafts(storage,modules,validate);assert.equal(read.current.patch.nodes[0].hz,220);assert.equal(read.invalid.length,1);
+});

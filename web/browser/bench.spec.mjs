@@ -312,3 +312,11 @@ test('favorite and recent presets persist, compose with search, and remove stale
  await page.getByLabel('Show presets').selectOption('recent');await expect(page.locator('#preset-list li').first()).toContainText('Beta');
  await page.getByRole('button',{name:'Delete preset Beta'}).click();await expect(page.locator('#preset-list li')).toHaveCount(1);
 });
+test('autosave restores latest and safely falls back to a valid older draft',async({page})=>{
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Silent');await page.locator('#patch-file summary').click();
+ await page.locator('#pitch').fill('330');await expect(page.locator('#draft-status')).toHaveText('Draft saved locally.');
+ await page.locator('#pitch').fill('550');await expect.poll(()=>page.evaluate(()=>JSON.parse(localStorage.getItem('signalweft.draft.v1.b')||'null')?.revision)).toBe(2);
+ await page.reload();await expect(page.locator('#pitch')).toHaveValue('550');await expect(page.locator('#status')).toHaveText('Silent');
+ await page.evaluate(()=>localStorage.setItem('signalweft.draft.v1.b','{truncated'));
+ await page.reload();await expect(page.locator('#pitch')).toHaveValue('330');await expect(page.locator('#draft-status')).toContainText('Recovered last valid draft');
+});
