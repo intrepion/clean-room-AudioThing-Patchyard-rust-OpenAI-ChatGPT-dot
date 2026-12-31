@@ -2956,3 +2956,11 @@ test('explicit latency alignment matches declared fixed spectral latency through
  const ids=compilePatch(dsp,model,48000);dsp.patch_level(.1);for(let i=0;i<4096;i++)dsp.patch_input_frame(0,0);for(let i=0;i<2048;i++){const l=dsp.patch_input_frame(i===0?.5:0,0);assert.ok(Math.abs(l-dsp.patch_right())<1e-7);if(i===1024)assert.ok(Math.abs(l-.05)<1e-7);}
  assert.equal(dsp.patch_control(ids.get(3),641,16385),0);assert.equal(dsp.patch_control_live(ids.get(3),641,0),0);
 });
+
+test('spectral band and reject complement matches delayed numerical input in WASM',async()=>{
+ const {instance}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url))),dsp=instance.exports,code=name=>catalog(dsp).find(m=>m.name===name).code;
+ const model={nodes:[{id:1,code:code('Stereo audio input')},{id:2,code:code('Stereo spectral band'),controls:{604:500,605:4000,606:80}},{id:3,code:code('Stereo spectral band'),controls:{604:500,605:4000,606:80,607:1}},{id:4,code:code('Stereo monitor')}],cables:[{from:1,out:0,to:2,in:0},{from:1,out:0,to:3,in:0},{from:2,out:0,to:4,in:0},{from:3,out:0,to:4,in:0}]};
+ compilePatch(dsp,model,48000);dsp.patch_level(.1);for(let i=0;i<4096;i++)dsp.patch_input_frame(0,0);
+ const x=i=>i<0?0:((Math.imul(i,1664525)+1013904223)>>>16)/65536-.5;
+ for(let i=0;i<4096;i++){const y=dsp.patch_input_frame(x(i),0);assert.ok(Math.abs(y-.1*x(i-1024))<1e-6);}
+});

@@ -1420,3 +1420,75 @@ mod align_tests {
         assert!(!a.control(641, 16385.));
     }
 }
+
+#[cfg(test)]
+mod spectral_regression_properties {
+    use super::*;
+    fn numeric(i: usize) -> f64 {
+        let v = (i as u32).wrapping_mul(1664525).wrapping_add(1013904223);
+        f64::from((v >> 16) as u16) / 65536. - 0.5
+    }
+    #[test]
+    fn complement_and_identity_are_delay_aligned_across_device_rates() {
+        for rate in [8000., 44100., 48000., 96000., 192000.] {
+            let mut pass = Box::new(StereoSpectralBand::new(rate));
+            let mut reject = Box::new(StereoSpectralBand::new(rate));
+            let mut morph = Box::new(StereoSpectralMorph::new(rate));
+            let mut delay = Box::new(StereoSpectralDelay::new(rate));
+            for f in [&mut pass, &mut reject] {
+                assert!(f.control(604, 500., false));
+                assert!(f.control(605, 4000., false));
+                assert!(f.control(606, 80., false));
+            }
+            assert!(reject.control(607, 1., false));
+            assert!(morph.control(614, 0.37, false));
+            assert!(morph.control(615, 1., false));
+            for i in 0..STFT_SIZE * 4 {
+                let x = [numeric(i), numeric(i + 1000)];
+                let expected = if i < STFT_SIZE {
+                    [0.; 2]
+                } else {
+                    [numeric(i - STFT_SIZE), numeric(i - STFT_SIZE + 1000)]
+                };
+                let a = pass.sample(x);
+                let b = reject.sample(x);
+                let c = morph.sample(x, x);
+                let d = delay.sample(x);
+                for ch in 0..2 {
+                    assert!(
+                        (a[ch] + b[ch] - expected[ch]).abs() < 2e-10,
+                        "rate={rate} frame={i} ch={ch}"
+                    );
+                    assert!((c[ch] - expected[ch]).abs() < 2e-10);
+                    assert!((d[ch] - expected[ch]).abs() < 2e-10);
+                }
+            }
+        }
+    }
+    #[test]
+    fn reset_and_block_partition_do_not_change_reconstruction() {
+        let mut a = Stft::new();
+        let mut b = Stft::new();
+        let input: Vec<_> = (0..8192).map(numeric).collect();
+        let expected: Vec<_> = input.iter().map(|x| a.sample(*x)).collect();
+        let mut output = Vec::new();
+        let mut at = 0;
+        for size in [1, 127, 512, 3, 1024, 255, 6144, 126] {
+            let end = (at + size).min(input.len());
+            output.extend(input[at..end].iter().map(|x| b.sample(*x)));
+            at = end;
+            if at == input.len() {
+                break;
+            }
+        }
+        if at < input.len() {
+            output.extend(input[at..].iter().map(|x| b.sample(*x)));
+        }
+        assert_eq!(output, expected);
+        b.reset();
+        assert_eq!(
+            input.iter().map(|x| b.sample(*x)).collect::<Vec<_>>(),
+            expected
+        );
+    }
+}

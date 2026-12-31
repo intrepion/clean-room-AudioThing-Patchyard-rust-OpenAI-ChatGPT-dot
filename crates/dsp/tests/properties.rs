@@ -1829,3 +1829,15 @@ fn parallel_alignment_matches_fixed_spectral_latency_in_render_plan() {
         }
     }
 }
+
+#[test]
+fn spectral_history_budget_rejects_excess_before_large_allocations() {
+    let mut r = Rack::default();
+    for _ in 0..96 {
+        r.add(ModuleKind::StereoSpectralDelay).unwrap();
+    }
+    assert!(matches!(
+        RenderPlan::compile(&r, 48000),
+        Err(signalweft_dsp::rack::RackError::ResourceLimit)
+    ));
+}
