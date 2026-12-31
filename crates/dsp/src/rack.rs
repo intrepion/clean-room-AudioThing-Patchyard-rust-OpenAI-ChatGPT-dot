@@ -91,6 +91,8 @@ pub enum ModuleKind {
     Rectifier,
     Comparator,
     Ladder,
+    Notch,
+    AllPass,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -178,6 +180,8 @@ impl ModuleKind {
         Self::Rectifier,
         Self::Comparator,
         Self::Ladder,
+        Self::Notch,
+        Self::AllPass,
     ];
     /// Only true left/right audio pairs qualify; pitch/gate and M/S sockets do not.
     pub const fn stereo_inputs(self) -> bool {
@@ -209,6 +213,16 @@ impl ModuleKind {
     }
     pub const fn descriptor(self) -> Descriptor {
         match self {
+            Self::Notch => Descriptor {
+                name: "Notch filter",
+                inputs: 2,
+                outputs: 1,
+            },
+            Self::AllPass => Descriptor {
+                name: "All-pass filter",
+                inputs: 2,
+                outputs: 1,
+            },
             Self::Ladder => Descriptor {
                 name: "Ladder filter",
                 inputs: 2,

@@ -40,6 +40,8 @@ const panels={
  'Mid/side matrix':[slider(24,'Mid gain',-2,2,.01,1,'×'),slider(25,'Side gain',-2,2,.01,1,'×'),slider(26,'Mid to side',-2,2,.01,0,'×'),slider(27,'Side to mid',-2,2,.01,0,'×')],
  'Voltage-controlled amplifier':[slider(5,'Level',0,2,.01,1)],
  'Low-pass filter':[cutoff,resonance],
+ 'Notch filter':[cutoff,resonance],
+ 'All-pass filter':[cutoff,resonance],
  'High-pass filter':[cutoff,resonance],
  'Band-pass filter':[cutoff,resonance],
  'Linear frequency sweep':[{...slider(8,'Start frequency',1,3500,1,20,' Hz'),restart:true},{...slider(9,'End frequency',1,3500,1,2000,' Hz'),restart:true},{...slider(10,'Duration',.02,10,.01,2,' s'),restart:true}],

@@ -33,7 +33,7 @@ export function previews(model,modules,id,rate=48000){
   if(meta.name==='Phase modulation oscillator')row(2,'Phase offset','cycles',v=>control(14)+clamp(v,-1,1)*control(15));
  }else if(meta.name==='Ladder filter'){
   row(1,'Cutoff','Hz',v=>clamp(control(67)*2**clamp(v,-10,10),5,.4*rate));
- }else if(meta.name.endsWith('pass filter')){
+ }else if((meta.name.endsWith('pass filter')||meta.name==='Notch filter')){
   row(1,'Cutoff','Hz',v=>clamp(control(6)*2**clamp(v,-10,10),5,.45*rate));
  }else if(meta.name==='Voltage-controlled amplifier'){
   row(1,'Amplitude','×',(v,count)=>control(5)*(count?clamp(v,0,1):1));

@@ -218,6 +218,12 @@ impl RenderPlan {
                         level: Ramp::new(1.0),
                     },
                     ModuleKind::Ladder => State::Ladder(Ladder::new(f64::from(sample_rate))),
+                    ModuleKind::Notch => {
+                        State::Filter(Filter::new(f64::from(sample_rate), FilterMode::Notch))
+                    }
+                    ModuleKind::AllPass => {
+                        State::Filter(Filter::new(f64::from(sample_rate), FilterMode::AllPass))
+                    }
                     ModuleKind::LowPass => {
                         State::Filter(Filter::new(f64::from(sample_rate), FilterMode::Low))
                     }

@@ -7,6 +7,8 @@ pub(crate) enum FilterMode {
     Low,
     High,
     Band,
+    Notch,
+    AllPass,
 }
 
 #[derive(Debug, Clone)]
@@ -102,6 +104,8 @@ impl Filter {
             FilterMode::Low => v2,
             FilterMode::High => input - v1 / q - v2,
             FilterMode::Band => v1,
+            FilterMode::Notch => input - v1 / q,
+            FilterMode::AllPass => input - 2.0 * v1 / q,
         }
         .clamp(-16.0, 16.0)
     }
@@ -110,6 +114,40 @@ impl Filter {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn notch_cancels_at_center_and_allpass_preserves_magnitude() {
+        for rate in [8000.0, 48000.0, 96000.0] {
+            for hz in [125.0, 1000.0, 2500.0] {
+                let mut notch = Filter::new(rate, FilterMode::Notch);
+                let mut all = Filter::new(rate, FilterMode::AllPass);
+                assert!(notch.set_cutoff(1000.0));
+                assert!(all.set_cutoff(1000.0));
+                let mut n = 0.0;
+                let mut a = 0.0;
+                let mut cross = 0.0;
+                let length = rate as u32;
+                for i in 0..length {
+                    let x = (2.0 * PI * hz * f64::from(i) / rate).sin();
+                    let yn = notch.sample(x, 0.0);
+                    let ya = all.sample(x, 0.0);
+                    if i >= length / 2 {
+                        n += yn * yn;
+                        a += ya * ya;
+                        cross += x * ya;
+                    }
+                }
+                let power = a / f64::from(length / 2);
+                assert!((power - 0.5).abs() < 1e-9);
+                if hz == 1000.0 {
+                    assert!(n < 1e-15);
+                    assert!((cross / f64::from(length / 2) + 0.5).abs() < 1e-9);
+                } else {
+                    assert!(n / f64::from(length / 2) > 0.2);
+                }
+            }
+        }
+    }
+
     fn rms_at(hz: f64, mode: FilterMode) -> f64 {
         let mut f = Filter::new(48000.0, mode);
         let mut energy = 0.0;

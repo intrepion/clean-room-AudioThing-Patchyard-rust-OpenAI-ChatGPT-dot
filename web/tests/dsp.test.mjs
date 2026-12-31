@@ -868,3 +868,17 @@ test('ladder filter modes and feedback have expected DC response in compiled WAS
   assert.equal(dsp.patch_control_live(ids.get(2),68,0),1);
  }
 });
+
+test('notch cancels the center tone while all-pass retains energy and reverses phase',async()=>{
+ const {instance}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url)));
+ const dsp=instance.exports,modules=catalog(dsp),code=name=>modules.find(m=>m.name===name).code;
+ assert.equal(code('Notch filter'),76);assert.equal(code('All-pass filter'),77);
+ const model={nodes:[{id:1,code:code('Sine oscillator'),controls:{0:1000}},{id:2,code:76,controls:{6:1000,7:1}},{id:3,code:77,controls:{6:1000,7:1}},{id:4,code:code('Stereo monitor')}],cables:[{from:1,out:0,to:2,in:0},{from:1,out:0,to:3,in:0},{from:2,out:0,to:4,in:0},{from:3,out:0,to:4,in:1}]};
+ compilePatch(dsp,model,48000);dsp.patch_level(.1);
+ let power=0;
+ for(let i=0;i<9600;i++){
+  const l=dsp.patch_left(),r=dsp.patch_right();
+  if(i>=4800){assert.ok(Math.abs(l)<1e-7);power+=r*r;assert.ok(Math.abs(r+.1*Math.sin(2*Math.PI*1000*i/48000))<1e-6);}
+ }
+ assert.ok(Math.abs(power/4800-.005)<1e-7);
+});

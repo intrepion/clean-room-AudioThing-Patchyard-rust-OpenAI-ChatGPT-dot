@@ -160,7 +160,7 @@ The first 128 milestones remain an internal checkpoint. Use documented capabilit
 - [x] v0.151.0 — peak detector and RMS smoothing
 - [x] v0.152.0 — CV rectifier and comparator
 - [x] v0.153.0 — multi-mode ladder-style independently designed filter
-- [ ] v0.154.0 — notch and all-pass filters
+- [x] v0.154.0 — notch and all-pass filters
 - [ ] v0.155.0 — parallel resonators
 - [ ] v0.156.0 — resonator bank and damping
 - [ ] v0.157.0 — formant filter and original vowel presets
