@@ -472,6 +472,8 @@ pub(crate) struct MidiMono {
     held: [u8; 128],
     physical: [bool; 128],
     sustain: bool,
+    sostenuto: bool,
+    captured: [bool; 128],
     len: usize,
     pitch: f64,
     bend: u16,
@@ -486,6 +488,8 @@ impl Default for MidiMono {
             held: [0; 128],
             physical: [false; 128],
             sustain: false,
+            sostenuto: false,
+            captured: [false; 128],
             len: 0,
             pitch: 0.0,
             bend: 8192,
@@ -500,6 +504,8 @@ impl MidiMono {
         self.len = 0;
         self.physical.fill(false);
         self.sustain = false;
+        self.sostenuto = false;
+        self.captured.fill(false);
         self.pitch = 0.;
         self.bend = 8192;
     }
@@ -508,6 +514,8 @@ impl MidiMono {
             self.len = 0;
             self.physical.fill(false);
             self.sustain = false;
+            self.sostenuto = false;
+            self.captured.fill(false);
             self.pitch = 0.0;
         }
     }
@@ -544,6 +552,8 @@ impl MidiMono {
         self.len = 0;
         self.physical.fill(false);
         self.sustain = false;
+        self.sostenuto = false;
+        self.captured.fill(false);
         self.pitch = 0.0;
         self.bend = 8192;
         true
@@ -554,6 +564,18 @@ impl MidiMono {
         }
         self.bend_range = semitones;
         true
+    }
+    fn release_deferred(&mut self) {
+        let mut kept = 0;
+        for index in 0..self.len {
+            let note = self.held[index];
+            if self.physical[note as usize] || self.sustain || self.captured[note as usize] {
+                self.held[kept] = note;
+                kept += 1;
+            }
+        }
+        self.len = kept;
+        self.refresh_tuning();
     }
     pub(crate) fn event(&mut self, event: MidiEvent) -> bool {
         if !event.valid() {
@@ -576,8 +598,11 @@ impl MidiMono {
                 return false;
             }
             self.physical.fill(false);
-            if mode == 120 || !self.sustain {
+            if mode == 120 {
                 self.len = 0;
+                self.captured.fill(false);
+            } else {
+                self.release_deferred();
             }
             return true;
         }
@@ -590,20 +615,27 @@ impl MidiMono {
             if channel != self.channel {
                 return false;
             }
-            let sustain = value >= 64;
-            if self.sustain && !sustain {
-                let mut kept = 0;
-                for index in 0..self.len {
-                    let note = self.held[index];
-                    if self.physical[note as usize] {
-                        self.held[kept] = note;
-                        kept += 1;
-                    }
-                }
-                self.len = kept;
-                self.refresh_tuning();
+            self.sustain = value >= 64;
+            self.release_deferred();
+            return true;
+        }
+        if let MidiEvent::ControlChange {
+            channel,
+            controller: 66,
+            value,
+        } = event
+        {
+            if channel != self.channel {
+                return false;
             }
-            self.sustain = sustain;
+            let down = value >= 64;
+            if down && !self.sostenuto {
+                self.captured = self.physical;
+            } else if !down {
+                self.captured.fill(false);
+            }
+            self.sostenuto = down;
+            self.release_deferred();
             return true;
         }
         let key = match event {
@@ -615,7 +647,7 @@ impl MidiMono {
         }
         let on = matches!(event, MidiEvent::NoteOn { .. });
         self.physical[key.note as usize] = on;
-        if !on && self.sustain {
+        if !on && (self.sustain || self.captured[key.note as usize]) {
             return true;
         }
         if let Some(index) = self.held[..self.len].iter().position(|&v| v == key.note) {
@@ -796,6 +828,7 @@ struct PolyVoice {
     pressure: u8,
     held: bool,
     physical: bool,
+    sostenuto_mask: u16,
     age: u64,
     envelope: f64,
     release_step: f64,
@@ -816,6 +849,7 @@ pub(crate) struct PolySynth {
     pressure_depth: f64,
     channel_pressure: [u8; 16],
     sustain: [bool; 16],
+    sostenuto: [bool; 16],
     bend: [u16; 16],
     bend_range: [f64; 16],
     zone: MpeZone,
@@ -828,6 +862,7 @@ impl PolySynth {
     pub(crate) fn recover(&mut self) {
         self.voices.fill(PolyVoice::default());
         self.sustain.fill(false);
+        self.sostenuto.fill(false);
         self.bend = [8192; 16];
         self.channel_pressure = [0; 16];
         self.timbre = [0; 16];
@@ -845,6 +880,7 @@ impl PolySynth {
             pressure_depth: 0.0,
             channel_pressure: [0; 16],
             sustain: [false; 16],
+            sostenuto: [false; 16],
             bend: [8192; 16],
             bend_range: [2.0; 16],
             zone: MpeZone::Off,
@@ -859,7 +895,9 @@ impl PolySynth {
             return;
         }
         self.sustain[channel as usize] = false;
+        self.sostenuto[channel as usize] = false;
         for voice in &mut self.voices[..self.limit] {
+            voice.sostenuto_mask &= !(1u16 << channel);
             if voice.key.is_some_and(|key| key.channel == channel) {
                 *voice = PolyVoice::default();
             }
@@ -884,6 +922,7 @@ impl PolySynth {
         for voice in &mut self.voices[..self.limit] {
             if voice.held
                 && !voice.physical
+                && voice.sostenuto_mask == 0
                 && voice
                     .key
                     .is_some_and(|key| !Self::sustained(&pedals, zone, key.channel))
@@ -923,6 +962,7 @@ impl PolySynth {
         }
         self.zone = zone;
         self.sustain.fill(false);
+        self.sostenuto.fill(false);
         self.bend = [8192; 16];
         self.channel_pressure = [0; 16];
         self.timbre = [0; 16];
@@ -1039,6 +1079,7 @@ impl PolySynth {
                     pressure: 0,
                     held: true,
                     physical: true,
+                    sostenuto_mask: 0,
                     age: self.age,
                     envelope: if self.attack == 0 { 1.0 } else { 0.0 },
                     last: tail,
@@ -1060,7 +1101,9 @@ impl PolySynth {
                     return false;
                 }
                 voice.physical = false;
-                if !Self::sustained(&self.sustain, self.zone, key.channel) {
+                if voice.sostenuto_mask == 0
+                    && !Self::sustained(&self.sustain, self.zone, key.channel)
+                {
                     Self::release_voice(voice, self.release);
                 }
                 true
@@ -1099,7 +1142,9 @@ impl PolySynth {
                                 *voice = PolyVoice::default();
                             } else if voice.held {
                                 voice.physical = false;
-                                if !Self::sustained(&pedals, zone, key.channel) {
+                                if voice.sostenuto_mask == 0
+                                    && !Self::sustained(&pedals, zone, key.channel)
+                                {
                                     Self::release_voice(voice, release);
                                 }
                             }
@@ -1114,6 +1159,33 @@ impl PolySynth {
                 value,
             } => {
                 self.sustain[channel as usize] = value >= 64;
+                self.release_deferred();
+                true
+            }
+            MidiEvent::ControlChange {
+                channel,
+                controller: 66,
+                value,
+            } => {
+                let down = value >= 64;
+                let old = self.sostenuto[channel as usize];
+                let bit = 1u16 << channel;
+                let zone = self.zone;
+                for voice in &mut self.voices[..self.limit] {
+                    if down
+                        && !old
+                        && voice.physical
+                        && voice.key.is_some_and(|key| {
+                            key.channel == channel
+                                || zone.master() == Some(channel) && zone.member(key.channel)
+                        })
+                    {
+                        voice.sostenuto_mask |= bit;
+                    } else if !down {
+                        voice.sostenuto_mask &= !bit;
+                    }
+                }
+                self.sostenuto[channel as usize] = down;
                 self.release_deferred();
                 true
             }
@@ -1643,6 +1715,72 @@ mod channel_mode_tests {
         assert!(p.event(cc(1, 123, 0)));
         assert!(p.voices.iter().any(|v| v.key.is_some() && !v.held));
         assert!(p.event(cc(1, 120, 0)));
+        assert_eq!(p.active(), 0);
+    }
+}
+
+#[cfg(test)]
+mod sostenuto_tests {
+    use super::*;
+    #[test]
+    fn sostenuto_captures_only_current_physical_keys_and_interacts_with_sustain() {
+        let mut m = MidiMono::default();
+        let mut p = PolySynth::new(8000);
+        let on = |note| MidiEvent::NoteOn {
+            key: NoteId { channel: 0, note },
+            velocity: 100,
+        };
+        let off = |note| MidiEvent::NoteOff {
+            key: NoteId { channel: 0, note },
+            velocity: 0,
+        };
+        let cc = |controller, value| MidiEvent::ControlChange {
+            channel: 0,
+            controller,
+            value,
+        };
+        for e in [on(69), cc(66, 127), on(81), off(81)] {
+            assert!(m.event(e));
+            assert!(p.event(e));
+        }
+        assert_eq!(m.sample(), [0., 1.]);
+        assert_eq!(p.active(), 1);
+        for e in [off(69), cc(64, 127), cc(66, 0)] {
+            assert!(m.event(e));
+            assert!(p.event(e));
+        }
+        assert_eq!(m.sample()[1], 1.);
+        assert_eq!(p.active(), 1);
+        assert!(m.event(cc(64, 0)));
+        assert!(p.event(cc(64, 0)));
+        assert_eq!(m.sample()[1], 0.);
+        assert_eq!(p.active(), 0);
+        assert!(p.set_mpe_zone(MpeZone::Lower(2)));
+        let note = NoteId {
+            channel: 1,
+            note: 69,
+        };
+        assert!(p.event(MidiEvent::NoteOn {
+            key: note,
+            velocity: 100
+        }));
+        assert!(p.event(cc(66, 127)));
+        assert!(p.event(MidiEvent::ControlChange {
+            channel: 1,
+            controller: 66,
+            value: 127
+        }));
+        assert!(p.event(MidiEvent::NoteOff {
+            key: note,
+            velocity: 0
+        }));
+        assert!(p.event(cc(66, 0)));
+        assert_eq!(p.active(), 1);
+        assert!(p.event(MidiEvent::ControlChange {
+            channel: 1,
+            controller: 66,
+            value: 0
+        }));
         assert_eq!(p.active(), 0);
     }
 }

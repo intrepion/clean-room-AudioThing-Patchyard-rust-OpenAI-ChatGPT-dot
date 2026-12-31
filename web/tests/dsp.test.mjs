@@ -3594,3 +3594,10 @@ test('WASM channel mode releases or silences only the addressed MIDI target chan
  {id:1,ms:0,status:0x90,a:69,b:100,length:3},{id:1,ms:1,status:0xb0,a:64,b:127,length:3},{id:1,ms:2,status:0xb0,a:123,b:0,length:3},{id:1,ms:4,status:0xb0,a:120,b:0,length:3}]};
  compilePatch(dsp,model,8000);dsp.patch_level(.1);for(let i=0;i<48;i++)assert.ok(Math.abs(dsp.patch_left()-(i<32?.1*(1-Math.pow(39/40,i+1)):0))<1e-6);
 });
+
+test('WASM mono sostenuto captures the original key but not later keys',async()=>{
+ const {instance}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url))),dsp=instance.exports,code=name=>catalog(dsp).find(m=>m.name===name).code;
+ const model={nodes:[{id:1,code:code('MIDI note / gate')},{id:2,code:code('Stereo monitor')}],cables:[{from:1,out:0,to:2,in:0},{from:1,out:1,to:2,in:1}],midi:[
+ {id:1,ms:0,status:0x90,a:69,b:100,length:3},{id:1,ms:1,status:0xb0,a:66,b:127,length:3},{id:1,ms:2,status:0x90,a:81,b:100,length:3},{id:1,ms:3,status:0x80,a:81,b:0,length:3},{id:1,ms:4,status:0x80,a:69,b:0,length:3},{id:1,ms:5,status:0xb0,a:66,b:0,length:3}]};
+ compilePatch(dsp,model,8000);dsp.patch_level(.1);for(let i=0;i<48;i++){const pitch=dsp.patch_left();if(i>=16&&i<24)assert.ok(Math.abs(pitch-(.1*(1-Math.pow(39/40,i+1))))<1e-6);else if(i<40)assert.equal(pitch,0);assert.ok(Math.abs(dsp.patch_right()-(i<40?.1*(1-Math.pow(39/40,i+1)):0))<1e-6);}
+});
