@@ -76,10 +76,14 @@ import SwiftUI
                         Button("Left"){nudge(selected,-0.03,0)};Button("Right"){nudge(selected,0.03,0)}
                         Button("Up"){nudge(selected,0,-0.03)};Button("Down"){nudge(selected,0,0.03)}
                     }.buttonStyle(.bordered)
-                    Button("Disconnect incoming") {
-                        guard let edge=scene.cables.first(where:{$0.to==selected.id}) else{return}
-                        edit {$0.disconnect(edge)}
-                    }
+                    Menu("Disconnect incoming cable") {
+                        ForEach(Array(scene.cables.filter{$0.to==selected.id}.enumerated()),id:\.offset){ _,edge in
+                            let source=scene.nodes.first(where:{$0.id==edge.from})?.module.name ?? "Module"
+                            Button("\(source) #\(edge.from), output \(Int(edge.output)+1) to input \(Int(edge.input)+1)") {
+                                edit {$0.disconnect(edge)}
+                            }
+                        }
+                    }.disabled(!scene.cables.contains{$0.to==selected.id})
                     Button("Remove module",role:.destructive){edit {$0.remove(selected.id)}}
                 }
                 Text(feedback).font(.caption).accessibilityLabel("Patch status: "+feedback)

@@ -23,6 +23,8 @@ pub struct Editor {
     pub positions: BTreeMap<NodeId, Point>,
     pub selected: Option<NodeId>,
     pub pending: Option<Port>,
+    pub input_cursor: u8,
+    pub output_cursor: u8,
     pub catalog: usize,
     pub status: String,
     pub dragging: Option<(NodeId, Point)>,
@@ -40,6 +42,8 @@ impl Default for Editor {
             positions,
             selected: None,
             pending: None,
+            input_cursor: 0,
+            output_cursor: 0,
             catalog: 0,
             status: "READY - AUDIO OFF".into(),
             dragging: None,
@@ -80,6 +84,8 @@ impl Editor {
             .unwrap_or(Point::new(242.0, 115.0));
         self.positions.insert(id, point);
         self.selected = Some(id);
+        self.input_cursor = 0;
+        self.output_cursor = 0;
         self.status = "MODULE ADDED".into();
         true
     }
@@ -92,6 +98,8 @@ impl Editor {
         }
         self.positions.remove(&id);
         self.selected = None;
+        self.input_cursor = 0;
+        self.output_cursor = 0;
         self.pending = None;
         self.dragging = None;
         self.status = "MODULE REMOVED".into();
@@ -103,6 +111,35 @@ impl Editor {
             .selected
             .and_then(|s| ids.find(|&id| id > s))
             .or_else(|| self.positions.keys().next().copied());
+        self.input_cursor = 0;
+        self.output_cursor = 0;
+        if let Some(id) = self.selected
+            && let Some(kind) = self.rack.kind(id)
+        {
+            self.status = format!("SELECTED #{} {}", id.get(), kind.descriptor().name);
+        }
+    }
+    /// Cycle any valid socket without a pointer. Both cursors reset on selecting a module.
+    pub fn cycle_socket(&mut self, output: bool) {
+        let Some(kind) = self.selected.and_then(|id| self.rack.kind(id)) else {
+            return;
+        };
+        let d = kind.descriptor();
+        let (cursor, count, label) = if output {
+            (&mut self.output_cursor, d.outputs, "OUTPUT")
+        } else {
+            (&mut self.input_cursor, d.inputs, "INPUT")
+        };
+        if count == 0 {
+            self.status = format!("NO {label} SOCKETS");
+            return;
+        }
+        *cursor = (*cursor + 1) % count;
+        self.status = format!("{label} {} OF {count}", *cursor + 1);
+    }
+    pub fn cancel_pending(&mut self) {
+        self.pending = None;
+        self.status = "CABLE SELECTION CLEARED".into();
     }
     pub fn move_selected(&mut self, dx: f32, dy: f32) {
         if let Some(p) = self.selected.and_then(|id| self.positions.get_mut(&id)) {
@@ -112,6 +149,16 @@ impl Editor {
     }
     pub fn port(&self, id: NodeId, index: u8, output: bool) -> Option<Point> {
         let p = self.positions.get(&id)?;
+        let descriptor = self.rack.kind(id)?.descriptor();
+        if index
+            >= if output {
+                descriptor.outputs
+            } else {
+                descriptor.inputs
+            }
+        {
+            return None;
+        }
         Some(Point::new(
             if output { p.x + CW - 8.0 } else { p.x + 8.0 },
             p.y + 45.0 + f32::from(index) * 15.0,
@@ -143,16 +190,26 @@ impl Editor {
             return false;
         };
         if self.pending.is_some() {
-            self.connect(Port { node: id, index: 0 })
-        } else if self
-            .rack
-            .kind(id)
-            .is_some_and(|k| k.descriptor().outputs > 0)
-        {
-            self.pending = Some(Port { node: id, index: 0 });
-            self.status = "SELECT DESTINATION THEN C".into();
+            if self.port(id, self.input_cursor, false).is_none() {
+                self.status = "NO INPUT SOCKETS".into();
+                return false;
+            }
+            self.connect(Port {
+                node: id,
+                index: self.input_cursor,
+            })
+        } else if self.port(id, self.output_cursor, true).is_some() {
+            self.pending = Some(Port {
+                node: id,
+                index: self.output_cursor,
+            });
+            self.status = format!(
+                "OUTPUT {} SELECTED - TAB TO DESTINATION",
+                self.output_cursor + 1
+            );
             false
         } else {
+            self.status = "NO OUTPUT SOCKETS".into();
             false
         }
     }
@@ -160,7 +217,10 @@ impl Editor {
         let Some(id) = self.selected else {
             return false;
         };
-        let cable = self.rack.cables().find(|c| c.destination.node == id);
+        let cable = self
+            .rack
+            .cables()
+            .find(|c| c.destination.node == id && c.destination.index == self.input_cursor);
         if let Some(cable) = cable
             && self.rack.disconnect(cable).is_ok()
         {
@@ -184,11 +244,16 @@ impl Editor {
             if p.x < origin.x || p.x > origin.x + CW || p.y < origin.y || p.y > origin.y + CH {
                 continue;
             }
+            if self.selected != Some(id) {
+                self.input_cursor = 0;
+                self.output_cursor = 0;
+            }
             self.selected = Some(id);
             let descriptor = self.rack.kind(id).unwrap().descriptor();
             for i in 0..descriptor.outputs {
                 let q = self.port(id, i, true).unwrap();
                 if (p.x - q.x).abs() <= 10.0 && (p.y - q.y).abs() <= 7.0 {
+                    self.output_cursor = i;
                     self.pending = Some(Port { node: id, index: i });
                     self.status = "SELECT INPUT SOCKET".into();
                     return false;
@@ -197,6 +262,7 @@ impl Editor {
             for i in 0..descriptor.inputs {
                 let q = self.port(id, i, false).unwrap();
                 if (p.x - q.x).abs() <= 10.0 && (p.y - q.y).abs() <= 7.0 {
+                    self.input_cursor = i;
                     return self.connect(Port { node: id, index: i });
                 }
             }
@@ -376,6 +442,15 @@ impl Mesh {
                 for i in 0..count {
                     let q = editor.port(id, i, output).unwrap();
                     let active = editor.pending == Some(Port { node: id, index: i }) && output;
+                    let focused = editor.selected == Some(id)
+                        && i == if output {
+                            editor.output_cursor
+                        } else {
+                            editor.input_cursor
+                        };
+                    if focused {
+                        self.rect(q.x - 8., q.y - 8., 16., 16., GREEN);
+                    }
                     self.rect(
                         q.x - 5.,
                         q.y - 5.,
@@ -406,7 +481,14 @@ impl Mesh {
         self.text(
             15.,
             612.,
-            "TAB SELECT   ARROWS MOVE   C CONNECT   BACKSPACE DISCONNECT   DELETE REMOVE",
+            "TAB SELECT  ARROWS MOVE  I INPUT  O OUTPUT  C CONNECT  X CANCEL  DEL REMOVE",
+            1.4,
+            TEXT,
+        );
+        self.text(
+            15.,
+            634.,
+            "BACKSPACE DISCONNECT SELECTED INPUT   SPACE AUDIO",
             1.4,
             TEXT,
         );
@@ -528,5 +610,79 @@ mod pointer_tests {
         assert!(!e.press(e.port(id, 0, true).unwrap()));
         assert!(e.press(e.port(out, 0, false).unwrap()));
         assert_eq!(e.rack.cables().count(), 3);
+    }
+}
+
+#[cfg(test)]
+mod keyboard_socket_tests {
+    use super::*;
+    #[test]
+    fn keyboard_can_connect_second_stereo_ports_and_cancel() {
+        let mut e = Editor {
+            catalog: ModuleKind::ALL
+                .iter()
+                .position(|k| *k == ModuleKind::StereoWidth)
+                .unwrap(),
+            ..Editor::default()
+        };
+        assert!(e.add());
+        let width = e.selected.unwrap();
+        e.cycle_socket(true);
+        assert_eq!(e.output_cursor, 1);
+        assert!(!e.connect_key());
+        assert_eq!(
+            e.pending,
+            Some(Port {
+                node: width,
+                index: 1
+            })
+        );
+        e.cycle();
+        e.cycle();
+        let dest = e.selected.unwrap();
+        assert_eq!(e.rack.kind(dest), Some(ModuleKind::StereoOutput));
+        e.cycle_socket(false);
+        assert_eq!(e.input_cursor, 1);
+        assert!(e.connect_key());
+        assert!(e.rack.cables().any(|c| c.source
+            == Port {
+                node: width,
+                index: 1
+            }
+            && c.destination
+                == Port {
+                    node: dest,
+                    index: 1
+                }));
+        // Remove one cable from the chosen input, without touching input zero.
+        let left_before = e
+            .rack
+            .cables()
+            .filter(|c| {
+                c.destination
+                    == Port {
+                        node: dest,
+                        index: 0,
+                    }
+            })
+            .count();
+        assert!(e.disconnect_selected());
+        assert_eq!(
+            e.rack
+                .cables()
+                .filter(|c| c.destination
+                    == Port {
+                        node: dest,
+                        index: 0
+                    })
+                .count(),
+            left_before
+        );
+        e.cycle();
+        assert!(!e.connect_key());
+        assert!(e.pending.is_some());
+        e.cancel_pending();
+        assert!(e.pending.is_none());
+        assert!(e.port(dest, 2, false).is_none());
     }
 }

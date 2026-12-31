@@ -125,7 +125,7 @@ One implementation branch, one PR only after v0.1024. Each numbered item is a te
 - [x] v0.121.0 — additional DSP utility/effect refinement based on gaps
 - [x] v0.122.0 — sample import and buffer playback
 - [x] v0.123.0 — advanced graph editing and large rack performance
-- [ ] v0.124.0 — accessible cross-platform controls audit
+- [x] v0.124.0 — accessible cross-platform controls audit
 - [ ] v0.125.0 — DSP property and mutation coverage hardening
 - [ ] v0.126.0 — release-build real-time and package benchmarks
 - [ ] v0.127.0 — integration rehearsal across supported entry points

@@ -17,7 +17,8 @@ with the browser (for example, native patch file persistence is not implemented)
 - Brackets select a module in the catalog; A adds it. Click catalog rows to
   select them, click or Tab to select modules, drag or use arrows to move.
 - Click an output then an input, or use C between selected modules to connect
-  the first ports. Backspace disconnects the selected module's incoming cable;
+  any ports: I cycles inputs, O cycles outputs, and X cancels the pending cable.
+  The highlighted socket and window title expose keyboard selection. Backspace disconnects one cable on the selected input;
   Delete removes the module. Structural edits stop audio.
 - Escape closes. The GPU meter depicts pre-monitor peak, RMS, and clipping.
 

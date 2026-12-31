@@ -425,8 +425,24 @@ impl ApplicationHandler<UserEvent> for App {
                         self.editor.choose(1);
                         false
                     }
-                    Key::Character(ref key) if key.as_str() == "a" => self.editor.add(),
-                    Key::Character(ref key) if key.as_str() == "c" => self.editor.connect_key(),
+                    Key::Character(ref key) if key.as_str().eq_ignore_ascii_case("a") => {
+                        self.editor.add()
+                    }
+                    Key::Character(ref key) if key.as_str().eq_ignore_ascii_case("c") => {
+                        self.editor.connect_key()
+                    }
+                    Key::Character(ref key) if key.as_str().eq_ignore_ascii_case("i") => {
+                        self.editor.cycle_socket(false);
+                        false
+                    }
+                    Key::Character(ref key) if key.as_str().eq_ignore_ascii_case("o") => {
+                        self.editor.cycle_socket(true);
+                        false
+                    }
+                    Key::Character(ref key) if key.as_str().eq_ignore_ascii_case("x") => {
+                        self.editor.cancel_pending();
+                        false
+                    }
                     _ => false,
                 };
                 if changed {
@@ -434,6 +450,12 @@ impl ApplicationHandler<UserEvent> for App {
                     self.audio = None;
                     self.midi = None;
                     g.window.set_title("Signalweft • patch changed • audio off");
+                } else {
+                    g.window.set_title(&format!(
+                        "Signalweft • {} • audio {}",
+                        self.editor.status,
+                        if self.audio.is_some() { "on" } else { "off" }
+                    ));
                 }
                 g.window.request_redraw();
             }
