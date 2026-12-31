@@ -4,7 +4,7 @@ One implementation branch, one PR only after v0.128. Each numbered item is a tes
 
 - [x] v0.1.0 — sample-clock oscillator and safe monitor
 - [x] v0.2.0 — typed rack nodes and graph storage
-- [ ] v0.3.0 — validated port connections
+- [x] v0.3.0 — validated port connections
 - [ ] v0.4.0 — deterministic topological execution
 - [ ] v0.5.0 — multiple sources summed per input
 - [ ] v0.6.0 — fan-out and disconnect

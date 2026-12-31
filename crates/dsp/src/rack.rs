@@ -1,5 +1,5 @@
 //! Editable rack definition. The audio render plan is separate from this model.
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct NodeId(u32);
@@ -44,13 +44,30 @@ impl ModuleKind {
 pub enum RackError {
     Full,
     UnknownNode,
+    InvalidPort,
+    DuplicateCable,
+    InputOccupied,
 }
 
 pub const MAX_NODES: usize = 256;
+pub const MAX_CABLES: usize = 1024;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Port {
+    pub node: NodeId,
+    pub index: u8,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Cable {
+    pub source: Port,
+    pub destination: Port,
+}
 
 #[derive(Debug, Clone, Default)]
 pub struct Rack {
     nodes: BTreeMap<NodeId, ModuleKind>,
+    cables: BTreeSet<Cable>,
     next_id: u32,
 }
 
@@ -66,7 +83,41 @@ impl Rack {
     }
 
     pub fn remove(&mut self, id: NodeId) -> Result<ModuleKind, RackError> {
-        self.nodes.remove(&id).ok_or(RackError::UnknownNode)
+        let kind = self.nodes.remove(&id).ok_or(RackError::UnknownNode)?;
+        self.cables
+            .retain(|c| c.source.node != id && c.destination.node != id);
+        Ok(kind)
+    }
+
+    pub fn connect(&mut self, cable: Cable) -> Result<(), RackError> {
+        let source = self.kind(cable.source.node).ok_or(RackError::UnknownNode)?;
+        let destination = self
+            .kind(cable.destination.node)
+            .ok_or(RackError::UnknownNode)?;
+        if cable.source.index >= source.descriptor().outputs
+            || cable.destination.index >= destination.descriptor().inputs
+        {
+            return Err(RackError::InvalidPort);
+        }
+        if self.cables.contains(&cable) {
+            return Err(RackError::DuplicateCable);
+        }
+        if self
+            .cables
+            .iter()
+            .any(|c| c.destination == cable.destination)
+        {
+            return Err(RackError::InputOccupied);
+        }
+        if self.cables.len() >= MAX_CABLES {
+            return Err(RackError::Full);
+        }
+        self.cables.insert(cable);
+        Ok(())
+    }
+
+    pub fn cables(&self) -> impl Iterator<Item = Cable> + '_ {
+        self.cables.iter().copied()
     }
 
     pub fn kind(&self, id: NodeId) -> Option<ModuleKind> {
@@ -81,6 +132,41 @@ impl Rack {
 #[cfg(test)]
 mod tests {
     use super::*;
+    fn cable(source: NodeId, destination: NodeId) -> Cable {
+        Cable {
+            source: Port {
+                node: source,
+                index: 0,
+            },
+            destination: Port {
+                node: destination,
+                index: 0,
+            },
+        }
+    }
+
+    #[test]
+    fn connection_validation_and_node_removal() {
+        let mut rack = Rack::default();
+        let a = rack.add(ModuleKind::Sine).unwrap();
+        let b = rack.add(ModuleKind::Output).unwrap();
+        let c = rack.add(ModuleKind::Sine).unwrap();
+        assert_eq!(rack.connect(cable(b, a)), Err(RackError::InvalidPort));
+        assert_eq!(rack.connect(cable(a, c)), Err(RackError::InvalidPort));
+        let mut wrong = cable(a, b);
+        wrong.source.index = 1;
+        assert_eq!(rack.connect(wrong), Err(RackError::InvalidPort));
+        assert_eq!(rack.connect(cable(a, b)), Ok(()));
+        assert_eq!(rack.connect(cable(a, b)), Err(RackError::DuplicateCable));
+        assert_eq!(rack.connect(cable(c, b)), Err(RackError::InputOccupied));
+        assert_eq!(rack.cables().collect::<Vec<_>>(), [cable(a, b)]);
+        rack.remove(a).unwrap();
+        assert_eq!(rack.cables().count(), 0);
+        assert_eq!(rack.connect(cable(a, b)), Err(RackError::UnknownNode));
+        rack.remove(b).unwrap();
+        assert_eq!(rack.connect(cable(c, b)), Err(RackError::UnknownNode));
+    }
+
     #[test]
     fn stable_identity_and_descriptors() {
         let mut rack = Rack::default();
