@@ -181,6 +181,8 @@ fn control(kind: ModuleKind, id: u32) -> Option<(f64, f64, bool)> {
         (MidiMono | PolySynth, 344) => Some((-12., 12., false)),
         (MidiMono | PolySynth, 345) => Some((1., 128., false)),
         (MidiMono | PolySynth, 346 | 347) => Some((0., 127., false)),
+        (StereoSpectralMorph, 614 | 616) => Some((0., 1., true)),
+        (StereoSpectralMorph, 615) => Some((0., 1., false)),
         (StereoSpectralGate, 609 | 610) => Some((-90., 0., false)),
         (StereoSpectralGate, 611 | 612) => Some((0., 2000., false)),
         (StereoSpectralGate, 613) => Some((0., 1., true)),
@@ -671,6 +673,7 @@ pub fn validate(raw: &str) -> Result<Metadata, &'static str> {
                         | 584
                         | 591
                         | 607
+                        | 615
                 ) && value != 0.0
                     && value != 1.0)
                 || (matches!(

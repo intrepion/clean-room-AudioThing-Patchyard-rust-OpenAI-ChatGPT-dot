@@ -2096,3 +2096,17 @@ fn spectral_gate_controls_validate_and_only_mix_is_macro_eligible() {
     base["patch"]["nodes"][0]["controls"] = json!({"610":1});
     assert!(validate(&base.to_string()).is_err());
 }
+
+#[test]
+fn spectral_morph_discrete_phase_reference_and_continuous_mix_validate() {
+    let mut base = patch("Spectral morph");
+    base["patch"]["nodes"][0]["code"] = json!(code(ModuleKind::StereoSpectralMorph));
+    base["patch"]["nodes"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("hz");
+    base["patch"]["nodes"][0]["controls"] = json!({"614":0.5,"615":1,"616":0.75});
+    assert!(validate(&base.to_string()).is_ok());
+    base["patch"]["nodes"][0]["controls"] = json!({"615":0.5});
+    assert!(validate(&base.to_string()).is_err());
+}

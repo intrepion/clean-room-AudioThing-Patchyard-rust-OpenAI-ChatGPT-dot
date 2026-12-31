@@ -467,6 +467,11 @@ fn recent_module_control_dispatch_validates_native_plan_targets_and_live_policy(
             ],
         ),
         (
+            StereoSpectralMorph,
+            RenderPlan::set_spectral_morph_control,
+            &[(614, 0.5, true), (615, 1., false), (616, 0.7, true)],
+        ),
+        (
             StereoSpectralGate,
             RenderPlan::set_spectral_gate_control,
             &[

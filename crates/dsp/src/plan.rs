@@ -50,7 +50,7 @@ use crate::sample::{
     GraphRecorder, MAX_SAMPLE_FRAMES, Player, PolySample, SampleBuffer, SampleCloud, SampleScrub,
 };
 use crate::sequencer::{ArpMode, Arpeggiator, Sequence, StepOrder, euclidean_mask};
-use crate::spectral::{StereoSpectralBand, StereoSpectralGate};
+use crate::spectral::{StereoSpectralBand, StereoSpectralGate, StereoSpectralMorph};
 use crate::spring::Spring;
 use crate::transport::{Division, Transport, TransportPosition};
 use crate::tuning::Tuning;
@@ -138,6 +138,7 @@ enum State {
     SpectralFreeze(Box<SpectralFreeze>),
     StereoSpectralBand(Box<StereoSpectralBand>),
     StereoSpectralGate(Box<StereoSpectralGate>),
+    StereoSpectralMorph(Box<StereoSpectralMorph>),
     PitchShift(PitchShift),
     FrequencyShift(Box<FrequencyShift>),
     Crusher(Crusher),
@@ -374,7 +375,13 @@ impl RenderPlan {
             .filter(|(_, kind)| *kind == ModuleKind::StereoSpectralGate)
             .count()
             * std::mem::size_of::<StereoSpectralGate>();
+        let spectral_morph_bytes = rack
+            .nodes()
+            .filter(|(_, kind)| *kind == ModuleKind::StereoSpectralMorph)
+            .count()
+            * std::mem::size_of::<StereoSpectralMorph>();
         let bounded_state_bytes = delay_bytes
+            + spectral_morph_bytes
             + spectral_band_bytes
             + spectral_gate_bytes
             + waveshaper_bytes
@@ -521,6 +528,9 @@ impl RenderPlan {
                         State::FrequencyShift(Box::new(FrequencyShift::new(f64::from(sample_rate))))
                     }
                     ModuleKind::PitchShift => State::PitchShift(PitchShift::new(sample_rate)),
+                    ModuleKind::StereoSpectralMorph => State::StereoSpectralMorph(Box::new(
+                        StereoSpectralMorph::new(f64::from(sample_rate)),
+                    )),
                     ModuleKind::StereoSpectralGate => State::StereoSpectralGate(Box::new(
                         StereoSpectralGate::new(f64::from(sample_rate)),
                     )),
@@ -1248,6 +1258,15 @@ impl RenderPlan {
         delay.control(parameter, value, false)
     }
 
+    pub fn set_spectral_morph_control(&mut self, id: NodeId, parameter: u32, value: f64) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        let State::StereoSpectralMorph(s) = &mut self.steps[i].state else {
+            return false;
+        };
+        s.control(parameter, value, false)
+    }
     pub fn set_spectral_gate_control(&mut self, id: NodeId, parameter: u32, value: f64) -> bool {
         let Some(&i) = self.index.get(&id) else {
             return false;
@@ -2034,6 +2053,7 @@ impl RenderPlan {
             (State::MultiTap(delay), 120..=129) => delay.control(parameter, value, true),
             (State::ReverseEcho(delay), 137..=138) => delay.control(parameter, value, true),
             (State::WowFlutter(delay), 139..=144) => delay.control(parameter, value, true),
+            (State::StereoSpectralMorph(s), 614..=616) => s.control(parameter, value, true),
             (State::StereoSpectralGate(s), 609..=613) => s.control(parameter, value, true),
             (State::StereoSpectralBand(s), 604..=608) => s.control(parameter, value, true),
             (State::SpectralFreeze(freeze), 145..=146) => freeze.control(parameter, value, true),
@@ -3172,6 +3192,11 @@ impl RenderPlan {
                 State::MultiTap(delay) => delay.sample(input, bpm),
                 State::ReverseEcho(delay) => delay.sample(input),
                 State::WowFlutter(delay) => delay.sample(input),
+                State::StereoSpectralMorph(s) => {
+                    let [l, r] = s.sample([input, inputs[1]], [inputs[2], inputs[3]]);
+                    self.secondary[index] = r;
+                    l
+                }
                 State::StereoSpectralGate(s) => {
                     let [l, r] = s.sample([input, inputs[1]]);
                     self.secondary[index] = r;

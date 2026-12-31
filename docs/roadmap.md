@@ -350,7 +350,7 @@ The first 128 milestones remain an internal checkpoint. Use documented capabilit
 - [x] v0.337.0 — reusable bounded overlap-add transform core with exact identity latency and numerical reconstruction tests
 - [x] v0.338.0 — frequency-domain stereo band isolation with authored pass/reject range and latency-aligned wet mix
 - [x] v0.339.0 — bin-adaptive spectral gate with independently bounded threshold, gain floor, and smoothing
-- [ ] v0.340.0 — two-signal spectral magnitude morph retaining the selected phase reference
+- [x] v0.340.0 — two-signal spectral magnitude morph retaining the selected phase reference
 - [ ] v0.341.0 — multi-band envelope vocoder with independent carrier and modulator routing
 - [ ] v0.342.0 — selective frequency-range spectral hold with live low/high boundary controls
 - [ ] v0.343.0 — bounded spectral frequency remapping with measured phase continuity and explicit quality limits

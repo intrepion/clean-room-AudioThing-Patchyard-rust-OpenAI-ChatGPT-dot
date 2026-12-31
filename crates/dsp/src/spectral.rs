@@ -49,12 +49,7 @@ impl Stft {
     pub fn sample(&mut self, input: f64) -> f64 {
         self.sample_with(input, |_| {})
     }
-    pub(crate) fn sample_with(
-        &mut self,
-        input: f64,
-        mut process: impl FnMut(&mut [Complex; STFT_SIZE]),
-    ) -> f64 {
-        let value = self.output[self.frame];
+    fn advance_analysis(&mut self, input: f64) -> bool {
         let dry = if input.is_finite() {
             input.clamp(-16., 16.)
         } else {
@@ -63,15 +58,29 @@ impl Stft {
         self.history[self.cursor] = dry;
         self.cursor = (self.cursor + 1) % STFT_SIZE;
         self.frame += 1;
-        if self.frame == STFT_HOP {
-            self.frame = 0;
-            for (i, bin) in self.bins.iter_mut().enumerate() {
-                *bin = Complex {
-                    re: self.history[(self.cursor + i) % STFT_SIZE] * self.window[i],
-                    im: 0.,
-                };
-            }
-            transform(&mut self.bins, &self.twiddles, false);
+        if self.frame != STFT_HOP {
+            return false;
+        }
+        self.frame = 0;
+        for (i, bin) in self.bins.iter_mut().enumerate() {
+            *bin = Complex {
+                re: self.history[(self.cursor + i) % STFT_SIZE] * self.window[i],
+                im: 0.,
+            };
+        }
+        transform(&mut self.bins, &self.twiddles, false);
+        true
+    }
+    fn analyze_sample(&mut self, input: f64) {
+        self.advance_analysis(input);
+    }
+    pub(crate) fn sample_with(
+        &mut self,
+        input: f64,
+        mut process: impl FnMut(&mut [Complex; STFT_SIZE]),
+    ) -> f64 {
+        let value = self.output[self.frame];
+        if self.advance_analysis(input) {
             process(&mut self.bins);
             transform(&mut self.bins, &self.twiddles, true);
             for i in 0..STFT_HOP {
@@ -428,5 +437,142 @@ mod gate_tests {
                 }
             );
         }
+    }
+}
+
+/// Stereo A/B magnitude morph with explicit phase reference. The B channel
+/// performs analysis only, avoiding an unused inverse transform.
+#[derive(Debug, Clone)]
+pub(crate) struct StereoSpectralMorph {
+    rate: f64,
+    a: [Stft; 2],
+    b: [Stft; 2],
+    dry: [[f64; 2]; STFT_SIZE],
+    cursor: usize,
+    blend: crate::ramp::Ramp,
+    mix: crate::ramp::Ramp,
+    b_phase: bool,
+}
+impl StereoSpectralMorph {
+    pub(crate) fn new(rate: f64) -> Self {
+        Self {
+            rate,
+            a: std::array::from_fn(|_| Stft::new()),
+            b: std::array::from_fn(|_| Stft::new()),
+            dry: [[0.; 2]; STFT_SIZE],
+            cursor: 0,
+            blend: crate::ramp::Ramp::new(0.),
+            mix: crate::ramp::Ramp::new(1.),
+            b_phase: false,
+        }
+    }
+    pub(crate) fn control(&mut self, id: u32, value: f64, live: bool) -> bool {
+        match id {
+            614 | 616 if (0.0..=1.).contains(&value) => {
+                let r = if id == 614 {
+                    &mut self.blend
+                } else {
+                    &mut self.mix
+                };
+                if live {
+                    r.target(value, self.rate);
+                } else {
+                    r.set_now(value);
+                }
+                true
+            }
+            615 if !live && (value == 0. || value == 1.) => {
+                self.b_phase = value == 1.;
+                true
+            }
+            _ => false,
+        }
+    }
+    pub(crate) fn sample(&mut self, a: [f64; 2], b: [f64; 2]) -> [f64; 2] {
+        let a = a.map(|x| {
+            if x.is_finite() {
+                x.clamp(-16., 16.)
+            } else {
+                0.
+            }
+        });
+        let dry = self.dry[self.cursor];
+        self.dry[self.cursor] = a;
+        self.cursor = (self.cursor + 1) % STFT_SIZE;
+        let blend = self.blend.tick();
+        let mix = self.mix.tick();
+        let phase = self.b_phase;
+        std::array::from_fn(|c| {
+            self.b[c].analyze_sample(b[c]);
+            let modulator = &self.b[c].bins;
+            let wet = self.a[c].sample_with(a[c], |bins| {
+                if blend == 0. && !phase {
+                    return;
+                }
+                for (bin, &other) in bins.iter_mut().zip(modulator) {
+                    let ma = bin.re.hypot(bin.im);
+                    let mb = other.re.hypot(other.im);
+                    let magnitude = ma * (1. - blend) + mb * blend;
+                    let (preferred, pm, fallback, fm) = if phase {
+                        (other, mb, *bin, ma)
+                    } else {
+                        (*bin, ma, other, mb)
+                    };
+                    let (reference, len) = if pm > 1e-12 {
+                        (preferred, pm)
+                    } else {
+                        (fallback, fm)
+                    };
+                    *bin = if len > 1e-12 {
+                        let gain = magnitude / len;
+                        Complex {
+                            re: reference.re * gain,
+                            im: reference.im * gain,
+                        }
+                    } else {
+                        ZERO
+                    };
+                }
+                bins[0].im = 0.;
+                bins[STFT_HOP].im = 0.;
+            });
+            (dry[c] * (1. - mix) + wet * mix).clamp(-16., 16.)
+        })
+    }
+}
+#[cfg(test)]
+mod morph_tests {
+    use super::*;
+    #[test]
+    fn morph_magnitude_and_phase_reference_are_independent() {
+        for (blend, phase, expected) in [
+            (0., 0., 0.5),
+            (0.5, 0., 0.375),
+            (1., 0., 0.25),
+            (1., 1., -0.25),
+        ] {
+            let mut m = StereoSpectralMorph::new(48000.);
+            assert!(m.control(614, blend, false));
+            assert!(m.control(615, phase, false));
+            for i in 0..STFT_SIZE * 5 {
+                let y = m.sample([0.5, -0.5], [-0.25, 0.25]);
+                if i >= STFT_SIZE * 3 {
+                    assert!((y[0] - expected).abs() < 1e-10);
+                    assert!((y[1] + expected).abs() < 1e-10);
+                }
+            }
+        }
+        let mut m = StereoSpectralMorph::new(48000.);
+        assert!(m.control(614, 1., false));
+        for i in 0..STFT_SIZE * 5 {
+            let y = m.sample([0.; 2], [0.25, -0.25]);
+            if i >= STFT_SIZE * 3 {
+                assert!((y[0] - 0.25).abs() < 1e-10);
+                assert!((y[1] + 0.25).abs() < 1e-10);
+            }
+        }
+        assert!(!m.control(615, 0.5, false));
+        assert!(!m.control(615, 1., true));
+        assert!(m.control(616, 0., true));
     }
 }

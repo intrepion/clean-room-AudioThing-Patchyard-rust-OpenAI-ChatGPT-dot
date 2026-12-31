@@ -173,6 +173,7 @@ pub enum ModuleKind {
     SampleCloud,
     StereoSpectralBand,
     StereoSpectralGate,
+    StereoSpectralMorph,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -342,6 +343,7 @@ impl ModuleKind {
         Self::SampleCloud,
         Self::StereoSpectralBand,
         Self::StereoSpectralGate,
+        Self::StereoSpectralMorph,
     ];
     /// Dry bypass paths, independent of modulation/sidechain sockets. A unit
     /// feedback delay, source, sink, recorder, or channel-format converter
@@ -457,6 +459,7 @@ impl ModuleKind {
                 | Self::StereoAgc
                 | Self::StereoSpectralBand
                 | Self::StereoSpectralGate
+                | Self::StereoSpectralMorph
                 | Self::StereoPeakRms
                 | Self::Reverb
                 | Self::Spring
@@ -502,6 +505,7 @@ impl ModuleKind {
                 | Self::StereoAgc
                 | Self::StereoSpectralBand
                 | Self::StereoSpectralGate
+                | Self::StereoSpectralMorph
                 | Self::Reverb
                 | Self::Spring
                 | Self::StereoCompressor
@@ -532,6 +536,11 @@ impl ModuleKind {
     }
     pub const fn descriptor(self) -> Descriptor {
         match self {
+            Self::StereoSpectralMorph => Descriptor {
+                name: "Stereo spectral magnitude morph",
+                inputs: 4,
+                outputs: 2,
+            },
             Self::StereoSpectralGate => Descriptor {
                 name: "Stereo spectral gate",
                 inputs: 2,

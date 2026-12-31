@@ -2903,3 +2903,9 @@ test('independent spectral gate suppresses quiet channel using exact gain floor'
  assert.ok(Math.abs(dsp.patch_right()-0.000001)<1e-7);assert.ok(dsp.patch_input_frame(.5,.001)>.04);
  assert.equal(dsp.patch_control_live(ids.get(2),609,-30),0);assert.equal(dsp.patch_control_live(ids.get(2),613,0),1);
 });
+
+test('spectral magnitude morph selects B magnitude with A phase using independent numerical inputs',async()=>{
+ const {instance}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url))),dsp=instance.exports,code=name=>catalog(dsp).find(m=>m.name===name).code;
+ const model={nodes:[{id:1,code:code('Stereo audio input')},{id:2,code:code('Stereo spectral magnitude morph'),controls:{614:1,615:0}},{id:3,code:code('Stereo monitor')},{id:4,code:code('Constant control'),controls:{4:-.25}},{id:5,code:code('Constant control'),controls:{4:.25}}],cables:[{from:1,out:0,to:2,in:0},{from:1,out:1,to:2,in:1},{from:4,out:0,to:2,in:2},{from:5,out:0,to:2,in:3},{from:2,out:0,to:3,in:0},{from:2,out:1,to:3,in:1}]};
+ const ids=compilePatch(dsp,model,48000);dsp.patch_level(.1);for(let i=0;i<8192;i++)dsp.patch_input_frame(.5,-.5);assert.ok(Math.abs(dsp.patch_input_frame(.5,-.5)-.025)<1e-7);assert.ok(Math.abs(dsp.patch_right()+.025)<1e-7);assert.equal(dsp.patch_control_live(ids.get(2),615,1),0);
+});
