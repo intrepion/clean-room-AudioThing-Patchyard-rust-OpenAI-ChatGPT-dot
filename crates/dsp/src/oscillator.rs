@@ -12,6 +12,7 @@ pub(crate) enum Waveform {
     HardSync,
     FrequencyModulation,
     PhaseModulation,
+    Additive,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -63,6 +64,7 @@ pub(crate) struct Oscillator {
     fm_depth: Ramp,
     pm_depth: Ramp,
     phase_offset: Ramp,
+    partials: Ramp,
     aux: f64,
     tables: Option<&'static crate::wavetable::Bank>,
 }
@@ -79,6 +81,7 @@ impl Oscillator {
             fm_depth: Ramp::new(100.0),
             pm_depth: Ramp::new(0.25),
             phase_offset: Ramp::new(0.0),
+            partials: Ramp::new(8.0),
             aux: 0.0,
             tables: (waveform == Waveform::Wavetable).then(crate::wavetable::tables),
         }
@@ -162,6 +165,18 @@ impl Oscillator {
         true
     }
 
+    pub(crate) fn set_partials(&mut self, value: f64, rate: Option<f64>) -> bool {
+        if self.waveform != Waveform::Additive || !(1.0..=16.0).contains(&value) {
+            return false;
+        }
+        if let Some(rate) = rate {
+            self.partials.target(value, rate);
+        } else {
+            self.partials.set_now(value);
+        }
+        true
+    }
+
     pub(crate) fn set_aux(&mut self, signal: f64) {
         self.aux = if signal.is_finite() { signal } else { 0.0 };
         if let Some(state) = &mut self.sync {
@@ -204,6 +219,7 @@ impl Oscillator {
                 .clamp(-1.0, 1.0)
             }
             Waveform::Triangle => triangle(self.phase, step),
+            Waveform::Additive => additive(self.phase, step, self.partials.tick()),
             Waveform::Wavetable => crate::wavetable::morph(
                 self.tables.expect("compiled table"),
                 self.phase,
@@ -225,6 +241,30 @@ impl Oscillator {
             value
         }
     }
+}
+
+// A normalized analytic harmonic series. Fractional counts and spectral
+// fading avoid a discontinuous jump as partials enter or leave the safe band.
+fn additive(phase: f64, step: f64, count: f64) -> f64 {
+    let (sin, cos) = (phase * TAU).sin_cos();
+    let mut sum = sin;
+    let mut norm = 1.0;
+    let mut previous = 0.0;
+    let mut harmonic = sin;
+    for n in 2..=16 {
+        let n = f64::from(n);
+        let amount = (count - n + 1.0).clamp(0.0, 1.0) * ((0.45 - n * step) / 0.05).clamp(0.0, 1.0);
+        if amount == 0.0 {
+            break;
+        }
+        let next = 2.0 * cos * harmonic - previous;
+        previous = harmonic;
+        harmonic = next;
+        let weight = amount / n;
+        sum += harmonic * weight;
+        norm += weight;
+    }
+    (sum / norm).clamp(-1.0, 1.0)
 }
 
 // Smooth the slope discontinuities using the integral of a triangular kernel.
@@ -506,6 +546,56 @@ mod tests {
         }
         assert_eq!(pm.phase_offset.current(), -0.25);
         assert_eq!(pm.pm_depth.current(), 0.0);
+    }
+
+    #[test]
+    fn additive_matches_independent_partial_sum_and_safe_band_fade() {
+        for phase in (0..256).map(|i| f64::from(i) / 256.0) {
+            for step in [0.0, 0.01, 0.085, 0.21, 0.225, 0.45] {
+                for count in [1.0, 1.5, 8.0, 15.5, 16.0] {
+                    let mut sum = (phase * TAU).sin();
+                    let mut norm = 1.0;
+                    for n in 2..=16 {
+                        let n = f64::from(n);
+                        let weight = (count - n + 1.0).clamp(0.0_f64, 1.0)
+                            * ((0.45 - n * step) / 0.05).clamp(0.0, 1.0)
+                            / n;
+                        sum += weight * (n * phase * TAU).sin();
+                        norm += weight;
+                    }
+                    let actual = additive(phase, step, count);
+                    assert!((actual - sum / norm).abs() < 1e-11);
+                    assert!(actual.abs() <= 1.0);
+                }
+            }
+        }
+        assert_eq!(additive(0.25, 0.45, 16.0), 1.0);
+        for boundary in [0.4 / 3.0, 0.45 / 3.0] {
+            assert!(
+                (additive(0.12, boundary - 1e-9, 8.0) - additive(0.12, boundary + 1e-9, 8.0)).abs()
+                    < 1e-6
+            );
+        }
+    }
+
+    #[test]
+    fn additive_count_ramps_with_stable_phase() {
+        let mut osc = Oscillator::new(Waveform::Additive);
+        let rate = 8000.0;
+        assert!(osc.set_frequency(100.0, rate));
+        assert!(osc.set_partials(1.0, None));
+        for bad in [0.99, 16.01, f64::NAN, f64::INFINITY] {
+            assert!(!osc.set_partials(bad, None));
+        }
+        assert!(!Oscillator::new(Waveform::Sine).set_partials(4.0, None));
+        assert!(osc.set_partials(16.0, Some(rate)));
+        for i in 1..=40 {
+            let phase = osc.phase;
+            let expected = additive(phase, 100.0 / rate, 1.0 + 15.0 * f64::from(i) / 40.0);
+            assert!((osc.sample(rate, 0.0) - expected).abs() < 1e-12);
+            assert_eq!(osc.phase, (phase + 100.0 / rate).fract());
+        }
+        assert_eq!(osc.partials.current(), 16.0);
     }
 
     #[test]

@@ -5,6 +5,7 @@ const cutoff=slider(6,'Cutoff',5,3500,1,1000,' Hz');
 const resonance=slider(7,'Resonance',.5,12,.01,Math.SQRT1_2);
 const panels={
  'Sine oscillator':[frequency],
+ 'Additive oscillator':[frequency,slider(16,'Partials',1,16,.1,8)],
  'Hard sync oscillator':[frequency],
  'Frequency modulation oscillator':[frequency,slider(13,'FM depth',0,2000,1,100,' Hz')],
  'Phase modulation oscillator':[frequency,slider(14,'Phase offset',-1,1,.01,0,' cycles'),slider(15,'PM depth',0,4,.01,.25,' cycles')],

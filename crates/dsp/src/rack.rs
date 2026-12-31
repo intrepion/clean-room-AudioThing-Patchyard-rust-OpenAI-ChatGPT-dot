@@ -76,6 +76,7 @@ pub enum ModuleKind {
     HardSync,
     FrequencyModulation,
     PhaseModulation,
+    Additive,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -148,6 +149,7 @@ impl ModuleKind {
         Self::HardSync,
         Self::FrequencyModulation,
         Self::PhaseModulation,
+        Self::Additive,
     ];
     /// Only true left/right audio pairs qualify; pitch/gate and M/S sockets do not.
     pub const fn stereo_inputs(self) -> bool {
@@ -177,6 +179,11 @@ impl ModuleKind {
     }
     pub const fn descriptor(self) -> Descriptor {
         match self {
+            Self::Additive => Descriptor {
+                name: "Additive oscillator",
+                inputs: 2,
+                outputs: 1,
+            },
             Self::PhaseModulation => Descriptor {
                 name: "Phase modulation oscillator",
                 inputs: 3,

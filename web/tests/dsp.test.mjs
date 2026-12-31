@@ -556,3 +556,21 @@ test('phase modulation and offset share a phase-matched endpoint and preserve ca
  for(let i=0;i<240;i++){a.patch_left();b.patch_left();}
  for(let i=0;i<128;i++)assert.ok(Math.abs(a.patch_left()-b.patch_left())<1e-7);
 });
+
+test('additive partial count is bounded, deterministic, and ramps to the fundamental',async()=>{
+ const module=await WebAssembly.compile(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url)));
+ const a=new WebAssembly.Instance(module).exports,b=new WebAssembly.Instance(module).exports;
+ const modules=catalog(a),code=name=>modules.find(m=>m.name===name).code;
+ assert.equal(code('Additive oscillator'),61);
+ assert.deepEqual(controlsFor('Additive oscillator').map(c=>c.id),[0,16]);
+ const model={nodes:[{id:1,code:61,controls:{0:240,16:16}},{id:2,code:code('Stereo monitor')}],cables:[{from:1,out:0,to:2,in:0}]};
+ const ids=compilePatch(a,model,48000);
+ model.nodes[0]={id:1,code:code('Sine oscillator'),controls:{0:240}};
+ compilePatch(b,model,48000);a.patch_level(.1);b.patch_level(.1);
+ let differs=false;
+ for(let i=0;i<1000;i++){const x=a.patch_left();assert.ok(Math.abs(x)<=.1);if(Math.abs(x-b.patch_left())>.001)differs=true;}
+ assert.ok(differs);assert.equal(a.patch_control(ids.get(1),16,17),0);
+ assert.equal(a.patch_control_live(ids.get(1),16,1),1);
+ for(let i=0;i<240;i++){a.patch_left();b.patch_left();}
+ for(let i=0;i<512;i++)assert.ok(Math.abs(a.patch_left()-b.patch_left())<1e-7);
+});
