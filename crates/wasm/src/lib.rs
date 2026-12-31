@@ -453,6 +453,20 @@ pub extern "C" fn patch_midi_short(id: u32, status: u32, a: u32, b: u32, length:
     })
 }
 #[unsafe(no_mangle)]
+pub extern "C" fn patch_midi_recover(id: u32) -> u32 {
+    let Some(id) = NodeId::from_raw(id) else {
+        return 0;
+    };
+    PATCH.with(|p| {
+        u32::from(
+            p.borrow_mut()
+                .plan
+                .as_mut()
+                .is_some_and(|plan| plan.recover_midi_target(id)),
+        )
+    })
+}
+#[unsafe(no_mangle)]
 pub extern "C" fn patch_midi_output_frame(id: u32) -> u64 {
     let Some(id) = NodeId::from_raw(id) else {
         return u64::MAX;

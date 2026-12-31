@@ -135,3 +135,7 @@ Each mono or polyphonic MIDI route has two inclusive note endpoints (0–127), i
 ## Timestamped software MIDI output (v0.207)
 
 Module 107 takes octave pitch and gate CV and captures MIDI note packets into a bounded 128-entry ring. Held pitch changes release the former note before the new note at the same absolute render frame. Channel and velocity are configurable only while idle and drained. Overflow atomically replaces queued packets with an all-notes-off packet and blocks new notes until it is consumed and a low gate is observed. The WASM/native host can inspect and drain packets; the browser previews the first second of an authored, media-free, automation-free graph. No output device or transmission is implemented or authorized by the preview.
+
+## MIDI disconnect recovery (v0.208)
+
+An explicit native/WASM recovery operation resets the selected input target's held voices, bend/pressure/timbre state, pending CC learn/pulses, or realtime clock state, retaining its authored settings. Only that target's queued timeline events are cleared. A packet output instead emits a timestamped panic packet and waits for a fresh low-to-high gate after the panic is drained. A failed or closed desktop MIDI queue clears stale state and remains failed; a fresh synthetic queue demonstrates independent reconnection without replaying old packets. No physical device reopening is attempted automatically.

@@ -36,6 +36,10 @@ mutants=[
  ("transport.rs","self.events[0].0 == self.position.rendered_frames","self.events[0].0 < self.position.rendered_frames","absolute tempo timing"),
  ("plan.rs","if event.frame != frame {","if event.frame >= frame {","timestamped MIDI event timing"),
  ("midi.rs","self.mask & (1u16 << source) == 0","self.mask & (1u16 << source) != 0","MIDI channel filter"),
+ ("tuning.rs","a + (b - a) * note.fract()","a","fractional scale interpolation"),
+ ("midi.rs","&& !(self.range_a.min(self.range_b)..=self.range_a.max(self.range_b))","&& (self.range_a.min(self.range_b)..=self.range_a.max(self.range_b))","inclusive MIDI range filter"),
+ ("midi_output.rs","if self.len + needed > CAPACITY {","if self.len + needed >= CAPACITY {","atomic MIDI output queue capacity"),
+ ("plan.rs","is_some_and(|e| e.id != id)","is_some_and(|e| e.id == id)","targeted recovery schedule isolation"),
 ]
 with tempfile.TemporaryDirectory(prefix="signalweft-dsp-mutations-") as tmp:
     path=Path(tmp)

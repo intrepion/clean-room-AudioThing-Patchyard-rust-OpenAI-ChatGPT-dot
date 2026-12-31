@@ -58,7 +58,7 @@ impl MidiOutput {
         self.len -= 1;
         packet
     }
-    fn fail_closed(&mut self, frame: u64) {
+    pub(crate) fn fail_closed(&mut self, frame: u64) {
         self.head = 0;
         self.len = 0;
         self.held = None;

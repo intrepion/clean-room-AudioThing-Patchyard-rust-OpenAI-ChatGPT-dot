@@ -485,6 +485,11 @@ impl Default for MidiMono {
     }
 }
 impl MidiMono {
+    pub(crate) fn recover(&mut self) {
+        self.len = 0;
+        self.pitch = 0.;
+        self.bend = 8192;
+    }
     pub(crate) fn silence_channel(&mut self, channel: u8) {
         if self.channel == channel {
             self.len = 0;
@@ -756,6 +761,13 @@ pub(crate) struct PolySynth {
     age: u64,
 }
 impl PolySynth {
+    pub(crate) fn recover(&mut self) {
+        self.voices.fill(PolyVoice::default());
+        self.bend = [8192; 16];
+        self.channel_pressure = [0; 16];
+        self.timbre = [0; 16];
+        self.age = 0;
+    }
     pub(crate) fn new(rate: u32) -> Self {
         Self {
             voices: [PolyVoice::default(); MAX_VOICES],

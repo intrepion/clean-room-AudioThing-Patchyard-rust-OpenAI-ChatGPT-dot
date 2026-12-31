@@ -1513,3 +1513,21 @@ test('MIDI packet output has absolute frame stamps and never sends to a device',
   assert.equal(dsp.patch_midi_output_pop(target),0);
  }
 });
+
+test('explicit software MIDI recovery clears stale queued input and emits bounded output panic',async()=>{
+ const {instance}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url)));
+ const dsp=instance.exports,code=name=>catalog(dsp).find(m=>m.name===name).code;
+ const model={nodes:[{id:1,code:code('MIDI note / gate')},{id:2,code:107}],cables:[{from:1,out:0,to:2,in:0},{from:1,out:1,to:2,in:1}]};
+ const ids=compilePatch(dsp,model,8000),input=ids.get(1),target=ids.get(2);
+ assert.equal(dsp.patch_midi_short(input,0x90,69,100,3),1);
+ dsp.patch_left();assert.equal(dsp.patch_midi_output_pop(target),0x90|69<<8|100<<16);
+ assert.equal(dsp.patch_midi_schedule(input,5,0x90,70,100,3),1);
+ assert.equal(dsp.patch_midi_recover(input),1);
+ assert.equal(dsp.patch_midi_recover(target),1);
+ assert.equal(dsp.patch_midi_output_frame(target),1n);
+ assert.equal(dsp.patch_midi_output_pop(target),0xb0|123<<8);
+ for(let i=0;i<8;i++)dsp.patch_left();
+ assert.equal(dsp.patch_midi_output_pop(target),0);
+ assert.equal(dsp.patch_midi_short(input,0x90,71,100,3),1);
+ dsp.patch_left();assert.equal(dsp.patch_midi_output_pop(target),0x90|71<<8|100<<16);
+});

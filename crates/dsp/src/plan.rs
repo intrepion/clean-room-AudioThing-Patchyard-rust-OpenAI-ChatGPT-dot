@@ -1839,6 +1839,32 @@ impl RenderPlan {
             _ => false,
         }
     }
+    /// Disconnect/failure recovery: discard pending input events for only this target,
+    /// clear transient expression, and keep the authored settings for a fresh source.
+    pub fn recover_midi_target(&mut self, id: NodeId) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        match &mut self.steps[i].state {
+            State::MidiMono(m) => m.recover(),
+            State::PolySynth(p) => p.recover(),
+            State::MidiCc(cc) => cc.silence(),
+            State::MidiClock(c) => *c = MidiClock::default(),
+            State::MidiOutput(o) => o.fail_closed(self.transport.position().rendered_frames),
+            _ => return false,
+        }
+        let mut kept = 0;
+        for j in 0..self.midi_count {
+            if self.midi_events[j].is_some_and(|e| e.id != id) {
+                self.midi_events[kept] = self.midi_events[j];
+                kept += 1;
+            }
+        }
+        self.midi_events[kept..self.midi_count].fill(None);
+        self.midi_count = kept;
+        true
+    }
+
     /// Immediate channel-specific MIDI silence for external all-notes-off/panic.
     pub fn silence_midi_channel(&mut self, id: NodeId, channel: u8) -> bool {
         if channel >= 16 {

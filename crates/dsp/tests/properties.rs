@@ -874,3 +874,33 @@ fn midi_layers_overlap_and_release_and_changes_clear_old_voices() {
     assert_eq!(p.active_voices(a), Some(0));
     assert_eq!(p.active_voices(b), Some(1));
 }
+
+#[test]
+fn recovery_clears_one_target_and_preserves_independent_schedule_and_settings() {
+    use signalweft_dsp::midi::MidiEvent;
+    let mut rack = Rack::default();
+    let a = rack.add(ModuleKind::PolySynth).unwrap();
+    let b = rack.add(ModuleKind::PolySynth).unwrap();
+    let out = rack.add(ModuleKind::StereoOutput).unwrap();
+    let mut p = RenderPlan::compile(&rack, 8000).unwrap();
+    let on = MidiEvent::parse(&[0x93, 69, 100]).unwrap();
+    assert!(p.set_midi_route_control(a, 341, 8.));
+    assert!(p.set_midi_route_control(a, 342, 0.));
+    assert!(p.midi_event(a, on));
+    assert!(p.midi_event(b, on));
+    assert!(p.schedule_midi_event(a, 2, on));
+    let off = MidiEvent::parse(&[0x83, 69, 0]).unwrap();
+    assert!(p.schedule_midi_event(b, 2, off));
+    assert!(!p.recover_midi_target(out));
+    assert!(p.recover_midi_target(a));
+    assert_eq!(p.active_voices(a), Some(0));
+    assert_eq!(p.active_voices(b), Some(1));
+    for _ in 0..3 {
+        p.sample_stereo();
+    }
+    assert_eq!(p.active_voices(a), Some(0));
+    assert_eq!(p.active_voices(b), Some(0));
+    assert!(!p.midi_event(a, MidiEvent::parse(&[0x90, 69, 100]).unwrap()));
+    assert!(p.midi_event(a, on));
+    assert_eq!(p.active_voices(a), Some(1));
+}

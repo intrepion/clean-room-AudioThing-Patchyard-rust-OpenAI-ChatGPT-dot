@@ -55,6 +55,9 @@ impl MidiWriter {
             return false;
         }
         let q = &self.0;
+        if q.failed.load(Ordering::Acquire) {
+            return false;
+        }
         let head = q.head.load(Ordering::Relaxed);
         let tail = q.tail.load(Ordering::Acquire);
         if head.wrapping_sub(tail) >= CAPACITY {
@@ -79,6 +82,7 @@ impl MidiReader {
     pub fn drain(&mut self, plan: &mut RenderPlan, target: NodeId) -> bool {
         let q = &self.0;
         if q.failed.load(Ordering::Acquire) || q.closed.load(Ordering::Acquire) {
+            plan.recover_midi_target(target);
             return false;
         }
         let mut tail = q.tail.load(Ordering::Relaxed);
@@ -101,7 +105,11 @@ impl MidiReader {
             tail = tail.wrapping_add(1);
         }
         q.tail.store(tail, Ordering::Release);
-        !q.failed.load(Ordering::Acquire) && !q.closed.load(Ordering::Acquire)
+        let healthy = !q.failed.load(Ordering::Acquire) && !q.closed.load(Ordering::Acquire);
+        if !healthy {
+            plan.recover_midi_target(target);
+        }
+        healthy
     }
 }
 pub struct MidiLease {
@@ -196,8 +204,18 @@ mod tests {
         }
         assert!(!writer.push(&[0x80, 60, 0]));
         assert!(!reader.drain(&mut plan, id));
-        let (writer, mut reader) = queue();
+        assert_eq!(plan.active_voices(id), Some(0));
+        let (mut writer, mut reader) = queue();
+        assert!(writer.push(&[0x90, 69, 100]));
+        assert!(reader.drain(&mut plan, id));
+        assert_eq!(plan.active_voices(id), Some(1));
+        assert!(writer.push(&[0x90, 70, 100]));
         drop(writer);
         assert!(!reader.drain(&mut plan, id));
+        assert_eq!(plan.active_voices(id), Some(0));
+        let (mut writer, mut reader) = queue();
+        assert!(writer.push(&[0x90, 71, 100]));
+        assert!(reader.drain(&mut plan, id));
+        assert_eq!(plan.active_voices(id), Some(1));
     }
 }
