@@ -181,6 +181,9 @@ fn control(kind: ModuleKind, id: u32) -> Option<(f64, f64, bool)> {
         (MidiMono | PolySynth, 344) => Some((-12., 12., false)),
         (MidiMono | PolySynth, 345) => Some((1., 128., false)),
         (MidiMono | PolySynth, 346 | 347) => Some((0., 127., false)),
+        (StereoExciter, 403) => Some((80., 10000., false)),
+        (StereoExciter, 404) => Some((0.1, 8., false)),
+        (StereoExciter, 405..=408) => Some((0., 1., false)),
         (ModalPercussion, 389) => Some((20., 2000., false)),
         (ModalPercussion, 390..=393) => Some((0.5, 12., false)),
         (ModalPercussion, 394..=397) => Some((0.01, 10., false)),
@@ -465,7 +468,7 @@ pub fn validate(raw: &str) -> Result<Metadata, &'static str> {
                 || !finite(value, min, max)
                 || (matches!(
                     id,
-                    3 | 17 | 41 | 156 | 170 | 176 | 184 | 194 | 198 | 336 | 350 | 360 | 388
+                    3 | 17 | 41 | 156 | 170 | 176 | 184 | 194 | 198 | 336 | 350 | 360 | 388 | 407
                 ) && value != 0.0
                     && value != 1.0)
                 || (matches!(

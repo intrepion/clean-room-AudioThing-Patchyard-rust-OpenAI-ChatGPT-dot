@@ -2067,3 +2067,20 @@ test('modal percussion combines independently decaying inharmonic numerical mode
  }
  assert.equal(dsp.patch_control_live(id,395,1),0);assert.equal(dsp.patch_control(id,397,0),0);
 });
+
+test('harmonic exciter adds selected harmonics and preserves exact dry bypass with zero wet mix',async()=>{
+ const {instance}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url))),dsp=instance.exports;
+ const modules=catalog(dsp),code=name=>modules.find(m=>m.name===name).code;assert.equal(code('Stereo harmonic exciter'),116);
+ const patch={nodes:[{id:1,code:code('Stereo audio input')},{id:2,code:116,controls:{403:800,404:4,405:1,406:0,407:0,408:1}},{id:3,code:code('Stereo monitor')}],cables:[{from:1,out:0,to:2,in:0},{from:1,out:1,to:2,in:1},{from:2,out:0,to:3,in:0},{from:2,out:1,to:3,in:1}]};
+ const ids=compilePatch(dsp,patch,48000);dsp.patch_level(.1);
+ const id=ids.get(2);let sine=0,cosine=0;
+ for(let i=0;i<24000;i++){
+   const phi=2*Math.PI*2000*i/48000,y=dsp.patch_input_frame(.3*Math.sin(phi),0);
+   if(i>=12000){sine+=y*Math.sin(phi*3);cosine+=y*Math.cos(phi*3);}
+   assert.equal(dsp.patch_right(),0);
+ }
+ assert.ok(Math.hypot(sine,cosine)/6000>.002);
+ assert.equal(dsp.patch_control(id,408,0),1);
+ assert.ok(Math.abs(dsp.patch_input_frame(.2,-.3)-.02)<1e-7);assert.ok(Math.abs(dsp.patch_right()+.03)<1e-7);
+ assert.equal(dsp.patch_control(id,407,.5),0);assert.equal(dsp.patch_control_live(id,405,.1),0);
+});

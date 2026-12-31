@@ -419,6 +419,18 @@ fn recent_module_control_dispatch_validates_native_plan_targets_and_live_policy(
             &[(344, -0.5, false), (345, 19., false)],
         ),
         (
+            StereoExciter,
+            RenderPlan::set_stereo_exciter_control,
+            &[
+                (403, 800., false),
+                (404, 4., false),
+                (405, 0.6, false),
+                (406, 0.7, false),
+                (407, 0., false),
+                (408, 0.5, false),
+            ],
+        ),
+        (
             ModalPercussion,
             RenderPlan::set_modal_percussion_control,
             &[

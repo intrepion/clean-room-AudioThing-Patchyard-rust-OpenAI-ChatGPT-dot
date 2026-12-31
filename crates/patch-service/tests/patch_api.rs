@@ -1010,3 +1010,28 @@ fn modal_percussion_has_independent_bounded_mode_controls() {
         assert!(validate(&invalid.to_string()).is_err(), "{id}");
     }
 }
+
+#[test]
+fn exciter_controls_require_binary_matching_and_bounded_harmonic_controls() {
+    let mut base = patch("Exciter");
+    base["patch"]["nodes"][0]["code"] = json!(code(ModuleKind::StereoExciter));
+    base["patch"]["nodes"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("hz");
+    base["patch"]["nodes"][0]["controls"] =
+        json!({"403":1200,"404":3,"405":0.4,"406":0.25,"407":1,"408":1});
+    assert!(validate(&base.to_string()).is_ok());
+    for (id, v) in [
+        ("403", 79.),
+        ("404", 8.1),
+        ("405", 1.1),
+        ("406", -0.1),
+        ("407", 0.5),
+        ("408", 2.),
+    ] {
+        let mut invalid = base.clone();
+        invalid["patch"]["nodes"][0]["controls"][id] = json!(v);
+        assert!(validate(&invalid.to_string()).is_err(), "{id}");
+    }
+}

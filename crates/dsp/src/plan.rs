@@ -32,7 +32,7 @@ use crate::modulation::{
     PitchShift, ROTARY_SECONDS, RingMod, Rotary, WOW_FLUTTER_SECONDS, WowFlutter,
 };
 use crate::noise::{Noise, PinkNoise, RandomTrigger, RandomVoltage};
-use crate::nonlinear::{Amp, Crusher, ShapeMode, Shaper, Tape};
+use crate::nonlinear::{Amp, Crusher, ShapeMode, Shaper, StereoExciter, Tape};
 use crate::oscillator::{Oscillator, Waveform};
 use crate::pattern::PatternSequencer;
 use crate::probe::{Impulse, Sweep};
@@ -136,6 +136,7 @@ enum State {
     PluckedString(Box<PluckedString>),
     DrivenWaveguide(Box<DrivenWaveguide>),
     ModalPercussion(Box<ModalPercussion>),
+    StereoExciter(Box<StereoExciter>),
     Limiter(Limiter),
     MultibandLimiter(Box<MultibandLimiter>),
     NoiseGate(NoiseGate),
@@ -451,6 +452,9 @@ impl RenderPlan {
                     ModuleKind::RingMod => State::RingMod(RingMod::default()),
                     ModuleKind::DcBlock => State::DcBlock(DcBlock::new(sample_rate)),
                     ModuleKind::Math => State::Math(MathMode::default()),
+                    ModuleKind::StereoExciter => {
+                        State::StereoExciter(Box::new(StereoExciter::new(sample_rate)))
+                    }
                     ModuleKind::ModalPercussion => {
                         State::ModalPercussion(Box::new(ModalPercussion::new(sample_rate)))
                     }
@@ -1062,6 +1066,15 @@ impl RenderPlan {
             return false;
         };
         spring.control(parameter, value, false)
+    }
+    pub fn set_stereo_exciter_control(&mut self, id: NodeId, parameter: u32, value: f64) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        let State::StereoExciter(e) = &mut self.steps[i].state else {
+            return false;
+        };
+        e.control(parameter, value)
     }
     pub fn set_modal_percussion_control(&mut self, id: NodeId, parameter: u32, value: f64) -> bool {
         let Some(&i) = self.index.get(&id) else {
@@ -2467,6 +2480,11 @@ impl RenderPlan {
                 }
                 State::Reverb(reverb) => {
                     let [l, r] = reverb.sample([input, inputs[1]]);
+                    self.secondary[index] = r;
+                    l
+                }
+                State::StereoExciter(e) => {
+                    let [l, r] = e.sample([input, inputs[1]]);
                     self.secondary[index] = r;
                     l
                 }

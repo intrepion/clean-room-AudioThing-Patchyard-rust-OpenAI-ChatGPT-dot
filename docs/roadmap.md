@@ -274,7 +274,7 @@ The first 128 milestones remain an internal checkpoint. Use documented capabilit
 - [x] v0.261.0 — original plucked-string delay-line resonator with damping and excitation
 - [x] v0.262.0 — bowed/wind-like driven waveguide feedback resonator with bounded nonlinearity
 - [x] v0.263.0 — inharmonic modal percussion resonator with independently tuned decay
-- [ ] v0.264.0 — band-selective harmonic exciter with wet/dry level matching
+- [x] v0.264.0 — band-selective harmonic exciter with wet/dry level matching
 - [ ] v0.265.0 — seeded optional dither and bounded error feedback for bit reduction
 - [ ] v0.266.0 — subharmonic divider with hysteretic crossing and silence detection
 - [ ] v0.267.0 — quadrature oscillator with independent sine/cosine outputs

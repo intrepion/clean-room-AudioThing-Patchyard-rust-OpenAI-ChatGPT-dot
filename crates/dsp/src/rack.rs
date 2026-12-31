@@ -131,6 +131,7 @@ pub enum ModuleKind {
     PluckedString,
     DrivenWaveguide,
     ModalPercussion,
+    StereoExciter,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -258,6 +259,7 @@ impl ModuleKind {
         Self::PluckedString,
         Self::DrivenWaveguide,
         Self::ModalPercussion,
+        Self::StereoExciter,
     ];
     /// Dry bypass paths, independent of modulation/sidechain sockets. A unit
     /// feedback delay, source, sink, recorder, or channel-format converter
@@ -319,6 +321,7 @@ impl ModuleKind {
             | Self::StereoDeEsser
             | Self::DynamicEq
             | Self::StereoDiffusion
+            | Self::StereoExciter
             | Self::StereoBalance => 2,
             _ => 0,
         }
@@ -336,6 +339,7 @@ impl ModuleKind {
                 | Self::StereoDeEsser
                 | Self::DynamicEq
                 | Self::StereoDiffusion
+                | Self::StereoExciter
                 | Self::StereoBalance
                 | Self::GraphRecorder
                 | Self::MonoMerge
@@ -358,6 +362,7 @@ impl ModuleKind {
                 | Self::StereoDeEsser
                 | Self::DynamicEq
                 | Self::StereoDiffusion
+                | Self::StereoExciter
                 | Self::StereoBalance
                 | Self::GraphRecorder
                 | Self::Mixer
@@ -378,6 +383,11 @@ impl ModuleKind {
     }
     pub const fn descriptor(self) -> Descriptor {
         match self {
+            Self::StereoExciter => Descriptor {
+                name: "Stereo harmonic exciter",
+                inputs: 2,
+                outputs: 2,
+            },
             Self::ModalPercussion => Descriptor {
                 name: "Inharmonic modal percussion",
                 inputs: 3,

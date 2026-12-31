@@ -175,6 +175,202 @@ impl Oversampling {
     }
 }
 
+/// Independent harmonic extraction with linked, bounded RMS matching.
+/// The nonlinear branch uses the existing fixed-storage decimator at
+/// ordinary rates, while the original dry path remains immediate.
+#[derive(Debug, Clone)]
+pub(crate) struct StereoExciter {
+    source: [crate::filter::Filter; 2],
+    residual: [crate::filter::Filter; 2],
+    oversampling: [Option<Oversampling>; 2],
+    rate: f64,
+    drive: f64,
+    amount: f64,
+    even: f64,
+    mix: f64,
+    match_level: bool,
+    dry_power: f64,
+    wet_power: f64,
+    match_gain: f64,
+    alpha: f64,
+}
+impl StereoExciter {
+    pub(crate) fn new(rate: u32) -> Self {
+        let rate = f64::from(rate);
+        let filter = || {
+            let mut f = crate::filter::Filter::new(rate, crate::filter::FilterMode::High);
+            let _ = f.set_cutoff(1200_f64.min(rate * 0.45));
+            f
+        };
+        Self {
+            source: std::array::from_fn(|_| filter()),
+            residual: std::array::from_fn(|_| filter()),
+            oversampling: std::array::from_fn(|_| Oversampling::new(rate)),
+            rate,
+            drive: 3.,
+            amount: 0.4,
+            even: 0.25,
+            mix: 1.,
+            match_level: true,
+            dry_power: 0.,
+            wet_power: 0.,
+            match_gain: 1.,
+            alpha: -(-1. / (0.05 * rate)).exp_m1(),
+        }
+    }
+    pub(crate) fn control(&mut self, id: u32, value: f64) -> bool {
+        match id {
+            403 if (80. ..=10000.).contains(&value) => {
+                for filter in self.source.iter_mut().chain(self.residual.iter_mut()) {
+                    let _ = filter.set_cutoff(value.min(self.rate * 0.45));
+                }
+            }
+            404 if (0.1..=8.).contains(&value) => self.drive = value,
+            405 if (0. ..=1.).contains(&value) => self.amount = value,
+            406 if (0. ..=1.).contains(&value) => self.even = value,
+            407 if value == 0. || value == 1. => self.match_level = value == 1.,
+            408 if (0. ..=1.).contains(&value) => self.mix = value,
+            _ => return false,
+        }
+        true
+    }
+    pub(crate) fn sample(&mut self, input: [f64; 2]) -> [f64; 2] {
+        let dry = input.map(|v| v.clamp(-16., 16.));
+        let drive = self.drive;
+        let even = self.even;
+        let normalizer = 1. / drive.tanh();
+        let curve = |x: f64| {
+            let x = x.clamp(-1., 1.);
+            let saturated = (drive * x).tanh() * normalizer;
+            (saturated - x) * (1. - even) + saturated * saturated * even
+        };
+        let wet: [f64; 2] = std::array::from_fn(|i| {
+            let band = self.source[i].sample(dry[i], 0.);
+            let shaped = if let Some(over) = self.oversampling[i].as_mut() {
+                over.sample(band, curve)
+            } else {
+                curve(band)
+            };
+            (dry[i] + self.residual[i].sample(shaped, 0.) * self.amount).clamp(-16., 16.)
+        });
+        let dp = dry.iter().map(|x| x * x).sum::<f64>() * 0.5;
+        let wp = wet.iter().map(|x| x * x).sum::<f64>() * 0.5;
+        self.dry_power += (dp - self.dry_power) * self.alpha;
+        self.wet_power += (wp - self.wet_power) * self.alpha;
+        let target = if self.match_level && self.dry_power > 1e-10 && self.wet_power > 1e-10 {
+            (self.dry_power / self.wet_power).sqrt().clamp(0.5, 2.)
+        } else {
+            1.
+        };
+        self.match_gain += (target - self.match_gain) * self.alpha;
+        let gain = if self.match_level && self.amount > 0. {
+            self.match_gain
+        } else {
+            1.
+        };
+        std::array::from_fn(|i| {
+            (dry[i] * (1. - self.mix) + wet[i] * self.mix * gain).clamp(-16., 16.)
+        })
+    }
+}
+#[cfg(test)]
+mod exciter_tests {
+    use super::*;
+    #[test]
+    fn band_selection_creates_odd_or_even_harmonics_and_preserves_low_band() {
+        let rate = 48000;
+        for even in [0., 1.] {
+            let mut e = StereoExciter::new(rate);
+            for (id, v) in [
+                (403, 800.),
+                (404, 4.),
+                (405, 1.),
+                (406, even),
+                (407, 0.),
+                (408, 1.),
+            ] {
+                assert!(e.control(id, v));
+            }
+            let mut projection = [0.; 2];
+            let harmonic = if even == 0. { 3. } else { 2. };
+            for i in 0..12000 {
+                let phi = std::f64::consts::TAU * 2000. * f64::from(i) / f64::from(rate);
+                let y = e.sample([0.3 * phi.sin(), 0.]);
+                assert_eq!(y[1], 0.);
+                if i >= 6000 {
+                    projection[0] += y[0] * (phi * harmonic).sin();
+                    projection[1] += y[0] * (phi * harmonic).cos();
+                }
+            }
+            assert!(projection[0].hypot(projection[1]) / 3000. > 0.02);
+            let mut low = StereoExciter::new(rate);
+            assert!(low.control(403, 1000.));
+            assert!(low.control(407, 0.));
+            let mut error = 0.;
+            for i in 0..24000 {
+                let x = 0.3 * (std::f64::consts::TAU * 20. * f64::from(i) / f64::from(rate)).sin();
+                let y = low.sample([x, 0.])[0];
+                if i >= 12000 {
+                    error += (x - y).powi(2);
+                }
+            }
+            assert!((error / 12000.).sqrt() < 0.001);
+        }
+    }
+    #[test]
+    fn bounded_level_match_reduces_power_difference_and_dry_mix_is_exact() {
+        let mut a = StereoExciter::new(48000);
+        let mut b = a.clone();
+        assert!(a.control(407, 0.));
+        for e in [&mut a, &mut b] {
+            assert!(e.control(403, 800.));
+            assert!(e.control(405, 1.));
+            assert!(e.control(406, 0.));
+        }
+        let (mut dry, mut unmatched, mut matched) = (0., 0., 0.);
+        for i in 0..36000 {
+            let x = 0.3 * (std::f64::consts::TAU * 2000. * f64::from(i) / 48000.).sin();
+            let l = a.sample([x, -x]);
+            let r = b.sample([x, -x]);
+            if i >= 24000 {
+                dry += x * x;
+                unmatched += l[0] * l[0];
+                matched += r[0] * r[0];
+            }
+            assert!((0.5..=2.).contains(&b.match_gain));
+        }
+        assert!((matched / dry - 1.).abs() < (unmatched / dry - 1.).abs() * 0.15);
+        assert!(b.control(408, 0.));
+        assert_eq!(b.sample([0.2, -0.1]), [0.2, -0.1]);
+        assert!(b.control(408, 1.));
+        assert!(b.control(405, 0.));
+        assert_eq!(b.sample([0.1, -0.3]), [0.1, -0.3]);
+        for (id, v) in [
+            (403, 79.),
+            (404, 0.),
+            (405, 1.1),
+            (406, -0.1),
+            (407, 0.5),
+            (408, 2.),
+            (999, 0.),
+        ] {
+            assert!(!b.control(id, v));
+            assert!(!b.control(id, f64::NAN));
+        }
+        for rate in [8000, 96000, 384000] {
+            let mut e = StereoExciter::new(rate);
+            assert!(e.control(403, 10000.));
+            for _ in 0..1024 {
+                assert!(
+                    e.sample([100., -100.])
+                        .iter()
+                        .all(|x| x.is_finite() && x.abs() <= 16.)
+                );
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

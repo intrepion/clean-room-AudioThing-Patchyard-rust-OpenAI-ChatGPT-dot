@@ -21,6 +21,7 @@ mutants=[
  ("granular.rs","wet * (2.0 / self.density as f64) * mix","wet * mix","granular density normalization"),
  ("reverb.rs","let injection = if self.frozen {","let injection = if !self.frozen {","reverb wet input isolation"),
  ("spring.rs","let y = delayed - g * x;","let y = delayed + g * x;","spring allpass energy"),
+ ("nonlinear.rs","(self.dry_power / self.wet_power).sqrt()","(self.wet_power / self.dry_power).sqrt()","exciter wet level matching"),
  ("modal.rs","let radius = 10_f64.powf(-3. / (rate * self.decay));","let radius = 10_f64.powf(-1. / (rate * self.decay));","modal independent T60"),
  ("delay.rs","let reflected = if self.reed { -damped } else { damped };","let reflected = damped;","waveguide negative reflection"),
  ("delay.rs","self.feedback = 10_f64.powf(-3. / (hz * self.decay));","self.feedback = 10_f64.powf(-1. / (hz * self.decay));","string roundtrip T60 decay"),

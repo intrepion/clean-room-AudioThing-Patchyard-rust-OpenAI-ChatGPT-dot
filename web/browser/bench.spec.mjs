@@ -1288,3 +1288,20 @@ test('modal percussion retains separately authored ratio, decay, and level contr
  await page.getByRole('button',{name:'Import patch'}).click();await expect(page.locator('#file-status')).toContainText('Patch imported');
  await expect(page.getByRole('slider',{name:'Inharmonic modal percussion mode 2 ratio'})).toHaveValue('1.73');await expect(page.locator('#status')).toHaveText('Silent');
 });
+
+test('harmonic exciter level matching and wet mix survive a silent patch roundtrip',async({page})=>{
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Silent');
+ await page.getByRole('searchbox',{name:'Search modules'}).fill('Stereo harmonic exciter');
+ await page.getByRole('button',{name:'Add Stereo harmonic exciter',exact:true}).click();
+ await page.getByRole('slider',{name:'Stereo harmonic exciter even harmonic blend'}).fill('.6');
+ await page.getByRole('slider',{name:'Stereo harmonic exciter wet mix'}).fill('.4');
+ await page.getByRole('checkbox',{name:'Stereo harmonic exciter match wet level'}).uncheck();
+ await page.locator('#patch-file summary').click();
+ const downloaded=page.waitForEvent('download');await page.getByRole('button',{name:'Download patch'}).click();
+ const file=await downloaded,stream=await file.createReadStream();let data='';for await(const c of stream)data+=c.toString();
+ expect(JSON.parse(data).patch.nodes.find(n=>n.code===116).controls).toMatchObject({406:.6,407:0,408:.4});
+ await page.getByRole('checkbox',{name:'Stereo harmonic exciter match wet level'}).check();
+ await page.getByLabel('Choose patch file').setInputFiles({name:'exciter.json',mimeType:'application/json',buffer:Buffer.from(data)});
+ await page.getByRole('button',{name:'Import patch'}).click();await expect(page.locator('#file-status')).toContainText('Patch imported');
+ await expect(page.getByRole('checkbox',{name:'Stereo harmonic exciter match wet level'})).not.toBeChecked();await expect(page.locator('#status')).toHaveText('Silent');
+});
