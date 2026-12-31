@@ -57,6 +57,7 @@ pub enum ModuleKind {
     Equalizer,
     Reverb,
     Granular,
+    Transport,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -283,6 +284,11 @@ impl ModuleKind {
                 name: "Granular history",
                 inputs: 1,
                 outputs: 1,
+            },
+            Self::Transport => Descriptor {
+                name: "Master transport",
+                inputs: 0,
+                outputs: 2,
             },
             Self::StereoOutput => Descriptor {
                 name: "Stereo monitor",

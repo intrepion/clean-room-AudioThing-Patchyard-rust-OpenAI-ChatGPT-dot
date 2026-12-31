@@ -15,6 +15,7 @@ use crate::nonlinear::{Crusher, ShapeMode, Shaper};
 use crate::oscillator::{Oscillator, Waveform};
 use crate::rack::{ModuleKind, NodeId, Rack, RackError};
 use crate::reverb::Reverb;
+use crate::transport::{Transport, TransportPosition};
 use crate::utility::{DcBlock, MathMode};
 use std::collections::BTreeMap;
 
@@ -67,6 +68,7 @@ enum State {
     Equalizer(Eq3),
     Reverb(Box<Reverb>),
     Granular(Box<Granular>),
+    Transport,
 }
 
 #[derive(Debug, Clone)]
@@ -83,7 +85,7 @@ pub struct RenderPlan {
     values: Vec<f64>,
     secondary: Vec<f64>,
     rate: f64,
-    bpm: f64,
+    transport: Transport,
     monitor: f64,
     target: f64,
     meter: Meter,
@@ -180,6 +182,7 @@ impl RenderPlan {
                     ModuleKind::Equalizer => State::Equalizer(Eq3::new(sample_rate)),
                     ModuleKind::Reverb => State::Reverb(Box::new(Reverb::new(sample_rate))),
                     ModuleKind::Granular => State::Granular(Box::new(Granular::new(sample_rate))),
+                    ModuleKind::Transport => State::Transport,
                     ModuleKind::Mixer => State::Mixer(Mixer::default()),
                     ModuleKind::MonoSplit => State::MonoSplit,
                     ModuleKind::MonoMerge => State::MonoMerge,
@@ -215,7 +218,7 @@ impl RenderPlan {
             steps,
             index,
             rate: f64::from(sample_rate),
-            bpm: 120.0,
+            transport: Transport::new(sample_rate),
             monitor: 0.0,
             target: 0.0,
             meter: Meter::default(),
@@ -271,11 +274,16 @@ impl RenderPlan {
     }
 
     pub fn set_tempo(&mut self, bpm: f64) -> bool {
-        if !bpm.is_finite() || !(20.0..=300.0).contains(&bpm) {
-            return false;
-        }
-        self.bpm = bpm;
-        true
+        self.transport.set_tempo(bpm)
+    }
+    pub fn transport_position(&self) -> TransportPosition {
+        self.transport.position()
+    }
+    pub fn play_transport(&mut self, playing: bool) {
+        self.transport.play(playing);
+    }
+    pub fn reset_transport(&mut self) {
+        self.transport.reset();
     }
 
     pub fn sync_lfo(&mut self, id: NodeId, numerator: u8, denominator: u8) -> bool {
@@ -651,6 +659,8 @@ impl RenderPlan {
     /// One frame advances the graph exactly once, with independent left/right buses.
     pub fn sample_stereo(&mut self) -> [f32; 2] {
         let mut output = [0.0; 2];
+        let clock = self.transport.tick();
+        let bpm = self.transport.tempo();
         for (index, step) in self.steps.iter_mut().enumerate() {
             let mut inputs = [0.0; 4];
             for &(port, i, source_port) in &step.sources {
@@ -672,7 +682,11 @@ impl RenderPlan {
                     osc.sample(self.rate, input) * amplitude
                 }
                 State::Constant(value) => *value,
-                State::Lfo(lfo) => lfo.sample(self.rate, self.bpm),
+                State::Lfo(lfo) => lfo.sample(self.rate, bpm),
+                State::Transport => {
+                    self.secondary[index] = f64::from(clock.position.playing);
+                    f64::from(clock.beat_pulse)
+                }
                 State::Adsr(adsr) => adsr.sample(input, self.rate),
                 State::Gate(edge) => {
                     edge.update(input);
@@ -1904,6 +1918,31 @@ mod tests {
         assert_eq!(a, b);
         assert!(a.iter().any(|v| v.abs() > 0.08));
         assert!(a.iter().all(|v| v.abs() <= 0.2));
+    }
+
+    #[test]
+    fn master_transport_outputs_one_tick_per_beat_and_run_gate() {
+        let mut rack = Rack::default();
+        let clock = rack.add(ModuleKind::Transport).unwrap();
+        let mut plan = RenderPlan::compile(&rack, 8000).unwrap();
+        plan.sample();
+        assert_eq!(plan.values[plan.index[&clock]], 0.0);
+        plan.play_transport(true);
+        for i in 0..8001 {
+            plan.sample();
+            let k = plan.index[&clock];
+            assert_eq!(plan.values[k], f64::from(i % 4000 == 0));
+            assert_eq!(plan.secondary[k], 1.0);
+        }
+        plan.play_transport(false);
+        plan.sample();
+        assert_eq!(plan.secondary[plan.index[&clock]], 0.0);
+        let p = plan.transport_position();
+        assert_eq!(p.rendered_frames, 8003);
+        plan.reset_transport();
+        plan.play_transport(true);
+        plan.sample();
+        assert_eq!(plan.values[plan.index[&clock]], 1.0);
     }
 
     #[test]
