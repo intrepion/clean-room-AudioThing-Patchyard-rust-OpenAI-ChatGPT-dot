@@ -1,0 +1,495 @@
+use signalweft_dsp::{
+    plan::RenderPlan,
+    rack::{Cable, ModuleKind, NodeId, Port, Rack},
+};
+use std::collections::BTreeMap;
+pub const W: f32 = 1000.0;
+pub const H: f32 = 650.0;
+const CW: f32 = 168.0;
+const CH: f32 = 106.0;
+const MAX_NATIVE_NODES: usize = 16;
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Point {
+    pub x: f32,
+    pub y: f32,
+}
+impl Point {
+    pub const fn new(x: f32, y: f32) -> Self {
+        Self { x, y }
+    }
+}
+pub struct Editor {
+    pub rack: Rack,
+    pub positions: BTreeMap<NodeId, Point>,
+    pub selected: Option<NodeId>,
+    pub pending: Option<Port>,
+    pub catalog: usize,
+    pub status: String,
+    pub dragging: Option<(NodeId, Point)>,
+}
+impl Default for Editor {
+    fn default() -> Self {
+        let rack = crate::starter_rack();
+        let positions = rack
+            .nodes()
+            .enumerate()
+            .map(|(i, (id, _))| (id, Point::new(260.0 + i as f32 * 185.0, 125.0)))
+            .collect();
+        Self {
+            rack,
+            positions,
+            selected: None,
+            pending: None,
+            catalog: 0,
+            status: "READY - AUDIO OFF".into(),
+            dragging: None,
+        }
+    }
+}
+impl Editor {
+    pub fn choose(&mut self, delta: isize) {
+        self.catalog =
+            (self.catalog as isize + delta).rem_euclid(ModuleKind::ALL.len() as isize) as usize;
+    }
+    pub fn add(&mut self) -> bool {
+        if self.positions.len() >= MAX_NATIVE_NODES {
+            self.status = "NATIVE VIEW FULL (16 MODULES)".into();
+            return false;
+        }
+        let mut candidate = self.rack.clone();
+        let Ok(id) = candidate.add(ModuleKind::ALL[self.catalog]) else {
+            return false;
+        };
+        if RenderPlan::compile(&candidate, 48000).is_err() {
+            self.status = "RESOURCE LIMIT".into();
+            return false;
+        }
+        self.rack = candidate;
+        let point = (0..MAX_NATIVE_NODES)
+            .map(|i| {
+                Point::new(
+                    242.0 + (i % 4) as f32 * 185.0,
+                    115.0 + (i / 4) as f32 * 115.0,
+                )
+            })
+            .find(|p| {
+                self.positions
+                    .values()
+                    .all(|q| (q.x - p.x).abs() >= CW || (q.y - p.y).abs() >= CH)
+            })
+            .unwrap_or(Point::new(242.0, 115.0));
+        self.positions.insert(id, point);
+        self.selected = Some(id);
+        self.status = "MODULE ADDED".into();
+        true
+    }
+    pub fn remove_selected(&mut self) -> bool {
+        let Some(id) = self.selected else {
+            return false;
+        };
+        if self.rack.remove(id).is_err() {
+            return false;
+        }
+        self.positions.remove(&id);
+        self.selected = None;
+        self.pending = None;
+        self.dragging = None;
+        self.status = "MODULE REMOVED".into();
+        true
+    }
+    pub fn cycle(&mut self) {
+        let mut ids = self.positions.keys().copied();
+        self.selected = self
+            .selected
+            .and_then(|s| ids.find(|&id| id > s))
+            .or_else(|| self.positions.keys().next().copied());
+    }
+    pub fn move_selected(&mut self, dx: f32, dy: f32) {
+        if let Some(p) = self.selected.and_then(|id| self.positions.get_mut(&id)) {
+            p.x = (p.x + dx).clamp(232.0, W - CW - 10.0);
+            p.y = (p.y + dy).clamp(100.0, 565.0 - CH);
+        }
+    }
+    pub fn port(&self, id: NodeId, index: u8, output: bool) -> Option<Point> {
+        let p = self.positions.get(&id)?;
+        Some(Point::new(
+            if output { p.x + CW - 8.0 } else { p.x + 8.0 },
+            p.y + 45.0 + f32::from(index) * 15.0,
+        ))
+    }
+    pub fn connect(&mut self, target: Port) -> bool {
+        let Some(source) = self.pending else {
+            return false;
+        };
+        let mut candidate = self.rack.clone();
+        if candidate
+            .connect(Cable {
+                source,
+                destination: target,
+            })
+            .is_err()
+            || RenderPlan::compile(&candidate, 48000).is_err()
+        {
+            self.status = "CONNECTION REJECTED".into();
+            return false;
+        }
+        self.rack = candidate;
+        self.pending = None;
+        self.status = "CABLE CONNECTED".into();
+        true
+    }
+    pub fn connect_key(&mut self) -> bool {
+        let Some(id) = self.selected else {
+            return false;
+        };
+        if self.pending.is_some() {
+            self.connect(Port { node: id, index: 0 })
+        } else if self
+            .rack
+            .kind(id)
+            .is_some_and(|k| k.descriptor().outputs > 0)
+        {
+            self.pending = Some(Port { node: id, index: 0 });
+            self.status = "SELECT DESTINATION THEN C".into();
+            false
+        } else {
+            false
+        }
+    }
+    pub fn disconnect_selected(&mut self) -> bool {
+        let Some(id) = self.selected else {
+            return false;
+        };
+        let cable = self.rack.cables().find(|c| c.destination.node == id);
+        if let Some(cable) = cable
+            && self.rack.disconnect(cable).is_ok()
+        {
+            self.status = "CABLE REMOVED".into();
+            return true;
+        }
+        false
+    }
+    pub fn press(&mut self, p: Point) -> bool {
+        if (23.0..=209.0).contains(&p.x) && (140.0..509.0).contains(&p.y) {
+            let row = ((p.y - 140.0) / 41.0) as usize;
+            let start = self
+                .catalog
+                .saturating_sub(4)
+                .min(ModuleKind::ALL.len().saturating_sub(9));
+            self.catalog = (start + row).min(ModuleKind::ALL.len() - 1);
+            return false;
+        }
+
+        for (&id, &origin) in self.positions.iter().rev() {
+            if p.x < origin.x || p.x > origin.x + CW || p.y < origin.y || p.y > origin.y + CH {
+                continue;
+            }
+            self.selected = Some(id);
+            let descriptor = self.rack.kind(id).unwrap().descriptor();
+            for i in 0..descriptor.outputs {
+                let q = self.port(id, i, true).unwrap();
+                if (p.x - q.x).abs() <= 10.0 && (p.y - q.y).abs() <= 7.0 {
+                    self.pending = Some(Port { node: id, index: i });
+                    self.status = "SELECT INPUT SOCKET".into();
+                    return false;
+                }
+            }
+            for i in 0..descriptor.inputs {
+                let q = self.port(id, i, false).unwrap();
+                if (p.x - q.x).abs() <= 10.0 && (p.y - q.y).abs() <= 7.0 {
+                    return self.connect(Port { node: id, index: i });
+                }
+            }
+            self.dragging = Some((id, Point::new(p.x - origin.x, p.y - origin.y)));
+            return false;
+        }
+        self.selected = None;
+        false
+    }
+    pub fn drag(&mut self, p: Point) -> bool {
+        let Some((id, offset)) = self.dragging else {
+            return false;
+        };
+        if let Some(origin) = self.positions.get_mut(&id) {
+            origin.x = (p.x - offset.x).clamp(232.0, W - CW - 10.0);
+            origin.y = (p.y - offset.y).clamp(100.0, 565.0 - CH);
+            true
+        } else {
+            false
+        }
+    }
+}
+const BG: [f32; 3] = [0.045, 0.065, 0.075];
+const BAR: [f32; 3] = [0.08, 0.13, 0.14];
+const CARD: [f32; 3] = [0.17, 0.24, 0.24];
+const GREEN: [f32; 3] = [0.34, 0.82, 0.64];
+const GOLD: [f32; 3] = [0.85, 0.73, 0.42];
+const TEXT: [f32; 3] = [0.75, 0.85, 0.81];
+pub const MESH_CAPACITY: u64 = 4 * 1024 * 1024;
+pub struct Mesh {
+    pub bytes: Vec<u8>,
+}
+impl Mesh {
+    pub fn new() -> Self {
+        Self {
+            bytes: Vec::with_capacity(256 * 1024),
+        }
+    }
+    fn vertex(&mut self, p: Point, color: [f32; 3]) {
+        for value in [
+            p.x / W * 2.0 - 1.0,
+            1.0 - p.y / H * 2.0,
+            color[0],
+            color[1],
+            color[2],
+        ] {
+            self.bytes.extend_from_slice(&value.to_ne_bytes());
+        }
+    }
+    fn rect(&mut self, x: f32, y: f32, w: f32, h: f32, color: [f32; 3]) {
+        let a = Point::new(x, y);
+        let b = Point::new(x + w, y);
+        let c = Point::new(x + w, y + h);
+        let d = Point::new(x, y + h);
+        for p in [a, b, c, a, c, d] {
+            self.vertex(p, color);
+        }
+    }
+    fn line(&mut self, a: Point, b: Point, color: [f32; 3]) {
+        let dx = b.x - a.x;
+        let dy = b.y - a.y;
+        let length = (dx * dx + dy * dy).sqrt().max(1.0);
+        let ox = -dy / length * 2.0;
+        let oy = dx / length * 2.0;
+        let x = Point::new(a.x + ox, a.y + oy);
+        let y = Point::new(a.x - ox, a.y - oy);
+        let z = Point::new(b.x - ox, b.y - oy);
+        let w = Point::new(b.x + ox, b.y + oy);
+        for p in [x, y, z, x, z, w] {
+            self.vertex(p, color);
+        }
+    }
+    fn text(&mut self, x: f32, y: f32, s: &str, scale: f32, color: [f32; 3]) {
+        for (i, ch) in s.chars().enumerate() {
+            let glyph = glyph(ch.to_ascii_uppercase());
+            for (row, bits) in glyph.into_iter().enumerate() {
+                for col in 0..5 {
+                    if bits & (1 << (4 - col)) != 0 {
+                        self.rect(
+                            x + (i * 6 + col) as f32 * scale,
+                            y + row as f32 * scale,
+                            scale,
+                            scale,
+                            color,
+                        );
+                    }
+                }
+            }
+        }
+    }
+    pub fn build(&mut self, editor: &Editor, audio: bool) {
+        self.bytes.clear();
+        self.rect(0., 0., W, H, BG);
+        self.rect(0., 0., W, 88., BAR);
+        self.rect(12., 100., 208., 465., BAR);
+        self.text(18., 15., "SIGNALWEFT", 3., GREEN);
+        self.text(18., 47., "SPACE AUDIO   M MIDI   ESC CLOSE", 1.5, TEXT);
+        self.text(
+            780.,
+            18.,
+            if audio { "AUDIO ON" } else { "AUDIO OFF" },
+            2.,
+            if audio { GOLD } else { GREEN },
+        );
+        self.text(25., 116., "MODULE CATALOG", 1.5, GREEN);
+        let total = ModuleKind::ALL.len();
+        let start = editor
+            .catalog
+            .saturating_sub(4)
+            .min(total.saturating_sub(9));
+        for i in start..(start + 9).min(total) {
+            let y = 140. + (i - start) as f32 * 41.;
+            self.rect(
+                23.,
+                y,
+                186.,
+                34.,
+                if i == editor.catalog { CARD } else { BG },
+            );
+            self.text(
+                29.,
+                y + 12.,
+                ModuleKind::ALL[i].descriptor().name,
+                1.,
+                if i == editor.catalog { GREEN } else { TEXT },
+            );
+        }
+        self.text(25., 525., "[ ] CATALOG    A ADD", 1.4, TEXT);
+        for (&id, p) in &editor.positions {
+            let kind = editor.rack.kind(id).unwrap();
+            let d = kind.descriptor();
+            if editor.selected == Some(id) {
+                self.rect(p.x - 2., p.y - 2., CW + 4., CH + 4., GREEN);
+            }
+            self.rect(p.x, p.y, CW, CH, CARD);
+            self.rect(p.x, p.y, CW, 28., BAR);
+            self.text(p.x + 5., p.y + 6., d.name, 1., TEXT);
+            self.text(p.x + 5., p.y + 18., &format!("#{}", id.get()), 1., GREEN);
+            for (output, count) in [(false, d.inputs), (true, d.outputs)] {
+                for i in 0..count {
+                    let q = editor.port(id, i, output).unwrap();
+                    let active = editor.pending == Some(Port { node: id, index: i }) && output;
+                    self.rect(
+                        q.x - 5.,
+                        q.y - 5.,
+                        10.,
+                        10.,
+                        if active { GREEN } else { GOLD },
+                    );
+                    self.text(
+                        q.x + if output { -20. } else { 9. },
+                        q.y - 3.,
+                        &(i + 1).to_string(),
+                        1.,
+                        TEXT,
+                    );
+                }
+            }
+        }
+        for cable in editor.rack.cables() {
+            if let (Some(a), Some(b)) = (
+                editor.port(cable.source.node, cable.source.index, true),
+                editor.port(cable.destination.node, cable.destination.index, false),
+            ) {
+                self.line(a, b, GOLD);
+            }
+        }
+        self.rect(0., 574., W, 76., BAR);
+        self.text(15., 588., &editor.status, 1.6, GREEN);
+        self.text(
+            15.,
+            612.,
+            "TAB SELECT   ARROWS MOVE   C CONNECT   BACKSPACE DISCONNECT   DELETE REMOVE",
+            1.4,
+            TEXT,
+        );
+    }
+}
+// Original simple block lettering, with ASCII case normalization.
+fn glyph(c: char) -> [u8; 7] {
+    match c {
+        'A' => [14, 17, 17, 31, 17, 17, 17],
+        'B' => [30, 17, 17, 30, 17, 17, 30],
+        'C' => [14, 17, 16, 16, 16, 17, 14],
+        'D' => [30, 17, 17, 17, 17, 17, 30],
+        'E' => [31, 16, 16, 30, 16, 16, 31],
+        'F' => [31, 16, 16, 30, 16, 16, 16],
+        'G' => [14, 17, 16, 23, 17, 17, 14],
+        'H' => [17, 17, 17, 31, 17, 17, 17],
+        'I' => [31, 4, 4, 4, 4, 4, 31],
+        'J' => [7, 2, 2, 2, 18, 18, 12],
+        'K' => [17, 18, 20, 24, 20, 18, 17],
+        'L' => [16, 16, 16, 16, 16, 16, 31],
+        'M' => [17, 27, 21, 21, 17, 17, 17],
+        'N' => [17, 25, 21, 19, 17, 17, 17],
+        'O' => [14, 17, 17, 17, 17, 17, 14],
+        'P' => [30, 17, 17, 30, 16, 16, 16],
+        'Q' => [14, 17, 17, 17, 21, 18, 13],
+        'R' => [30, 17, 17, 30, 20, 18, 17],
+        'S' => [15, 16, 16, 14, 1, 1, 30],
+        'T' => [31, 4, 4, 4, 4, 4, 4],
+        'U' => [17, 17, 17, 17, 17, 17, 14],
+        'V' => [17, 17, 17, 17, 17, 10, 4],
+        'W' => [17, 17, 17, 21, 21, 21, 10],
+        'X' => [17, 17, 10, 4, 10, 17, 17],
+        'Y' => [17, 17, 10, 4, 4, 4, 4],
+        'Z' => [31, 1, 2, 4, 8, 16, 31],
+        '0' => [14, 17, 19, 21, 25, 17, 14],
+        '1' => [4, 12, 4, 4, 4, 4, 14],
+        '2' => [14, 17, 1, 2, 4, 8, 31],
+        '3' => [30, 1, 1, 14, 1, 1, 30],
+        '4' => [2, 6, 10, 18, 31, 2, 2],
+        '5' => [31, 16, 16, 30, 1, 1, 30],
+        '6' => [14, 16, 16, 30, 17, 17, 14],
+        '7' => [31, 1, 2, 4, 8, 8, 8],
+        '8' => [14, 17, 17, 14, 17, 17, 14],
+        '9' => [14, 17, 17, 15, 1, 1, 14],
+        '-' => [0, 0, 0, 31, 0, 0, 0],
+        '/' => [1, 1, 2, 4, 8, 16, 16],
+        '#' => [10, 31, 10, 10, 31, 10, 0],
+        ':' => [0, 4, 4, 0, 4, 4, 0],
+        '[' => [14, 8, 8, 8, 8, 8, 14],
+        ']' => [14, 2, 2, 2, 2, 2, 14],
+        '(' => [2, 4, 8, 8, 8, 4, 2],
+        ')' => [8, 4, 2, 2, 2, 4, 8],
+        '.' => [0, 0, 0, 0, 0, 4, 4],
+        '+' => [0, 4, 4, 31, 4, 4, 0],
+        _ => [0; 7],
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn native_editor_mutates_real_graph_and_rejects_cycle() {
+        let mut e = Editor::default();
+        assert!(e.add());
+        let added = e.selected.unwrap();
+        e.pending = Some(Port {
+            node: added,
+            index: 0,
+        });
+        let output = e
+            .rack
+            .nodes()
+            .find(|(_, k)| *k == ModuleKind::StereoOutput)
+            .unwrap()
+            .0;
+        assert!(!e.connect(Port {
+            node: added,
+            index: 0
+        }));
+        assert!(e.connect(Port {
+            node: output,
+            index: 0
+        }));
+        assert_eq!(e.rack.cables().count(), 3);
+        let before = e.positions[&added];
+        e.move_selected(7., 14.);
+        assert_ne!(e.positions[&added], before);
+        let mut mesh = Mesh::new();
+        mesh.build(&e, false);
+        assert!(!mesh.bytes.is_empty());
+        assert!(mesh.bytes.len() as u64 <= MESH_CAPACITY);
+        assert!(e.remove_selected());
+        assert_eq!(e.rack.cables().count(), 2);
+    }
+}
+
+#[cfg(test)]
+mod pointer_tests {
+    use super::*;
+    #[test]
+    fn pointer_ports_drag_and_catalog_target_actual_graph() {
+        let mut e = Editor::default();
+        assert!(!e.press(Point::new(30., 145.)));
+        assert_eq!(e.catalog, 0);
+        e.choose(1);
+        assert!(e.add());
+        let id = e.selected.unwrap();
+        let start = e.positions[&id];
+        e.press(Point::new(start.x + 40., start.y + 12.));
+        assert!(e.drag(Point::new(start.x + 75., start.y + 33.)));
+        e.dragging = None;
+        assert_ne!(start, e.positions[&id]);
+        let out = e
+            .rack
+            .nodes()
+            .find(|(_, k)| *k == ModuleKind::StereoOutput)
+            .unwrap()
+            .0;
+        assert!(!e.press(e.port(id, 0, true).unwrap()));
+        assert!(e.press(e.port(out, 0, false).unwrap()));
+        assert_eq!(e.rack.cables().count(), 3);
+    }
+}

@@ -102,7 +102,7 @@ One implementation branch, one PR only after v0.1024. Each numbered item is a te
 - [x] v0.98.0 — native output backend
 - [x] v0.99.0 — native device negotiation and recovery
 - [x] v0.100.0 — native MIDI adapter
-- [ ] v0.101.0 — native patch editor
+- [x] v0.101.0 — native patch editor
 - [ ] v0.102.0 — native meter visualization
 - [ ] v0.103.0 — Linux desktop packaging and tests
 - [ ] v0.104.0 — Windows/macOS candidates and honest hardware verification

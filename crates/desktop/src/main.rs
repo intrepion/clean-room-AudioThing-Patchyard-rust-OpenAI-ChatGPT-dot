@@ -1,6 +1,8 @@
 #![forbid(unsafe_code)]
 mod audio;
+mod editor;
 mod midi;
+use editor::{Editor, MESH_CAPACITY, Mesh, Point};
 use signalweft_dsp::{
     plan::RenderPlan,
     rack::{Cable, ModuleKind, Port, Rack},
@@ -9,7 +11,7 @@ use std::{error::Error, sync::Arc};
 use winit::{
     application::ApplicationHandler,
     dpi::{LogicalSize, PhysicalSize},
-    event::{ElementState, WindowEvent},
+    event::{ElementState, MouseButton, WindowEvent},
     event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy},
     keyboard::{Key, NamedKey},
     window::{Window, WindowId},
@@ -44,7 +46,11 @@ fn pipeline(device: &wgpu::Device, format: wgpu::TextureFormat) -> wgpu::RenderP
         vertex: wgpu::VertexState {
             module: &shader,
             entry_point: Some("vs"),
-            buffers: &[],
+            buffers: &[Some(wgpu::VertexBufferLayout {
+                array_stride: 20,
+                step_mode: wgpu::VertexStepMode::Vertex,
+                attributes: &wgpu::vertex_attr_array![0=>Float32x2,1=>Float32x3],
+            })],
             compilation_options: Default::default(),
         },
         primitive: Default::default(),
@@ -69,7 +75,10 @@ fn draw(
     queue: &wgpu::Queue,
     pipeline: &wgpu::RenderPipeline,
     view: &wgpu::TextureView,
+    buffer: &wgpu::Buffer,
+    mesh: &Mesh,
 ) {
+    queue.write_buffer(buffer, 0, &mesh.bytes);
     let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
         label: Some("Rack frame"),
     });
@@ -91,9 +100,18 @@ fn draw(
             multiview_mask: None,
         });
         pass.set_pipeline(pipeline);
-        pass.draw(0..3, 0..1);
+        pass.set_vertex_buffer(0, buffer.slice(..));
+        pass.draw(0..(mesh.bytes.len() / 20) as u32, 0..1);
     }
     queue.submit([encoder.finish()]);
+}
+fn vertex_buffer(device: &wgpu::Device) -> wgpu::Buffer {
+    device.create_buffer(&wgpu::BufferDescriptor {
+        label: Some("Rack vertices"),
+        size: MESH_CAPACITY,
+        usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
+        mapped_at_creation: false,
+    })
 }
 struct Graphics {
     window: Arc<Window>,
@@ -103,6 +121,8 @@ struct Graphics {
     config: wgpu::SurfaceConfiguration,
     pipeline: wgpu::RenderPipeline,
     size: PhysicalSize<u32>,
+    mesh: Mesh,
+    vertex_buffer: wgpu::Buffer,
 }
 impl Graphics {
     async fn new(window: Arc<Window>, loop_: &ActiveEventLoop) -> Result<Self> {
@@ -126,6 +146,7 @@ impl Graphics {
             .ok_or("no compatible surface format")?;
         surface.configure(&device, &config);
         let pipeline = pipeline(&device, config.format);
+        let vertex_buffer = vertex_buffer(&device);
         Ok(Self {
             window,
             surface,
@@ -134,6 +155,8 @@ impl Graphics {
             config,
             pipeline,
             size,
+            mesh: Mesh::new(),
+            vertex_buffer,
         })
     }
     fn resize(&mut self, size: PhysicalSize<u32>) {
@@ -146,7 +169,7 @@ impl Graphics {
         self.surface.configure(&self.device, &self.config);
         self.window.request_redraw();
     }
-    fn redraw(&mut self) -> Result<()> {
+    fn redraw(&mut self, editor: &Editor, audio: bool) -> Result<()> {
         if self.size.width == 0 || self.size.height == 0 {
             return Ok(());
         }
@@ -164,7 +187,15 @@ impl Graphics {
             _ => return Err("surface lost or invalid; restart the desktop application".into()),
         };
         let view = frame.texture.create_view(&Default::default());
-        draw(&self.device, &self.queue, &self.pipeline, &view);
+        self.mesh.build(editor, audio);
+        draw(
+            &self.device,
+            &self.queue,
+            &self.pipeline,
+            &view,
+            &self.vertex_buffer,
+            &self.mesh,
+        );
         self.queue.present(frame);
         Ok(())
     }
@@ -180,6 +211,8 @@ struct App {
     audio_generation: u64,
     midi: Option<midi::MidiLease>,
     midi_port: Option<usize>,
+    editor: Editor,
+    cursor: Point,
 }
 impl ApplicationHandler<UserEvent> for App {
     fn user_event(&mut self, _loop_: &ActiveEventLoop, event: UserEvent) {
@@ -190,6 +223,7 @@ impl ApplicationHandler<UserEvent> for App {
                 if let Some(g) = self.graphics.as_ref() {
                     g.window
                         .set_title("Signalweft • device lost • Space to retry");
+                    g.window.request_redraw();
                 }
             }
             _ => {}
@@ -245,11 +279,12 @@ impl ApplicationHandler<UserEvent> for App {
                     self.audio = None;
                     self.midi = None;
                     g.window.set_title("Signalweft • Space: audio • M: MIDI");
+                    g.window.request_redraw();
                 } else {
                     self.audio_generation = self.audio_generation.wrapping_add(1);
                     let generation = self.audio_generation;
                     let proxy = self.proxy.clone();
-                    match audio::AudioOutput::start(&starter_rack(), move || {
+                    match audio::AudioOutput::start(&self.editor.rack, move || {
                         let _ = proxy.send_event(UserEvent::AudioFailed(generation));
                     }) {
                         Ok(output) => {
@@ -258,6 +293,7 @@ impl ApplicationHandler<UserEvent> for App {
                                 output.description
                             ));
                             self.audio = Some(output);
+                            g.window.request_redraw();
                         }
                         Err(error) => {
                             g.window
@@ -271,6 +307,7 @@ impl ApplicationHandler<UserEvent> for App {
                 self.audio = None;
                 self.midi = None;
                 g.window.set_title("Signalweft • Space: audio • M: MIDI");
+                g.window.request_redraw();
             }
             WindowEvent::KeyboardInput { event, .. }
                 if event.state == ElementState::Pressed
@@ -287,26 +324,20 @@ impl ApplicationHandler<UserEvent> for App {
                     let generation = self.audio_generation;
                     let proxy = self.proxy.clone();
                     let result = (|| -> Result<_> {
-                        let (lease, reader) = midi::MidiLease::open(self.midi_port)?;
-                        let mut rack = Rack::default();
-                        let target = rack
-                            .add(ModuleKind::PolySynth)
-                            .map_err(|e| format!("{e:?}"))?;
-                        let out = rack
-                            .add(ModuleKind::StereoOutput)
-                            .map_err(|e| format!("{e:?}"))?;
-                        for index in 0..2 {
-                            rack.connect(Cable {
-                                source: Port {
-                                    node: target,
-                                    index: 0,
-                                },
-                                destination: Port { node: out, index },
+                        let rack = &self.editor.rack;
+                        let target = self
+                            .editor
+                            .selected
+                            .filter(|id| rack.kind(*id) == Some(ModuleKind::PolySynth))
+                            .or_else(|| {
+                                rack.nodes()
+                                    .find(|(_, k)| *k == ModuleKind::PolySynth)
+                                    .map(|(id, _)| id)
                             })
-                            .map_err(|e| format!("{e:?}"))?;
-                        }
+                            .ok_or("Add a polyphonic voice bank first")?;
+                        let (lease, reader) = midi::MidiLease::open(self.midi_port)?;
                         let audio = audio::AudioOutput::start_routed(
-                            &rack,
+                            rack,
                             Some((reader, target)),
                             move || {
                                 let _ = proxy.send_event(UserEvent::AudioFailed(generation));
@@ -322,6 +353,7 @@ impl ApplicationHandler<UserEvent> for App {
                             ));
                             self.midi = Some(lease);
                             self.audio = Some(audio);
+                            g.window.request_redraw();
                         }
                         Err(error) => g
                             .window
@@ -329,9 +361,78 @@ impl ApplicationHandler<UserEvent> for App {
                     }
                 }
             }
+            WindowEvent::CursorMoved { position, .. } => {
+                self.cursor = Point::new(
+                    position.x as f32 / g.size.width.max(1) as f32 * editor::W,
+                    position.y as f32 / g.size.height.max(1) as f32 * editor::H,
+                );
+                if self.editor.drag(self.cursor) {
+                    g.window.request_redraw();
+                }
+            }
+            WindowEvent::MouseInput {
+                state,
+                button: MouseButton::Left,
+                ..
+            } => {
+                if state == ElementState::Pressed {
+                    if self.editor.press(self.cursor) {
+                        self.audio_generation = self.audio_generation.wrapping_add(1);
+                        self.audio = None;
+                        self.midi = None;
+                    }
+                } else {
+                    self.editor.dragging = None;
+                }
+                g.window.request_redraw();
+            }
+            WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed => {
+                let changed = match event.logical_key {
+                    Key::Named(NamedKey::Tab) => {
+                        self.editor.cycle();
+                        false
+                    }
+                    Key::Named(NamedKey::ArrowLeft) => {
+                        self.editor.move_selected(-10., 0.);
+                        false
+                    }
+                    Key::Named(NamedKey::ArrowRight) => {
+                        self.editor.move_selected(10., 0.);
+                        false
+                    }
+                    Key::Named(NamedKey::ArrowUp) => {
+                        self.editor.move_selected(0., -10.);
+                        false
+                    }
+                    Key::Named(NamedKey::ArrowDown) => {
+                        self.editor.move_selected(0., 10.);
+                        false
+                    }
+                    Key::Named(NamedKey::Delete) => self.editor.remove_selected(),
+                    Key::Named(NamedKey::Backspace) => self.editor.disconnect_selected(),
+                    Key::Character(ref key) if key.as_str() == "[" => {
+                        self.editor.choose(-1);
+                        false
+                    }
+                    Key::Character(ref key) if key.as_str() == "]" => {
+                        self.editor.choose(1);
+                        false
+                    }
+                    Key::Character(ref key) if key.as_str() == "a" => self.editor.add(),
+                    Key::Character(ref key) if key.as_str() == "c" => self.editor.connect_key(),
+                    _ => false,
+                };
+                if changed {
+                    self.audio_generation = self.audio_generation.wrapping_add(1);
+                    self.audio = None;
+                    self.midi = None;
+                    g.window.set_title("Signalweft • patch changed • audio off");
+                }
+                g.window.request_redraw();
+            }
             WindowEvent::Resized(size) => g.resize(size),
             WindowEvent::RedrawRequested => {
-                if let Err(e) = g.redraw() {
+                if let Err(e) = g.redraw(&self.editor, self.audio.is_some()) {
                     self.error = Some(e.to_string());
                     loop_.exit();
                 }
@@ -346,6 +447,7 @@ impl ApplicationHandler<UserEvent> for App {
             if let Some(g) = self.graphics.as_ref() {
                 g.window
                     .set_title("Signalweft • audio stopped after device error");
+                g.window.request_redraw();
             }
         }
         loop_.set_control_flow(if self.midi.is_some() {
@@ -357,15 +459,7 @@ impl ApplicationHandler<UserEvent> for App {
         });
     }
 }
-async fn verify_render() -> Result<()> {
-    let instance =
-        wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle_from_env());
-    let adapter = instance
-        .request_adapter(&wgpu::RequestAdapterOptions::default())
-        .await?;
-    let (device, queue) = adapter
-        .request_device(&wgpu::DeviceDescriptor::default())
-        .await?;
+fn render_probe(device: &wgpu::Device, queue: &wgpu::Queue, editor: &Editor) -> Result<Vec<u8>> {
     let format = wgpu::TextureFormat::Rgba8Unorm;
     let texture = device.create_texture(&wgpu::TextureDescriptor {
         label: Some("Headless rack"),
@@ -382,12 +476,17 @@ async fn verify_render() -> Result<()> {
         view_formats: &[],
         texture_binding_view_dimension: None,
     });
+    let mut mesh = Mesh::new();
+    mesh.build(editor, false);
     draw(
-        &device,
-        &queue,
-        &pipeline(&device, format),
+        device,
+        queue,
+        &pipeline(device, format),
         &texture.create_view(&Default::default()),
+        &vertex_buffer(device),
+        &mesh,
     );
+
     let buffer = device.create_buffer(&wgpu::BufferDescriptor {
         label: Some("Headless readback"),
         size: 256 * 160 * 4,
@@ -420,6 +519,24 @@ async fn verify_render() -> Result<()> {
     device.poll(wgpu::PollType::wait_indefinitely())?;
     rx.recv()??;
     let map = slice.get_mapped_range()?;
+    Ok(map.to_vec())
+}
+async fn verify_render() -> Result<()> {
+    let instance =
+        wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle_from_env());
+    let adapter = instance
+        .request_adapter(&wgpu::RequestAdapterOptions::default())
+        .await?;
+    let (device, queue) = adapter
+        .request_device(&wgpu::DeviceDescriptor::default())
+        .await?;
+    let mut editor = Editor::default();
+    let map = render_probe(&device, &queue, &editor)?;
+    editor.add();
+    let edited = render_probe(&device, &queue, &editor)?;
+    if map == edited {
+        return Err("edited GPU image did not change".into());
+    }
     let distinct = map
         .as_chunks::<4>()
         .0
@@ -437,8 +554,8 @@ async fn verify_render() -> Result<()> {
     if distinct < 6
         || !map.as_chunks::<4>().0.iter().all(|p| p[3] == 255)
         || !matches(128, 8, [20, 33, 36])
-        || !matches(100, 79, [43, 61, 61])
-        || !matches(140, 96, [217, 186, 107])
+        || !matches(85, 48, [43, 61, 61])
+        || !matches(240, 120, [11, 17, 19])
     {
         return Err("rack readback did not contain expected opaque colors".into());
     }
@@ -480,6 +597,8 @@ fn main() -> Result<()> {
         audio_generation: 0,
         midi: None,
         midi_port,
+        editor: Editor::default(),
+        cursor: Point::new(0., 0.),
     };
     loop_.run_app(&mut app)?;
     if let Some(error) = app.error {
