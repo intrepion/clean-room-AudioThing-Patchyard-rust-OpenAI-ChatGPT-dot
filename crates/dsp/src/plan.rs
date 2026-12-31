@@ -30,7 +30,7 @@ use crate::probe::{Impulse, Sweep};
 use crate::rack::{Cable, ModuleKind, NodeId, Rack, RackError};
 use crate::ramp::Ramp;
 use crate::reverb::Reverb;
-use crate::sample::{MAX_SAMPLE_FRAMES, Player, SampleBuffer};
+use crate::sample::{GraphRecorder, MAX_SAMPLE_FRAMES, Player, SampleBuffer};
 use crate::sequencer::{ArpMode, Arpeggiator, Sequence, StepOrder, euclidean_mask};
 use crate::spring::Spring;
 use crate::transport::{Division, Transport, TransportPosition};
@@ -89,6 +89,7 @@ enum State {
     StereoWidth(Ramp),
     StereoMatrix(StereoMatrix),
     StereoBalance(StereoBalance),
+    GraphRecorder(GraphRecorder),
     SamplePlayer(Player),
     Mixer(Mixer),
     MonoSplit,
@@ -211,6 +212,11 @@ impl RenderPlan {
             .filter(|(_, k)| *k == ModuleKind::MultibandLimiter)
             .count()
             * MultibandLimiter::storage_bytes(sample_rate);
+        let recorder_bytes = rack
+            .nodes()
+            .filter(|(_, k)| *k == ModuleKind::GraphRecorder)
+            .count()
+            * GraphRecorder::storage_bytes(sample_rate);
         if delay_bytes
             + limiter_bytes
             + reverb_bytes
@@ -219,6 +225,7 @@ impl RenderPlan {
             + frequency_shift_bytes
             + spring_bytes
             + multiband_limiter_bytes
+            + recorder_bytes
             > 32 * 1024 * 1024
         {
             return Err(RackError::ResourceLimit);
@@ -329,6 +336,9 @@ impl RenderPlan {
                     ModuleKind::Output => State::Output,
                     ModuleKind::StereoOutput => State::StereoOutput,
                     ModuleKind::StereoInput => State::StereoInput,
+                    ModuleKind::GraphRecorder => {
+                        State::GraphRecorder(GraphRecorder::new(sample_rate))
+                    }
                     ModuleKind::StereoBalance => {
                         State::StereoBalance(StereoBalance::new(sample_rate))
                     }
@@ -491,6 +501,52 @@ impl RenderPlan {
         };
         constant.set_now(value);
         true
+    }
+
+    // Capture is a host action, never a serializable patch parameter or macro.
+    pub fn arm_graph_recorder(&mut self, id: NodeId, frames: usize) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        let State::GraphRecorder(r) = &mut self.steps[i].state else {
+            return false;
+        };
+        r.arm(frames)
+    }
+    pub fn stop_graph_recorder(&mut self, id: NodeId) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        let State::GraphRecorder(r) = &mut self.steps[i].state else {
+            return false;
+        };
+        r.stop()
+    }
+    pub fn clear_graph_recorder(&mut self, id: NodeId) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        let State::GraphRecorder(r) = &mut self.steps[i].state else {
+            return false;
+        };
+        r.clear();
+        true
+    }
+    pub fn recorded_frames(&self, id: NodeId) -> usize {
+        let Some(&i) = self.index.get(&id) else {
+            return 0;
+        };
+        let State::GraphRecorder(r) = &self.steps[i].state else {
+            return 0;
+        };
+        r.count()
+    }
+    pub fn recorded_frame(&self, id: NodeId, frame: usize) -> Option<[f32; 2]> {
+        let &i = self.index.get(&id)?;
+        let State::GraphRecorder(r) = &self.steps[i].state else {
+            return None;
+        };
+        r.frame(frame)
     }
 
     /// Install a caller-selected buffer while rendering is stopped. The shared
@@ -1951,6 +2007,11 @@ impl RenderPlan {
                 }
                 State::SamplePlayer(player) => {
                     let [l, r] = player.sample(input, !step.sources.is_empty(), self.rate as u32);
+                    self.secondary[index] = r;
+                    l
+                }
+                State::GraphRecorder(recorder) => {
+                    let [l, r] = recorder.sample([input, inputs[1]]);
                     self.secondary[index] = r;
                     l
                 }

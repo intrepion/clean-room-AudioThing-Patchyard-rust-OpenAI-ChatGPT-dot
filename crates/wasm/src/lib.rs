@@ -228,6 +228,75 @@ pub extern "C" fn patch_sample_commit(id: u32) -> u32 {
         )
     })
 }
+/// Explicit host actions, not patch controls. Reading partial capture is forbidden.
+#[unsafe(no_mangle)]
+pub extern "C" fn patch_recorder_arm(id: u32, frames: usize) -> u32 {
+    let Some(id) = NodeId::from_raw(id) else {
+        return 0;
+    };
+    PATCH.with(|p| {
+        u32::from(
+            p.borrow_mut()
+                .plan
+                .as_mut()
+                .is_some_and(|v| v.arm_graph_recorder(id, frames)),
+        )
+    })
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn patch_recorder_stop(id: u32) -> u32 {
+    let Some(id) = NodeId::from_raw(id) else {
+        return 0;
+    };
+    PATCH.with(|p| {
+        u32::from(
+            p.borrow_mut()
+                .plan
+                .as_mut()
+                .is_some_and(|v| v.stop_graph_recorder(id)),
+        )
+    })
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn patch_recorder_clear(id: u32) -> u32 {
+    let Some(id) = NodeId::from_raw(id) else {
+        return 0;
+    };
+    PATCH.with(|p| {
+        u32::from(
+            p.borrow_mut()
+                .plan
+                .as_mut()
+                .is_some_and(|v| v.clear_graph_recorder(id)),
+        )
+    })
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn patch_recorder_frames(id: u32) -> usize {
+    let Some(id) = NodeId::from_raw(id) else {
+        return 0;
+    };
+    PATCH.with(|p| {
+        p.borrow()
+            .plan
+            .as_ref()
+            .map_or(0, |v| v.recorded_frames(id))
+    })
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn patch_recorder_sample(id: u32, frame: usize, channel: usize) -> f32 {
+    let Some(id) = NodeId::from_raw(id) else {
+        return f32::NAN;
+    };
+    PATCH.with(|p| {
+        p.borrow()
+            .plan
+            .as_ref()
+            .and_then(|v| v.recorded_frame(id, frame))
+            .and_then(|v| v.get(channel).copied())
+            .unwrap_or(f32::NAN)
+    })
+}
 #[unsafe(no_mangle)]
 pub extern "C" fn patch_frequency(id: u32, hz: f64) -> u32 {
     let Some(id) = NodeId::from_raw(id) else {

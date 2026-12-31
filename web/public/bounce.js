@@ -42,3 +42,42 @@ export async function renderWav(module,patch,{seconds=1,rate=48000,gain=.1,signa
  if(signal?.aborted)throw Error('Render cancelled');
  return data;
 }
+
+// Explicit offline graph buffer capture; the caller decides whether to attach
+// the returned PCM to a session sampler. Never reads device input or persists it.
+export async function captureGraphWav(module,patch,{recorderId,seconds=1,signal,sampleAsset,onProgress=()=>{}}={}){
+ const rate=48000;
+ if(!Number.isFinite(seconds)||seconds<.01||seconds>5)throw Error('Buffer capture must be between 0.01 and 5 seconds.');
+ if(signal?.aborted)throw Error('Capture cancelled');
+ const dsp=new WebAssembly.Instance(module).exports,modules=catalog(dsp);
+ if(patch.nodes.some(n=>modules[n.code]?.name==='Stereo audio input'))throw Error('Remove device input modules before graph capture.');
+ if(!patch.nodes.some(n=>n.id===recorderId&&modules[n.code]?.name==='Graph buffer recorder'))throw Error('Choose a graph buffer recorder.');
+ const ids=compilePatch(dsp,patch,rate),id=ids.get(recorderId),frames=Math.round(seconds*rate);
+ const events=compileAutomation(patch,modules,rate);
+ attachSample(dsp,ids,sampleAsset);
+ if(!dsp.patch_recorder_arm(id,frames))throw Error('Graph buffer capture exceeds its limits.');
+ let next=0;
+ try{
+  for(let start=0;start<frames;start+=4096){
+   if(signal?.aborted)throw Error('Capture cancelled');
+   const end=Math.min(frames,start+4096);
+   for(let i=start;i<end;i++){
+    while(next<events.length&&events[next].frame===i){
+     for(const c of events[next++].controls)dsp.patch_control_live(ids.get(c.id),c.parameter,c.value);
+    }
+    dsp.patch_left();
+   }
+   onProgress(end/frames);
+   if(end<frames)await new Promise(resolve=>setTimeout(resolve,0));
+  }
+  if(signal?.aborted)throw Error('Capture cancelled');
+  if(dsp.patch_recorder_frames(id)!==frames)throw Error('Graph capture did not complete.');
+  const data=wavHeader(frames,rate),view=new DataView(data.buffer);
+  for(let i=0;i<frames;i++)for(let c=0;c<2;c++){
+   const v=dsp.patch_recorder_sample(id,i,c);
+   if(!Number.isFinite(v))throw Error('Invalid captured frame');
+   view.setInt16(44+i*4+c*2,pcm16(v),true);
+  }
+  return data;
+ }finally{dsp.patch_recorder_clear(id);}
+}

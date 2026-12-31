@@ -121,6 +121,103 @@ impl SampleBuffer {
     }
 }
 
+/// Graph-only, explicitly armed in-memory capture. No device, file, or network
+/// access; storage is allocated at compilation, not during a render.
+#[derive(Debug, Clone)]
+pub(crate) struct GraphRecorder {
+    frames: Box<[[f32; 2]]>,
+    count: usize,
+    limit: usize,
+    active: bool,
+}
+impl GraphRecorder {
+    fn capacity(rate: u32) -> usize {
+        (rate as usize * 5).min(MAX_SAMPLE_FRAMES)
+    }
+    pub(crate) fn storage_bytes(rate: u32) -> usize {
+        Self::capacity(rate) * std::mem::size_of::<[f32; 2]>()
+    }
+    pub(crate) fn new(rate: u32) -> Self {
+        Self {
+            frames: vec![[0.; 2]; Self::capacity(rate)].into_boxed_slice(),
+            count: 0,
+            limit: 0,
+            active: false,
+        }
+    }
+    pub(crate) fn arm(&mut self, frames: usize) -> bool {
+        if self.active || !(1..=self.frames.len()).contains(&frames) {
+            return false;
+        }
+        self.clear();
+        self.limit = frames;
+        self.active = true;
+        true
+    }
+    pub(crate) fn stop(&mut self) -> bool {
+        let active = self.active;
+        self.active = false;
+        active
+    }
+    pub(crate) fn clear(&mut self) {
+        self.active = false;
+        self.frames[..self.count].fill([0.; 2]);
+        self.count = 0;
+        self.limit = 0;
+    }
+    pub(crate) fn count(&self) -> usize {
+        if self.active { 0 } else { self.count }
+    }
+    pub(crate) fn frame(&self, i: usize) -> Option<[f32; 2]> {
+        (i < self.count()).then(|| self.frames[i])
+    }
+    pub(crate) fn sample(&mut self, x: [f64; 2]) -> [f64; 2] {
+        if self.active {
+            self.frames[self.count] = x.map(|v| v.clamp(-16., 16.) as f32);
+            self.count += 1;
+            if self.count == self.limit {
+                self.active = false;
+            }
+        }
+        x
+    }
+}
+#[cfg(test)]
+mod recorder_tests {
+    use super::*;
+    #[test]
+    fn explicit_arm_cap_stop_clear_and_clone_without_allocation() {
+        let mut r = GraphRecorder::new(8000);
+        assert_eq!(r.frames.len(), 40000);
+        assert_eq!(r.sample([0.5, -0.5]), [0.5, -0.5]);
+        assert_eq!(r.count(), 0);
+        assert!(!r.arm(40001));
+        assert!(!r.arm(0));
+        assert!(r.arm(3));
+        assert!(!r.arm(2));
+        assert_eq!(r.frame(0), None);
+        let mut clone = r.clone();
+        assert_eq!(clone.frames.len(), 40000);
+        for i in 0..3 {
+            let x = [f64::from(i) * 0.25, -0.5];
+            assert_eq!(r.sample(x), clone.sample(x));
+        }
+        assert_eq!(r.count(), 3);
+        assert_eq!(r.frame(1), Some([0.25, -0.5]));
+        r.sample([1., 1.]);
+        assert_eq!(r.frame(2), Some([0.5, -0.5]));
+        assert_eq!(r.frame(3), None);
+        assert!(!r.stop());
+        assert!(r.arm(10));
+        r.sample([0.125, 0.25]);
+        assert!(r.stop());
+        assert_eq!(r.count(), 1);
+        r.clear();
+        assert_eq!(r.frame(0), None);
+        assert_eq!(r.frames[0], [0.; 2]);
+        assert_eq!(GraphRecorder::new(384000).frames.len(), MAX_SAMPLE_FRAMES);
+    }
+}
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Player {
     buffer: Option<SampleBuffer>,

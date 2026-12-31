@@ -677,3 +677,32 @@ fn convolution_plan_budget_rejects_third_large_attachment_and_recovers_after_rep
     let wet = plan.sample_stereo_input([0.5, 0.0])[0];
     assert!((wet - 0.025).abs() < 1e-7);
 }
+
+#[test]
+fn explicit_graph_capture_is_inactive_until_armed_and_budgeted() {
+    let mut rack = Rack::default();
+    let source = rack.add(ModuleKind::Constant).unwrap();
+    let recorder = rack.add(ModuleKind::GraphRecorder).unwrap();
+    rack.connect(edge(source, 0, recorder, 0)).unwrap();
+    let mut plan = RenderPlan::compile(&rack, 8000).unwrap();
+    assert!(plan.set_constant(source, 0.25));
+    plan.sample_stereo();
+    assert_eq!(plan.recorded_frames(recorder), 0);
+    assert!(!plan.arm_graph_recorder(source, 3));
+    assert!(!plan.arm_graph_recorder(recorder, 40001));
+    assert!(plan.arm_graph_recorder(recorder, 3));
+    plan.sample_stereo();
+    assert_eq!(plan.recorded_frame(recorder, 0), None);
+    plan.sample_stereo();
+    plan.sample_stereo();
+    assert_eq!(plan.recorded_frames(recorder), 3);
+    assert_eq!(plan.recorded_frame(recorder, 2), Some([0.25, 0.]));
+    assert!(!plan.stop_graph_recorder(recorder));
+    assert!(plan.clear_graph_recorder(recorder));
+    assert_eq!(plan.recorded_frame(recorder, 0), None);
+    let mut many = Rack::default();
+    for _ in 0..17 {
+        many.add(ModuleKind::GraphRecorder).unwrap();
+    }
+    assert!(RenderPlan::compile(&many, 384000).is_err());
+}

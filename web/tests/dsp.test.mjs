@@ -1235,3 +1235,27 @@ test('spring reverb codes and linked stereo compressor external detector have ex
  assert.ok(Math.abs(dsp.patch_input_frame(.125,-.25)-.00625)<1e-7);
  assert.ok(Math.abs(dsp.patch_right()+.0125)<1e-7);
 });
+
+test('explicit graph recorder capture is bounded, offline, cancellable, and rejects device inputs',async()=>{
+ const module=await WebAssembly.compile(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url)));
+ const dsp=new WebAssembly.Instance(module).exports,code=name=>catalog(dsp).find(m=>m.name===name).code;
+ const model={nodes:[{id:1,code:code('Constant control'),controls:{4:.25}},{id:2,code:code('Graph buffer recorder')}],cables:[{from:1,out:0,to:2,in:0},{from:1,out:0,to:2,in:1,gain:-1}]};
+ const ids=compilePatch(dsp,model,48000),id=ids.get(2);
+ assert.equal(code('Graph buffer recorder'),101);
+ dsp.patch_left();assert.equal(dsp.patch_recorder_frames(id),0);
+ assert.equal(dsp.patch_recorder_arm(id,240001),0);
+ assert.equal(dsp.patch_recorder_arm(id,2),1);
+ dsp.patch_left();assert.ok(Number.isNaN(dsp.patch_recorder_sample(id,0,0)));
+ dsp.patch_left();assert.equal(dsp.patch_recorder_frames(id),2);
+ assert.equal(dsp.patch_recorder_sample(id,1,0),.25);
+ assert.equal(dsp.patch_recorder_sample(id,1,1),-.25);
+ assert.equal(dsp.patch_recorder_clear(id),1);assert.equal(dsp.patch_recorder_frames(id),0);
+ const {captureGraphWav}=await import('../public/bounce.js');
+ const bytes=await captureGraphWav(module,model,{recorderId:2,seconds:.01});
+ assert.equal(bytes.length,44+480*4);
+ const view=new DataView(bytes.buffer);assert.equal(view.getInt16(44,true),8192);assert.equal(view.getInt16(46,true),-8192);
+ await assert.rejects(captureGraphWav(module,model,{recorderId:2,seconds:5.01}),/between/);
+ await assert.rejects(captureGraphWav(module,{...model,nodes:[...model.nodes,{id:3,code:code('Stereo audio input')}]},{recorderId:2,seconds:.01}),/device input/);
+ const controller=new AbortController();
+ await assert.rejects(captureGraphWav(module,model,{recorderId:2,seconds:.2,signal:controller.signal,onProgress:()=>controller.abort()}),/cancelled/);
+});
