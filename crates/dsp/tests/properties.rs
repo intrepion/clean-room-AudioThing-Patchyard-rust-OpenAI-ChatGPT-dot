@@ -25,7 +25,7 @@ fn next(seed: &mut u64) -> u64 {
 fn every_module_is_finite_bounded_and_partition_independent() {
     for &kind in ModuleKind::ALL {
         // Output modules have no output ports; connect a source directly to them.
-        for rate in [8000, 48000, 384000] {
+        for rate in [8000, 44100, 48000, 96000, 384000] {
             let mut rack = Rack::default();
             let source = rack.add(ModuleKind::StereoInput).unwrap();
             let node = rack.add(kind).unwrap();
@@ -51,23 +51,74 @@ fn every_module_is_finite_bounded_and_partition_independent() {
             }
             assert_eq!(whole, split, "{kind:?} {rate}");
             let mut random = 5;
-            for i in 0..128 {
-                let sample = (next(&mut random) >> 40) as f32 / (1 << 23) as f32 - 1.0;
-                let inputs = if i % 17 == 0 {
-                    [f32::NAN, f32::INFINITY]
-                } else {
-                    [sample, -sample]
-                };
-                let x = a.sample_stereo_input(inputs);
-                let y = b.sample_stereo_input(inputs);
-                assert_eq!(x, y, "{kind:?} {rate}");
-                assert!(
-                    x.iter().all(|v| v.is_finite() && v.abs() <= 0.17),
-                    "{kind:?} {rate}"
-                );
+            let input: Vec<_> = (0..513)
+                .map(|i| {
+                    let sample = (next(&mut random) >> 40) as f32 / (1 << 23) as f32 - 1.;
+                    if i % 17 == 0 {
+                        [f32::NAN, f32::INFINITY]
+                    } else if i % 29 == 0 {
+                        [2., -3.]
+                    } else {
+                        [sample, if i % 64 < 32 { 0.75 } else { -0.5 }]
+                    }
+                })
+                .collect();
+            let mut reference = vec![[0.; 2]; input.len()];
+            let mut partitioned = reference.clone();
+            assert!(a.render_stereo_input(&input, &mut reference));
+            let mut pos = 0;
+            for count in [1, 7, 128, 3, 256, 19, 99] {
+                let end = (pos + count).min(input.len());
+                if end > pos {
+                    assert!(b.render_stereo_input(&input[pos..end], &mut partitioned[pos..end]));
+                    pos = end;
+                }
             }
+            assert_eq!(pos, input.len());
+            assert_eq!(reference, partitioned, "input block {kind:?} {rate}");
+            assert!(
+                reference
+                    .iter()
+                    .flatten()
+                    .all(|v| v.is_finite() && v.abs() <= 0.17),
+                "{kind:?} {rate}"
+            );
+            assert_eq!(a.take_meter(), b.take_meter(), "{kind:?} {rate}");
+            assert_eq!(
+                a.transport_position(),
+                b.transport_position(),
+                "{kind:?} {rate}"
+            );
+            assert_eq!(a.processor_reading().frames, b.processor_reading().frames);
+            assert_eq!(a.processor_reading().frames, 770);
         }
     }
+}
+#[test]
+fn input_block_matches_single_frames_and_rejects_invalid_lengths_atomically() {
+    let mut rack = Rack::default();
+    let input = rack.add(ModuleKind::StereoInput).unwrap();
+    let out = rack.add(ModuleKind::StereoOutput).unwrap();
+    for channel in 0..2 {
+        rack.connect(edge(input, channel, out, channel)).unwrap();
+    }
+    let mut block = RenderPlan::compile(&rack, 48000).unwrap();
+    let mut reference = block.clone();
+    assert!(block.set_monitor(0.17) && reference.set_monitor(0.17));
+    let samples = [[0.8, -0.5]; 257];
+    let mut rendered = [[99.; 2]; 257];
+    let before = block.transport_position();
+    assert!(!block.render_stereo_input(&samples[..256], &mut rendered));
+    assert_eq!(rendered, [[0.; 2]; 257]);
+    assert_eq!(block.transport_position(), before);
+    assert!(!block.render_stereo_input(&[], &mut []));
+    assert!(block.render_stereo_input(&samples, &mut rendered));
+    for (i, sample) in samples.iter().enumerate() {
+        assert_eq!(rendered[i], reference.sample_stereo_input(*sample));
+    }
+    assert!(rendered[256][0] > 0.02 && rendered[256][1] < -0.01);
+    assert_eq!(block.take_meter(), reference.take_meter());
+    assert_eq!(block.processor_reading().frames, 257);
 }
 #[test]
 fn generated_cable_batches_match_serial_graphs_and_never_partially_commit() {

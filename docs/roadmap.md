@@ -257,7 +257,7 @@ The first 128 milestones remain an internal checkpoint. Use documented capabilit
 - [x] v0.248.0 — offline multi-client sync and privacy boundary regression
 - [x] v0.249.0 — compiled graph memory/allocation regression at wide fan-out
 - [x] v0.250.0 — large patch performance on at least two sample rates
-- [ ] v0.251.0 — numerical DSP regression and sample-block partition invariance for all modules
+- [x] v0.251.0 — numerical DSP regression and sample-block partition invariance for all modules
 - [ ] v0.252.0 — deterministic corruption/property tests for patch and preset import
 - [ ] v0.253.0 — mutation and coverage gate refinement per component
 - [ ] v0.254.0 — browser offline update and migration of real saved patches

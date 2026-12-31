@@ -2514,6 +2514,24 @@ impl RenderPlan {
         }
         self.processor.record(frames, self.rate as u32, elapsed_ns)
     }
+    /// Render a caller-owned stereo input block with sample-clock semantics.
+    /// An invalid block silences its entire destination before touching the plan.
+    pub fn render_stereo_input(&mut self, input: &[[f32; 2]], output: &mut [[f32; 2]]) -> bool {
+        let Ok(frames) = u32::try_from(input.len()) else {
+            output.fill([0.; 2]);
+            return false;
+        };
+        if frames == 0 || input.len() != output.len() {
+            output.fill([0.; 2]);
+            return false;
+        }
+        for (frame, destination) in input.iter().zip(output) {
+            *destination = self.sample_stereo_input(*frame);
+        }
+        self.observe_processor_block(frames, None);
+        true
+    }
+
     pub fn render_stereo(&mut self, output: &mut [[f32; 2]]) {
         output
             .iter_mut()

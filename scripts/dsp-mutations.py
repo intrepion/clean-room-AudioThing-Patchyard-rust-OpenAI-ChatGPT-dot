@@ -44,6 +44,7 @@ mutants=[
  ("waveform.rs","(max_period - min_period) <= period * 0.1","(max_period - min_period) >= period * 0.1","waveform cycle stability"),
  ("calibration.rs","self.hz.min(rate * 0.45)","self.hz","calibration Nyquist clamp"),
  ("waveform.rs","covariance += l * r;","covariance += l * l;","stereo correlation polarity"),
+ ("plan.rs","*destination = self.sample_stereo_input(*frame);","*destination = self.sample_stereo();","external input block traversal"),
  ("spectrum.rs","* multiplier / self.coherent_sum","* multiplier / FFT_SIZE as f64","coherent spectral gain"),
 ]
 with tempfile.TemporaryDirectory(prefix="signalweft-dsp-mutations-") as tmp:
