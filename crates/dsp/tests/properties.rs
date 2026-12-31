@@ -284,6 +284,64 @@ fn recent_module_control_dispatch_validates_native_plan_targets_and_live_policy(
     type Control = (u32, f64, bool);
     let cases: &[(ModuleKind, Setter, &[Control])] = &[
         (
+            MultiTap,
+            RenderPlan::set_multi_tap_control,
+            &[
+                (120, 25.0, true),
+                (121, 0.5, true),
+                (122, 50.0, true),
+                (123, -0.2, true),
+                (124, 75.0, true),
+                (125, 0.3, true),
+                (126, 100.0, true),
+                (127, 0.4, true),
+                (128, 0.8, true),
+                (129, 145.0, true),
+                (130, 1.0, false),
+                (131, 2.0, false),
+                (132, 4.0, false),
+                (133, 5.0, false),
+                (134, 6.0, false),
+            ],
+        ),
+        (
+            ReverseEcho,
+            RenderPlan::set_reverse_control,
+            &[
+                (135, 200.0, false),
+                (136, 3.0, false),
+                (137, 0.3, true),
+                (138, 0.7, true),
+            ],
+        ),
+        (
+            WowFlutter,
+            RenderPlan::set_wow_control,
+            &[
+                (139, 8.0, true),
+                (140, 0.7, true),
+                (141, 1.0, true),
+                (142, 7.0, true),
+                (143, 0.3, true),
+                (144, 0.8, true),
+            ],
+        ),
+        (
+            SpectralFreeze,
+            RenderPlan::set_freeze_control,
+            &[(145, 80.0, true), (146, 0.8, true)],
+        ),
+        (
+            PitchShift,
+            RenderPlan::set_pitch_shift_control,
+            &[(147, 7.0, true), (148, 45.0, false), (149, 0.6, true)],
+        ),
+        (
+            FrequencyShift,
+            RenderPlan::set_frequency_shift_control,
+            &[(150, -500.0, true), (151, 0.8, true)],
+        ),
+        (
             TransientDetector,
             RenderPlan::set_detector_control,
             &[(59, 0.2, true), (60, 80., true), (61, 4., true)],
