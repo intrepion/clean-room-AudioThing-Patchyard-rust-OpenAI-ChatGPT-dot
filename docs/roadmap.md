@@ -450,7 +450,7 @@ The first 128 milestones remain an internal checkpoint. Use documented capabilit
 - [x] v0.435.0 — explicit local Scala text preview via shared Rust parser, strict bounded input and normalized intervals, no external catalog
 - [x] v0.436.0 — portable validated per-node authored tuning specification with backward-compatible old patch imports and shared native/WASM application
 - [x] v0.437.0 — explicit tuning reference note/Hz and out-of-range policy, exact ratio-to-CV mapping; preserve A4 default
-- [ ] v0.438.0 — optional original compact keyboard mapping format or permitted standard local .kbm subset after official specification review, sparse unmapped degree policy
+- [x] v0.438.0 — optional original compact keyboard mapping format or permitted standard local .kbm subset after official specification review, sparse unmapped degree policy
 - [ ] v0.439.0 — tuning mapping preview (numerical note/degree/ratio table, keyboard selection, no auto audio), held-pitch retune parity
 - [ ] v0.440.0 — explicit local scale specification export and exact re-import, no private patch/device data, not authored music
 - [ ] v0.441.0 — bounded Standard MIDI File import parser for caller-provided bytes; type 0 and type 1 scope, VLQ/channel/running-status strictness, no playback or external data

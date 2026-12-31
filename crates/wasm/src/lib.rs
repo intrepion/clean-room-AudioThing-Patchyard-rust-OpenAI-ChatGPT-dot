@@ -1582,3 +1582,19 @@ pub extern "C" fn tuning_preview_apply(id: u32) -> u32 {
         )
     })
 }
+
+#[unsafe(no_mangle)]
+pub extern "C" fn tuning_key_map_apply(id: u32) -> u32 {
+    let bytes = SCALE_PREVIEW.with(|s| std::mem::take(&mut s.borrow_mut().0));
+    let (Some(id), Ok(text)) = (NodeId::from_raw(id), std::str::from_utf8(&bytes)) else {
+        return 0;
+    };
+    PATCH.with(|p| {
+        u32::from(
+            p.borrow_mut()
+                .plan
+                .as_mut()
+                .is_some_and(|plan| plan.set_midi_key_map(id, text)),
+        )
+    })
+}

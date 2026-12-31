@@ -16,6 +16,8 @@ pub struct Tuning {
     period: f64,
     reference_note: u8,
     reference_hz: f64,
+    key_map: [Option<u8>; 128],
+    key_map_len: usize,
 }
 impl Default for Tuning {
     fn default() -> Self {
@@ -29,6 +31,8 @@ impl Default for Tuning {
             period: 1.0,
             reference_note: 69,
             reference_hz: 440.,
+            key_map: [None; 128],
+            key_map_len: 0,
         }
     }
 }
@@ -97,6 +101,8 @@ impl Tuning {
             period: previous,
             reference_note: 69,
             reference_hz: 440.,
+            key_map: [None; 128],
+            key_map_len: 0,
         })
     }
     /// An original equal division of the octave, with no external scale data.
@@ -114,6 +120,8 @@ impl Tuning {
             period: 1.0,
             reference_note: 69,
             reference_hz: 440.,
+            key_map: [None; 128],
+            key_map_len: 0,
         })
     }
     /// Interpolate adjacent scale degrees in log-frequency space.
@@ -123,6 +131,9 @@ impl Tuning {
         }
         let low = note.floor() as u8;
         let a = self.octave_cv(low)?;
+        if note.fract() == 0. {
+            return Some(a);
+        }
         let b = self.octave_cv(low.saturating_add(1).min(127))?;
         Some(a + (b - a) * note.fract())
     }
@@ -145,6 +156,39 @@ impl Tuning {
         self.reference_note = old.reference_note;
         self.reference_hz = old.reference_hz;
     }
+    /// First-party compact mapping, not the Scala KBM file format.
+    /// Tokens are scale degree indices or x (unmapped), repeating per period.
+    /// Reference slot must be mapped to degree zero. Empty text restores sequential mapping.
+    pub fn set_key_map(&mut self, text: &str) -> bool {
+        if text.len() > 1024 {
+            return false;
+        }
+        let mut map = [None; 128];
+        let mut len = 0;
+        for token in text.split_ascii_whitespace() {
+            if len >= map.len() {
+                return false;
+            }
+            map[len] = if token == "x" {
+                None
+            } else {
+                let Ok(degree) = token.parse::<u8>() else {
+                    return false;
+                };
+                if usize::from(degree) >= self.count {
+                    return false;
+                }
+                Some(degree)
+            };
+            len += 1;
+        }
+        if len > 0 && map[0] != Some(0) {
+            return false;
+        }
+        self.key_map = map;
+        self.key_map_len = len;
+        true
+    }
     /// Integer periods repeat above and below the reference; CV remains relative to 440 Hz.
     pub fn octave_cv(&self, note: u8) -> Option<f64> {
         if note >= 128 {
@@ -152,6 +196,15 @@ impl Tuning {
         }
         let offset = i32::from(note) - i32::from(self.reference_note);
         let count = self.count as i32;
+        if self.key_map_len > 0 {
+            let span = self.key_map_len as i32;
+            let degree = self.key_map[offset.rem_euclid(span) as usize]?;
+            return Some(
+                (self.reference_hz / 440.).log2()
+                    + f64::from(offset.div_euclid(span)) * self.period
+                    + self.degrees[usize::from(degree)],
+            );
+        }
         Some(
             (self.reference_hz / 440.).log2()
                 + f64::from(offset.div_euclid(count)) * self.period
@@ -236,5 +289,31 @@ mod reference_tests {
         let mut equal = Tuning::equal_divisions(12).unwrap();
         equal.preserve_reference(&t);
         assert!((equal.frequency(72).unwrap() - 660.).abs() < 1e-10);
+    }
+}
+
+#[cfg(test)]
+mod key_map_tests {
+    use super::*;
+    #[test]
+    fn sparse_periodic_key_mapping_never_falls_back_to_audible_reference() {
+        let mut t = Tuning::parse_scala("Fixture\n3\n200.0\n700.0\n2").unwrap();
+        assert!(t.set_key_map("0 x 2"));
+        assert_eq!(t.octave_cv(69), Some(0.));
+        assert_eq!(t.octave_cv(70), None);
+        assert!((t.octave_cv(71).unwrap() - 7. / 12.).abs() < 1e-12);
+        assert_eq!(t.octave_cv(72), Some(1.));
+        assert_eq!(t.octave_cv(68).unwrap(), 7. / 12. - 1.);
+        assert_eq!(t.fractional_cv(69.), Some(0.));
+        assert_eq!(t.fractional_cv(69.5), None);
+        assert_eq!(t.fractional_cv(70.), None);
+        for bad in ["x 0", "0 3", "0 -1", "0 q", "0 X"] {
+            assert!(!t.set_key_map(bad));
+            assert_eq!(t.octave_cv(70), None);
+        }
+        assert!(!t.set_key_map(&"0 ".repeat(129)));
+        assert!(!t.set_key_map(&" ".repeat(1025)));
+        assert!(t.set_key_map(""));
+        assert!(t.octave_cv(70).is_some());
     }
 }

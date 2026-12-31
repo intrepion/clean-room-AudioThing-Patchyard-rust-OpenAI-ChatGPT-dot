@@ -3250,6 +3250,16 @@ impl RenderPlan {
         }
     }
 
+    pub fn set_midi_key_map(&mut self, id: NodeId, text: &str) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        match &mut self.steps[i].state {
+            State::MidiMono(m) => m.set_key_map(text),
+            State::PolySynth(p) => p.set_key_map(text),
+            _ => false,
+        }
+    }
     pub fn set_midi_tuning(&mut self, id: NodeId, tuning: Tuning) -> bool {
         let Some(&i) = self.index.get(&id) else {
             return false;

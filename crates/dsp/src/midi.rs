@@ -610,12 +610,35 @@ impl MidiMono {
         self.refresh_tuning();
         true
     }
+    pub(crate) fn set_key_map(&mut self, text: &str) -> bool {
+        if !self.tuning.set_key_map(text) {
+            return false;
+        }
+        self.refresh_tuning();
+        true
+    }
     pub(crate) fn set_tuning(&mut self, mut tuning: Tuning) {
         tuning.preserve_reference(&self.tuning);
         self.tuning = tuning;
         self.refresh_tuning();
     }
     fn refresh_tuning(&mut self) {
+        let mut kept = 0;
+        for i in 0..self.len {
+            let note = self.held[i];
+            if self
+                .tuning
+                .fractional_cv((f64::from(note) + self.degree_offset).clamp(0., 127.))
+                .is_some()
+            {
+                self.held[kept] = note;
+                kept += 1;
+            } else {
+                self.physical[usize::from(note)] = false;
+                self.captured[usize::from(note)] = false;
+            }
+        }
+        self.len = kept;
         if self.len > 0 {
             let note = match self.priority {
                 1 => *self.held[..self.len].iter().min().unwrap(),
@@ -762,6 +785,14 @@ impl MidiMono {
             return false;
         }
         let on = matches!(event, MidiEvent::NoteOn { .. });
+        if on
+            && self
+                .tuning
+                .fractional_cv((f64::from(key.note) + self.degree_offset).clamp(0., 127.))
+                .is_none()
+        {
+            return false;
+        }
         self.physical[key.note as usize] = on;
         if !on && (self.sustain || self.captured[key.note as usize]) {
             return true;
@@ -1104,6 +1135,13 @@ impl PolySynth {
         self.refresh_tuning();
         true
     }
+    pub(crate) fn set_key_map(&mut self, text: &str) -> bool {
+        if !self.tuning.set_key_map(text) {
+            return false;
+        }
+        self.refresh_tuning();
+        true
+    }
     pub(crate) fn set_tuning(&mut self, mut tuning: Tuning) {
         tuning.preserve_reference(&self.tuning);
         self.tuning = tuning;
@@ -1112,10 +1150,14 @@ impl PolySynth {
     fn refresh_tuning(&mut self) {
         for v in &mut self.voices[..self.limit] {
             if let Some(key) = v.key {
-                v.frequency = self
+                if let Some(cv) = self
                     .tuning
                     .fractional_cv((f64::from(key.note) + self.degree_offset).clamp(0., 127.))
-                    .map_or(0., |cv| 440. * cv.exp2());
+                {
+                    v.frequency = 440. * cv.exp2();
+                } else {
+                    *v = PolyVoice::default();
+                }
             }
         }
     }
@@ -1221,6 +1263,12 @@ impl PolySynth {
         }
         match event {
             MidiEvent::NoteOn { key, velocity } => {
+                let Some(cv) = self
+                    .tuning
+                    .fractional_cv((f64::from(key.note) + self.degree_offset).clamp(0., 127.))
+                else {
+                    return false;
+                };
                 let existing = self.voices[..self.limit]
                     .iter()
                     .position(|v| v.key == Some(key));
@@ -1256,10 +1304,7 @@ impl PolySynth {
                 self.voices[i] = PolyVoice {
                     key: Some(key),
                     phase: 0.0,
-                    frequency: self
-                        .tuning
-                        .fractional_cv((f64::from(key.note) + self.degree_offset).clamp(0., 127.))
-                        .map_or(0., |cv| 440. * cv.exp2()),
+                    frequency: 440. * cv.exp2(),
                     modulation: VoiceModulation::default(),
                     lfo_phase: 0.0,
                     velocity,
@@ -2159,5 +2204,26 @@ mod reference_midi_tests {
         assert!(!m.tuning_control(736, 60.5));
         assert!(!m.tuning_control(737, 881.));
         assert_eq!(m.sample(), [1., 1.]);
+    }
+}
+
+#[cfg(test)]
+mod sparse_midi_tests {
+    use super::*;
+    #[test]
+    fn unmapped_key_does_not_steal_or_trigger_and_mapping_removes_invalid_held_notes() {
+        let mut m = MidiMono::default();
+        let ev = |note| MidiEvent::NoteOn {
+            key: NoteId { channel: 0, note },
+            velocity: 100,
+        };
+        assert!(m.event(ev(70)));
+        assert!(m.set_key_map("0 x 2"));
+        assert_eq!(m.sample()[1], 0.);
+        assert!(!m.event(ev(70)));
+        assert!(m.event(ev(69)));
+        assert_eq!(m.sample(), [0., 1.]);
+        assert!(!m.event(ev(70)));
+        assert_eq!(m.sample(), [0., 1.]);
     }
 }
