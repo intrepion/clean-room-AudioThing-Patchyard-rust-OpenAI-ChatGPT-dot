@@ -5,6 +5,8 @@ use signalweft_dsp::{
     transport::TransportPosition,
 };
 
+pub mod discovery;
+
 pub const MAX_FRAMES: u32 = 16384;
 pub const GAIN_ID: u32 = 1;
 pub const MAX_GAIN: f64 = 0.2;

@@ -30,3 +30,7 @@ License notices for the optional bindings and CLAP spec are retained in `license
 ## Host transport and automation
 
 The callback consumes validated block-start and sample-timed CLAP transport events, and timed global gain changes in the same ordered list. A fixed 1,024-event scratch buffer is allocated with the instance, not during rendering. Malformed or unsorted recognized events and invalid initial transport reject the block before mutating parameters. Tempo 20–300 BPM, signed Q31 host beat seeks, play/stop, and bounded per-sample tempo ramps are supported. Negative host preroll pauses the nonnegative internal rack clock until a nonnegative host snapshot arrives. Time signatures, bar labels, loop metadata, and note-specific automation aren't yet used by the fixed stereo routing graph. Tests use independent constant signals only.
+
+## Inert discovery
+
+`cargo run --locked -p signalweft-plugin --bin inspect-clap -- DIRECTORY` accepts an explicit directory only. It examines at most 512 entries, reads at most 4 KiB from each eligible regular .clap file, rejects symlinks, skips nested bundles and files larger than 256 MiB, and reports recognizable 64-bit ELF, PE, and Mach-O headers. Universal Mach-O is explicitly unverified. A header match does not establish CLAP exports, integrity, license, compatibility, or authorization. This is a local convenience inspector, not a sandbox for a hostile mutable filesystem. It never searches standard plugin directories by default, launches processes, or opens a dynamic library.
