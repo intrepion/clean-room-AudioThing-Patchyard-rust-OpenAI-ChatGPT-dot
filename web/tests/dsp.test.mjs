@@ -76,3 +76,28 @@ test('stereo pair helper is atomic and never pairs pitch and gate ports',async()
  const seq=modules.find(m=>m.name==='Pitch + gate sequencer');addModule(model,seq.code,modules);
  assert.equal(connectStereoPair(model,{from:4,out:0,to:2,in:0},modules,m=>compilePatch(dsp,m,48000)),1);
 });
+import {controlsFor,controlValue} from '../public/module-controls.js';
+test('module control panels use actual bounded DSP controls and preserve settings on compile',async()=>{
+ const bytes=await readFile(new URL('../public/generated/dsp.wasm',import.meta.url));
+ const {instance}=await WebAssembly.instantiate(bytes);const dsp=instance.exports;
+ const modules=catalog(dsp),code=name=>modules.find(m=>m.name===name).code;
+ const model={nodes:[{id:1,code:code('Constant control'),controls:{4:.5}},{id:2,code:code('Gain / mute'),controls:{2:.4,3:0}},{id:3,code:code('Stereo monitor')}],cables:[{from:1,out:0,to:2,in:0},{from:2,out:0,to:3,in:0}]};
+ let ids=compilePatch(dsp,model,48000);dsp.patch_level(.1);
+ for(let i=0;i<8192;i++)dsp.patch_left();
+ assert.ok(Math.abs(dsp.patch_left()-.02)<.00001);assert.equal(dsp.patch_right(),0);
+ assert.equal(dsp.patch_control(ids.get(2),3,1),1);
+ for(let i=0;i<8192;i++)dsp.patch_left();
+ assert.ok(Math.abs(dsp.patch_left())<1e-12);
+ assert.equal(dsp.patch_control(ids.get(2),3,.5),0);
+ assert.equal(dsp.patch_control(ids.get(2),1,.5),0);
+ assert.equal(dsp.patch_control(ids.get(1),4,NaN),0);
+ model.nodes[1].controls[2]=3;
+ assert.throws(()=>compilePatch(dsp,model,48000),/Invalid module control/);
+ model.nodes[1].controls[2]=.4;
+ assert.equal(controlValue(model.nodes[1],controlsFor('Gain / mute')[0]),.4);
+ for(const m of modules)for(const c of controlsFor(m.name)){
+   ids=compilePatch(dsp,{nodes:[{id:1,code:m.code,controls:{[c.id]:c.value}}],cables:[]},8000);
+   assert.equal(dsp.patch_control(ids.get(1),c.id,c.toggle?1:c.min),1,m.name);
+   assert.equal(dsp.patch_control(ids.get(1),c.id,c.toggle?0:c.max),1,m.name);
+ }
+});

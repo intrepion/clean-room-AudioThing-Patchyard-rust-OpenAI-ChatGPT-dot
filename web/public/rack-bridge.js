@@ -1,3 +1,4 @@
+import {applyNodeControls} from './module-controls.js';
 // Shared, dependency-free browser/WASM graph bridge. Graph edits happen before audio starts.
 export function catalog(dsp){
   const decode=new TextDecoder();
@@ -20,6 +21,6 @@ export function compilePatch(dsp,model,rate){
     if(!dsp.patch_gain(ids.get(c.from),c.out,ids.get(c.to),c.in,c.gain??1))throw Error('Invalid cable gain');
   }
   if(!dsp.patch_compile())throw Error('Patch exceeds engine resource limits');
-  for(const n of model.nodes)if(n.hz!==undefined&&!dsp.patch_frequency(ids.get(n.id),n.hz))throw Error('Invalid oscillator frequency');
+  for(const n of model.nodes)applyNodeControls(dsp,ids.get(n.id),n);
   return ids;
 }

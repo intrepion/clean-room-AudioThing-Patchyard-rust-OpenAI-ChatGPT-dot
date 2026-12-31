@@ -5,7 +5,7 @@ export function newRack(catalog){
 export function addModule(model,code,catalog){
   if(!catalog.some(m=>m.code===code)||model.nodes.length>=256)return false;
   const index=model.nodes.length;
-  model.nodes.push({id:model.next++,code,x:32+(index%4)*248,y:64+Math.floor(index/4)*220});
+  model.nodes.push({id:model.next++,code,x:32+(index%4)*248,y:64+Math.floor(index/4)*300});
   return true;
 }
 export function removeModule(model,id){

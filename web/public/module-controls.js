@@ -1,0 +1,26 @@
+// Stable DSP control IDs and conservative ranges valid at every supported sample rate.
+const slider=(id,label,min,max,step,value,unit='')=>({id,label,min,max,step,value,unit});
+const frequency=slider(0,'Frequency',40,2000,1,220,' Hz');
+const cutoff=slider(6,'Cutoff',5,3500,1,1000,' Hz');
+const resonance=slider(7,'Resonance',.5,12,.01,Math.SQRT1_2);
+const panels={
+ 'Sine oscillator':[frequency],
+ 'Saw oscillator':[frequency],
+ 'Triangle oscillator':[frequency],
+ 'Pulse oscillator':[frequency,slider(1,'Pulse width',.01,.99,.01,.5)],
+ 'Gain / mute':[slider(2,'Gain',0,2,.01,1),{id:3,label:'Mute',value:0,toggle:true}],
+ 'Constant control':[slider(4,'Value',-10,10,.01,0)],
+ 'Voltage-controlled amplifier':[slider(5,'Level',0,2,.01,1)],
+ 'Low-pass filter':[cutoff,resonance],
+ 'High-pass filter':[cutoff,resonance],
+ 'Band-pass filter':[cutoff,resonance],
+};
+export function controlsFor(name){return panels[name]??[];}
+export function controlValue(node,control){return node.controls?.[control.id]??(control.id===0?node.hz:undefined)??control.value;}
+export function applyNodeControls(dsp,id,node){
+ if(node.hz!==undefined&&!dsp.patch_frequency(id,node.hz))throw Error('Invalid oscillator frequency');
+ for(const [key,value] of Object.entries(node.controls??{})){
+  const code=Number(key);
+  if(!Number.isInteger(code)||String(code)!==key||!Number.isFinite(value)||!dsp.patch_control(id,code,value))throw Error('Invalid module control');
+ }
+}

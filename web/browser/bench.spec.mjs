@@ -149,3 +149,22 @@ test('offline AudioWorklet renders exact bounded stereo and feedback at both rat
  });
  for(const result of results){expect(result.length).toBe(777);expect(result.maxError).toBe(0);expect(result.peak).toBeGreaterThan(.05);expect(result.peak).toBeLessThanOrEqual(.1);}
 });
+test('module controls edit gain and mute, preserving them across rack redraw',async({page})=>{
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Silent');
+ await page.getByRole('searchbox',{name:'Search modules'}).fill('Gain / mute');
+ await page.getByRole('button',{name:'Add Gain / mute',exact:true}).click();
+ const card=page.locator('.module-card[data-id="3"]');
+ const gain=card.getByRole('slider',{name:'Gain / mute gain'});
+ const mute=card.getByRole('checkbox',{name:'Gain / mute mute'});
+ await gain.fill('.35');await mute.check();
+ await page.getByRole('button',{name:'Enable audio'}).click();
+ await expect(page.locator('#status')).toHaveText('Monitoring');
+ await mute.uncheck();await expect(page.locator('#status')).toHaveText('Monitoring');
+ await page.getByRole('button',{name:'Stop audio'}).click();
+ await page.getByRole('searchbox',{name:'Search modules'}).fill('Low-pass filter');
+ await page.getByRole('button',{name:'Add Low-pass filter',exact:true}).click();
+ await expect(gain).toHaveValue('0.35');await expect(mute).not.toBeChecked();
+ await expect(page.getByRole('slider',{name:'Low-pass filter cutoff'})).toHaveValue('1000');
+ await page.getByRole('slider',{name:'Low-pass filter resonance'}).fill('4');
+ await expect(page.getByRole('slider',{name:'Low-pass filter resonance'})).toHaveValue('4');
+});

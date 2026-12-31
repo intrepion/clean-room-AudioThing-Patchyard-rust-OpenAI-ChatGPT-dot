@@ -153,6 +153,30 @@ pub extern "C" fn patch_frequency(id: u32, hz: f64) -> u32 {
         )
     })
 }
+/// Stable control identifiers for the browser and future native inspectors.
+#[unsafe(no_mangle)]
+pub extern "C" fn patch_control(id: u32, parameter: u32, value: f64) -> u32 {
+    let Some(id) = NodeId::from_raw(id) else {
+        return 0;
+    };
+    PATCH.with(|p| {
+        let mut patch = p.borrow_mut();
+        let Some(plan) = patch.plan.as_mut() else {
+            return 0;
+        };
+        u32::from(match parameter {
+            0 => plan.set_frequency(id, value),
+            1 => plan.set_pulse_width(id, value),
+            2 => plan.set_gain(id, value),
+            3 if value == 0.0 || value == 1.0 => plan.set_muted(id, value == 1.0),
+            4 => plan.set_constant(id, value),
+            5 => plan.set_vca_level(id, value),
+            6 => plan.set_filter_cutoff(id, value),
+            7 => plan.set_filter_resonance(id, value),
+            _ => false,
+        })
+    })
+}
 #[unsafe(no_mangle)]
 pub extern "C" fn patch_level(gain: f64) -> u32 {
     PATCH.with(|p| {

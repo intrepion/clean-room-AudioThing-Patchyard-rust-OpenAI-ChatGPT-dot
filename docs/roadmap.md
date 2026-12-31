@@ -74,7 +74,7 @@ One implementation branch, one PR only after v0.1024. Each numbered item is a te
 - [x] v0.70.0 — stereo connection helper
 - [x] v0.71.0 — pan zoom and fit
 - [x] v0.72.0 — keyboard and screen-reader rack editor
-- [ ] v0.73.0 — original module control panels
+- [x] v0.73.0 — original module control panels
 - [ ] v0.74.0 — parameter smoothing
 - [ ] v0.75.0 — modulation range preview
 - [ ] v0.76.0 — macro mapping
