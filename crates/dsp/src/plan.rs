@@ -13,6 +13,7 @@ use crate::noise::Noise;
 use crate::nonlinear::{Crusher, ShapeMode, Shaper};
 use crate::oscillator::{Oscillator, Waveform};
 use crate::rack::{ModuleKind, NodeId, Rack, RackError};
+use crate::reverb::Reverb;
 use crate::utility::{DcBlock, MathMode};
 use std::collections::BTreeMap;
 
@@ -63,6 +64,7 @@ enum State {
     Compressor(Compressor),
     Limiter(Limiter),
     Equalizer(Eq3),
+    Reverb(Box<Reverb>),
 }
 
 #[derive(Debug, Clone)]
@@ -106,7 +108,12 @@ impl RenderPlan {
             .filter(|(_, kind)| *kind == ModuleKind::Limiter)
             .count()
             * Limiter::storage_bytes(sample_rate);
-        if delay_bytes + limiter_bytes > 32 * 1024 * 1024 {
+        let reverb_bytes = rack
+            .nodes()
+            .filter(|(_, kind)| *kind == ModuleKind::Reverb)
+            .count()
+            * Reverb::storage_bytes(sample_rate);
+        if delay_bytes + limiter_bytes + reverb_bytes > 32 * 1024 * 1024 {
             return Err(RackError::ResourceLimit);
         }
         let order = rack.order()?;
@@ -164,6 +171,7 @@ impl RenderPlan {
                     ModuleKind::Compressor => State::Compressor(Compressor::new(sample_rate)),
                     ModuleKind::Limiter => State::Limiter(Limiter::new(sample_rate)),
                     ModuleKind::Equalizer => State::Equalizer(Eq3::new(sample_rate)),
+                    ModuleKind::Reverb => State::Reverb(Box::new(Reverb::new(sample_rate))),
                     ModuleKind::Mixer => State::Mixer(Mixer::default()),
                     ModuleKind::MonoSplit => State::MonoSplit,
                     ModuleKind::MonoMerge => State::MonoMerge,
@@ -551,6 +559,16 @@ impl RenderPlan {
         eq.configure(low_hz, high_hz, gains)
     }
 
+    pub fn set_reverb(&mut self, id: NodeId, decay: f64, damping: f64, mix: f64) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        let State::Reverb(reverb) = &mut self.steps[i].state else {
+            return false;
+        };
+        reverb.configure(decay, damping, mix)
+    }
+
     pub fn set_noise_seed(&mut self, id: NodeId, seed: u64) -> bool {
         let Some(&i) = self.index.get(&id) else {
             return false;
@@ -654,6 +672,11 @@ impl RenderPlan {
                 State::Math(mode) => mode.sample(input, inputs[1]),
                 State::Limiter(limiter) => limiter.sample(input),
                 State::Equalizer(eq) => eq.sample(input),
+                State::Reverb(reverb) => {
+                    let [l, r] = reverb.sample([input, inputs[1]]);
+                    self.secondary[index] = r;
+                    l
+                }
                 State::Compressor(c) => c.sample(
                     input,
                     if step.amplitude_connected {
@@ -1771,6 +1794,42 @@ mod tests {
         assert!(plan.set_equalizer(eq, 250.0, 3000.0, [0.0; 3]));
         plan.sample();
         assert_eq!(plan.values[plan.index[&eq]], 0.0);
+    }
+
+    #[test]
+    fn reverb_tail_replays_across_stereo_block_partitions() {
+        let mut rack = Rack::default();
+        let source = rack.add(ModuleKind::Constant).unwrap();
+        let room = rack.add(ModuleKind::Reverb).unwrap();
+        let out = rack.add(ModuleKind::StereoOutput).unwrap();
+        connect(&mut rack, source, room);
+        connect(&mut rack, room, out);
+        rack.connect(Cable {
+            source: Port {
+                node: room,
+                index: 1,
+            },
+            destination: Port {
+                node: out,
+                index: 1,
+            },
+        })
+        .unwrap();
+        let mut plan = RenderPlan::compile(&rack, 8000).unwrap();
+        assert!(plan.set_reverb(room, 0.7, 0.1, 1.0));
+        plan.set_monitor(0.2);
+        plan.set_constant(source, 1.0);
+        plan.sample();
+        plan.set_constant(source, 0.0);
+        let mut twin = plan.clone();
+        let mut a = [[0.0; 2]; 4096];
+        let mut b = [[0.0; 2]; 4096];
+        plan.render_stereo(&mut a);
+        for block in b.chunks_mut(95) {
+            twin.render_stereo(block);
+        }
+        assert_eq!(a, b);
+        assert!(a.iter().flatten().any(|v| v.abs() > 0.01));
     }
 
     #[test]

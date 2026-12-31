@@ -55,6 +55,7 @@ pub enum ModuleKind {
     Compressor,
     Limiter,
     Equalizer,
+    Reverb,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -271,6 +272,11 @@ impl ModuleKind {
                 name: "Three-band EQ",
                 inputs: 1,
                 outputs: 1,
+            },
+            Self::Reverb => Descriptor {
+                name: "Stereo network reverb",
+                inputs: 2,
+                outputs: 2,
             },
             Self::StereoOutput => Descriptor {
                 name: "Stereo monitor",
