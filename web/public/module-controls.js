@@ -10,6 +10,7 @@ const envelopeControls=[{id:41,label:"Loop while gate held",value:0,toggle:true,
 const adsrControls=[slider(43,"Attack curve",0,1,.01,0),slider(44,"Release curve",0,1,.01,0),slider(45,"Attack",0,30,.001,.01," s"),slider(46,"Decay",0,30,.001,.2," s"),slider(47,"Sustain",0,1,.01,.65),slider(48,"Release",0,30,.001,.3," s")].map(c=>({...c,restart:true}));
 const gateControls=[{...slider(55,"Gate threshold",.01,1,.01,.5),restart:true},{...slider(56,"Gate hysteresis",0,1,.01,0),restart:true}];
 const panels={
+ "Stereo pitch shifter":[slider(147,"Pitch",-12,12,.01,0," semitones"),{...slider(148,"Window",20,80,1,50," ms"),restart:true},slider(149,"Mix",0,1,.01,1)],
  "Spectral freeze":[slider(145,"Release",10,1000,1,100," ms"),slider(146,"Mix",0,1,.01,1)],
  "Wow and flutter delay":[slider(139,"Base delay",5,20,.1,8," ms"),slider(140,"Wow rate",.1,2,.01,.6," Hz"),slider(141,"Wow depth",0,3,.01,.8," ms"),slider(142,"Flutter rate",2,20,.1,6," Hz"),slider(143,"Flutter depth",0,1,.01,.2," ms"),slider(144,"Mix",0,1,.01,1)],
  "Reverse-buffer echo":[{...slider(135,"Window",50,2000,1,250," ms"),restart:true},{...slider(136,"Edge fade",0,10,.1,5," ms"),restart:true},slider(137,"Feedback",-.9,.9,.01,0),slider(138,"Mix",0,1,.01,1)],

@@ -535,3 +535,128 @@ mod wow_tests {
         }
     }
 }
+
+/// Two crossfaded fractional read heads shift pitch with fixed memory.
+/// This is a time-domain approximation (window sidebands are possible),
+/// not a transparent phase-vocoder time stretcher.
+pub(crate) const PITCH_SECONDS: f64 = 0.081;
+#[derive(Debug, Clone)]
+pub(crate) struct PitchShift {
+    rate: f64,
+    lines: [crate::delay::DelayLine; 2],
+    phase: f64,
+    semitones: crate::ramp::Ramp,
+    window_ms: f64,
+    mix: crate::ramp::Ramp,
+}
+impl PitchShift {
+    pub(crate) fn new(rate: u32) -> Self {
+        use crate::ramp::Ramp;
+        Self {
+            rate: f64::from(rate),
+            lines: std::array::from_fn(|_| crate::delay::DelayLine::new(rate, PITCH_SECONDS)),
+            phase: 0.0,
+            semitones: Ramp::new(0.0),
+            window_ms: 50.0,
+            mix: Ramp::new(1.0),
+        }
+    }
+    pub(crate) fn control(&mut self, id: u32, value: f64, live: bool) -> bool {
+        let ramp = match id {
+            147 if (-12.0..=12.0).contains(&value) => &mut self.semitones,
+            148 if !live && (20.0..=80.0).contains(&value) => {
+                self.window_ms = value;
+                return true;
+            }
+            149 if (0.0..=1.0).contains(&value) => &mut self.mix,
+            _ => return false,
+        };
+        if live {
+            ramp.target(value, self.rate);
+        } else {
+            ramp.set_now(value);
+        }
+        true
+    }
+    pub(crate) fn sample(&mut self, input: [f64; 2]) -> [f64; 2] {
+        let dry = input.map(|x| {
+            if x.is_finite() {
+                x.clamp(-16.0, 16.0)
+            } else {
+                0.0
+            }
+        });
+        let ratio = (self.semitones.tick() / 12.0).exp2();
+        let window = self.window_ms * self.rate / 1000.0;
+        let other = (self.phase + 0.5).fract();
+        let weight = (std::f64::consts::PI * self.phase).sin().powi(2);
+        let mix = self.mix.tick();
+        let output = [0, 1].map(|c| {
+            let wet = weight * self.lines[c].read(1.0 + self.phase * window)
+                + (1.0 - weight) * self.lines[c].read(1.0 + other * window);
+            self.lines[c].write(dry[c]);
+            dry[c] * (1.0 - mix) + wet * mix
+        });
+        self.phase = (self.phase + (1.0 - ratio) / window).rem_euclid(1.0);
+        output
+    }
+}
+#[cfg(test)]
+mod pitch_tests {
+    use super::*;
+    #[test]
+    fn stereo_pitch_octave_shifts_stationary_tone_without_crossfeed() {
+        let rate = 48000.0;
+        for (semitone, frequency) in [(12.0, 800.0), (-12.0, 200.0)] {
+            let mut p = PitchShift::new(rate as u32);
+            assert!(p.control(147, semitone, false));
+            let mut energy = 0.0;
+            let mut fundamental = (0.0, 0.0);
+            for i in 0..48000 {
+                let x = (std::f64::consts::TAU * 400.0 * f64::from(i) / rate).sin();
+                let [l, r] = p.sample([x, 0.0]);
+                assert_eq!(r, 0.0);
+                if i >= 24000 {
+                    energy += l * l;
+                    let (sin, cos) =
+                        (std::f64::consts::TAU * frequency * f64::from(i) / rate).sin_cos();
+                    fundamental.0 += l * cos;
+                    fundamental.1 += l * sin;
+                }
+            }
+            let tone = 2.0 * (fundamental.0 * fundamental.0 + fundamental.1 * fundamental.1)
+                / 24000.0_f64.powi(2);
+            assert!(
+                tone > 0.45 && tone > 0.99 * energy / 24000.0,
+                "{semitone} {tone} {energy}"
+            );
+        }
+    }
+    #[test]
+    fn zero_pitch_delay_and_mix_are_exact_and_window_restart_only() {
+        let mut p = PitchShift::new(8000);
+        assert!(p.control(148, 20.0, false));
+        for i in 0..200 {
+            assert_eq!(
+                p.sample(if i == 0 { [0.5, -0.25] } else { [0.0; 2] }),
+                if i == 81 { [0.5, -0.25] } else { [0.0; 2] }
+            );
+        }
+        for (id, bad) in [
+            (147, 12.1),
+            (148, 19.0),
+            (149, 1.1),
+            (149, f64::NAN),
+            (150, 0.0),
+        ] {
+            assert!(!p.control(id, bad, false));
+        }
+        assert!(!p.control(148, 50.0, true));
+        assert!(p.control(147, 12.0, true));
+        assert!(p.control(149, 0.0, true));
+        for _ in 0..40 {
+            p.sample([0.1, 0.2]);
+        }
+        assert_eq!(p.sample([0.25, -0.5]), [0.25, -0.5]);
+    }
+}

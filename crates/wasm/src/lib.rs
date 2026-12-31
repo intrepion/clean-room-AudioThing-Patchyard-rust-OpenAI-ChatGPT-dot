@@ -292,6 +292,7 @@ pub extern "C" fn patch_control(id: u32, parameter: u32, value: f64) -> u32 {
             135..=138 => plan.set_reverse_control(id, parameter, value),
             139..=144 => plan.set_wow_control(id, parameter, value),
             145..=146 => plan.set_freeze_control(id, parameter, value),
+            147..=149 => plan.set_pitch_shift_control(id, parameter, value),
             _ => false,
         })
     })

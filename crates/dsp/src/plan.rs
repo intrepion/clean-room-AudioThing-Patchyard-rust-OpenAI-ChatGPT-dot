@@ -17,8 +17,8 @@ use crate::meter::{Meter, MeterReading};
 use crate::midi::{MidiEvent, MidiMono, MpeZone, NoteId, PolySynth, VoiceModulation};
 use crate::mixer::Mixer;
 use crate::modulation::{
-    CHORUS_SECONDS, Chorus, FLANGER_SECONDS, Flanger, Phaser, ROTARY_SECONDS, RingMod, Rotary,
-    WOW_FLUTTER_SECONDS, WowFlutter,
+    CHORUS_SECONDS, Chorus, FLANGER_SECONDS, Flanger, PITCH_SECONDS, Phaser, PitchShift,
+    ROTARY_SECONDS, RingMod, Rotary, WOW_FLUTTER_SECONDS, WowFlutter,
 };
 use crate::noise::{Noise, PinkNoise, RandomTrigger, RandomVoltage};
 use crate::nonlinear::{Amp, Crusher, ShapeMode, Shaper, Tape};
@@ -105,6 +105,7 @@ enum State {
     ReverseEcho(ReverseEcho),
     WowFlutter(WowFlutter),
     SpectralFreeze(Box<SpectralFreeze>),
+    PitchShift(PitchShift),
     Crusher(Crusher),
     RingMod(RingMod),
     DcBlock(DcBlock),
@@ -158,6 +159,7 @@ impl RenderPlan {
                 ModuleKind::StereoDelay => 2 * DelayLine::capacity(sample_rate, MAX_DELAY_SECONDS),
                 ModuleKind::Chorus => DelayLine::capacity(sample_rate, CHORUS_SECONDS),
                 ModuleKind::Flanger => DelayLine::capacity(sample_rate, FLANGER_SECONDS),
+                ModuleKind::PitchShift => 2 * DelayLine::capacity(sample_rate, PITCH_SECONDS),
                 ModuleKind::WowFlutter => DelayLine::capacity(sample_rate, WOW_FLUTTER_SECONDS),
                 ModuleKind::Rotary => DelayLine::capacity(sample_rate, ROTARY_SECONDS),
                 _ => 0,
@@ -301,6 +303,7 @@ impl RenderPlan {
                     ModuleKind::Chorus => State::Chorus(Chorus::new(sample_rate)),
                     ModuleKind::Flanger => State::Flanger(Flanger::new(sample_rate)),
                     ModuleKind::Phaser => State::Phaser(Phaser::new(sample_rate)),
+                    ModuleKind::PitchShift => State::PitchShift(PitchShift::new(sample_rate)),
                     ModuleKind::SpectralFreeze => {
                         State::SpectralFreeze(Box::new(SpectralFreeze::new(f64::from(sample_rate))))
                     }
@@ -787,6 +790,16 @@ impl RenderPlan {
         freeze.control(parameter, value, false)
     }
 
+    pub fn set_pitch_shift_control(&mut self, id: NodeId, parameter: u32, value: f64) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        let State::PitchShift(pitch) = &mut self.steps[i].state else {
+            return false;
+        };
+        pitch.control(parameter, value, false)
+    }
+
     /// Live automation ramps continuous controls for 5 ms. Initial patch setup can
     /// still use the immediate setters. Gain and mute already smooth the output.
     pub fn smooth_control(&mut self, id: NodeId, parameter: u32, value: f64) -> bool {
@@ -839,6 +852,7 @@ impl RenderPlan {
             (State::ReverseEcho(delay), 137..=138) => delay.control(parameter, value, true),
             (State::WowFlutter(delay), 139..=144) => delay.control(parameter, value, true),
             (State::SpectralFreeze(freeze), 145..=146) => freeze.control(parameter, value, true),
+            (State::PitchShift(pitch), 147 | 149) => pitch.control(parameter, value, true),
             (State::Constant(r), 4) if (-10.0..=10.0).contains(&value) => {
                 r.target(value, self.rate);
                 true
@@ -1715,6 +1729,11 @@ impl RenderPlan {
                 State::ReverseEcho(delay) => delay.sample(input),
                 State::WowFlutter(delay) => delay.sample(input),
                 State::SpectralFreeze(freeze) => freeze.sample(input, inputs[1]),
+                State::PitchShift(pitch) => {
+                    let [l, r] = pitch.sample([input, inputs[1]]);
+                    self.secondary[index] = r;
+                    l
+                }
                 State::Rotary(rotary) => {
                     let [l, r] = rotary.sample(input);
                     self.secondary[index] = r;

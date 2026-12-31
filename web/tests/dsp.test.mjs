@@ -1158,3 +1158,17 @@ test('spectral freeze retains isolated tone energy with input silent and release
  assert.ok(Math.abs(dsp.patch_input_frame(.25,0)-.025)<1e-7);
  assert.equal(dsp.patch_control_live(ids.get(2),145,5),0);
 });
+
+test('stereo pitch shifter has independent octave shift and a zero-depth dry ramp',async()=>{
+ const {instance}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url)));
+ const dsp=instance.exports,modules=catalog(dsp),code=name=>modules.find(m=>m.name===name).code;
+ assert.equal(code('Stereo pitch shifter'),94);assert.ok(modules[94].stereoIn&&modules[94].stereoOut);
+ const model={nodes:[{id:1,code:code('Stereo audio input')},{id:2,code:94,controls:{147:12,148:50,149:1}},{id:3,code:code('Stereo monitor')}],cables:[{from:1,out:0,to:2,in:0},{from:1,out:1,to:2,in:1},{from:2,out:0,to:3,in:0},{from:2,out:1,to:3,in:1}]};
+ const ids=compilePatch(dsp,model,48000);dsp.patch_level(.1);
+ let re=0,im=0,energy=0;
+ for(let i=0;i<24000;i++){const l=dsp.patch_input_frame(Math.sin(2*Math.PI*400*i/48000),0);assert.equal(dsp.patch_right(),0);if(i>=12000){re+=l*Math.cos(2*Math.PI*800*i/48000);im+=l*Math.sin(2*Math.PI*800*i/48000);energy+=l*l;}}
+ assert.ok(2*(re*re+im*im)/12000**2>.99*energy/12000);
+ assert.equal(dsp.patch_control_live(ids.get(2),148,40),0);
+ assert.equal(dsp.patch_control_live(ids.get(2),149,0),1);for(let i=0;i<240;i++)dsp.patch_input_frame(.25,-.5);
+ assert.ok(Math.abs(dsp.patch_input_frame(.25,-.5)-.025)<1e-7);assert.ok(Math.abs(dsp.patch_right()+.05)<1e-7);
+});
