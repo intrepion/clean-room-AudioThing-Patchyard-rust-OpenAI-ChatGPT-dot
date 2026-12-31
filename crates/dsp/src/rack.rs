@@ -178,6 +178,7 @@ pub enum ModuleKind {
     StereoSpectralHold,
     StereoSpectralShift,
     StereoSpectralDelay,
+    SpectralFlux,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -352,6 +353,7 @@ impl ModuleKind {
         Self::StereoSpectralHold,
         Self::StereoSpectralShift,
         Self::StereoSpectralDelay,
+        Self::SpectralFlux,
     ];
     /// Dry bypass paths, independent of modulation/sidechain sockets. A unit
     /// feedback delay, source, sink, recorder, or channel-format converter
@@ -553,6 +555,11 @@ impl ModuleKind {
     }
     pub const fn descriptor(self) -> Descriptor {
         match self {
+            Self::SpectralFlux => Descriptor {
+                name: "Spectral flux detector",
+                inputs: 1,
+                outputs: 2,
+            },
             Self::StereoSpectralDelay => Descriptor {
                 name: "Stereo three-band spectral delay",
                 inputs: 2,

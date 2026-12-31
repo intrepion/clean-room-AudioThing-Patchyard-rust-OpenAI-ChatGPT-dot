@@ -22,6 +22,7 @@ const midiRoute=[{...slider(341,"Input channel bitmask",0,65535,1,65535),integer
 const noteRange=[{...slider(346,"Note range endpoint A",0,127,1,0),integer:true,restart:true},{...slider(347,"Note range endpoint B",0,127,1,127),integer:true,restart:true}];
 const tuningControls=[{...slider(344,"Fractional scale degree offset",-12,12,.01,0),restart:true},{...slider(345,"Equal octave divisions",1,128,1,12),integer:true,restart:true}];
 const panels={
+ "Spectral flux detector":[{...slider(639,"Rise threshold",.001,1,.001,.1),restart:true},{...slider(640,"Retrigger holdoff",0,500,1,50," ms"),restart:true}],
  "Stereo three-band spectral delay":[{...slider(630,"Low crossover",0,192000,1,500," Hz"),restart:true},{...slider(631,"High crossover",0,192000,1,4000," Hz"),restart:true},...["Low","Mid","High"].map((n,i)=>({...slider(632+i,n+" delay (hops)",0,16,1,0),integer:true,restart:true})),...["Low","Mid","High"].map((n,i)=>({...slider(635+i,n+" feedback",-.9,.9,.01,0),restart:true})),slider(638,"Wet mix (latency aligned)",0,1,.01,1)],
  "Stereo spectral bin shift":[{...slider(628,"Shift (FFT bins)",-64,64,1,0),integer:true,restart:true},slider(629,"Wet mix (latency aligned)",0,1,.01,1)],
  "Stereo selective spectral hold":[{...slider(624,"Hold low edge",0,192000,1,500," Hz"),restart:true},{...slider(625,"Hold high edge",0,192000,1,2000," Hz"),restart:true},{...slider(626,"Hold release",10,2000,1,100," ms"),restart:true},slider(627,"Wet mix (latency aligned)",0,1,.01,1)],

@@ -8,6 +8,7 @@ import os
 
 root=Path(__file__).resolve().parent.parent/"crates/dsp"
 mutants=[
+ ('spectral.rs', 'let d = (mag - *previous).max(0.);', 'let d = (mag - *previous).min(0.);', 'spectral flux positive-only novelty'),
  ('spectral.rs', '*bin = delayed;', '*bin = input;', 'spectral delay exact history lookup'),
  ('spectral.rs', 'let target = k as i32 + shift;', 'let target = k as i32 - shift;', 'signed spectral bin remapping'),
  ('spectral.rs', 'if mask[i] && weight > 0. {', 'if mask[i] && weight < 0. {', 'selected spectral bin hold'),

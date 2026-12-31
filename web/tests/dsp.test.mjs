@@ -2940,3 +2940,11 @@ test('spectral delay adds whole hops and exact bounded feedback to base latency'
  for(let i=0;i<3072;i++){const x=i===0?.5:0;const y=dsp.patch_input_frame(x,-x*.5);const expected=i>=1536&&(i-1024)%512===0?.05*Math.pow(.5,(i-1024)/512-1):0;assert.ok(Math.abs(y-expected)<1e-7);assert.ok(Math.abs(dsp.patch_right()+expected*.5)<1e-7);}
  assert.equal(dsp.patch_control(ids.get(2),632,1.5),0);
 });
+
+test('spectral flux detector produces one control pulse on positive numerical spectral rise',async()=>{
+ const {instance}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url))),dsp=instance.exports,code=name=>catalog(dsp).find(m=>m.name===name).code;
+ const model={nodes:[{id:1,code:code('Stereo audio input')},{id:2,code:code('Spectral flux detector'),controls:{639:.05,640:100}},{id:3,code:code('Stereo monitor')}],cables:[{from:1,out:0,to:2,in:0},{from:2,out:0,to:3,in:0},{from:2,out:1,to:3,in:1}]};
+ const ids=compilePatch(dsp,model,48000);dsp.patch_level(.1);for(let i=0;i<4096;i++)dsp.patch_input_frame(0,0);let pulses=0;
+ for(let i=0;i<5120;i++){dsp.patch_input_frame(.5*Math.sin(2*Math.PI*32*i/1024),0);if(dsp.patch_right()>.05)pulses++;}
+ assert.equal(pulses,1);assert.equal(dsp.patch_control_live(ids.get(2),639,.2),0);
+});

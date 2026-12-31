@@ -181,6 +181,8 @@ fn control(kind: ModuleKind, id: u32) -> Option<(f64, f64, bool)> {
         (MidiMono | PolySynth, 344) => Some((-12., 12., false)),
         (MidiMono | PolySynth, 345) => Some((1., 128., false)),
         (MidiMono | PolySynth, 346 | 347) => Some((0., 127., false)),
+        (SpectralFlux, 639) => Some((0.001, 1., false)),
+        (SpectralFlux, 640) => Some((0., 500., false)),
         (StereoSpectralDelay, 630 | 631) => Some((0., 192000., false)),
         (StereoSpectralDelay, 632..=634) => Some((0., 16., false)),
         (StereoSpectralDelay, 635..=637) => Some((-0.9, 0.9, false)),

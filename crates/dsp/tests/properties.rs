@@ -467,6 +467,11 @@ fn recent_module_control_dispatch_validates_native_plan_targets_and_live_policy(
             ],
         ),
         (
+            SpectralFlux,
+            RenderPlan::set_spectral_flux_control,
+            &[(639, 0.2, false), (640, 100., false)],
+        ),
+        (
             StereoSpectralDelay,
             RenderPlan::set_spectral_delay_control,
             &[

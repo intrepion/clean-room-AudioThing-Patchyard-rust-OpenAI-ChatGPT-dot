@@ -1230,3 +1230,112 @@ mod spectral_delay_tests {
         assert!(StereoSpectralDelay::storage_bytes() > 500_000);
     }
 }
+
+/// Positive spectral magnitude change, held until the next analysis hop.
+/// Output 2 is one sample at each threshold crossing outside holdoff.
+#[derive(Debug, Clone)]
+pub(crate) struct SpectralFlux {
+    rate: f64,
+    stft: Stft,
+    coherent: f64,
+    previous: [f64; STFT_HOP + 1],
+    seen_hops: u8,
+    threshold: f64,
+    holdoff_ms: f64,
+    holdoff: u64,
+    flux: f64,
+    above: bool,
+}
+impl SpectralFlux {
+    pub(crate) fn new(rate: f64) -> Self {
+        let stft = Stft::new();
+        let coherent = stft.window.iter().sum();
+        Self {
+            rate,
+            stft,
+            coherent,
+            previous: [0.; STFT_HOP + 1],
+            seen_hops: 0,
+            threshold: 0.1,
+            holdoff_ms: 50.,
+            holdoff: 0,
+            flux: 0.,
+            above: false,
+        }
+    }
+    pub(crate) fn control(&mut self, id: u32, value: f64) -> bool {
+        match id {
+            639 if (0.001..=1.).contains(&value) => self.threshold = value,
+            640 if (0.0..=500.).contains(&value) => self.holdoff_ms = value,
+            _ => return false,
+        }
+        true
+    }
+    pub(crate) fn sample(&mut self, input: f64) -> [f64; 2] {
+        self.holdoff = self.holdoff.saturating_sub(1);
+        if !self.stft.advance_analysis(input) {
+            return [self.flux, 0.];
+        }
+        let mut sum = 0.;
+        for (i, previous) in self.previous.iter_mut().enumerate() {
+            let bin = self.stft.bins[i];
+            let factor = if i == 0 || i == STFT_HOP { 1. } else { 2. };
+            let mag = bin.re.hypot(bin.im) * factor / self.coherent;
+            let d = (mag - *previous).max(0.);
+            sum += d * d;
+            *previous = mag;
+        }
+        if self.seen_hops < 2 {
+            self.seen_hops += 1;
+            self.flux = 0.;
+            return [0.; 2];
+        }
+        self.flux = sum.sqrt().clamp(0., 1.);
+        let high = self.flux >= self.threshold;
+        let pulse = high && !self.above && self.holdoff == 0;
+        self.above = high;
+        if pulse {
+            self.holdoff = (self.holdoff_ms * self.rate / 1000.).round() as u64;
+        }
+        [self.flux, if pulse { 1. } else { 0. }]
+    }
+}
+#[cfg(test)]
+mod flux_tests {
+    use super::*;
+    #[test]
+    fn flux_only_triggers_positive_change_after_valid_history() {
+        let mut f = SpectralFlux::new(48000.);
+        assert!(f.control(639, 0.05));
+        assert!(f.control(640, 100.));
+        for _ in 0..STFT_SIZE * 3 {
+            assert_eq!(f.sample(0.), [0.; 2]);
+        }
+        let mut pulses = 0;
+        let mut peak = 0.0_f64;
+        for i in 0..STFT_SIZE * 5 {
+            let tone = 0.5 * (std::f64::consts::TAU * 32. * i as f64 / STFT_SIZE as f64).sin();
+            let [flux, pulse] = f.sample(tone);
+            peak = peak.max(flux);
+            if i == STFT_HOP - 1 {
+                assert_eq!(pulse, 1.);
+                assert!(flux >= 0.05);
+            }
+            pulses += pulse as usize;
+        }
+        assert!(peak > 0.05);
+        assert_eq!(pulses, 1);
+        // Abrupt cessation can introduce positive spectral leakage in other
+        // bins. Once both analysis windows contain silence, novelty is zero.
+        for _ in 0..STFT_SIZE * 2 {
+            let [flux, pulse] = f.sample(0.);
+            assert!(pulse == 0. || flux >= 0.05);
+        }
+        for _ in 0..STFT_SIZE {
+            assert_eq!(f.sample(0.), [0.; 2]);
+        }
+        assert!(!f.control(639, 0.));
+        assert!(!f.control(640, 501.));
+        assert!(!f.control(639, f64::NAN));
+    }
+}

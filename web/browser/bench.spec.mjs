@@ -2253,3 +2253,9 @@ test('spectral delay authors independent band hop counts and feedback silently',
  await page.getByRole('slider',{name:'Stereo three-band spectral delay low delay (hops)'}).fill('2');await page.getByRole('slider',{name:'Stereo three-band spectral delay high delay (hops)'}).fill('8');await page.getByRole('slider',{name:'Stereo three-band spectral delay mid feedback'}).fill('-.25');
  await page.locator('#patch-file summary').click();const downloaded=page.waitForEvent('download');await page.getByRole('button',{name:'Download patch'}).click();const file=await downloaded,stream=await file.createReadStream();let data='';for await(const c of stream)data+=c.toString();expect(JSON.parse(data).patch.nodes.some(n=>n.controls?.[632]===2&&n.controls?.[634]===8&&n.controls?.[636]===-.25)).toBe(true);await expect(page.locator('#status')).toHaveText('Silent');
 });
+
+test('spectral flux detector authors threshold holdoff and two control outputs silently',async({page})=>{
+ await page.goto('./');await page.getByRole('searchbox',{name:'Search modules'}).fill('Spectral flux detector');await page.getByRole('button',{name:'Add Spectral flux detector',exact:true}).click();
+ await page.getByRole('slider',{name:'Spectral flux detector rise threshold'}).fill('.15');await page.getByRole('slider',{name:'Spectral flux detector retrigger holdoff'}).fill('100');
+ await page.locator('#patch-file summary').click();const downloaded=page.waitForEvent('download');await page.getByRole('button',{name:'Download patch'}).click();const file=await downloaded,stream=await file.createReadStream();let data='';for await(const c of stream)data+=c.toString();expect(JSON.parse(data).patch.nodes.some(n=>n.controls?.[639]===.15&&n.controls?.[640]===100)).toBe(true);await expect(page.locator('#status')).toHaveText('Silent');
+});

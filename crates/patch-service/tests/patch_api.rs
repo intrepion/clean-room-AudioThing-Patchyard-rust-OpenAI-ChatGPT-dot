@@ -2170,3 +2170,17 @@ fn spectral_delay_rejects_fractional_hops_and_unbounded_feedback() {
     base["patch"]["nodes"][0]["controls"] = json!({"635":1});
     assert!(validate(&base.to_string()).is_err());
 }
+
+#[test]
+fn spectral_flux_detector_threshold_and_retrigger_bounds() {
+    let mut base = patch("Spectral flux");
+    base["patch"]["nodes"][0]["code"] = json!(code(ModuleKind::SpectralFlux));
+    base["patch"]["nodes"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("hz");
+    base["patch"]["nodes"][0]["controls"] = json!({"639":0.1,"640":100});
+    assert!(validate(&base.to_string()).is_ok());
+    base["patch"]["nodes"][0]["controls"] = json!({"639":0});
+    assert!(validate(&base.to_string()).is_err());
+}
