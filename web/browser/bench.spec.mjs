@@ -2357,3 +2357,11 @@ test('lookahead processors show their declared rate-specific buffering',async({p
  await page.goto('./');for(const kind of ['Lookahead limiter','Multiband lookahead limiter']){await page.getByRole('searchbox',{name:'Search modules'}).fill(kind);await page.getByRole('button',{name:'Add '+kind,exact:true}).click();}
  await expect(page.getByText('Declared lookahead: 240 frames at 48 kHz',{exact:true})).toBeVisible();await expect(page.getByText('Declared lookahead: 480 frames at 48 kHz',{exact:true})).toBeVisible();await expect(page.locator('#status')).toHaveText('Silent');
 });
+
+test('declared buffering inspector reports mixed known paths at the chosen reference rate',async({page})=>{
+ await page.goto('./');await page.locator('#patch-file summary').click();
+ const data=await page.evaluate(async()=>{const base=document.body.dataset.base,{catalog}=await import(base+'rack-bridge.js'),{encodePatch}=await import(base+'patch-file.js'),dsp=new WebAssembly.Instance(await WebAssembly.compileStreaming(fetch(base+'generated/dsp.wasm'))).exports,code=name=>catalog(dsp).find(m=>m.name===name).code;
+ return encodePatch({next:4,nodes:[{id:1,code:code('Sine oscillator'),x:32,y:64,hz:220},{id:2,code:code('Stereo spectral band'),x:280,y:64},{id:3,code:code('Stereo monitor'),x:528,y:64}],cables:[{from:1,out:0,to:2,in:0},{from:2,out:0,to:3,in:0},{from:1,out:0,to:3,in:1}],macros:Array.from({length:4},()=>({value:0,mappings:[]})),automation:[]},{name:'Numeric latency graph',tags:[]});});
+ await page.getByLabel('Choose patch file').setInputFiles({name:'latency.json',mimeType:'application/json',buffer:Buffer.from(data)});await page.getByRole('button',{name:'Import patch'}).click();await expect(page.locator('#file-status')).toContainText('Patch imported');
+ await page.locator('#measure summary').click();await page.getByLabel('Buffering reference rate').selectOption('96000');await page.getByRole('button',{name:'Inspect declared buffering'}).click();await expect(page.locator('#latency-status')).toContainText('0–1024 frames (spread 1024 frames)');await expect(page.locator('#latency-status')).toContainText('96000 Hz');await expect(page.locator('#status')).toHaveText('Silent');
+});

@@ -67,3 +67,13 @@ export function compilePatch(dsp,model,rate){
   }
   return ids;
 }
+
+// Explicit conservative snapshot, not a timing estimate or automatic PDC.
+export function declaredPathLatency(dsp,id){
+ const packed=dsp.patch_declared_path_latency(id);
+ if(packed===-1n)return {state:'unknown'};
+ if(packed===-2n)return {state:'disconnected'};
+ if(packed<0n)return {state:'unavailable'};
+ const earliest=Number(packed>>32n),latest=Number(packed&0xffffffffn);
+ return {state:'known',earliest,latest,spread:latest-earliest};
+}

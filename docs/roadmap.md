@@ -374,7 +374,7 @@ The first 128 milestones remain an internal checkpoint. Use documented capabilit
 - [x] v0.360.0 — multi-rate physical-model partition invariance and uninstrumented block benchmark
 - [x] v0.361.0 — shared rate-aware lookahead buffering metadata and impulse verification
 - [x] v0.362.0 — conservative declared path ranges with explicit unknown and disconnected states
-- [ ] v0.363.0 — stopped-only browser monitor-route inspector at explicit reference rates
+- [x] v0.363.0 — stopped-only browser monitor-route inspector at explicit reference rates
 - [ ] v0.364.0 — per-cable advisory frame-alignment suggestions without graph edits
 - [ ] v0.365.0 — detached validated single-route alignment insertion preserving downstream metadata
 - [ ] v0.366.0 — explicit manual alignment application with fresh review and atomic undo

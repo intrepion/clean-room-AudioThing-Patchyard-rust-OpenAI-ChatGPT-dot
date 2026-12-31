@@ -3089,3 +3089,11 @@ test('declared limiter latency uses the shared exact rate-dependent rounded samp
  for(const rate of [8000,8100,44100,48000,96000,384000]){assert.equal(d.module_declared_latency_frames(limiter,rate),Math.round(rate*.005));assert.equal(d.module_declared_latency_frames(multi,rate),2*Math.round(rate*.005));}
  assert.equal(d.module_declared_latency_frames(limiter,0),-1);assert.equal(d.module_declared_latency_frames(code('Plucked string resonator'),48000),-1);assert.equal(d.module_declared_latency_frames(code('Stereo spectral band'),48000),1024);
 });
+
+test('declared path latency ABI distinguishes a mixed range, alignment, disconnected, and unknown',async()=>{
+ const {instance}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url))),d=instance.exports,{declaredPathLatency}=await import('../public/rack-bridge.js'),code=name=>catalog(d).find(m=>m.name===name).code;
+ const patch={nodes:[{id:1,code:code('Sine oscillator')},{id:2,code:code('Stereo spectral band')},{id:3,code:code('Stereo latency alignment'),controls:{641:0}},{id:4,code:code('Stereo monitor')},{id:5,code:code('Through')}],cables:[{from:1,out:0,to:2,in:0},{from:1,out:0,to:3,in:0},{from:2,out:0,to:4,in:0},{from:3,out:0,to:4,in:1}]};
+ let ids=compilePatch(d,patch,48000);assert.deepEqual(declaredPathLatency(d,ids.get(4)),{state:'known',earliest:0,latest:1024,spread:1024});assert.deepEqual(declaredPathLatency(d,ids.get(5)),{state:'disconnected'});assert.deepEqual(declaredPathLatency(d,0),{state:'unavailable'});
+ assert.equal(d.patch_control(ids.get(3),641,1024),1);assert.deepEqual(declaredPathLatency(d,ids.get(4)),{state:'known',earliest:1024,latest:1024,spread:0});
+ patch.nodes[1].code=code('Fractional delay');ids=compilePatch(d,patch,48000);assert.deepEqual(declaredPathLatency(d,ids.get(4)),{state:'unknown'});
+});

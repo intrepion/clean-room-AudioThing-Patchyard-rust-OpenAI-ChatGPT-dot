@@ -1392,6 +1392,28 @@ pub extern "C" fn patch_budget_metric(index: u32) -> f64 {
             .unwrap_or(0) as f64
     })
 }
+/// Packed nonnegative earliest/latest u32 fields; negative codes distinguish
+/// unknown, disconnected, and invalid node/plan. Explicit snapshot query only.
+#[unsafe(no_mangle)]
+pub extern "C" fn patch_declared_path_latency(id: u32) -> i64 {
+    use signalweft_dsp::plan::DeclaredPathLatency::{Disconnected, Known, Unknown};
+    let Some(id) = NodeId::from_raw(id) else {
+        return -3;
+    };
+    PATCH.with(|p| {
+        match p
+            .borrow()
+            .plan
+            .as_ref()
+            .and_then(|plan| plan.declared_path_latency(id))
+        {
+            Some(Known { earliest, latest }) => ((i64::from(earliest)) << 32) | i64::from(latest),
+            Some(Unknown) => -1,
+            Some(Disconnected) => -2,
+            None => -3,
+        }
+    })
+}
 /// Host block accounting. Negative duration denotes unavailable timing.
 #[unsafe(no_mangle)]
 pub extern "C" fn patch_processor_block(frames: u32, elapsed_ns: f64) -> u32 {
