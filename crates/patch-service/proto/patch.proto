@@ -5,6 +5,7 @@ service PatchService {
   rpc PutPatch(PutPatchRequest) returns (PatchRecord);
   rpc GetPatch(GetPatchRequest) returns (PatchRecord);
   rpc ListPatches(ListPatchesRequest) returns (ListPatchesResponse);
+  rpc ListVersions(ListVersionsRequest) returns (ListVersionsResponse);
 }
 
 message PutPatchRequest {
@@ -12,7 +13,7 @@ message PutPatchRequest {
   uint64 expected_revision = 2;
   string document_json = 3;
 }
-message GetPatchRequest { string id = 1; }
+message GetPatchRequest { string id = 1; uint64 revision = 2; }
 message ListPatchesRequest {}
 message PatchRecord {
   string id = 1;
@@ -26,3 +27,6 @@ message PatchSummary {
   repeated string tags = 4;
 }
 message ListPatchesResponse { repeated PatchSummary patches = 1; }
+
+message ListVersionsRequest { string id = 1; }
+message ListVersionsResponse { repeated PatchSummary versions = 1; }

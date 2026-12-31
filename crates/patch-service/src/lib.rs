@@ -1,4 +1,5 @@
 pub mod document;
+pub mod sqlite;
 pub mod store;
 pub mod proto {
     connectrpc::include_generated!();
@@ -13,6 +14,7 @@ use subtle::ConstantTimeEq;
 pub struct PatchApi {
     store: Arc<dyn Store>,
     token: [u8; 64],
+    slots: Arc<tokio::sync::Semaphore>,
 }
 impl PatchApi {
     pub fn new(store: Arc<dyn Store>, token: &str) -> Result<Self, &'static str> {
@@ -24,7 +26,26 @@ impl PatchApi {
         Ok(Self {
             store,
             token: bytes,
+            slots: Arc::new(tokio::sync::Semaphore::new(4)),
         })
+    }
+    async fn work<T: Send + 'static>(
+        &self,
+        action: impl FnOnce(Arc<dyn Store>) -> Result<T, StoreError> + Send + 'static,
+    ) -> Result<T, ConnectError> {
+        let permit = self
+            .slots
+            .clone()
+            .try_acquire_owned()
+            .map_err(|_| ConnectError::resource_exhausted("local service busy"))?;
+        let store = self.store.clone();
+        tokio::task::spawn_blocking(move || {
+            let _permit = permit;
+            action(store)
+        })
+        .await
+        .map_err(|_| ConnectError::internal("patch store unavailable"))?
+        .map_err(error)
     }
     fn authorize(&self, ctx: &RequestContext) -> Result<(), ConnectError> {
         let mut headers = ctx.headers().get_all("authorization").iter();
@@ -66,10 +87,12 @@ impl PatchService for PatchApi {
         request: ServiceRequest<'_, PutPatchRequest>,
     ) -> ServiceResult<impl connectrpc::Encodable<PatchRecord> + Send + use<'a>> {
         self.authorize(&ctx)?;
+        let id = request.id.to_owned();
+        let expected = request.expected_revision;
+        let document = request.document_json.to_owned();
         Response::ok(message(
-            self.store
-                .put(request.id, request.expected_revision, request.document_json)
-                .map_err(error)?,
+            self.work(move |store| store.put(&id, expected, &document))
+                .await?,
         ))
     }
     async fn get_patch<'a>(
@@ -78,7 +101,12 @@ impl PatchService for PatchApi {
         request: ServiceRequest<'_, GetPatchRequest>,
     ) -> ServiceResult<impl connectrpc::Encodable<PatchRecord> + Send + use<'a>> {
         self.authorize(&ctx)?;
-        Response::ok(message(self.store.get(request.id).map_err(error)?))
+        let id = request.id.to_owned();
+        let revision = request.revision;
+        Response::ok(message(
+            self.work(move |store| store.get_version(&id, revision))
+                .await?,
+        ))
     }
     async fn list_patches<'a>(
         &'a self,
@@ -87,9 +115,8 @@ impl PatchService for PatchApi {
     ) -> ServiceResult<impl connectrpc::Encodable<ListPatchesResponse> + Send + use<'a>> {
         self.authorize(&ctx)?;
         let patches = self
-            .store
-            .list()
-            .map_err(error)?
+            .work(|store| store.list())
+            .await?
             .into_iter()
             .map(|s| PatchSummary {
                 id: s.id,
@@ -101,6 +128,30 @@ impl PatchService for PatchApi {
             .collect();
         Response::ok(ListPatchesResponse {
             patches,
+            ..Default::default()
+        })
+    }
+    async fn list_versions<'a>(
+        &'a self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, ListVersionsRequest>,
+    ) -> ServiceResult<impl connectrpc::Encodable<ListVersionsResponse> + Send + use<'a>> {
+        self.authorize(&ctx)?;
+        let id = request.id.to_owned();
+        let versions = self
+            .work(move |store| store.versions(&id))
+            .await?
+            .into_iter()
+            .map(|s| PatchSummary {
+                id: s.id,
+                revision: s.revision,
+                name: s.metadata.name,
+                tags: s.metadata.tags,
+                ..Default::default()
+            })
+            .collect();
+        Response::ok(ListVersionsResponse {
+            versions,
             ..Default::default()
         })
     }
@@ -124,6 +175,12 @@ pub fn app(api: PatchApi) -> Router {
                 .with_max_request_body_size(4096)
                 .with_max_message_size(4096),
         );
+    let service = service.with_route_limits(
+        "signalweft.patch.v1.PatchService/ListVersions",
+        connectrpc::Limits::default()
+            .with_max_request_body_size(4096)
+            .with_max_message_size(4096),
+    );
     Router::new()
         .route("/health", get(|| async { "OK" }))
         .fallback_service(service.into_axum_service())

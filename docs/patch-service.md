@@ -20,3 +20,7 @@ python3 scripts/check-patch-service.py
 ```
 
 The last command runs a private local listener and closes only its own process. Starting the service manually requires setting `SIGNALWEFT_PATCH_TOKEN` to a private 64-hex-character value and supplying `--serve-local` to the executable. No external service or production deployment is configured.
+
+## Explicit persistent storage
+
+Use `--serve-local --database PATH` to select a new or existing Signalweft SQLite database. No default database path is created. The database uses an application ID and schema version; unrelated databases are rejected. Each ID retains its latest eight versions transactionally, with 128 patch IDs and a database page cap. `GetPatch` accepts a revision (zero means latest), and `ListVersions` lists retained metadata in descending revision order. Purged revisions report not found. SQL uses bound parameters, immediate transactions, and short busy timeouts. A bounded pool of four blocking operations keeps SQLite and validation off async scheduler threads. The loopback rehearsal verifies independent process restart and persistence in a temporary private database; unit tests also race independent database connections.

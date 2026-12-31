@@ -153,3 +153,79 @@ async fn actual_connect_protocol_authorization_and_revision() {
     let (status, _) = rpc(service, "ListPatches", json!({}), Some(&"1".repeat(64))).await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
 }
+
+#[test]
+fn sqlite_restart_retention_and_independent_writers() {
+    use signalweft_patch_service::sqlite::SqliteStore;
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("patches.sqlite3");
+    let first = Arc::new(SqliteStore::open(&path).unwrap());
+    let other = Arc::new(SqliteStore::open(&path).unwrap());
+    let initial = patch("Initial").to_string();
+    assert_eq!(first.put("one", 0, &initial).unwrap().revision, 1);
+    assert_eq!(other.get("one").unwrap().document, initial);
+    let barrier = Arc::new(Barrier::new(3));
+    let tasks = [first.clone(), other.clone()]
+        .into_iter()
+        .enumerate()
+        .map(|(i, db)| {
+            let barrier = barrier.clone();
+            std::thread::spawn(move || {
+                let doc = patch(&format!("Writer {i}")).to_string();
+                barrier.wait();
+                db.put("one", 1, &doc)
+            })
+        })
+        .collect::<Vec<_>>();
+    barrier.wait();
+    let results = tasks
+        .into_iter()
+        .map(|x| x.join().unwrap())
+        .collect::<Vec<_>>();
+    assert_eq!(results.iter().filter(|x| x.is_ok()).count(), 1);
+    assert_eq!(
+        results
+            .iter()
+            .filter(|x| **x == Err(StoreError::Conflict))
+            .count(),
+        1
+    );
+    for revision in 2..10 {
+        first
+            .put(
+                "one",
+                revision,
+                &patch(&format!("Revision {}", revision + 1)).to_string(),
+            )
+            .unwrap();
+    }
+    assert_eq!(other.get_version("one", 1), Err(StoreError::NotFound));
+    assert_eq!(other.get_version("one", 2), Err(StoreError::NotFound));
+    assert_eq!(other.get_version("one", 3).unwrap().revision, 3);
+    assert_eq!(
+        other
+            .versions("one")
+            .unwrap()
+            .iter()
+            .map(|x| x.revision)
+            .collect::<Vec<_>>(),
+        (3..=10).rev().collect::<Vec<_>>()
+    );
+    drop(first);
+    drop(other);
+    let db = SqliteStore::open(&path).unwrap();
+    assert_eq!(db.get("one").unwrap().revision, 10);
+    assert_eq!(db.list().unwrap()[0].metadata.name, "Revision 10");
+    assert_eq!(db.put("one", 1, &initial), Err(StoreError::Conflict));
+    assert_eq!(db.get_version("one", u64::MAX), Err(StoreError::NotFound));
+    let foreign = dir.path().join("unrelated.sqlite3");
+    let conn = rusqlite::Connection::open(&foreign).unwrap();
+    conn.execute_batch("CREATE TABLE other (value TEXT); INSERT INTO other VALUES ('preserve');")
+        .unwrap();
+    assert!(SqliteStore::open(&foreign).is_err());
+    assert_eq!(
+        conn.query_row("SELECT value FROM other", [], |r| r.get::<_, String>(0))
+            .unwrap(),
+        "preserve"
+    );
+}
