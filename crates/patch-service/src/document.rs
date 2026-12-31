@@ -101,6 +101,7 @@ fn control(kind: ModuleKind, id: u32) -> Option<(f64, f64, bool)> {
         (Adsr | DualEnvelope, 45 | 46 | 48) => Some((0.0, 30.0, false)),
         (DualEnvelope, 49 | 50 | 53) => Some((0.0, 1.0, false)),
         (DualEnvelope, 51 | 52 | 54) => Some((0.0, 30.0, false)),
+        (LevelDetector, 62..=63) => Some((1.0, 1000.0, true)),
         (TransientDetector, 59) => Some((0.005, 1.0, true)),
         (TransientDetector, 60) => Some((0.0, 1000.0, true)),
         (TransientDetector, 61) => Some((1.0, 20.0, true)),

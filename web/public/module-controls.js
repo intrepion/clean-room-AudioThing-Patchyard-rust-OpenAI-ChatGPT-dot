@@ -10,6 +10,7 @@ const envelopeControls=[{id:41,label:"Loop while gate held",value:0,toggle:true,
 const adsrControls=[slider(43,"Attack curve",0,1,.01,0),slider(44,"Release curve",0,1,.01,0),slider(45,"Attack",0,30,.001,.01," s"),slider(46,"Decay",0,30,.001,.2," s"),slider(47,"Sustain",0,1,.01,.65),slider(48,"Release",0,30,.001,.3," s")].map(c=>({...c,restart:true}));
 const gateControls=[{...slider(55,"Gate threshold",.01,1,.01,.5),restart:true},{...slider(56,"Gate hysteresis",0,1,.01,0),restart:true}];
 const panels={
+ "Peak and RMS detector":[slider(62,"Peak release",1,1000,1,100," ms"),slider(63,"RMS smoothing",1,1000,1,50," ms")],
  "Transient detector":[slider(59,"Threshold",.005,1,.005,.1),slider(60,"Holdoff",0,1000,1,50," ms"),slider(61,"Pulse width",1,20,1,2," ms")],
  "ADSR envelope":[...adsrControls,...gateControls],
  "Dual ADSR envelope":[...adsrControls.map(c=>({...c,label:"A "+c.label})),...gateControls.map(c=>({...c,label:"A "+c.label})),...adsrControls.map(c=>({...c,id:c.id+6,label:"B "+c.label})),...gateControls.map(c=>({...c,id:c.id+2,label:"B "+c.label}))],

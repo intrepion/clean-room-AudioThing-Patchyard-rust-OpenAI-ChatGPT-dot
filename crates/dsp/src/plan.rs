@@ -3,7 +3,7 @@ use crate::control::{
     Adsr, AdsrSettings, Affine, Edge, Follower, Quantizer, SampleHold, Slew, Trigger,
 };
 use crate::delay::{Delay, DelayLine, MAX_DELAY_SECONDS};
-use crate::detector::TransientDetector;
+use crate::detector::{LevelDetector, TransientDetector};
 use crate::dynamics::{Compressor, CompressorSettings, Limiter};
 use crate::envelope::SegmentEnvelope;
 use crate::filter::{Eq3, Filter, FilterMode};
@@ -36,6 +36,7 @@ enum State {
     RandomTrigger(RandomTrigger),
     SegmentEnvelope(SegmentEnvelope),
     TransientDetector(TransientDetector),
+    LevelDetector(LevelDetector),
     Impulse(Impulse),
     Sweep(Sweep),
     Constant(Ramp),
@@ -175,6 +176,9 @@ impl RenderPlan {
                     ModuleKind::Saw => State::Oscillator(Oscillator::new(Waveform::Saw)),
                     ModuleKind::Triangle => State::Oscillator(Oscillator::new(Waveform::Triangle)),
                     ModuleKind::Pulse => State::Oscillator(Oscillator::new(Waveform::Pulse)),
+                    ModuleKind::LevelDetector => {
+                        State::LevelDetector(LevelDetector::new(f64::from(sample_rate)))
+                    }
                     ModuleKind::TransientDetector => {
                         State::TransientDetector(TransientDetector::new(f64::from(sample_rate)))
                     }
@@ -526,10 +530,11 @@ impl RenderPlan {
         let Some(&i) = self.index.get(&id) else {
             return false;
         };
-        let State::TransientDetector(detector) = &mut self.steps[i].state else {
-            return false;
-        };
-        detector.control(parameter, value)
+        match &mut self.steps[i].state {
+            State::TransientDetector(detector) => detector.control(parameter, value),
+            State::LevelDetector(detector) => detector.control(parameter, value),
+            _ => false,
+        }
     }
 
     /// Live automation ramps continuous controls for 5 ms. Initial patch setup can
@@ -566,6 +571,7 @@ impl RenderPlan {
                 trigger.control(parameter, value, Some(self.rate))
             }
             (State::TransientDetector(detector), 59..=61) => detector.control(parameter, value),
+            (State::LevelDetector(detector), 62..=63) => detector.control(parameter, value),
             (State::Constant(r), 4) if (-10.0..=10.0).contains(&value) => {
                 r.target(value, self.rate);
                 true
@@ -1383,6 +1389,11 @@ impl RenderPlan {
                 State::RandomVoltage(voltage) => voltage.sample(self.rate),
                 State::RandomTrigger(trigger) => trigger.sample(self.rate),
                 State::SegmentEnvelope(envelope) => envelope.sample(input, self.rate),
+                State::LevelDetector(detector) => {
+                    let [peak, rms] = detector.sample(input);
+                    self.secondary[index] = rms;
+                    peak
+                }
                 State::TransientDetector(detector) => {
                     let [trigger, novelty] = detector.sample(input);
                     self.secondary[index] = novelty;

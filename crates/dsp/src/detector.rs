@@ -131,3 +131,97 @@ mod tests {
         assert!(novelty < 1e-10);
     }
 }
+
+/// Instantaneous peak with exponential decay and an independent
+/// exponentially weighted mean-square estimate. Both outputs use 0..1 scale.
+#[derive(Debug, Clone)]
+pub(crate) struct LevelDetector {
+    rate: f64,
+    peak: f64,
+    square: f64,
+    peak_decay: f64,
+    rms_alpha: f64,
+}
+impl LevelDetector {
+    pub(crate) fn new(rate: f64) -> Self {
+        let mut detector = Self {
+            rate,
+            peak: 0.0,
+            square: 0.0,
+            peak_decay: 0.0,
+            rms_alpha: 0.0,
+        };
+        detector.control(62, 100.0);
+        detector.control(63, 50.0);
+        detector
+    }
+    pub(crate) fn control(&mut self, parameter: u32, value: f64) -> bool {
+        if !(1.0..=1000.0).contains(&value) {
+            return false;
+        }
+        let exponent = -1000.0 / (self.rate * value);
+        match parameter {
+            62 => self.peak_decay = exponent.exp(),
+            63 => self.rms_alpha = -exponent.exp_m1(),
+            _ => return false,
+        }
+        true
+    }
+    pub(crate) fn sample(&mut self, input: f64) -> [f64; 2] {
+        let magnitude = if input.is_finite() {
+            input.abs().min(1.0)
+        } else {
+            0.0
+        };
+        self.peak = magnitude.max(self.peak * self.peak_decay);
+        self.square += (magnitude * magnitude - self.square) * self.rms_alpha;
+        [self.peak, self.square.max(0.0).sqrt()]
+    }
+}
+
+#[cfg(test)]
+mod level_tests {
+    use super::*;
+    #[test]
+    fn peak_release_and_rms_step_follow_independent_exponential_reference() {
+        for rate in [8000.0, 44100.0, 48000.0, 384000.0] {
+            let mut d = LevelDetector::new(rate);
+            assert!(d.control(62, 20.0));
+            assert!(d.control(63, 10.0));
+            let n = (rate * 0.01) as usize;
+            for i in 1..=n {
+                let [peak, rms] = d.sample(-0.5);
+                assert_eq!(peak, 0.5);
+                let expected = 0.5 * (1.0 - (-(i as f64) / (rate * 0.01)).exp()).sqrt();
+                assert!((rms - expected).abs() < 1e-12);
+            }
+            let initial = d.square;
+            for i in 1..=n {
+                let [peak, rms] = d.sample(0.0);
+                assert!((peak - 0.5 * (-(i as f64) / (rate * 0.02)).exp()).abs() < 1e-12);
+                assert!(
+                    (rms - (initial * (-(i as f64) / (rate * 0.01)).exp()).sqrt()).abs() < 1e-12
+                );
+            }
+        }
+    }
+    #[test]
+    fn rms_converges_to_known_sine_power_and_rejects_invalid_controls() {
+        let mut d = LevelDetector::new(48000.0);
+        for (id, bad) in [(62, 0.0), (62, 1001.0), (63, f64::NAN), (64, 10.0)] {
+            assert!(!d.control(id, bad));
+        }
+        for i in 0..48000 {
+            d.sample(0.5 * (std::f64::consts::TAU * 1000.0 * f64::from(i) / 48000.0).sin());
+        }
+        let [peak, rms] = d.sample(0.0);
+        assert!((peak - 0.5).abs() < 0.005);
+        assert!((rms - 0.5_f64 / std::f64::consts::SQRT_2).abs() < 0.001);
+        assert_eq!(d.sample(10.0)[0], 1.0);
+        assert!(
+            d.sample(f64::INFINITY)
+                .iter()
+                .all(|v| (0.0..=1.0).contains(v))
+        );
+    }
+}

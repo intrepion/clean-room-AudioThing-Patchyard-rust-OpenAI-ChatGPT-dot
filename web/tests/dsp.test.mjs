@@ -824,3 +824,18 @@ test('transient detector emits bounded pulse and separate novelty with holdoff',
  assert.equal(triggers,2);assert.equal(highFrames,192);assert.ok(novelty);
  assert.equal(dsp.patch_control_live(ids.get(2),60,50),1);
 });
+
+test('peak and RMS detector exposes independent normalized control outputs',async()=>{
+ const {instance}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url)));
+ const dsp=instance.exports,modules=catalog(dsp),code=name=>modules.find(m=>m.name===name).code;
+ const descriptor=modules[code('Peak and RMS detector')];assert.equal(descriptor.code,72);assert.ok(!descriptor.stereoOut);
+ const model={nodes:[{id:1,code:code('Stereo audio input')},{id:2,code:72,controls:{62:20,63:10}},{id:3,code:code('Stereo monitor')}],cables:[{from:1,out:0,to:2,in:0},{from:2,out:0,to:3,in:0},{from:2,out:1,to:3,in:1}]};
+ const ids=compilePatch(dsp,model,48000);dsp.patch_level(.1);
+ for(let i=0;i<8192;i++)dsp.patch_input_frame(0,0);
+ for(let i=1;i<=480;i++){
+  assert.ok(Math.abs(dsp.patch_input_frame(-.5,0)-.05)<1e-7);
+  assert.ok(Math.abs(dsp.patch_right()-.05*Math.sqrt(1-Math.exp(-i/480)))<1e-7);
+ }
+ assert.ok(Math.abs(dsp.patch_input_frame(0,0)-.05*Math.exp(-1/960))<1e-7);
+ assert.equal(dsp.patch_control_live(ids.get(2),63,1),1);
+});
