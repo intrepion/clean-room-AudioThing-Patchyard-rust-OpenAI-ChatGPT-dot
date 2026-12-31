@@ -1309,7 +1309,7 @@ mod stereo_flanger_tests {
         for i in 0..=96 {
             let input = [if i == 0 { 1. } else { 0. }, if i == 3 { 0.5 } else { 0. }];
             let expected = |start: usize| {
-                if i > start && (i - start) % 16 == 0 {
+                if i > start && (i - start).is_multiple_of(16) {
                     (-0.5_f64).powi(((i - start) / 16 - 1) as i32)
                 } else {
                     0.
