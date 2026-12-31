@@ -401,7 +401,7 @@ The first 128 milestones remain an internal checkpoint. Use documented capabilit
 - [x] v0.387.0 — explicit replace or extend selection by module type
 - [x] v0.388.0 — authored group anchor alignment with one atomic layout undo
 - [x] v0.389.0 — deterministic group anchor distribution preserving endpoints
-- [ ] v0.390.0 — optional symmetric snapped group translation and fine keyboard override
+- [x] v0.390.0 — optional symmetric snapped group translation and fine keyboard override
 - [ ] v0.391.0 — dimension-aware bounded signal-flow DAG layout preview
 - [ ] v0.392.0 — explicit stale-checked layout preview, apply, cancel, and undo
 - [ ] v0.393.0 — explicit focus selected module or reveal its collapsed subrack

@@ -27,3 +27,16 @@ export function distributeAnchors(model,ids,axis){
  const values=new Map(ordered.map((n,i)=>[n.id,Math.round(lo+(hi-lo)*i/(ordered.length-1))]));
  return nodes.map(n=>({...n,[axis]:values.get(n.id)}));
 }
+
+export const MOVEMENT_GRID=20;
+// Snap translation, not each card; relative offsets remain rigid. The caller
+// applies the existing whole-group bound and handles cancellation.
+export function snapTranslation(dx,dy,enabled){
+ if(!Number.isFinite(dx)||!Number.isFinite(dy)||typeof enabled!=='boolean')return null;
+ if(!enabled)return [dx,dy];
+ const snap=value=>Math.sign(value)*Math.round(Math.abs(value)/MOVEMENT_GRID)*MOVEMENT_GRID||0;
+ return [snap(dx),snap(dy)];
+}
+export function keyboardMovementStep(fine,enabled){
+ return fine?1:enabled?MOVEMENT_GRID:10;
+}

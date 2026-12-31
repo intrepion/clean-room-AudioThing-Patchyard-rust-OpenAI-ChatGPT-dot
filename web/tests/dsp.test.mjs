@@ -3205,7 +3205,7 @@ test('matching module type selection supports explicit replace and extend',()=>{
  for(const nodes of [null,Array(257).fill({id:1}),[{id:1,code:1},{id:1,code:2}]])assert.equal(kindSelection({nodes},1,[],false),null);
 });
 
-import {alignAnchors,distributeAnchors} from '../public/rack-layout.js';
+import {alignAnchors,distributeAnchors,snapTranslation,keyboardMovementStep} from '../public/rack-layout.js';
 test('layout alignment preserves authored routing and rejects invalid or collapsed selection',()=>{
  const model={nodes:[{id:3,x:60,y:101},{id:1,x:0,y:300},{id:2,x:8192,y:8192},{id:4,x:121,y:64}],cables:[{from:3,to:1}]};
  const original=JSON.stringify(model),pick=[3,1,4];
@@ -3229,4 +3229,13 @@ test('anchor distribution is deterministic for ties and preserves endpoints and 
  assert.equal(JSON.stringify(model),before);
  assert.equal(distributeAnchors(model,[1,9],'x'),null);assert.equal(distributeAnchors(model,[1,9,4],'z'),null);
  assert.equal(distributeAnchors({nodes:model.nodes.map(n=>({...n,x:10}))},[1,9,4],'x'),null);
+});
+
+test('optional movement snap uses rigid symmetric translation and fine keyboard override',()=>{
+ assert.deepEqual(snapTranslation(9,-9,true),[0,0]);
+ assert.deepEqual(snapTranslation(10,-10,true),[20,-20]);
+ assert.deepEqual(snapTranslation(-31,31,true),[-40,40]);
+ assert.deepEqual(snapTranslation(12.5,-12.5,false),[12.5,-12.5]);
+ assert.equal(snapTranslation(NaN,0,true),null);assert.equal(snapTranslation(0,Infinity,true),null);assert.equal(snapTranslation(0,0,'enabled'),null);
+ assert.equal(keyboardMovementStep(false,false),10);assert.equal(keyboardMovementStep(false,true),20);assert.equal(keyboardMovementStep(true,true),1);
 });

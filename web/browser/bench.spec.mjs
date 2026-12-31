@@ -2452,3 +2452,15 @@ test('group anchor distribution preserves endpoints and undoes in one action',as
  expect(after.map(p=>p[0])).toEqual([lo,Math.round((lo+hi)/2),hi]);expect(after.map(p=>p[1])).toEqual(before.map(p=>p[1]));await expect(page.locator('#summary')).toHaveText('3 modules · 2 cables');
  await page.getByRole('button',{name:'Undo',exact:true}).click();expect(await positions()).toEqual(before);await expect(page.locator('#status')).toHaveText('Silent');
 });
+
+test('optional snap movement affects keyboard group translation with fine override',async({page})=>{
+ await page.goto('./');await page.locator('#group summary').click();await page.getByLabel('Modules to duplicate').selectOption(['1','2']);
+ const positions=()=>page.locator('.module-card[data-id]').evaluateAll(cards=>cards.map(c=>parseInt(c.style.left)));
+ const before=await positions(),handle=page.getByRole('button',{name:'Select Sine oscillator 1',exact:true});
+ const toggle=page.getByLabel('Snap movement (20 px)',{exact:true});await expect(toggle).not.toBeChecked();await toggle.check();
+ await handle.focus();await page.keyboard.press('ArrowRight');expect(await positions()).toEqual(before.map(x=>x+20));
+ await page.keyboard.press('Shift+ArrowRight');expect(await positions()).toEqual(before.map(x=>x+21));
+ await page.getByRole('button',{name:'Undo',exact:true}).click();expect(await positions()).toEqual(before.map(x=>x+20));
+ await page.getByRole('button',{name:'Undo',exact:true}).click();expect(await positions()).toEqual(before);
+ await expect(page.locator('#status')).toHaveText('Silent');
+});
