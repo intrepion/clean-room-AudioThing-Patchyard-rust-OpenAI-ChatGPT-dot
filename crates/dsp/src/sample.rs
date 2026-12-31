@@ -110,6 +110,9 @@ impl SampleBuffer {
             frames: decoded.into(),
         })
     }
+    pub(crate) fn frame(&self, index: usize) -> Option<[f32; 2]> {
+        self.frames.get(index).copied()
+    }
     pub fn frames(&self) -> usize {
         self.frames.len()
     }

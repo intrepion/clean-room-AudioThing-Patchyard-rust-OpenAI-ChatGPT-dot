@@ -3,6 +3,7 @@
 
 use std::f64::consts::TAU;
 pub mod control;
+mod convolution;
 mod delay;
 mod detector;
 pub mod dynamics;

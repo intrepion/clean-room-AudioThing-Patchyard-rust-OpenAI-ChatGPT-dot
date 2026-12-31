@@ -285,6 +285,7 @@ pub extern "C" fn patch_control(id: u32, parameter: u32, value: f64) -> u32 {
             95..=97 => plan.set_transient_shaper(id, parameter, value),
             100..=104 => plan.set_tape_control(id, parameter, value),
             105..=110 => plan.set_amp_control(id, parameter, value),
+            111 => plan.set_convolution_mix(id, value),
             _ => false,
         })
     })

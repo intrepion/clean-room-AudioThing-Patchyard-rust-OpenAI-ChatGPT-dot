@@ -2,6 +2,7 @@
 use crate::control::{
     Adsr, AdsrSettings, Affine, Edge, Follower, Quantizer, SampleHold, Slew, Trigger,
 };
+use crate::convolution::{Convolver, MAX_PLAN_IR_TAPS};
 use crate::delay::{Delay, DelayLine, MAX_DELAY_SECONDS};
 use crate::detector::{LevelDetector, TransientDetector};
 use crate::dynamics::{Compressor, CompressorSettings, Limiter, Multiband, TransientShaper};
@@ -93,6 +94,7 @@ enum State {
     Shaper(Shaper),
     Tape(Tape),
     Amp(Box<Amp>),
+    Convolver(Convolver),
     Crusher(Crusher),
     RingMod(RingMod),
     DcBlock(DcBlock),
@@ -277,6 +279,7 @@ impl RenderPlan {
                     ModuleKind::Chorus => State::Chorus(Chorus::new(sample_rate)),
                     ModuleKind::Flanger => State::Flanger(Flanger::new(sample_rate)),
                     ModuleKind::Phaser => State::Phaser(Phaser::new(sample_rate)),
+                    ModuleKind::Convolver => State::Convolver(Convolver::default()),
                     ModuleKind::Amp => State::Amp(Box::new(Amp::new(f64::from(sample_rate)))),
                     ModuleKind::Tape => State::Tape(Tape::new(f64::from(sample_rate))),
                     ModuleKind::DiodeShaper => State::Shaper(Shaper::new(ShapeMode::Diode(0.5))),
@@ -415,6 +418,25 @@ impl RenderPlan {
         let Some(&index) = self.index.get(&id) else {
             return false;
         };
+        if matches!(self.steps[index].state, State::Convolver(_)) {
+            let other = self
+                .steps
+                .iter()
+                .enumerate()
+                .filter_map(|(i, step)| match &step.state {
+                    State::Convolver(c) if i != index => Some(c.taps()),
+                    _ => None,
+                })
+                .sum::<usize>();
+            let State::Convolver(c) = &mut self.steps[index].state else {
+                unreachable!()
+            };
+            return c.load(
+                &buffer,
+                self.rate as u32,
+                MAX_PLAN_IR_TAPS.saturating_sub(other),
+            );
+        }
         let other: usize = self
             .steps
             .iter()
@@ -663,6 +685,16 @@ impl RenderPlan {
         amp.control(parameter, value, false)
     }
 
+    pub fn set_convolution_mix(&mut self, id: NodeId, value: f64) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        let State::Convolver(c) = &mut self.steps[i].state else {
+            return false;
+        };
+        c.control(value, None)
+    }
+
     /// Live automation ramps continuous controls for 5 ms. Initial patch setup can
     /// still use the immediate setters. Gain and mute already smooth the output.
     pub fn smooth_control(&mut self, id: NodeId, parameter: u32, value: f64) -> bool {
@@ -708,6 +740,7 @@ impl RenderPlan {
             (State::TransientShaper(shaper), 95..=97) => shaper.control(parameter, value, true),
             (State::Tape(tape), 100..=104) => tape.control(parameter, value, true),
             (State::Amp(amp), 105..=110) => amp.control(parameter, value, true),
+            (State::Convolver(c), 111) => c.control(value, Some(self.rate)),
             (State::Constant(r), 4) if (-10.0..=10.0).contains(&value) => {
                 r.target(value, self.rate);
                 true
@@ -1580,6 +1613,11 @@ impl RenderPlan {
                 State::Shaper(shaper) => shaper.sample(input),
                 State::Tape(tape) => tape.sample(input),
                 State::Amp(amp) => amp.sample(input),
+                State::Convolver(convolver) => {
+                    let [l, r] = convolver.sample([input, inputs[1]]);
+                    self.secondary[index] = r;
+                    l
+                }
                 State::Crusher(crusher) => crusher.sample(input),
                 State::RingMod(ring) => ring.sample(input, inputs[1]),
                 State::DcBlock(f) => f.sample(input),

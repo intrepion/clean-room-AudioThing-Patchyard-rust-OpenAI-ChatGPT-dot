@@ -102,6 +102,7 @@ pub enum ModuleKind {
     DiodeShaper,
     Tape,
     Amp,
+    Convolver,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -200,6 +201,7 @@ impl ModuleKind {
         Self::DiodeShaper,
         Self::Tape,
         Self::Amp,
+        Self::Convolver,
     ];
     /// Only true left/right audio pairs qualify; pitch/gate and M/S sockets do not.
     pub const fn stereo_inputs(self) -> bool {
@@ -212,6 +214,7 @@ impl ModuleKind {
                 | Self::MidSideEncode
                 | Self::StereoWidth
                 | Self::StereoMatrix
+                | Self::Convolver
         )
     }
     pub const fn stereo_outputs(self) -> bool {
@@ -226,11 +229,17 @@ impl ModuleKind {
                 | Self::StereoInput
                 | Self::StereoWidth
                 | Self::StereoMatrix
+                | Self::Convolver
                 | Self::SamplePlayer
         )
     }
     pub const fn descriptor(self) -> Descriptor {
         match self {
+            Self::Convolver => Descriptor {
+                name: "WAV impulse convolver",
+                inputs: 2,
+                outputs: 2,
+            },
             Self::Amp => Descriptor {
                 name: "Amplifier tone stack",
                 inputs: 1,

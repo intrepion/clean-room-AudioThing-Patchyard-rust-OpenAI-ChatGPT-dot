@@ -90,6 +90,7 @@ fn control(kind: ModuleKind, id: u32) -> Option<(f64, f64, bool)> {
             | PhaseModulation | Additive | Sub | Unison,
             0,
         ) => Some((40.0, 2000.0, true)),
+        (Convolver, 111) => Some((0.0, 1.0, true)),
         (Amp, 105) => Some((0.1, 20.0, true)),
         (Amp, 106..=109) => Some((0.0, 2.0, true)),
         (Amp, 110) => Some((0.0, 1.0, true)),

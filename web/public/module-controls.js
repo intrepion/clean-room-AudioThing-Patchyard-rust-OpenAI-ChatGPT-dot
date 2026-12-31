@@ -10,6 +10,7 @@ const envelopeControls=[{id:41,label:"Loop while gate held",value:0,toggle:true,
 const adsrControls=[slider(43,"Attack curve",0,1,.01,0),slider(44,"Release curve",0,1,.01,0),slider(45,"Attack",0,30,.001,.01," s"),slider(46,"Decay",0,30,.001,.2," s"),slider(47,"Sustain",0,1,.01,.65),slider(48,"Release",0,30,.001,.3," s")].map(c=>({...c,restart:true}));
 const gateControls=[{...slider(55,"Gate threshold",.01,1,.01,.5),restart:true},{...slider(56,"Gate hysteresis",0,1,.01,0),restart:true}];
 const panels={
+ "WAV impulse convolver":[slider(111,"Mix",0,1,.01,1)],
  "Amplifier tone stack":[slider(105,"Drive",.1,20,.1,2,"×"),slider(106,"Bass",0,2,.01,1,"×"),slider(107,"Mid",0,2,.01,1,"×"),slider(108,"Treble",0,2,.01,1,"×"),slider(109,"Level",0,2,.01,1,"×"),slider(110,"Mix",0,1,.01,1)],
  "Tape coloration":[slider(100,"Drive",.1,20,.1,2,"×"),slider(101,"Bias",-.3,.3,.01,0),slider(102,"Memory",0,1,.01,.2),slider(103,"Tone",0,1,.01,.75),slider(104,"Mix",0,1,.01,1)],
  "Transient shaper":[slider(95,"Attack",-1,1,.01,0),slider(96,"Tail",-1,1,.01,0),slider(97,"Mix",0,1,.01,1)],
