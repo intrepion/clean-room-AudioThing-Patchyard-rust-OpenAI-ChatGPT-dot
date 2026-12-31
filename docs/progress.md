@@ -2,6 +2,6 @@
 
 Target: v0.1024.0. Branch: dev/v0.128. No PR before all 1024 milestones are implemented and verified. Work on Omarchy, serial builds, bounded disk. No cloud resources, system installs, or publication without authorization.
 
-Current: v0.166.0 — partitioned convolution performance. Hybrid convolution: direct head 128 taps with partitioned 256-point FFT overlap-add tail scheduled one 128-frame block ahead, no extra block latency, short IRs remain direct. Per-kernel limit 16,384 and plan 32,768 resampled taps. Tests match direct every sample incl. 16k, actual WASM tail positions; benchmark 8192 stereo taps p99 1.020ms direct versus 0.076ms hybrid rack, max f32 error 0. 197 DSP/70 Node tests.
+Current: v0.167.0 — stereo cabinet-style filtering without proprietary IR. Stereo cabinet filter 88 uses original cascaded 45? (80 Hz default) low cut, 2.8 kHz high cut, independent body resonator and normalized blend, controls 112–116. True L/R independent channels, no sampled cabinet or IR, spectral rolloff and exact dry endpoint. 198 DSP, 71 Node tests.
 
-Next: v0.167.0 — stereo cabinet-style filtering without proprietary IR.
+Next: v0.168.0 — rotary stereo modulation.

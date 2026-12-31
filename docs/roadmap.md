@@ -173,7 +173,7 @@ The first 128 milestones remain an internal checkpoint. Use documented capabilit
 - [x] v0.164.0 — amp drive and tone stack independently derived
 - [x] v0.165.0 — user-supplied impulse response convolution
 - [x] v0.166.0 — partitioned convolution performance
-- [ ] v0.167.0 — stereo cabinet-style filtering without proprietary IR
+- [x] v0.167.0 — stereo cabinet-style filtering without proprietary IR
 - [ ] v0.168.0 — rotary stereo modulation
 - [ ] v0.169.0 — multi-tap delay with independent tap levels
 - [ ] v0.170.0 — tempo-synced delay subdivisions

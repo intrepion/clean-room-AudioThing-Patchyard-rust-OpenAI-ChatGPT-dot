@@ -8,7 +8,7 @@ use crate::detector::{LevelDetector, TransientDetector};
 use crate::dynamics::{Compressor, CompressorSettings, Limiter, Multiband, TransientShaper};
 use crate::envelope::SegmentEnvelope;
 use crate::filter::{
-    Crossover, Eq3, Filter, FilterMode, Formant, Ladder, ResonatorBank, ResonatorPair,
+    Cabinet, Crossover, Eq3, Filter, FilterMode, Formant, Ladder, ResonatorBank, ResonatorPair,
 };
 use crate::granular::Granular;
 use crate::lfo::Lfo;
@@ -95,6 +95,7 @@ enum State {
     Tape(Tape),
     Amp(Box<Amp>),
     Convolver(Convolver),
+    Cabinet(Box<Cabinet>),
     Crusher(Crusher),
     RingMod(RingMod),
     DcBlock(DcBlock),
@@ -279,6 +280,9 @@ impl RenderPlan {
                     ModuleKind::Chorus => State::Chorus(Chorus::new(sample_rate)),
                     ModuleKind::Flanger => State::Flanger(Flanger::new(sample_rate)),
                     ModuleKind::Phaser => State::Phaser(Phaser::new(sample_rate)),
+                    ModuleKind::Cabinet => {
+                        State::Cabinet(Box::new(Cabinet::new(f64::from(sample_rate))))
+                    }
                     ModuleKind::Convolver => State::Convolver(Convolver::default()),
                     ModuleKind::Amp => State::Amp(Box::new(Amp::new(f64::from(sample_rate)))),
                     ModuleKind::Tape => State::Tape(Tape::new(f64::from(sample_rate))),
@@ -695,6 +699,16 @@ impl RenderPlan {
         c.control(value, None)
     }
 
+    pub fn set_cabinet_control(&mut self, id: NodeId, parameter: u32, value: f64) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        let State::Cabinet(cabinet) = &mut self.steps[i].state else {
+            return false;
+        };
+        cabinet.control(parameter, value, false)
+    }
+
     /// Live automation ramps continuous controls for 5 ms. Initial patch setup can
     /// still use the immediate setters. Gain and mute already smooth the output.
     pub fn smooth_control(&mut self, id: NodeId, parameter: u32, value: f64) -> bool {
@@ -741,6 +755,7 @@ impl RenderPlan {
             (State::Tape(tape), 100..=104) => tape.control(parameter, value, true),
             (State::Amp(amp), 105..=110) => amp.control(parameter, value, true),
             (State::Convolver(c), 111) => c.control(value, Some(self.rate)),
+            (State::Cabinet(cabinet), 112..=116) => cabinet.control(parameter, value, true),
             (State::Constant(r), 4) if (-10.0..=10.0).contains(&value) => {
                 r.target(value, self.rate);
                 true
@@ -1613,6 +1628,11 @@ impl RenderPlan {
                 State::Shaper(shaper) => shaper.sample(input),
                 State::Tape(tape) => tape.sample(input),
                 State::Amp(amp) => amp.sample(input),
+                State::Cabinet(cabinet) => {
+                    let [l, r] = cabinet.sample([input, inputs[1]]);
+                    self.secondary[index] = r;
+                    l
+                }
                 State::Convolver(convolver) => {
                     let [l, r] = convolver.sample([input, inputs[1]]);
                     self.secondary[index] = r;

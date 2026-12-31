@@ -1065,3 +1065,16 @@ test('partitioned impulse tail has no extra block latency in WASM',async()=>{
   assert.ok(Math.abs(r-(i===128?-.025:0))<1e-7);
  }
 });
+
+test('stereo cabinet keeps channels isolated and exact dry endpoint without an IR',async()=>{
+ const {instance}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url)));
+ const dsp=instance.exports,modules=catalog(dsp),code=name=>modules.find(m=>m.name===name).code;
+ assert.equal(code('Stereo cabinet filter'),88);assert.ok(modules[88].stereoIn&&modules[88].stereoOut);
+ const model={nodes:[{id:1,code:code('Stereo audio input')},{id:2,code:88},{id:3,code:code('Stereo monitor')}],cables:[{from:1,out:0,to:2,in:0},{from:1,out:1,to:2,in:1},{from:2,out:0,to:3,in:0},{from:2,out:1,to:3,in:1}]};
+ const ids=compilePatch(dsp,model,48000);dsp.patch_level(.1);
+ let p=0;for(let i=0;i<8192;i++){const l=dsp.patch_input_frame(.5*Math.sin(i*.07),0);p+=l*l;assert.equal(dsp.patch_right(),0);}
+ assert.ok(p>.01);assert.equal(dsp.patch_control_live(ids.get(2),116,0),1);
+ for(let i=0;i<240;i++)dsp.patch_input_frame(.25,-.5);
+ assert.ok(Math.abs(dsp.patch_input_frame(.25,-.5)-.025)<1e-7);
+ assert.ok(Math.abs(dsp.patch_right()+.05)<1e-7);
+});

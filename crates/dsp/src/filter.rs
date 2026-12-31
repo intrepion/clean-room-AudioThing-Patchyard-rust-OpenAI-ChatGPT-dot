@@ -937,3 +937,154 @@ mod crossover_tests {
         assert!(c.sample(f64::NAN, f64::NAN).iter().all(|v| v.is_finite()));
     }
 }
+
+/// Original cabinet-like stereo coloration: cascaded complementary high/low
+/// splits plus a normalized body resonator, without a sampled or copied IR.
+#[derive(Debug, Clone)]
+struct CabinetChannel {
+    low: [Crossover; 2],
+    high: [Crossover; 2],
+    body: Filter,
+}
+impl CabinetChannel {
+    fn new(rate: f64) -> Self {
+        let mut body = Filter::new(rate, FilterMode::Resonator);
+        body.set_cutoff(180.0);
+        body.set_resonance(2.0);
+        Self {
+            low: std::array::from_fn(|_| Crossover::new(rate, 80.0)),
+            high: std::array::from_fn(|_| Crossover::new(rate, 2800.0)),
+            body,
+        }
+    }
+    fn sample(&mut self, mut x: f64, amount: f64) -> f64 {
+        for filter in &mut self.low {
+            x = filter.sample(x, 0.0)[1];
+        }
+        for filter in &mut self.high {
+            x = filter.sample(x, 0.0)[0];
+        }
+        let body = self.body.sample(x, 0.0);
+        (x + amount * body) / (1.0 + amount)
+    }
+}
+#[derive(Debug, Clone)]
+pub(crate) struct Cabinet {
+    rate: f64,
+    channels: [CabinetChannel; 2],
+    amount: Ramp,
+    mix: Ramp,
+}
+impl Cabinet {
+    pub(crate) fn new(rate: f64) -> Self {
+        Self {
+            rate,
+            channels: std::array::from_fn(|_| CabinetChannel::new(rate)),
+            amount: Ramp::new(0.25),
+            mix: Ramp::new(1.0),
+        }
+    }
+    pub(crate) fn control(&mut self, id: u32, value: f64, live: bool) -> bool {
+        match id {
+            112 if (20.0..=300.0).contains(&value) => {
+                for channel in &mut self.channels {
+                    for f in &mut channel.low {
+                        f.control(value, live);
+                    }
+                }
+                true
+            }
+            113 if (1000.0..=3200.0).contains(&value) => {
+                for channel in &mut self.channels {
+                    for f in &mut channel.high {
+                        f.control(value, live);
+                    }
+                }
+                true
+            }
+            114 if (100.0..=800.0).contains(&value) => {
+                for channel in &mut self.channels {
+                    if live {
+                        channel.body.smooth_cutoff(value);
+                    } else {
+                        channel.body.set_cutoff(value);
+                    }
+                }
+                true
+            }
+            115..=116 if (0.0..=1.0).contains(&value) => {
+                let ramp = if id == 115 {
+                    &mut self.amount
+                } else {
+                    &mut self.mix
+                };
+                if live {
+                    ramp.target(value, self.rate);
+                } else {
+                    ramp.set_now(value);
+                }
+                true
+            }
+            _ => false,
+        }
+    }
+    pub(crate) fn sample(&mut self, input: [f64; 2]) -> [f64; 2] {
+        let dry = input.map(|x| {
+            if x.is_finite() {
+                x.clamp(-16.0, 16.0)
+            } else {
+                0.0
+            }
+        });
+        let amount = self.amount.tick();
+        let mix = self.mix.tick();
+        [0, 1].map(|c| {
+            (dry[c] * (1.0 - mix) + self.channels[c].sample(dry[c], amount) * mix)
+                .clamp(-16.0, 16.0)
+        })
+    }
+}
+#[cfg(test)]
+mod cabinet_tests {
+    use super::*;
+    #[test]
+    fn cabinet_stereo_isolation_frequency_coloration_and_dry_mix() {
+        let rate = 48000.0;
+        let power = |hz: f64| {
+            let mut c = Cabinet::new(rate);
+            let mut p = 0.0;
+            for i in 0..48000 {
+                let x = (2.0 * PI * hz * f64::from(i) / rate).sin();
+                let [l, r] = c.sample([x, 0.0]);
+                assert_eq!(r, 0.0);
+                if i >= 24000 {
+                    p += l * l;
+                }
+            }
+            p / 24000.0
+        };
+        assert!(power(500.0) > power(20.0) * 20.0);
+        assert!(power(500.0) > power(10000.0) * 20.0);
+        let mut c = Cabinet::new(rate);
+        for (id, bad) in [
+            (112, 19.0),
+            (112, 301.0),
+            (113, 999.0),
+            (114, 801.0),
+            (115, 1.1),
+            (116, f64::NAN),
+            (117, 0.0),
+        ] {
+            assert!(!c.control(id, bad, false));
+        }
+        assert!(c.control(112, 120.0, true));
+        assert!(c.control(113, 1600.0, true));
+        assert!(c.control(114, 400.0, true));
+        assert!(c.control(115, 1.0, true));
+        assert!(c.control(116, 0.0, true));
+        for _ in 0..240 {
+            c.sample([0.8, -0.3]);
+        }
+        assert_eq!(c.sample([0.25, -0.5]), [0.25, -0.5]);
+    }
+}
