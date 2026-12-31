@@ -266,3 +266,14 @@ test('local preset library has deterministic name and tag filters and preserves 
  const reduced=removePreset(library,'Filter test');assert.equal(reduced.entries.length,1);
  assert.equal(library.entries.length,2);
 });
+import {toggleFavorite,markRecent} from '../public/preset-library.js';
+test('favorite and recent filters preserve ordering, survive storage migration, and prune deletes',()=>{
+ let library={version:1,entries:[{metadata:{name:'A',tags:['test']},file:'a',favorite:false},{metadata:{name:'B',tags:[]},file:'b',favorite:false}],recent:[]};
+ library=toggleFavorite(library,'A');assert.deepEqual(searchPresets(library,'','','favorites').map(e=>e.metadata.name),['A']);
+ library=markRecent(library,'A');library=markRecent(library,'B');library=markRecent(library,'A');
+ assert.deepEqual(searchPresets(library,'','','recent').map(e=>e.metadata.name),['A','B']);
+ library=removePreset(library,'A');assert.deepEqual(library.recent,['B']);assert.equal(searchPresets(library,'','','favorites').length,0);
+ const file=JSON.stringify({schema:'signalweft.patch',version:1,metadata:{name:'Old',tags:[]}});
+ const old=readLibrary({getItem:()=>JSON.stringify({version:1,entries:[{file}]})});
+ assert.equal(old.entries[0].favorite,false);assert.deepEqual(old.recent,[]);
+});

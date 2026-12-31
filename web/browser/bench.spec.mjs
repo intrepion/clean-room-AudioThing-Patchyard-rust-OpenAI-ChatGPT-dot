@@ -300,3 +300,15 @@ test('preset library searches tags, persists across reload, and loads validated 
  await page.getByRole('button',{name:'Load preset Utility pulse'}).click();await expect(page.locator('#pitch')).toHaveValue('550');
  await page.getByRole('button',{name:'Delete preset Utility pulse'}).click();await expect(page.locator('#preset-list')).not.toContainText('Utility pulse');
 });
+test('favorite and recent presets persist, compose with search, and remove stale history',async({page})=>{
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Silent');
+ await page.locator('#patch-file summary').click();await page.locator('#presets summary').click();
+ for(const name of ['Alpha','Beta']){await page.getByLabel('Patch name').fill(name);await page.getByRole('button',{name:'Save current as preset'}).click();}
+ await page.getByRole('button',{name:'Favorite preset Alpha'}).click();
+ await page.getByRole('button',{name:'Load preset Alpha'}).click();await page.getByRole('button',{name:'Load preset Beta'}).click();
+ await page.reload();await expect(page.locator('#status')).toHaveText('Silent');await page.locator('#presets summary').click();
+ await page.getByLabel('Show presets').selectOption('favorites');await expect(page.locator('#preset-list li')).toHaveCount(1);
+ await expect(page.getByRole('button',{name:'Favorite preset Alpha'})).toHaveAttribute('aria-pressed','true');
+ await page.getByLabel('Show presets').selectOption('recent');await expect(page.locator('#preset-list li').first()).toContainText('Beta');
+ await page.getByRole('button',{name:'Delete preset Beta'}).click();await expect(page.locator('#preset-list li')).toHaveCount(1);
+});
