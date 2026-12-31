@@ -1319,3 +1319,38 @@ test('sample trim waveform and normalize preview are exact and leave original PC
  assert.throws(()=>preview.preview(0,5),/nonempty/);assert.throws(()=>preview.preview(0,4,false,513),/resolution/);
  assert.equal(openSamplePreview(module,preview.edit(3,4,true)).preview(0,1,true).peak,0);
 });
+
+test('polyphonic sampler slices and pitch CV work with unconnected gate in exact WASM',async()=>{
+ const {instance}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url)));
+ const dsp=instance.exports,code=name=>catalog(dsp).find(m=>m.name===name).code;
+ assert.equal(code('Polyphonic WAV sampler'),102);
+ const {wavHeader}=await import('../public/bounce.js');
+ const bytes=wavHeader(8,48000),view=new DataView(bytes.buffer);
+ for(let i=0;i<8;i++){view.setInt16(44+i*4,i*4096,true);view.setInt16(46+i*4,-i*4096,true);}
+ const model={nodes:[{id:1,code:102,controls:{200:1,202:2,204:1}},{id:2,code:code('Stereo monitor')},{id:3,code:code('Constant control'),controls:{4:1}}],cables:[{from:3,out:0,to:1,in:1},{from:1,out:0,to:2,in:0},{from:1,out:1,to:2,in:1}]};
+ const ids=compilePatch(dsp,model,48000);dsp.patch_level(.1);
+ for(let i=0;i<4096;i++)dsp.patch_left();
+ attachSample(dsp,ids,{id:1,bytes});
+ for(const x of [.5,.75,0,0]){assert.ok(Math.abs(dsp.patch_left()-.1*x)<1e-7);assert.ok(Math.abs(dsp.patch_right()+.1*x)<1e-7);}
+});
+
+test('pinned sample fingerprints reject missing and altered bytes without storing media',async()=>{
+ const {fingerprintSample,verifySampleReferences,validSampleReference}=await import('../public/sample-file.js');
+ const {wavHeader,renderWav}=await import('../public/bounce.js');
+ const module=await WebAssembly.compile(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url)));
+ const modules=catalog(new WebAssembly.Instance(module).exports),code=name=>modules.find(m=>m.name===name).code;
+ const bytes=wavHeader(4,48000),ref=await fingerprintSample(bytes);
+ assert.ok(validSampleReference(ref));assert.equal(ref.sha256.length,64);
+ const model={next:3,nodes:[{id:1,code:code('WAV sample player'),x:0,y:0,asset:ref},{id:2,code:code('Stereo monitor'),x:1,y:0}],cables:[{from:1,out:0,to:2,in:0}],macros:newMacros(),automation:[]};
+ await assert.rejects(verifySampleReferences(model,undefined),/missing/);
+ const bad=bytes.slice();bad[44]=1;
+ await assert.rejects(verifySampleReferences(model,{id:1,bytes:bad}),/mismatch/);
+ await verifySampleReferences(model,{id:1,bytes});
+ await assert.rejects(renderWav(module,model,{seconds:.01}),/missing/);
+ assert.ok((await renderWav(module,model,{seconds:.01,sampleAsset:{id:1,bytes}})).length>44);
+ const text=encodePatch(model,{name:'Pinned',tags:[]});
+ assert.deepEqual(decodePatch(text,modules,()=>{}).patch.nodes[0].asset,ref);
+ assert.ok(!text.includes('RIFF'));assert.ok(!validSampleReference({...ref,path:'private.wav'}));
+ const wrong=structuredClone(model);wrong.nodes[0].code=code('Sine oscillator');
+ assert.throws(()=>decodePatch(encodePatch(wrong,{name:'Bad',tags:[]}),modules,()=>{}),/asset reference/);
+});

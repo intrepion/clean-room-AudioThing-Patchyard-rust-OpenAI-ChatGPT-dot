@@ -39,3 +39,24 @@ export function openSamplePreview(module,bytes){
   return new Uint8Array(dsp.memory.buffer,ptr,length).slice();
  }};
 }
+
+// A pinned reference is metadata, not media. Never store a file name or path.
+export async function fingerprintSample(bytes){
+ if(!(bytes instanceof Uint8Array)||bytes.length<12||bytes.length>MAX_WAV_BYTES)throw Error('Invalid sample fingerprint');
+ const digest=new Uint8Array(await crypto.subtle.digest('SHA-256',bytes));
+ return {sha256:Array.from(digest,b=>b.toString(16).padStart(2,'0')).join(''),bytes:bytes.length};
+}
+export function sameSampleReference(a,b){return Boolean(a&&b&&a.sha256===b.sha256&&a.bytes===b.bytes);}
+export function validSampleReference(ref){
+ return Boolean(ref&&Object.getPrototypeOf(ref)===Object.prototype&&Object.keys(ref).length===2
+ &&typeof ref.sha256==='string'&&/^[0-9a-f]{64}$/.test(ref.sha256)&&Number.isInteger(ref.bytes)&&ref.bytes>=12&&ref.bytes<=MAX_WAV_BYTES);
+}
+export function acceptsSampleKind(name){return ['WAV sample player','Polyphonic WAV sampler','WAV impulse convolver'].includes(name);}
+export async function verifySampleReferences(patch,asset){
+ for(const node of patch.nodes){
+  if(!node.asset)continue;
+  if(!validSampleReference(node.asset))throw Error('Invalid sample reference');
+  if(!asset||asset.id!==node.id)throw Error('Expected sample missing for module '+node.id+'. Reattach matching WAV or forget its reference.');
+  if(!sameSampleReference(node.asset,await fingerprintSample(asset.bytes)))throw Error('Sample fingerprint mismatch for module '+node.id);
+ }
+}

@@ -697,3 +697,24 @@ test('explicit graph buffer capture attaches to a sampler while silent and never
  await page.reload();await page.locator('#sample-player summary').click();
  await expect(page.locator('#sample-status')).toHaveText('No sample attached.');
 });
+
+test('pinned sample reference survives reload, rejects altered WAV, and can be forgotten',async({page})=>{
+ await page.goto('./');await page.getByRole('searchbox',{name:'Search modules'}).fill('WAV sample player');
+ await page.getByRole('button',{name:'Add WAV sample player',exact:true}).click();
+ await page.locator('#sample-player summary').click();
+ const bytes=Buffer.alloc(52);bytes.write('RIFF');bytes.writeUInt32LE(44,4);
+ bytes.write('WAVEfmt ',8);bytes.writeUInt32LE(16,16);bytes.writeUInt16LE(1,20);bytes.writeUInt16LE(2,22);bytes.writeUInt32LE(48000,24);bytes.writeUInt32LE(192000,28);bytes.writeUInt16LE(4,32);bytes.writeUInt16LE(16,34);bytes.write('data',36);bytes.writeUInt32LE(8,40);
+ const attach=async(buffer)=>{await page.getByLabel('Choose PCM16 WAV').setInputFiles({name:'fixture.wav',mimeType:'audio/wav',buffer});await page.getByRole('button',{name:'Attach sample'}).click();};
+ await attach(bytes);await expect(page.locator('#sample-status')).toContainText('Attached');
+ await page.getByRole('button',{name:'Pin expected WAV fingerprint'}).click();
+ await expect(page.locator('#asset-reference-status')).toHaveText('Pinned WAV reference verified.');
+ await expect(page.locator('#draft-status')).toHaveText('Draft saved locally.');
+ await page.reload();await page.locator('#sample-player summary').click();
+ await expect(page.locator('#asset-reference-status')).toContainText('Expected WAV missing');
+ const altered=Buffer.from(bytes);altered[44]=1;await attach(altered);
+ await expect(page.locator('#sample-status')).toContainText('fingerprint mismatch');
+ await attach(bytes);await expect(page.locator('#asset-reference-status')).toHaveText('Pinned WAV reference verified.');
+ await page.getByRole('button',{name:'Forget selected sample reference'}).click();
+ await expect(page.locator('#asset-reference-status')).toHaveText('No pinned sample reference.');
+ await expect(page.locator('#status')).toHaveText('Silent');
+});

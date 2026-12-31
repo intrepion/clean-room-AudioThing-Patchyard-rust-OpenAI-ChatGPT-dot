@@ -42,6 +42,14 @@ struct Node {
     hz: Option<f64>,
     #[serde(default, deserialize_with = "present")]
     controls: Option<BTreeMap<String, f64>>,
+    #[serde(default, deserialize_with = "present")]
+    asset: Option<AssetReference>,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct AssetReference {
+    sha256: String,
+    bytes: usize,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -283,6 +291,20 @@ pub fn validate(raw: &str) -> Result<Metadata, &'static str> {
             .is_some_and(|v| control(kind, 0).is_none() || !finite(v, 40.0, 2000.0))
         {
             return Err("invalid frequency");
+        }
+        if let Some(asset) = &n.asset {
+            if !matches!(
+                kind,
+                ModuleKind::SamplePlayer | ModuleKind::PolySample | ModuleKind::Convolver
+            ) || asset.sha256.len() != 64
+                || !asset
+                    .sha256
+                    .bytes()
+                    .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+                || !(12..=signalweft_dsp::sample::MAX_WAV_BYTES).contains(&asset.bytes)
+            {
+                return Err("invalid sample asset reference");
+            }
         }
         for (key, value) in n.controls.unwrap_or_default() {
             let id = key.parse::<u32>().map_err(|_| "invalid control")?;

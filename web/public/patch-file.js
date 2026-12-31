@@ -1,4 +1,5 @@
 import {copyPatch} from './snapshots.js';
+import {validSampleReference,acceptsSampleKind} from './sample-file.js';
 export const SCHEMA='signalweft.patch';
 export const VERSION=1;
 export const MAX_PATCH_BYTES=512*1024;
@@ -37,7 +38,7 @@ export function decodePatch(text,modules,validate){
  const patch={next:p.next,nodes:[],cables:[],macros:newMacros(),automation:[]};
  const ids=new Map();
  for(const n of p.nodes){
-  requireShape(object(n,['id','code','x','y','hz','controls'],['id','code','x','y'])&&integer(n.id,1,p.next-1)&&!ids.has(n.id)&&integer(n.code,0,modules.length-1)&&modules[n.code]?.code===n.code&&integer(n.x,0,8192)&&integer(n.y,0,8192),'Invalid or duplicate module');
+  requireShape(object(n,['id','code','x','y','hz','controls','asset'],['id','code','x','y'])&&integer(n.id,1,p.next-1)&&!ids.has(n.id)&&integer(n.code,0,modules.length-1)&&modules[n.code]?.code===n.code&&integer(n.x,0,8192)&&integer(n.y,0,8192),'Invalid or duplicate module');
   const panel=controlsFor(modules[n.code].name),node={id:n.id,code:n.code,x:n.x,y:n.y};
   if(Object.hasOwn(n,'hz')){
    requireShape(panel.some(c=>c.id===0)&&finite(n.hz,40,2000),'Invalid oscillator frequency');node.hz=n.hz;
@@ -50,6 +51,10 @@ export function decodePatch(text,modules,validate){
     requireShape(control&&(control.toggle?(value===0||value===1):finite(value,control.min,control.max)&&(!control.integer||Number.isInteger(value))),'Invalid module control');
     node.controls[key]=value;
    }
+  }
+  if(Object.hasOwn(n,'asset')){
+   requireShape(acceptsSampleKind(modules[n.code].name)&&validSampleReference(n.asset),'Invalid sample asset reference');
+   node.asset={...n.asset};
   }
   ids.set(node.id,node);patch.nodes.push(node);
  }

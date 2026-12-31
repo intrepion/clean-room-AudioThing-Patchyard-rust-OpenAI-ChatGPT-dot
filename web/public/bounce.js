@@ -1,6 +1,6 @@
 import {catalog,compilePatch} from './rack-bridge.js';
 import {compileAutomation} from './automation.js';
-import {attachSample} from './sample-file.js';
+import {attachSample,verifySampleReferences} from './sample-file.js';
 const RATES=[44100,48000,96000];
 export function wavHeader(frames,rate){
  if(!Number.isInteger(frames)||frames<1||frames>30*96000||!RATES.includes(rate))throw Error('Invalid WAV dimensions');
@@ -22,6 +22,7 @@ export async function renderWav(module,patch,{seconds=1,rate=48000,gain=.1,signa
  if(!RATES.includes(rate)||!Number.isFinite(seconds)||seconds<.01||seconds>30||!Number.isFinite(gain)||gain<0||gain>.2)throw Error('Render duration, sample rate, or level is invalid');
  const dsp=new WebAssembly.Instance(module).exports,modules=catalog(dsp);
  if(patch.nodes.some(n=>modules[n.code]?.name==='Stereo audio input'))throw Error('Remove device input modules before offline rendering; no device recording is performed');
+ await verifySampleReferences(patch,sampleAsset);
  const ids=compilePatch(dsp,patch,rate),events=compileAutomation(patch,modules,rate);
  attachSample(dsp,ids,sampleAsset);
  if(!dsp.patch_level(gain))throw Error('Invalid monitor level');
@@ -52,6 +53,7 @@ export async function captureGraphWav(module,patch,{recorderId,seconds=1,signal,
  const dsp=new WebAssembly.Instance(module).exports,modules=catalog(dsp);
  if(patch.nodes.some(n=>modules[n.code]?.name==='Stereo audio input'))throw Error('Remove device input modules before graph capture.');
  if(!patch.nodes.some(n=>n.id===recorderId&&modules[n.code]?.name==='Graph buffer recorder'))throw Error('Choose a graph buffer recorder.');
+ await verifySampleReferences(patch,sampleAsset);
  const ids=compilePatch(dsp,patch,rate),id=ids.get(recorderId),frames=Math.round(seconds*rate);
  const events=compileAutomation(patch,modules,rate);
  attachSample(dsp,ids,sampleAsset);

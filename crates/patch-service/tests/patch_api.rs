@@ -497,3 +497,34 @@ fn limiter_gate_balance_and_sample_controls_validate_ranges_and_automation() {
         assert!(validate(&p.to_string()).is_err());
     }
 }
+
+#[test]
+fn sample_fingerprint_metadata_and_polyphonic_controls_are_strict() {
+    let mut p = patch("Pinned sample");
+    p["patch"]["nodes"][0]["code"] = json!(code(ModuleKind::PolySample));
+    p["patch"]["nodes"][0].as_object_mut().unwrap().remove("hz");
+    p["patch"]["nodes"][0]["controls"] = json!({"200":4,"202":8,"203":12,"204":0.5});
+    p["patch"]["nodes"][0]["asset"] = json!({"sha256":"a".repeat(64),"bytes":2048});
+    assert!(validate(&p.to_string()).is_ok());
+    for bad in [
+        json!({"sha256":"A".repeat(64),"bytes":2048}),
+        json!({"sha256":"a".repeat(63),"bytes":2048}),
+        json!({"sha256":"a".repeat(64),"bytes":2097153}),
+        json!({"sha256":"a".repeat(64),"bytes":2048,"file":"audio.wav"}),
+        json!(null),
+    ] {
+        let mut wrong = p.clone();
+        wrong["patch"]["nodes"][0]["asset"] = bad;
+        assert!(validate(&wrong.to_string()).is_err());
+    }
+    let mut wrong = p.clone();
+    wrong["patch"]["nodes"][0]["controls"]["202"] = json!(2.5);
+    assert!(validate(&wrong.to_string()).is_err());
+    let mut wrong = p.clone();
+    wrong["patch"]["nodes"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("controls");
+    wrong["patch"]["nodes"][0]["code"] = json!(code(ModuleKind::Sine));
+    assert!(validate(&wrong.to_string()).is_err());
+}
