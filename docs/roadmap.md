@@ -319,7 +319,7 @@ The first 128 milestones remain an internal checkpoint. Use documented capabilit
 - [x] v0.306.0 — strict 32-bit integer PCM WAV import and signed extrema validation
 - [x] v0.307.0 — unsigned 8-bit PCM WAV import with exact zero midpoint and mono duplication
 - [x] v0.308.0 — bounded IEEE float32 WAV import with explicit nonfinite and out-of-range rejection
-- [ ] v0.309.0 — WAVE_FORMAT_EXTENSIBLE validation for supported PCM and float subformats, canonical channel masks, and bounded metadata
+- [x] v0.309.0 — WAVE_FORMAT_EXTENSIBLE validation for supported PCM and float subformats, canonical channel masks, and bounded metadata
 - [ ] v0.310.0 — strict big-endian AIFF PCM parser and explicit canonical WAV conversion for local source files
 - [ ] v0.311.0 — web/private bundle AIFF conversion workflow with original retained and conversion fingerprint verification
 - [ ] v0.312.0 — non-destructive sample edit fade-in/fade-out with exact sample boundaries and preview parity

@@ -11,3 +11,5 @@ Tests use small independent mathematical PCM fixtures and verify format rejectio
 Unsigned PCM8 uses code 128 as exact zero and maps the endpoints to −1 and 127/128. Mono duplication and odd-byte data padding are validated.
 
 IEEE float32 input accepts only finite samples within [-1, 1]; classic float fmt chunks of 16 bytes or 18 bytes with zero extension are accepted. A supplied fact chunk must identify the exact frame count, and duplicate fact chunks are rejected for float. Nonfinite or out-of-range sources are rejected rather than silently clipped or normalized.
+
+The supported WAVE_FORMAT_EXTENSIBLE subset accepts the standard PCM and IEEE float32 GUIDs, exactly 22 bytes of extension, and precision equal to the container bit depth. Mono accepts an unspecified, front-left, or front-center mask; stereo accepts unspecified or front-left/front-right. Other channel arrangements, compressed subformats, and precision/container mismatches are rejected instead of being reinterpreted. See Microsoft's [format structure documentation](https://learn.microsoft.com/en-us/windows/win32/api/mmreg/ns-mmreg-waveformatextensible).

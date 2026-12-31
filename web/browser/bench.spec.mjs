@@ -1978,3 +1978,12 @@ test('local normalized float32 WAV attaches while nonfinite source is rejected s
  await page.getByRole('button',{name:'Clear attachment'}).click();const bad=Buffer.from(bytes);bad.writeFloatLE(NaN,48);
  await page.getByLabel('Choose PCM WAV').setInputFiles({name:'malformed-float.wav',mimeType:'audio/wav',buffer:bad});await page.getByRole('button',{name:'Attach sample'}).click();await expect(page.locator('#sample-status')).toContainText('Invalid');await expect(page.locator('#status')).toHaveText('Silent');
 });
+
+test('local extensible PCM WAV attaches without starting monitoring',async({page})=>{
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Silent');
+ await page.getByRole('button',{name:'Remove Sine oscillator 1'}).click();await page.getByRole('searchbox',{name:'Search modules'}).fill('WAV sample');await page.getByRole('button',{name:'Add WAV sample player',exact:true}).click();
+ await page.locator('#sample-player summary').click();
+ const bytes=Buffer.alloc(76);bytes.write('RIFF');bytes.writeUInt32LE(68,4);bytes.write('WAVEfmt ',8);bytes.writeUInt32LE(40,16);bytes.writeUInt16LE(0xfffe,20);bytes.writeUInt16LE(2,22);bytes.writeUInt32LE(48000,24);bytes.writeUInt32LE(384000,28);bytes.writeUInt16LE(8,32);bytes.writeUInt16LE(32,34);bytes.writeUInt16LE(22,36);bytes.writeUInt16LE(32,38);bytes.writeUInt32LE(3,40);bytes.writeUInt16LE(1,44);Buffer.from([0,0,0,0,16,0,128,0,0,170,0,56,155,113]).copy(bytes,46);bytes.write('data',60);bytes.writeUInt32LE(8,64);bytes.writeInt32LE(1073741824,68);bytes.writeInt32LE(-1073741824,72);
+ await page.getByLabel('Choose PCM WAV').setInputFiles({name:'numeric-extensible.wav',mimeType:'audio/wav',buffer:bytes});await page.getByRole('button',{name:'Attach sample'}).click();
+ await expect(page.locator('#sample-status')).toContainText('Attached numeric-extensible.wav');await expect(page.getByLabel('Trim end frame (exclusive)')).toHaveValue('1');await expect(page.locator('#status')).toHaveText('Silent');
+});

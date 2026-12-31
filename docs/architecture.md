@@ -331,3 +331,5 @@ The fixed 2,048-sample spectrum supports periodic Hann, rectangular, Hamming, an
 - Mono/stereo unsigned PCM8 WAV decoding maps 128 to zero and preserves its exact normalized values, including negative full scale and positive 127/128. Frame and RIFF padding validation remain shared with higher-resolution PCM.
 
 - IEEE float32 WAV import accepts normalized finite samples and rejects NaN, infinity, and amplitudes outside ±1. Classic float format chunks with zero extension are supported; any supplied fact frame count is exact. Integer PCM decoding and original byte-based fingerprints remain compatible, and explicit edits remain canonical PCM16 output.
+
+- The WAVE_FORMAT_EXTENSIBLE subset validates complete PCM/float GUID bytes, canonical mono/stereo masks, exact 22-byte extension, and valid bits equal to container size. Unsupported layouts, extra extension data, and compressed subformats are rejected. Existing normalized classic formats and byte fingerprints are unchanged.

@@ -2571,3 +2571,15 @@ test('float32 WAV finite normalized source values and invalid values reject atom
  for(const invalid of [NaN,Infinity,-Infinity,1.01,-1.01]){const bad=original.slice();new DataView(bad.buffer).setFloat32(48,invalid,true);assert.throws(()=>openSamplePreview(module,bad),/Invalid/);}
  assert.equal(openSamplePreview(module,original).frames,2);
 });
+
+test('WAVE_FORMAT_EXTENSIBLE recognized PCM and float GUIDs with exact valid bits and channel masks',async()=>{
+ const module=await WebAssembly.compile(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url)));
+ const {openSamplePreview}=await import('../public/sample-file.js');
+ const bytes=new Uint8Array(76),v=new DataView(bytes.buffer);
+ for(const [at,s] of [[0,'RIFF'],[8,'WAVE'],[12,'fmt '],[60,'data']])for(let i=0;i<4;i++)bytes[at+i]=s.charCodeAt(i);
+ v.setUint32(4,bytes.length-8,true);v.setUint32(16,40,true);v.setUint16(20,0xfffe,true);v.setUint16(22,2,true);v.setUint32(24,48000,true);v.setUint32(28,384000,true);v.setUint16(32,8,true);v.setUint16(34,32,true);v.setUint16(36,22,true);v.setUint16(38,32,true);v.setUint32(40,3,true);v.setUint16(44,3,true);bytes.set([0,0,0,0,16,0,128,0,0,170,0,56,155,113],46);v.setUint32(64,8,true);v.setFloat32(68,.25,true);v.setFloat32(72,-.5,true);
+ const sample=openSamplePreview(module,bytes);assert.deepEqual(sample.preview(0,1).channels,[[[.25,.25]],[[-.5,-.5]]]);
+ for(const offset of [36,38,40,44,50,59]){const bad=bytes.slice();bad[offset]^=1;assert.throws(()=>openSamplePreview(module,bad),/Invalid/);}
+ v.setUint16(44,1,true);v.setInt32(68,1,true);v.setInt32(72,-1,true);
+ assert.deepEqual(openSamplePreview(module,bytes).preview(0,1).channels,[[[1/2147483648,1/2147483648]],[[-1/2147483648,-1/2147483648]]]);
+});
