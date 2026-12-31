@@ -1350,6 +1350,9 @@ pub(crate) struct StereoLatencyAlign {
     delay: usize,
 }
 impl StereoLatencyAlign {
+    pub(crate) fn delay_frames(&self) -> u32 {
+        self.delay as u32
+    }
     pub(crate) fn storage_bytes() -> usize {
         std::mem::size_of::<Self>() + MAX_ALIGNMENT_FRAMES * std::mem::size_of::<[f64; 2]>()
     }

@@ -1925,3 +1925,87 @@ fn physical_model_render_is_invariant_under_block_partition() {
         }
     }
 }
+
+#[test]
+fn declared_buffering_path_range_is_conservative_and_tracks_bypass_and_alignment() {
+    use ModuleKind::*;
+    use signalweft_dsp::plan::DeclaredPathLatency::{Disconnected, Known, Unknown};
+    let mut r = Rack::default();
+    let input = r.add(StereoInput).unwrap();
+    let band = r.add(StereoSpectralBand).unwrap();
+    let limit = r.add(Limiter).unwrap();
+    let align = r.add(StereoLatencyAlign).unwrap();
+    let out = r.add(StereoOutput).unwrap();
+    let empty = r.add(Through).unwrap();
+    r.connect(edge(input, 0, band, 0)).unwrap();
+    r.connect(edge(band, 0, limit, 0)).unwrap();
+    r.connect(edge(input, 1, align, 1)).unwrap();
+    r.connect(edge(limit, 0, out, 0)).unwrap();
+    r.connect(edge(align, 1, out, 1)).unwrap();
+    let mut p = RenderPlan::compile(&r, 48000).unwrap();
+    assert_eq!(
+        p.declared_path_latency(out),
+        Some(Known {
+            earliest: 1024,
+            latest: 1264
+        })
+    );
+    assert_eq!(p.declared_path_latency(empty), Some(Disconnected));
+    assert!(p.set_latency_align_control(align, 641, 1264.));
+    assert_eq!(
+        p.declared_path_latency(out),
+        Some(Known {
+            earliest: 1264,
+            latest: 1264
+        })
+    );
+    assert!(p.set_bypass(limit, true));
+    assert_eq!(
+        p.declared_path_latency(out),
+        Some(Known {
+            earliest: 1024,
+            latest: 1264
+        })
+    );
+    let delay = r.add(Delay).unwrap();
+    r.connect(edge(input, 0, delay, 0)).unwrap();
+    r.connect(edge(delay, 0, out, 0)).unwrap();
+    let mut p = RenderPlan::compile(&r, 48000).unwrap();
+    assert_eq!(p.declared_path_latency(out), Some(Unknown));
+    assert!(p.set_cable_gain(edge(delay, 0, out, 0), 0.));
+    assert_eq!(
+        p.declared_path_latency(out),
+        Some(Known {
+            earliest: 1024,
+            latest: 1264
+        })
+    );
+}
+#[test]
+fn declared_buffering_does_not_pretend_feedback_or_variable_spectral_delay_is_known() {
+    use ModuleKind::*;
+    use signalweft_dsp::plan::DeclaredPathLatency::Unknown;
+    let mut r = Rack::default();
+    let source = r.add(Sine).unwrap();
+    let feedback = r.add(UnitDelay).unwrap();
+    let gain = r.add(Gain).unwrap();
+    let out = r.add(StereoOutput).unwrap();
+    r.connect(edge(source, 0, gain, 0)).unwrap();
+    r.connect(edge(feedback, 0, gain, 0)).unwrap();
+    r.connect(edge(gain, 0, feedback, 0)).unwrap();
+    r.connect(edge(gain, 0, out, 0)).unwrap();
+    let p = RenderPlan::compile(&r, 48000).unwrap();
+    assert_eq!(p.declared_path_latency(out), Some(Unknown));
+    let mut r = Rack::default();
+    let s = r.add(Sine).unwrap();
+    let d = r.add(StereoSpectralDelay).unwrap();
+    let o = r.add(StereoOutput).unwrap();
+    r.connect(edge(s, 0, d, 0)).unwrap();
+    r.connect(edge(d, 0, o, 0)).unwrap();
+    assert_eq!(
+        RenderPlan::compile(&r, 48000)
+            .unwrap()
+            .declared_path_latency(o),
+        Some(Unknown)
+    );
+}

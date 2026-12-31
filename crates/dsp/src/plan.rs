@@ -226,6 +226,7 @@ enum State {
 
 #[derive(Debug, Clone)]
 struct Step {
+    kind: ModuleKind,
     state: State,
     sources: Vec<(usize, usize, usize, f64)>,
     amplitude_connected: bool,
@@ -234,6 +235,44 @@ struct Step {
     midi_route: MidiRoute,
 }
 
+/// Conservative topology-only buffering range across supported audio paths.
+/// Unknown explicitly means uncharacterized, variable-delay, or feedback paths.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DeclaredPathLatency {
+    Disconnected,
+    Unknown,
+    Known { earliest: u32, latest: u32 },
+}
+impl DeclaredPathLatency {
+    fn merge(self, other: Self) -> Self {
+        match (self, other) {
+            (Self::Unknown, _) | (_, Self::Unknown) => Self::Unknown,
+            (Self::Disconnected, p) | (p, Self::Disconnected) => p,
+            (
+                Self::Known {
+                    earliest: a,
+                    latest: b,
+                },
+                Self::Known {
+                    earliest: c,
+                    latest: d,
+                },
+            ) => Self::Known {
+                earliest: a.min(c),
+                latest: b.max(d),
+            },
+        }
+    }
+    fn add(self, frames: u32) -> Self {
+        match self {
+            Self::Known { earliest, latest } => Self::Known {
+                earliest: earliest.saturating_add(frames),
+                latest: latest.saturating_add(frames),
+            },
+            other => other,
+        }
+    }
+}
 pub const MAX_BOUNDED_STATE_BYTES: usize = 32 * 1024 * 1024;
 /// Logical resource caps, not total allocator or process RSS. The byte count
 /// is exactly the bounded storage category used by compilation's resource gate.
@@ -289,6 +328,64 @@ pub struct RenderPlan {
 }
 
 impl RenderPlan {
+    /// Explicit, non-render diagnostic. This does not alter the graph, align
+    /// cables, or describe phase delay, envelopes, or physical propagation.
+    /// A known range includes declared buffering across supported audio paths.
+    pub fn declared_path_latency(&self, id: NodeId) -> Option<DeclaredPathLatency> {
+        use DeclaredPathLatency::{Disconnected, Known, Unknown};
+        use ModuleKind::*;
+        let &target = self.index.get(&id)?;
+        let mut paths = Vec::with_capacity(target + 1);
+        for (i, step) in self.steps.iter().enumerate().take(target + 1) {
+            let (audio_ports, latency) = if step.bypassed {
+                (usize::from(step.bypass_channels), 0)
+            } else {
+                match step.kind {
+                    Sine | Saw | Triangle | Pulse | Noise | PinkNoise | Constant | Lfo
+                    | TestImpulse | LinearSweep | StereoInput => {
+                        paths.push(Known {
+                            earliest: 0,
+                            latest: 0,
+                        });
+                        continue;
+                    }
+                    Through | Gain | Vca | Output | MonoSplit => (1, 0),
+                    StereoOutput | MonoMerge | MidSideEncode | MidSideDecode => (2, 0),
+                    Mixer => (4, 0),
+                    Limiter | MultibandLimiter => (
+                        1,
+                        step.kind
+                            .declared_latency_frames(self.rate as u32)
+                            .unwrap_or(0),
+                    ),
+                    StereoSpectralBand | StereoSpectralGate | StereoSpectralShift
+                    | StereoSpectralHold => (2, step.kind.fixed_latency_frames()),
+                    StereoSpectralMorph => (4, step.kind.fixed_latency_frames()),
+                    StereoLatencyAlign => match &step.state {
+                        State::StereoLatencyAlign(s) => (2, s.delay_frames()),
+                        _ => {
+                            paths.push(Unknown);
+                            continue;
+                        }
+                    },
+                    _ => {
+                        paths.push(Unknown);
+                        continue;
+                    }
+                }
+            };
+            let mut range = Disconnected;
+            for &(port, source, _, gain) in &step.sources {
+                if port >= audio_ports || gain == 0. {
+                    continue;
+                }
+                let upstream = if source < i { paths[source] } else { Unknown };
+                range = range.merge(upstream);
+            }
+            paths.push(range.add(latency));
+        }
+        paths.get(target).copied()
+    }
     pub fn compile(rack: &Rack, sample_rate: u32) -> Result<Self, RackError> {
         if !(8_000..=384_000).contains(&sample_rate) {
             return Err(RackError::InvalidSampleRate);
@@ -796,6 +893,7 @@ impl RenderPlan {
                     .collect::<Vec<_>>();
                 let amplitude_connected = sources.iter().any(|&(port, _, _, _)| port == 1);
                 Ok(Step {
+                    kind,
                     state,
                     sources,
                     amplitude_connected,
