@@ -386,3 +386,14 @@ test('actual WASM pre-monitor meter reports independent RMS and clipping even wi
  assert.equal(dsp.patch_meter(1,0),.5);assert.equal(dsp.patch_meter(1,1),.5);assert.equal(dsp.patch_meter(1,2),0);
  assert.equal(dsp.patch_take_meter(),0);assert.equal(dsp.patch_meter(0,2),0);
 });
+test('explicit input frame supplies bounded independent channels, and missing input is silent',async()=>{
+ const bytes=await readFile(new URL('../public/generated/dsp.wasm',import.meta.url));const {instance}=await WebAssembly.instantiate(bytes);
+ const dsp=instance.exports,modules=catalog(dsp),code=name=>modules.find(m=>m.name===name).code;
+ const model={nodes:[{id:1,code:code('Stereo audio input')},{id:2,code:code('Stereo monitor')}],cables:[{from:1,out:0,to:2,in:0},{from:1,out:1,to:2,in:1}]};
+ compilePatch(dsp,model,48000);dsp.patch_level(.1);
+ for(let i=0;i<8192;i++)dsp.patch_left();
+ assert.ok(Math.abs(dsp.patch_input_frame(.25,-.5)-.025)<1e-6);assert.ok(Math.abs(dsp.patch_right()+.05)<1e-6);
+ assert.ok(Math.abs(dsp.patch_input_frame(5,NaN)-.1)<1e-6);assert.equal(dsp.patch_right(),0);
+ assert.equal(dsp.patch_left(),0);assert.equal(dsp.patch_right(),0);
+ assert.equal(modules[code('Stereo audio input')].stereoOut,true);
+});

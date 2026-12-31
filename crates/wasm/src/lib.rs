@@ -214,6 +214,18 @@ pub extern "C" fn patch_left() -> f32 {
     })
 }
 #[unsafe(no_mangle)]
+pub extern "C" fn patch_input_frame(left: f32, right: f32) -> f32 {
+    PATCH.with(|p| {
+        let mut p = p.borrow_mut();
+        let [l, r] = p
+            .plan
+            .as_mut()
+            .map_or([0.0; 2], |plan| plan.sample_stereo_input([left, right]));
+        p.right = r;
+        l
+    })
+}
+#[unsafe(no_mangle)]
 pub extern "C" fn patch_right() -> f32 {
     PATCH.with(|p| p.borrow().right)
 }

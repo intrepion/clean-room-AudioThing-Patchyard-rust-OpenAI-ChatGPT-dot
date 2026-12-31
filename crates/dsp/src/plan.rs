@@ -55,6 +55,7 @@ enum State {
     },
     Output,
     StereoOutput,
+    StereoInput,
     Mixer(Mixer),
     MonoSplit,
     MonoMerge,
@@ -185,6 +186,7 @@ impl RenderPlan {
                     ModuleKind::UnitDelay => State::UnitDelay { memory: 0.0 },
                     ModuleKind::Output => State::Output,
                     ModuleKind::StereoOutput => State::StereoOutput,
+                    ModuleKind::StereoInput => State::StereoInput,
                     ModuleKind::Chorus => State::Chorus(Chorus::new(sample_rate)),
                     ModuleKind::Flanger => State::Flanger(Flanger::new(sample_rate)),
                     ModuleKind::Phaser => State::Phaser(Phaser::new(sample_rate)),
@@ -997,6 +999,19 @@ impl RenderPlan {
 
     /// One frame advances the graph exactly once, with independent left/right buses.
     pub fn sample_stereo(&mut self) -> [f32; 2] {
+        self.sample_stereo_input([0.0; 2])
+    }
+
+    /// Advance one frame using explicitly supplied device or synthetic input.
+    /// Missing/nonfinite input is silent, and each input channel is bounded.
+    pub fn sample_stereo_input(&mut self, external: [f32; 2]) -> [f32; 2] {
+        let external = external.map(|v| {
+            if v.is_finite() {
+                f64::from(v.clamp(-1.0, 1.0))
+            } else {
+                0.0
+            }
+        });
         let mut output = [0.0; 2];
         let clock = self.transport.tick();
         let bpm = self.transport.tempo();
@@ -1137,6 +1152,10 @@ impl RenderPlan {
                 State::MidSideDecode => {
                     self.secondary[index] = inputs[0] - inputs[1];
                     inputs[0] + inputs[1]
+                }
+                State::StereoInput => {
+                    self.secondary[index] = external[1];
+                    external[0]
                 }
                 State::StereoOutput => {
                     output[0] += inputs[0];

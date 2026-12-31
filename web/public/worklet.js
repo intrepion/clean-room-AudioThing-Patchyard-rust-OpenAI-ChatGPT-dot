@@ -20,9 +20,10 @@ class SignalVoice extends AudioWorkletProcessor {
     };
     this.port.postMessage({ready:true});
   }
-  process(_inputs,outputs){
+  process(inputs,outputs){
     const channels=outputs[0];
     if(!channels?.length)return true;
+    const source=inputs[0];
     for(let i=0;i<channels[0].length;i++){
       while(this.nextEvent<this.automation.length&&this.automation[this.nextEvent].frame===this.frame){
         const controls=this.automation[this.nextEvent++].controls;
@@ -31,7 +32,7 @@ class SignalVoice extends AudioWorkletProcessor {
         }
       }
       this.frame++;
-      const left=this.dsp.patch_left(),right=this.dsp.patch_right();
+      const left=source?.length?this.dsp.patch_input_frame(source[0]?.[i]??0,source[1]?.[i]??0):this.dsp.patch_left(),right=this.dsp.patch_right();
       channels[0][i]=left;
       if(channels.length>1)channels[1][i]=right;
     }

@@ -69,6 +69,7 @@ pub enum ModuleKind {
     PolySynth,
     TestImpulse,
     LinearSweep,
+    StereoInput,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -134,6 +135,7 @@ impl ModuleKind {
         Self::PolySynth,
         Self::TestImpulse,
         Self::LinearSweep,
+        Self::StereoInput,
     ];
     /// Only true left/right audio pairs qualify; pitch/gate and M/S sockets do not.
     pub const fn stereo_inputs(self) -> bool {
@@ -155,6 +157,7 @@ impl ModuleKind {
                 | Self::Chorus
                 | Self::MonoSplit
                 | Self::MidSideDecode
+                | Self::StereoInput
         )
     }
     pub const fn descriptor(self) -> Descriptor {
@@ -418,6 +421,11 @@ impl ModuleKind {
                 name: "Linear frequency sweep",
                 inputs: 0,
                 outputs: 1,
+            },
+            Self::StereoInput => Descriptor {
+                name: "Stereo audio input",
+                inputs: 0,
+                outputs: 2,
             },
             Self::StereoOutput => Descriptor {
                 name: "Stereo monitor",

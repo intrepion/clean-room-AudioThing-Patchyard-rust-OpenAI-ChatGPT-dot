@@ -406,3 +406,54 @@ test('pre-monitor stats expose overload separately from the bounded output',asyn
  await expect(page.locator('#meter-status')).toHaveText(/R.*clips 0/);
  await page.getByRole('button',{name:'Stop audio'}).click();await expect(page.locator('#meter-status')).toHaveText('Silent');
 });
+test('offline worklet routes independent synthetic stereo input, never requests a real device',async({page})=>{
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Silent');
+ const result=await page.evaluate(async()=>{
+  const base=document.body.dataset.base,{catalog,compilePatch}=await import(base+'rack-bridge.js');
+  const module=await WebAssembly.compileStreaming(fetch(base+'generated/dsp.wasm'));
+  const dsp=new WebAssembly.Instance(module).exports,modules=catalog(dsp),code=name=>modules.find(m=>m.name===name).code;
+  const patch={nodes:[{id:1,code:code('Stereo audio input')},{id:2,code:code('Stereo monitor')}],cables:[{from:1,out:0,to:2,in:0},{from:1,out:1,to:2,in:1}]};
+  const rate=48000,count=777,offline=new OfflineAudioContext(2,count,rate);
+  await offline.audioWorklet.addModule(base+'worklet.js');
+  const input=offline.createBuffer(2,count,rate),l=input.getChannelData(0),r=input.getChannelData(1);
+  for(let i=0;i<count;i++){l[i]=i%2?.25:-.25;r[i]=.5;}
+  const source=offline.createBufferSource();source.buffer=input;
+  const node=new AudioWorkletNode(offline,'signalweft-voice',{numberOfInputs:1,channelCount:2,channelCountMode:'explicit',channelInterpretation:'discrete',outputChannelCount:[2],processorOptions:{module,patch,gain:.1}});
+  source.connect(node);node.connect(offline.destination);source.start();
+  const rendered=await offline.startRendering(),outL=rendered.getChannelData(0),outR=rendered.getChannelData(1);
+  compilePatch(dsp,patch,rate);dsp.patch_level(.1);let maxError=0;
+  for(let i=0;i<count;i++)maxError=Math.max(maxError,Math.abs(outL[i]-dsp.patch_input_frame(l[i],r[i])),Math.abs(outR[i]-dsp.patch_right()));
+  return {maxError,lastL:outL[count-1],lastR:outR[count-1]};
+ });
+ expect(result.maxError).toBe(0);expect(result.lastL).toBeLessThan(0);expect(result.lastR).toBeGreaterThan(.03);
+});
+test('device permission is requested only by explicit separate button, and denial preserves monitoring',async({page})=>{
+ await page.addInitScript(()=>{window.__inputCalls=0;Object.defineProperty(navigator.mediaDevices,'getUserMedia',{value:async()=>{window.__inputCalls++;throw new DOMException('Synthetic refusal','NotAllowedError');}});});
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Silent');await page.locator('#device-input summary').click();
+ await expect(page.getByRole('button',{name:'Enable device input'})).toBeDisabled();
+ await page.getByRole('searchbox',{name:'Search modules'}).fill('Stereo audio input');await page.getByRole('button',{name:'Add Stereo audio input'}).click();
+ await page.getByRole('button',{name:'Enable audio'}).click();await expect(page.locator('#status')).toHaveText('Monitoring');
+ expect(await page.evaluate(()=>window.__inputCalls)).toBe(0);
+ await page.getByRole('button',{name:'Enable device input'}).click();await expect(page.locator('#input-status')).toContainText('unavailable');
+ expect(await page.evaluate(()=>window.__inputCalls)).toBe(1);await expect(page.locator('#status')).toHaveText('Monitoring');
+});
+test('synthetic device-input lease mutes monitor and releases the stream on stop',async({page})=>{
+ await page.addInitScript(()=>{
+  window.__inputCalls=0;
+  Object.defineProperty(navigator.mediaDevices,'getUserMedia',{value:async()=>{
+   window.__inputCalls++;
+   const context=new AudioContext(),source=context.createConstantSource(),destination=context.createMediaStreamDestination();
+   source.offset.value=.125;source.connect(destination);source.start();await context.resume();
+   window.__synthetic={context,stream:destination.stream};return destination.stream;
+  }});
+ });
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Silent');await page.locator('#device-input summary').click();
+ await page.getByRole('searchbox',{name:'Search modules'}).fill('Stereo audio input');await page.getByRole('button',{name:'Add Stereo audio input'}).click();
+ await page.getByRole('button',{name:'Enable audio'}).click();await expect(page.locator('#status')).toHaveText('Monitoring');
+ await page.getByRole('button',{name:'Enable device input'}).click();await expect(page.locator('#input-status')).toContainText('Device input active');
+ await expect(page.locator('#level')).toHaveValue('0');
+ expect(await page.evaluate(()=>window.__synthetic.stream.getTracks()[0].readyState)).toBe('live');
+ await page.getByRole('button',{name:'Stop audio'}).click();await expect(page.locator('#input-status')).toHaveText('Device input off.');
+ expect(await page.evaluate(()=>window.__synthetic.stream.getTracks()[0].readyState)).toBe('ended');
+ await page.evaluate(()=>window.__synthetic.context.close());
+});
