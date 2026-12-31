@@ -2,6 +2,6 @@
 
 Target: v0.1024.0. Branch: dev/v0.128. No PR before all 1024 milestones are implemented and verified. Work on Omarchy, serial builds, bounded disk. No cloud resources, system installs, or publication without authorization.
 
-Current: v0.165.0 — user-supplied impulse response convolution. WAV impulse convolver 87 uses caller-selected PCM16 stereo/mono impulse response, direct independent L/R convolution, fractional-time tap resampling, per-channel L1 normalization, 2,048-tap per-kernel/4,096-tap plan cap, 111 live mix and bypass without IR. Local WAV picker and offline/live session-only attachment; 195 DSP and 69 Node tests using synthetic impulses.
+Current: v0.166.0 — partitioned convolution performance. Hybrid convolution: direct head 128 taps with partitioned 256-point FFT overlap-add tail scheduled one 128-frame block ahead, no extra block latency, short IRs remain direct. Per-kernel limit 16,384 and plan 32,768 resampled taps. Tests match direct every sample incl. 16k, actual WASM tail positions; benchmark 8192 stereo taps p99 1.020ms direct versus 0.076ms hybrid rack, max f32 error 0. 197 DSP/70 Node tests.
 
-Next: v0.166.0 — partitioned convolution performance.
+Next: v0.167.0 — stereo cabinet-style filtering without proprietary IR.

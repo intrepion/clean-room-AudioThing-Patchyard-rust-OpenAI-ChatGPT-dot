@@ -1042,9 +1042,26 @@ test('caller-selected synthetic stereo impulse convolves exactly and rejects ove
  dsp.patch_level(.1);for(let i=0;i<8192;i++)dsp.patch_input_frame(0,0);
  assert.ok(Math.abs(dsp.patch_input_frame(.25,-.5)-.025)<1e-7);assert.ok(Math.abs(dsp.patch_right()+.05)<1e-7);
  attachSample(dsp,ids,{id:2,bytes});
- assert.throws(()=>attachSample(dsp,ids,{id:2,bytes:wav(Array.from({length:2049},()=>[0,0]))}),/Invalid or oversized/);
+ assert.throws(()=>attachSample(dsp,ids,{id:2,bytes:wav(Array.from({length:16385},()=>[0,0]))}),/Invalid or oversized/);
  for(const [i,expected] of [[0,[.05,.025]],[1,[-.025,.05]],[2,[.0125,0]],[3,[0,0]]]){
   const l=dsp.patch_input_frame(i===0?1:0,i===0?1:0);assert.ok(Math.abs(l-expected[0])<1e-7);assert.ok(Math.abs(dsp.patch_right()-expected[1])<1e-7);
  }
  assert.equal(dsp.patch_control_live(ids.get(2),111,0),1);
+});
+
+test('partitioned impulse tail has no extra block latency in WASM',async()=>{
+ const {instance}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url)));
+ const dsp=instance.exports,modules=catalog(dsp),code=name=>modules.find(m=>m.name===name).code;
+ const model={nodes:[{id:1,code:code('Stereo audio input')},{id:2,code:87},{id:3,code:code('Stereo monitor')}],cables:[{from:1,out:0,to:2,in:0},{from:1,out:1,to:2,in:1},{from:2,out:0,to:3,in:0},{from:2,out:1,to:3,in:1}]};
+ const ids=compilePatch(dsp,model,48000);const n=1025,bytes=new Uint8Array(44+n*4),v=new DataView(bytes.buffer);
+ for(const [at,s] of [[0,'RIFF'],[8,'WAVE'],[12,'fmt '],[36,'data']])for(let i=0;i<4;i++)bytes[at+i]=s.charCodeAt(i);
+ v.setUint32(4,bytes.length-8,true);v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,2,true);v.setUint32(24,48000,true);v.setUint32(28,192000,true);v.setUint16(32,4,true);v.setUint16(34,16,true);v.setUint32(40,n*4,true);
+ v.setInt16(44,8192,true);v.setInt16(44+128*4+2,-8192,true);v.setInt16(44+1024*4,4096,true);
+ dsp.patch_level(.1);for(let i=0;i<8192;i++)dsp.patch_input_frame(0,0);
+ attachSample(dsp,ids,{id:2,bytes});
+ for(let i=0;i<1400;i++){
+  const l=dsp.patch_input_frame(i===0?1:0,i===0?1:0),r=dsp.patch_right();
+  assert.ok(Math.abs(l-(i===0?.025:i===1024?.0125:0))<1e-7);
+  assert.ok(Math.abs(r-(i===128?-.025:0))<1e-7);
+ }
 });
