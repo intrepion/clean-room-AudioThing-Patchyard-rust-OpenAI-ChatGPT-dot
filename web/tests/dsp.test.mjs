@@ -1978,3 +1978,17 @@ test('linked stereo expander is continuous at the knee, preserves balance, and s
  assert.equal(dsp.patch_control(ids.get(2),355,1),1);
  assert.ok(Math.abs(dsp.patch_input_frame(.4,0)-.04)<1e-7);
 });
+
+test('de-esser attenuation meter identifies each module and reports bypass, not output volume',async()=>{
+ const {instance}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url))),dsp=instance.exports;
+ const modules=catalog(dsp),code=name=>modules.find(m=>m.name===name).code;
+ assert.equal(code('Linked stereo de-esser'),110);
+ const patch={nodes:[{id:1,code:code('Stereo audio input')},{id:2,code:110,controls:{361:2000,362:-30,363:4,364:.002,365:.05,366:12}},{id:3,code:code('Stereo monitor')}],cables:[{from:1,out:0,to:2,in:0},{from:1,out:1,to:2,in:1},{from:2,out:0,to:3,in:0},{from:2,out:1,to:3,in:1}]};
+ const ids=compilePatch(dsp,patch,48000);dsp.patch_level(0);
+ const id=ids.get(2);
+ for(let i=0;i<9600;i++)dsp.patch_input_frame(.5*Math.sin(2*Math.PI*6000*i/48000),0);
+ assert.ok(dsp.patch_deesser_reduction_db(id)>5&&dsp.patch_deesser_reduction_db(id)<=12);
+ assert.equal(dsp.patch_deesser_reduction_db(ids.get(1)),-1);assert.equal(dsp.patch_deesser_reduction_db(0),-1);
+ assert.equal(dsp.patch_control_live(id,361,6000),0);assert.equal(dsp.patch_control(id,366,37),0);
+ assert.equal(dsp.patch_bypass(id,1),1);assert.equal(dsp.patch_deesser_reduction_db(id),0);
+});

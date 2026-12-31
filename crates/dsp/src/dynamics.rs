@@ -198,6 +198,138 @@ impl StereoExpander {
     }
 }
 
+/// Split-band stereo de-esser: high-pass extraction, common peak detector,
+/// and subtraction of the attenuated band from each independent dry channel.
+#[derive(Debug, Clone)]
+pub(crate) struct StereoDeEsser {
+    high: [crate::filter::Filter; 2],
+    rate: f64,
+    threshold_db: f64,
+    ratio: f64,
+    cap_db: f64,
+    attack: f64,
+    release: f64,
+    attenuation_db: f64,
+}
+impl StereoDeEsser {
+    pub(crate) fn new(rate: u32) -> Self {
+        let rate = f64::from(rate);
+        let mut high = std::array::from_fn(|_| {
+            crate::filter::Filter::new(rate, crate::filter::FilterMode::High)
+        });
+        for filter in &mut high {
+            let _ = filter.set_cutoff(6000_f64.min(0.45 * rate));
+        }
+        Self {
+            high,
+            rate,
+            threshold_db: -24.,
+            ratio: 4.,
+            cap_db: 12.,
+            attack: coefficient(0.002, rate),
+            release: coefficient(0.05, rate),
+            attenuation_db: 0.,
+        }
+    }
+    pub(crate) fn control(&mut self, id: u32, value: f64) -> bool {
+        match id {
+            361 if (500. ..=12000.).contains(&value) => {
+                for filter in &mut self.high {
+                    let _ = filter.set_cutoff(value.min(0.45 * self.rate));
+                }
+            }
+            362 if (-80. ..=0.).contains(&value) => self.threshold_db = value,
+            363 if (1. ..=20.).contains(&value) => self.ratio = value,
+            364 if (0. ..=2.).contains(&value) => self.attack = coefficient(value, self.rate),
+            365 if (0. ..=2.).contains(&value) => self.release = coefficient(value, self.rate),
+            366 if (0. ..=36.).contains(&value) => self.cap_db = value,
+            _ => return false,
+        }
+        true
+    }
+    pub(crate) fn reduction_db(&self) -> f64 {
+        self.attenuation_db
+    }
+    pub(crate) fn sample(&mut self, input: [f64; 2]) -> [f64; 2] {
+        let input = input.map(|v| v.clamp(-16., 16.));
+        let band = [
+            self.high[0].sample(input[0], 0.),
+            self.high[1].sample(input[1], 0.),
+        ];
+        let level = 20. * band[0].abs().max(band[1].abs()).max(1e-12).log10();
+        let target = ((level - self.threshold_db) * (1. - 1. / self.ratio)).clamp(0., self.cap_db);
+        let alpha = if target > self.attenuation_db {
+            self.attack
+        } else {
+            self.release
+        };
+        self.attenuation_db =
+            (self.attenuation_db + (target - self.attenuation_db) * alpha).clamp(0., self.cap_db);
+        let removal = 1. - 10_f64.powf(-self.attenuation_db / 20.);
+        std::array::from_fn(|i| (input[i] - band[i] * removal).clamp(-16., 16.))
+    }
+}
+#[cfg(test)]
+mod deesser_tests {
+    use super::*;
+    #[test]
+    fn deesser_keeps_low_band_and_independent_stereo_with_linked_attenuation() {
+        for rate in [8000, 48000, 96000, 384000] {
+            let mut e = StereoDeEsser::new(rate);
+            for (id, v) in [
+                (361, 1000.),
+                (362, -30.),
+                (363, 4.),
+                (364, 0.),
+                (365, 0.),
+                (366, 12.),
+            ] {
+                assert!(e.control(id, v));
+            }
+            let mut reference = e.clone();
+            let mut low_in = 0.;
+            let mut low_out = 0.;
+            let mut high_in = 0.;
+            let mut high_out = 0.;
+            for i in 0..rate / 5 {
+                let t = f64::from(i) / f64::from(rate);
+                let low = 0.5 * (std::f64::consts::TAU * 40. * t).sin();
+                let high = 0.5 * (std::f64::consts::TAU * 3000. * t).sin();
+                let y = e.sample([low, -low * 0.5]);
+                let z = reference.sample([high, -high * 0.5]);
+                assert!((y[0] * 0.5 + y[1]).abs() < 1e-12 && (z[0] * 0.5 + z[1]).abs() < 1e-12);
+                if i > rate / 10 {
+                    low_in += low * low;
+                    low_out += y[0] * y[0];
+                    high_in += high * high;
+                    high_out += z[0] * z[0];
+                }
+                assert!((0. ..=12.).contains(&reference.reduction_db()));
+            }
+            assert!(low_out / low_in > 0.98);
+            assert!(high_out / high_in < 0.6);
+            assert!(e.reduction_db() < 0.1);
+            assert!(e.control(363, 1.));
+            assert_eq!(e.sample([0.4, -0.1]), [0.4, -0.1]);
+            assert_eq!(e.reduction_db(), 0.);
+            for (id, v) in [
+                (361, 12001.),
+                (362, -81.),
+                (363, 0.),
+                (364, -1.),
+                (365, 3.),
+                (366, 37.),
+                (999, 1.),
+            ] {
+                assert!(!e.control(id, v));
+                assert!(!e.control(id, f64::NAN));
+            }
+            assert!(e.control(361, 12000.));
+            assert!(e.sample([16., -16.]).iter().all(|x| x.is_finite()));
+        }
+    }
+}
+
 #[cfg(test)]
 mod expander_tests {
     use super::*;

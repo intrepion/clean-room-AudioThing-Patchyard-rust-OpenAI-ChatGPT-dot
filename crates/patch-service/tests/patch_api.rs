@@ -857,3 +857,30 @@ fn stereo_expander_controls_validate_and_cannot_be_automated() {
     base["patch"]["macros"][0]["mappings"] = json!([{"id":1,"parameter":354,"from":-80,"to":0}]);
     assert!(validate(&base.to_string()).is_err());
 }
+
+#[test]
+fn deesser_controls_are_bounded_and_preparation_only() {
+    let mut base = patch("De-esser test");
+    base["patch"]["nodes"][0]["code"] = json!(code(ModuleKind::StereoDeEsser));
+    base["patch"]["nodes"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("hz");
+    base["patch"]["nodes"][0]["controls"] =
+        json!({"361":6000,"362":-24,"363":4,"364":0.002,"365":0.05,"366":12});
+    assert!(validate(&base.to_string()).is_ok());
+    for (id, value) in [
+        ("361", 499.),
+        ("362", -81.),
+        ("363", 0.),
+        ("364", -1.),
+        ("365", 3.),
+        ("366", 37.),
+    ] {
+        let mut bad = base.clone();
+        bad["patch"]["nodes"][0]["controls"][id] = json!(value);
+        assert!(validate(&bad.to_string()).is_err(), "{id}");
+    }
+    base["patch"]["macros"][0]["mappings"] = json!([{"id":1,"parameter":362,"from":-80,"to":0}]);
+    assert!(validate(&base.to_string()).is_err());
+}

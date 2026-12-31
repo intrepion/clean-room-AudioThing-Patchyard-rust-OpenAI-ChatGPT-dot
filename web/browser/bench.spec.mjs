@@ -1179,3 +1179,22 @@ test('stereo expander controls roundtrip without opening audio',async({page})=>{
  await expect(page.getByRole('checkbox',{name:'Linked stereo expander external sidechain (input 3)'})).toBeChecked();
  await expect(page.locator('#status')).toHaveText('Silent');
 });
+
+test('de-esser displays linked attenuation in muted playback and clears it on stop',async({page})=>{
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Silent');
+ const search=page.getByRole('searchbox',{name:'Search modules'});
+ for(const name of ['Stereo calibration probe','Linked stereo de-esser']){await search.fill(name);await page.getByRole('button',{name:'Add '+name,exact:true}).click();}
+ await page.getByRole('button',{name:'Remove Sine oscillator 1',exact:true}).click();
+ await page.getByRole('checkbox',{name:'Stereo calibration probe enable calibration tone',exact:true}).check();
+ await page.getByRole('slider',{name:'Stereo calibration probe calibration frequency',exact:true}).fill('6000');
+ await page.getByRole('slider',{name:'Stereo calibration probe calibration peak level',exact:true}).fill('.5');
+ await page.getByRole('slider',{name:'Linked stereo de-esser crossover frequency',exact:true}).fill('2000');
+ await page.getByRole('button',{name:'Stereo calibration probe 3 output 1',exact:true}).click();
+ await page.getByRole('button',{name:'Linked stereo de-esser 4 input 1',exact:true}).click();
+ await page.getByRole('button',{name:'Linked stereo de-esser 4 output 1',exact:true}).click();
+ await page.getByRole('button',{name:'Stereo monitor 2 input 1',exact:true}).click();
+ await page.locator('#measure summary').click();
+ await page.getByRole('button',{name:'Enable audio'}).click();
+ await expect.poll(async()=>Number((await page.locator('#deesser-status').textContent())?.match(/#4 ([\d.]+) dB/)?.[1]??0)).toBeGreaterThan(5);
+ await page.getByRole('button',{name:'Stop audio'}).click();await expect(page.locator('#deesser-status')).toHaveText('Silent');
+});

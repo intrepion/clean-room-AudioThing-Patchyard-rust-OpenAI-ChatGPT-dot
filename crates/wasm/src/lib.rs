@@ -645,6 +645,7 @@ pub extern "C" fn patch_control(id: u32, parameter: u32, value: f64) -> u32 {
             341..=343 | 346..=347 => plan.set_midi_route_control(id, parameter, value),
             344..=345 => plan.set_midi_tuning_control(id, parameter, value),
             348..=349 => plan.set_midi_output_control(id, parameter, value),
+            361..=366 => plan.set_stereo_deesser_control(id, parameter, value),
             354..=360 => plan.set_stereo_expander_control(id, parameter, value),
             350..=353 => plan.set_calibration_control(id, parameter, value),
             337..=340 => plan.set_midi_cc_control(id, parameter, value),
@@ -952,6 +953,20 @@ pub extern "C" fn patch_processor_metric(index: u32) -> f64 {
     })
 }
 
+/// Latest attenuation in dB; negative sentinel for unknown or wrong-kind IDs.
+#[unsafe(no_mangle)]
+pub extern "C" fn patch_deesser_reduction_db(id: u32) -> f64 {
+    let Some(id) = NodeId::from_raw(id) else {
+        return -1.;
+    };
+    PATCH.with(|p| {
+        p.borrow()
+            .plan
+            .as_ref()
+            .and_then(|plan| plan.deesser_reduction_db(id))
+            .unwrap_or(-1.)
+    })
+}
 /// Snapshot and reset the engine's pre-monitor measurement, independently of output volume.
 #[unsafe(no_mangle)]
 pub extern "C" fn patch_take_meter() -> f64 {

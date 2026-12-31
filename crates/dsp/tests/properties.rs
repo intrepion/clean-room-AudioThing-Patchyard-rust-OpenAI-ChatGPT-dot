@@ -419,6 +419,18 @@ fn recent_module_control_dispatch_validates_native_plan_targets_and_live_policy(
             &[(344, -0.5, false), (345, 19., false)],
         ),
         (
+            StereoDeEsser,
+            RenderPlan::set_stereo_deesser_control,
+            &[
+                (361, 4000., false),
+                (362, -30., false),
+                (363, 3., false),
+                (364, 0.02, false),
+                (365, 0.2, false),
+                (366, 18., false),
+            ],
+        ),
+        (
             StereoExpander,
             RenderPlan::set_stereo_expander_control,
             &[

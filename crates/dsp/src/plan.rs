@@ -8,7 +8,7 @@ use crate::delay::{Delay, DelayLine, MAX_DELAY_SECONDS, MultiTap, ReverseEcho};
 use crate::detector::{LevelDetector, TransientDetector};
 use crate::dynamics::{
     Compressor, CompressorSettings, Limiter, Multiband, MultibandLimiter, NoiseGate,
-    StereoCompressor, StereoExpander, TransientShaper,
+    StereoCompressor, StereoDeEsser, StereoExpander, TransientShaper,
 };
 use crate::envelope::SegmentEnvelope;
 use crate::filter::{
@@ -126,6 +126,7 @@ enum State {
     Compressor(Compressor),
     StereoCompressor(StereoCompressor),
     StereoExpander(StereoExpander),
+    StereoDeEsser(Box<StereoDeEsser>),
     Limiter(Limiter),
     MultibandLimiter(Box<MultibandLimiter>),
     NoiseGate(NoiseGate),
@@ -432,6 +433,9 @@ impl RenderPlan {
                     ModuleKind::RingMod => State::RingMod(RingMod::default()),
                     ModuleKind::DcBlock => State::DcBlock(DcBlock::new(sample_rate)),
                     ModuleKind::Math => State::Math(MathMode::default()),
+                    ModuleKind::StereoDeEsser => {
+                        State::StereoDeEsser(Box::new(StereoDeEsser::new(sample_rate)))
+                    }
                     ModuleKind::StereoExpander => {
                         State::StereoExpander(StereoExpander::new(sample_rate))
                     }
@@ -1025,6 +1029,27 @@ impl RenderPlan {
             return false;
         };
         spring.control(parameter, value, false)
+    }
+    pub fn set_stereo_deesser_control(&mut self, id: NodeId, parameter: u32, value: f64) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        let State::StereoDeEsser(deesser) = &mut self.steps[i].state else {
+            return false;
+        };
+        deesser.control(parameter, value)
+    }
+    /// Latest linked attenuation magnitude in dB, not a raw audio recording.
+    pub fn deesser_reduction_db(&self, id: NodeId) -> Option<f64> {
+        let step = self.steps.get(*self.index.get(&id)?)?;
+        let State::StereoDeEsser(deesser) = &step.state else {
+            return None;
+        };
+        Some(if step.bypassed {
+            0.
+        } else {
+            deesser.reduction_db()
+        })
     }
     pub fn set_stereo_expander_control(&mut self, id: NodeId, parameter: u32, value: f64) -> bool {
         let Some(&i) = self.index.get(&id) else {
@@ -2364,6 +2389,11 @@ impl RenderPlan {
                 }
                 State::Reverb(reverb) => {
                     let [l, r] = reverb.sample([input, inputs[1]]);
+                    self.secondary[index] = r;
+                    l
+                }
+                State::StereoDeEsser(e) => {
+                    let [l, r] = e.sample([input, inputs[1]]);
                     self.secondary[index] = r;
                     l
                 }

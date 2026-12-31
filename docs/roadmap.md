@@ -268,7 +268,7 @@ The first 128 milestones remain an internal checkpoint. Use documented capabilit
 ### Next DSP and modulation slices (independently verified)
 
 - [x] v0.257.0 — linked stereo downward expander with adjustable soft knee and sidechain
-- [ ] v0.258.0 — stereo frequency-selective de-esser with gain-reduction metering
+- [x] v0.258.0 — stereo frequency-selective de-esser with gain-reduction metering
 - [ ] v0.259.0 — envelope-controlled dynamic equalizer with independent attack/release
 - [ ] v0.260.0 — adjustable allpass diffusion network with bounded state
 - [ ] v0.261.0 — original plucked-string delay-line resonator with damping and excitation
