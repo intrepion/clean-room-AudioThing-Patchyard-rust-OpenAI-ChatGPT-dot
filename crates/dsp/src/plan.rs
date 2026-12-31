@@ -15,7 +15,7 @@ use crate::nonlinear::{Crusher, ShapeMode, Shaper};
 use crate::oscillator::{Oscillator, Waveform};
 use crate::rack::{ModuleKind, NodeId, Rack, RackError};
 use crate::reverb::Reverb;
-use crate::sequencer::Sequence;
+use crate::sequencer::{Sequence, StepOrder};
 use crate::transport::{Division, Transport, TransportPosition};
 use crate::utility::{DcBlock, MathMode};
 use std::collections::BTreeMap;
@@ -665,6 +665,28 @@ impl RenderPlan {
             return false;
         };
         sequence.configure_pitch(pitches, mask, width)
+    }
+
+    pub fn set_step_probability(&mut self, id: NodeId, step: usize, percent: u8) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        match &mut self.steps[i].state {
+            State::StepGate(s) | State::PitchSequence(s) => s.set_probability(step, percent),
+            _ => false,
+        }
+    }
+    pub fn set_step_order(&mut self, id: NodeId, order: StepOrder, seed: u64) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        match &mut self.steps[i].state {
+            State::StepGate(s) | State::PitchSequence(s) => {
+                s.set_order(order, seed);
+                true
+            }
+            _ => false,
+        }
     }
 
     pub fn set_noise_seed(&mut self, id: NodeId, seed: u64) -> bool {
@@ -2068,6 +2090,36 @@ mod tests {
                 assert_eq!(plan.values[plan.index[&osc]], 0.0);
             }
         }
+    }
+
+    #[test]
+    fn probabilistic_sequences_replay_identically_across_blocks() {
+        let mut rack = Rack::default();
+        let c = rack.add(ModuleKind::ClockDivision).unwrap();
+        let seq = rack.add(ModuleKind::StepGate).unwrap();
+        let out = rack.add(ModuleKind::Output).unwrap();
+        connect(&mut rack, c, seq);
+        connect(&mut rack, seq, out);
+        let mut plan = RenderPlan::compile(&rack, 8000).unwrap();
+        plan.set_tempo(300.0);
+        plan.set_clock_division(c, 16, 1);
+        plan.set_gate_pattern(seq, 8, 255, 0.001);
+        assert!(plan.set_step_order(seq, StepOrder::Random, 19));
+        for i in 0..8 {
+            assert!(plan.set_step_probability(seq, i, 50));
+        }
+        plan.play_transport(true);
+        plan.set_monitor(0.1);
+        let mut twin = plan.clone();
+        let mut a = [0.0; 8192];
+        let mut b = [0.0; 8192];
+        plan.render(&mut a);
+        for block in b.chunks_mut(83) {
+            twin.render(block);
+        }
+        assert_eq!(a, b);
+        assert!(a.iter().any(|v| *v > 0.05));
+        assert!(a.contains(&0.0));
     }
 
     #[test]
