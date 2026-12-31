@@ -223,3 +223,9 @@ An opt-in measurement reads the existing in-memory stereo window, independently 
 ## Spectral windows and peak hold (v0.229)
 
 The fixed 2,048-sample spectrum supports periodic Hann, rectangular, Hamming, and Blackman windows with coherent-gain amplitude correction and independent DC/Nyquist treatment. Windows reuse preallocated storage and recompute only on selection changes. Optional stereo per-bin maxima are retained in two bounded arrays, rendered as a translucent overlay, and reset on window changes, explicit clearing, disabling peak hold, or stopping monitoring. No raw history or audio samples are retained by peak hold.
+
+## Stereo calibration and measurement (v0.230–v0.232)
+
+- Stereo phase correlation uses a bounded, mean-centered, zero-lag calculation over equally sized finite windows (2–8,192 samples). A constant or silent channel produces no reading, rather than a misleading zero. The browser reuses two fixed WASM input buffers and reports the correlation of its monitored stereo windows; it is not a latency or arbitrary phase-shift estimator.
+- Meter history retains at most 60 aggregate pre-monitor windows, each with a frame count, stereo peak/RMS, and clip counts. It is opt-in, labels varying interval lengths as windows, and clears on stop, graph replacement, disabling history, or clip-count reset. It retains no raw samples, recording, or persistent history.
+- Module 108, Stereo calibration probe, generates an original mathematical sine with preparation-only controls: enable (off by default), frequency (20–20,000 Hz, limited to 45% of the active sample rate), peak level (0–1, default 0.1), and four routing modes (left, right, aligned stereo, and inverted stereo). No external assets, device inputs, or automatic monitoring are required. The existing waveform, spectrum, phase correlation, and pre-monitor meters measure its output once explicitly connected and enabled. The signal is for testing, not a certified hardware calibration.
