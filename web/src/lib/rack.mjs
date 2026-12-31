@@ -7,7 +7,7 @@ function freePlacement(nodes){
   // slots after removals, and do not obscure a dragged card with a new one.
   for(let attempt=0;attempt<264;attempt++){
     const index=(nodes.length+attempt)%264;
-    const x=32+(Math.floor(index/88)*4+index%4)*248,y=64+(Math.floor(index/4)%22)*340;
+    const x=32+(Math.floor(index/80)*4+index%4)*248,y=64+(Math.floor(index/4)%20)*400;
     if(nodes.every(n=>Math.abs(n.x-x)>=235||Math.abs(n.y-y)>=320))return {x,y};
   }
   return null;

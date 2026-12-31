@@ -886,11 +886,11 @@ function render(){
   remove.addEventListener('click',async()=>{const prior=model,signature=JSON.stringify(model),draft=structuredClone(model);removeModule(draft,n.id);pruneMappings(draft);try{await commitGraphDraft(draft,prior,signature);groupSelection.delete(n.id);if(selected===n.id)selected=groupSelection.values().next().value;if(pending?.from===n.id)pending=undefined;render();notice.textContent=m.name+' removed.';}catch(error){notice.textContent=String(error);}});head.append(remove);card.append(head);
   const body=el('div',undefined,'card-body');
   if(m.bypassChannels){
-   const bypass=el('button',n.bypassed?'Restore processing':'Bypass processing');bypass.setAttribute('aria-label','Bypass '+m.name+' '+n.id);bypass.setAttribute('aria-pressed',String(n.bypassed===true));
+   const bypass=el('button',n.bypassed?'Restore':'Bypass');bypass.setAttribute('aria-label','Bypass '+m.name+' '+n.id);bypass.setAttribute('aria-pressed',String(n.bypassed===true));
    bypass.addEventListener('click',async()=>{const previous=model,signature=JSON.stringify(model),draft=structuredClone(model);draft.nodes.find((x:any)=>x.id===n.id).bypassed=!n.bypassed;try{const live=await commitGraphDraft(draft,previous,signature);render();notice.textContent=(n.bypassed?'Processing restored.':'Dry bypass active.')+(live?' Graph crossfaded.':' Audio remains silent.');}catch(error){notice.textContent=String(error);}});
-   const reconnect=el('button','Remove & reconnect');reconnect.setAttribute('aria-label','Remove and reconnect '+m.name+' '+n.id);reconnect.setAttribute('title','Remove module, compose matching dry cable gains, and discard auxiliary links');
+   const reconnect=el('button','Reconnect');reconnect.setAttribute('aria-label','Remove and reconnect '+m.name+' '+n.id);reconnect.setAttribute('title','Remove module, compose matching dry cable gains, and discard auxiliary links');
    reconnect.addEventListener('click',async()=>{const previous=model,signature=JSON.stringify(model),draft=structuredClone(model);if(!removeAndReconnect(draft,n.id,modules,validateCandidate)){notice.textContent='Reconnect rejected: no matching dry paths, ambiguous edges, excessive gain, or invalid graph.';return;}try{const live=await commitGraphDraft(draft,previous,signature);groupSelection.delete(n.id);selected=groupSelection.values().next().value;pending=undefined;render();notice.textContent='Module removed and dry paths reconnected.'+(live?' Graph crossfaded.':' Audio remains silent.');}catch(error){notice.textContent=String(error);}});
-   body.append(bypass,reconnect);
+   const tools=el('div',undefined,'bypass-tools');tools.append(bypass,reconnect);body.append(tools);
    if(n.bypassed)card.classList.add('bypassed');
   }
   const panel=controlsFor(m.name);
@@ -1167,5 +1167,6 @@ toggle.addEventListener('click',async()=>{toggle.disabled=true;try{if(context)aw
 .signal-label{fill:#edf3ef;font-size:12px;stroke:#10171c;stroke-width:4px;paint-order:stroke;stroke-linejoin:round;pointer-events:none}.cable-controls input[type=text]{min-width:8rem;max-width:100%;flex:1}
 .subrack-card{border-color:#8ae7c3}.subrack-card .ports button{max-width:100%;white-space:normal;text-align:left}.subrack-card .select-module{overflow-wrap:anywhere}
 .module-card.bypassed .card-head{border-bottom:2px dashed #e7d9a2}
+.bypass-tools{display:flex;gap:4px;flex-wrap:nowrap}.bypass-tools button{font-size:.75rem;padding:3px 5px;flex:1}
 </style>
 </body></html>
