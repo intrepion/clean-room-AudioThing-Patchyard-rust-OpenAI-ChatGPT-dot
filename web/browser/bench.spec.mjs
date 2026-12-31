@@ -1967,3 +1967,14 @@ test('local unsigned 8-bit PCM WAV attaches and previews without monitoring',asy
  await page.getByLabel('Choose PCM WAV').setInputFiles({name:'numeric-8.wav',mimeType:'audio/wav',buffer:bytes});await page.getByRole('button',{name:'Attach sample'}).click();
  await expect(page.locator('#sample-status')).toContainText('Attached numeric-8.wav');await expect(page.getByLabel('Trim end frame (exclusive)')).toHaveValue('5');await expect(page.locator('#status')).toHaveText('Silent');
 });
+
+test('local normalized float32 WAV attaches while nonfinite source is rejected silently',async({page})=>{
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Silent');
+ await page.getByRole('button',{name:'Remove Sine oscillator 1'}).click();await page.getByRole('searchbox',{name:'Search modules'}).fill('WAV sample');await page.getByRole('button',{name:'Add WAV sample player',exact:true}).click();
+ await page.locator('#sample-player summary').click();
+ const bytes=Buffer.alloc(60);bytes.write('RIFF');bytes.writeUInt32LE(52,4);bytes.write('WAVEfmt ',8);bytes.writeUInt32LE(16,16);bytes.writeUInt16LE(3,20);bytes.writeUInt16LE(2,22);bytes.writeUInt32LE(48000,24);bytes.writeUInt32LE(384000,28);bytes.writeUInt16LE(8,32);bytes.writeUInt16LE(32,34);bytes.write('data',36);bytes.writeUInt32LE(16,40);
+ [-1,1,.25,-.125].forEach((n,i)=>bytes.writeFloatLE(n,44+i*4));
+ await page.getByLabel('Choose PCM WAV').setInputFiles({name:'numeric-float.wav',mimeType:'audio/wav',buffer:bytes});await page.getByRole('button',{name:'Attach sample'}).click();await expect(page.locator('#sample-status')).toContainText('Attached numeric-float.wav');await expect(page.locator('#status')).toHaveText('Silent');
+ await page.getByRole('button',{name:'Clear attachment'}).click();const bad=Buffer.from(bytes);bad.writeFloatLE(NaN,48);
+ await page.getByLabel('Choose PCM WAV').setInputFiles({name:'malformed-float.wav',mimeType:'audio/wav',buffer:bad});await page.getByRole('button',{name:'Attach sample'}).click();await expect(page.locator('#sample-status')).toContainText('Invalid');await expect(page.locator('#status')).toHaveText('Silent');
+});

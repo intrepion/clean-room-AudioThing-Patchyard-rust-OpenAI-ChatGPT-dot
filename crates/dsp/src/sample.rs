@@ -33,6 +33,7 @@ enum SampleEncoding {
     Pcm16,
     Pcm24,
     Pcm32,
+    Float32,
 }
 impl SampleEncoding {
     fn bytes(self) -> usize {
@@ -40,21 +41,26 @@ impl SampleEncoding {
             Self::Pcm8 => 1,
             Self::Pcm16 => 2,
             Self::Pcm24 => 3,
-            Self::Pcm32 => 4,
+            Self::Pcm32 | Self::Float32 => 4,
         }
     }
-    fn decode(self, bytes: &[u8]) -> f32 {
-        match self {
+    fn decode(self, bytes: &[u8]) -> Option<f32> {
+        let value = match self {
             Self::Pcm8 => (f32::from(bytes[0]) - 128.) / 128.,
             Self::Pcm16 => f32::from(i16::from_le_bytes([bytes[0], bytes[1]])) / 32768.,
-            Self::Pcm32 => {
-                i32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]) as f32 / 2147483648.
-            }
             Self::Pcm24 => {
-                // Sign-extend the 24-bit integer before exact power-of-two scaling.
                 let signed = i32::from_le_bytes([0, bytes[0], bytes[1], bytes[2]]) >> 8;
                 signed as f32 / 8388608.
             }
+            Self::Pcm32 => {
+                i32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]) as f32 / 2147483648.
+            }
+            Self::Float32 => f32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]),
+        };
+        if (-1. ..=1.).contains(&value) {
+            Some(value)
+        } else {
+            None
         }
     }
 }
@@ -75,6 +81,8 @@ impl SampleBuffer {
         let mut pos = 12usize;
         let mut format = None;
         let mut samples = None;
+        let mut fact = None;
+        let mut duplicate_fact = false;
         while pos < data.len() {
             let header = data
                 .get(pos..pos.checked_add(8).ok_or(WaveError::Format)?)
@@ -84,14 +92,22 @@ impl SampleBuffer {
             let end = start.checked_add(size).ok_or(WaveError::Format)?;
             let chunk = data.get(start..end).ok_or(WaveError::Format)?;
             if &header[..4] == b"fmt " {
-                if format.is_some() || chunk.len() != 16 || u16_at(chunk, 0) != Some(1) {
+                if format.is_some() {
                     return Err(WaveError::Format);
                 }
-                let encoding = match u16_at(chunk, 14) {
-                    Some(8) => SampleEncoding::Pcm8,
-                    Some(16) => SampleEncoding::Pcm16,
-                    Some(24) => SampleEncoding::Pcm24,
-                    Some(32) => SampleEncoding::Pcm32,
+                let tag = u16_at(chunk, 0).ok_or(WaveError::Format)?;
+                let bits = u16_at(chunk, 14).ok_or(WaveError::Format)?;
+                let encoding = match (tag, bits) {
+                    (1, 8) if chunk.len() == 16 => SampleEncoding::Pcm8,
+                    (1, 16) if chunk.len() == 16 => SampleEncoding::Pcm16,
+                    (1, 24) if chunk.len() == 16 => SampleEncoding::Pcm24,
+                    (1, 32) if chunk.len() == 16 => SampleEncoding::Pcm32,
+                    (3, 32)
+                        if chunk.len() == 16
+                            || (chunk.len() == 18 && u16_at(chunk, 16) == Some(0)) =>
+                    {
+                        SampleEncoding::Float32
+                    }
                     _ => return Err(WaveError::Format),
                 };
                 let channels = u16_at(chunk, 2).ok_or(WaveError::Format)? as usize;
@@ -108,6 +124,8 @@ impl SampleBuffer {
                 format = Some((channels, rate, encoding));
             } else if &header[..4] == b"data" && samples.replace(chunk).is_some() {
                 return Err(WaveError::Format);
+            } else if &header[..4] == b"fact" {
+                duplicate_fact |= fact.replace(chunk).is_some();
             }
             pos = end.checked_add(size % 2).ok_or(WaveError::Format)?;
             if pos > data.len() {
@@ -128,18 +146,27 @@ impl SampleBuffer {
         if frames > MAX_SAMPLE_FRAMES {
             return Err(WaveError::Size);
         }
+        if encoding == SampleEncoding::Float32
+            && (duplicate_fact
+                || fact.is_some_and(|chunk| {
+                    chunk.len() != 4 || u32_at(chunk, 0) != Some(frames as u32)
+                }))
+        {
+            return Err(WaveError::Format);
+        }
         let decoded: Vec<_> = samples
             .chunks_exact(stride)
             .map(|frame| {
-                let left = encoding.decode(&frame[..bytes]);
+                let left = encoding.decode(&frame[..bytes])?;
                 let right = if channels == 2 {
-                    encoding.decode(&frame[bytes..])
+                    encoding.decode(&frame[bytes..])?
                 } else {
                     left
                 };
-                [left, right]
+                Some([left, right])
             })
-            .collect();
+            .collect::<Option<Vec<_>>>()
+            .ok_or(WaveError::Format)?;
         Ok(Self {
             rate,
             frames: decoded.into(),
@@ -1017,6 +1044,88 @@ mod pcm8_tests {
         assert_eq!(
             SampleBuffer::from_wav(&wave8(1, 8000, &[])).unwrap_err(),
             WaveError::Empty
+        );
+    }
+}
+
+#[cfg(test)]
+mod float32_wav_tests {
+    use super::*;
+    fn float_wave(
+        channels: u16,
+        rate: u32,
+        values: &[f32],
+        extended: bool,
+        fact: Option<u32>,
+    ) -> Vec<u8> {
+        let size = (values.len() * 4) as u32;
+        let stride = channels * 4;
+        let fmt = if extended { 18u32 } else { 16 };
+        let fact_bytes = if fact.is_some() { 12 } else { 0 };
+        let mut out = Vec::new();
+        out.extend(b"RIFF");
+        out.extend((20 + fmt + fact_bytes + size).to_le_bytes());
+        out.extend(b"WAVEfmt ");
+        out.extend(fmt.to_le_bytes());
+        out.extend(3u16.to_le_bytes());
+        out.extend(channels.to_le_bytes());
+        out.extend(rate.to_le_bytes());
+        out.extend((rate * u32::from(stride)).to_le_bytes());
+        out.extend(stride.to_le_bytes());
+        out.extend(32u16.to_le_bytes());
+        if extended {
+            out.extend(0u16.to_le_bytes());
+        }
+        if let Some(frames) = fact {
+            out.extend(b"fact");
+            out.extend(4u32.to_le_bytes());
+            out.extend(frames.to_le_bytes());
+        }
+        out.extend(b"data");
+        out.extend(size.to_le_bytes());
+        for v in values {
+            out.extend(v.to_le_bytes());
+        }
+        out
+    }
+    #[test]
+    fn finite_normalized_float32_formats_and_atomic_invalid_rejection() {
+        for extended in [false, true] {
+            let data = float_wave(
+                2,
+                48000,
+                &[-1., 1., -0., 0.125, -0.33333334, 0.0000001],
+                extended,
+                Some(3),
+            );
+            let s = SampleBuffer::from_wav(&data).unwrap();
+            assert_eq!(s.frame(0), Some([-1., 1.]));
+            assert_eq!(s.frame(1).unwrap()[0].to_bits(), (-0_f32).to_bits());
+            assert_eq!(s.frame(2), Some([-0.33333334, 0.0000001]));
+            for bad in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY, 1.01, -1.01] {
+                assert_eq!(
+                    SampleBuffer::from_wav(&float_wave(1, 48000, &[0.25, bad], extended, None))
+                        .unwrap_err(),
+                    WaveError::Format
+                );
+            }
+            assert_eq!(
+                SampleBuffer::from_wav(&float_wave(1, 48000, &[0.25, 0.], extended, Some(3)))
+                    .unwrap_err(),
+                WaveError::Format
+            );
+            assert_eq!(
+                SampleBuffer::from_wav(&float_wave(1, 48000, &[0.25], extended, None))
+                    .unwrap()
+                    .frame(0),
+                Some([0.25, 0.25])
+            );
+        }
+        let mut data = float_wave(1, 48000, &[0.25], true, None);
+        data[36] = 1;
+        assert_eq!(
+            SampleBuffer::from_wav(&data).unwrap_err(),
+            WaveError::Format
         );
     }
 }

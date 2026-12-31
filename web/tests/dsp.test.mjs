@@ -2559,3 +2559,15 @@ test('8-bit unsigned PCM uses exact 128 midpoint, mono duplication, and odd padd
  const copy=sample.edit(0,5),out=new DataView(copy.buffer);assert.equal(out.getUint16(34,true),16);assert.equal(out.getInt16(44,true),-32768);assert.equal(out.getInt16(52,true),0);assert.equal(out.getInt16(60,true),32512);
  v.setUint32(4,41,true);assert.throws(()=>openSamplePreview(module,bytes.slice(0,49)),/Invalid/);
 });
+
+test('float32 WAV finite normalized source values and invalid values reject atomically',async()=>{
+ const module=await WebAssembly.compile(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url)));
+ const {openSamplePreview}=await import('../public/sample-file.js');
+ const bytes=new Uint8Array(44+16),v=new DataView(bytes.buffer);
+ for(const [at,s] of [[0,'RIFF'],[8,'WAVE'],[12,'fmt '],[36,'data']])for(let i=0;i<4;i++)bytes[at+i]=s.charCodeAt(i);
+ v.setUint32(4,bytes.length-8,true);v.setUint32(16,16,true);v.setUint16(20,3,true);v.setUint16(22,2,true);v.setUint32(24,48000,true);v.setUint32(28,384000,true);v.setUint16(32,8,true);v.setUint16(34,32,true);v.setUint32(40,16,true);
+ [-1,1,.25,-.125].forEach((n,i)=>v.setFloat32(44+i*4,n,true));const original=bytes.slice(),sample=openSamplePreview(module,bytes);
+ assert.deepEqual(sample.preview(0,2,false,2).channels,[[[-1,-1],[.25,.25]],[[1,1],[-.125,-.125]]]);assert.deepEqual(bytes,original);
+ for(const invalid of [NaN,Infinity,-Infinity,1.01,-1.01]){const bad=original.slice();new DataView(bad.buffer).setFloat32(48,invalid,true);assert.throws(()=>openSamplePreview(module,bad),/Invalid/);}
+ assert.equal(openSamplePreview(module,original).frames,2);
+});

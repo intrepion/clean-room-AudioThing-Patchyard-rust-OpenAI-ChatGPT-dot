@@ -329,3 +329,5 @@ The fixed 2,048-sample spectrum supports periodic Hann, rectangular, Hamming, an
 - PCM32 integer decoding uses exact signed little-endian parsing followed by f32 normalization; tiny signed LSBs and full-scale extrema are independently tested. The original byte and frame budget remains unchanged, so stereo 32-bit import may reach the byte cap before the frame cap. Edits still explicitly export PCM16.
 
 - Mono/stereo unsigned PCM8 WAV decoding maps 128 to zero and preserves its exact normalized values, including negative full scale and positive 127/128. Frame and RIFF padding validation remain shared with higher-resolution PCM.
+
+- IEEE float32 WAV import accepts normalized finite samples and rejects NaN, infinity, and amplitudes outside ±1. Classic float format chunks with zero extension are supported; any supplied fact frame count is exact. Integer PCM decoding and original byte-based fingerprints remain compatible, and explicit edits remain canonical PCM16 output.
