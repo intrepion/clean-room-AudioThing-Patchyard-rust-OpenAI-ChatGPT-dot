@@ -2370,7 +2370,7 @@ test('manual latency alignment suggestions name the earlier cable without modify
  await page.goto('./');await page.locator('#patch-file summary').click();
  const data=await page.evaluate(async()=>{const base=document.body.dataset.base,{catalog}=await import(base+'rack-bridge.js'),{encodePatch}=await import(base+'patch-file.js'),dsp=new WebAssembly.Instance(await WebAssembly.compileStreaming(fetch(base+'generated/dsp.wasm'))).exports,code=name=>catalog(dsp).find(m=>m.name===name).code;
  return encodePatch({next:4,nodes:[{id:1,code:code('Sine oscillator'),x:32,y:64,hz:220},{id:2,code:code('Stereo spectral band'),x:280,y:64},{id:3,code:code('Stereo monitor'),x:528,y:64}],cables:[{from:1,out:0,to:2,in:0},{from:2,out:0,to:3,in:0},{from:1,out:0,to:3,in:1}],macros:Array.from({length:4},()=>({value:0,mappings:[]})),automation:[]},{name:'Numeric routing graph',tags:[]});});
- await page.getByLabel('Choose patch file').setInputFiles({name:'routing.json',mimeType:'application/json',buffer:Buffer.from(data)});await page.getByRole('button',{name:'Import patch'}).click();await page.locator('#measure summary').click();await page.getByRole('button',{name:'Inspect declared buffering'}).click();
+ await page.getByLabel('Choose patch file').setInputFiles({name:'routing.json',mimeType:'application/json',buffer:Buffer.from(data)});await page.getByRole('button',{name:'Import patch'}).click();await expect(page.locator('#file-status')).toHaveText('Patch imported. Audio remains silent.');await page.locator('#measure summary').click();await page.getByRole('button',{name:'Inspect declared buffering'}).click();
  await expect(page.getByRole('list',{name:'Manual alignment suggestions'})).toContainText('Sine oscillator 1 output 1 → Stereo monitor 3 input 2: add 1024 declared frames');await expect(page.locator('#summary')).toHaveText('3 modules · 3 cables');await expect(page.locator('#status')).toHaveText('Silent');
 });
 
@@ -2378,7 +2378,7 @@ test('an explicit manual alignment insertion is undoable and produces the inspec
  await page.goto('./');await page.locator('#patch-file summary').click();
  const data=await page.evaluate(async()=>{const base=document.body.dataset.base,{catalog}=await import(base+'rack-bridge.js'),{encodePatch}=await import(base+'patch-file.js'),dsp=new WebAssembly.Instance(await WebAssembly.compileStreaming(fetch(base+'generated/dsp.wasm'))).exports,code=name=>catalog(dsp).find(m=>m.name===name).code;
  return encodePatch({next:4,nodes:[{id:1,code:code('Sine oscillator'),x:32,y:64,hz:220},{id:2,code:code('Stereo spectral band'),x:280,y:64},{id:3,code:code('Stereo monitor'),x:528,y:64}],cables:[{from:1,out:0,to:2,in:0},{from:2,out:0,to:3,in:0},{from:1,out:0,to:3,in:1,label:'dry',gain:-.5,color:'rose'}],macros:Array.from({length:4},()=>({value:0,mappings:[]})),automation:[]},{name:'Numeric alignment graph',tags:[]});});
- await page.getByLabel('Choose patch file').setInputFiles({name:'manual-alignment.json',mimeType:'application/json',buffer:Buffer.from(data)});await page.getByRole('button',{name:'Import patch'}).click();await page.locator('#measure summary').click();await page.getByRole('button',{name:'Inspect declared buffering'}).click();
+ await page.getByLabel('Choose patch file').setInputFiles({name:'manual-alignment.json',mimeType:'application/json',buffer:Buffer.from(data)});await page.getByRole('button',{name:'Import patch'}).click();await expect(page.locator('#file-status')).toHaveText('Patch imported. Audio remains silent.');await page.locator('#measure summary').click();await page.getByRole('button',{name:'Inspect declared buffering'}).click();
  const insert=page.getByRole('button',{name:'Insert 1024-frame alignment for Sine oscillator 1 output 1 → Stereo monitor 3 input 2',exact:true});await expect(insert).toBeVisible();await expect(page.locator('#summary')).toHaveText('3 modules · 3 cables');await insert.click();await expect(page.locator('#summary')).toHaveText('4 modules · 4 cables');
  await page.getByRole('button',{name:'Inspect declared buffering'}).click();await expect(page.locator('#latency-status')).toContainText('1024–1024 frames (spread 0 frames)');await expect(page.locator('#status')).toHaveText('Silent');
  await page.getByRole('button',{name:'Undo',exact:true}).click();await expect(page.locator('#summary')).toHaveText('3 modules · 3 cables');await page.getByRole('button',{name:'Inspect declared buffering'}).click();await expect(page.locator('#latency-status')).toContainText('0–1024 frames (spread 1024 frames)');
@@ -2389,7 +2389,7 @@ test('one explicit stereo alignment action preserves both routes and can be undo
  const data=await page.evaluate(async()=>{const base=document.body.dataset.base,{catalog}=await import(base+'rack-bridge.js'),{encodePatch}=await import(base+'patch-file.js'),dsp=new WebAssembly.Instance(await WebAssembly.compileStreaming(fetch(base+'generated/dsp.wasm'))).exports,code=name=>catalog(dsp).find(m=>m.name===name).code;
  const cables=[];for(let c=0;c<2;c++)cables.push({from:1,out:c,to:2,in:c},{from:2,out:c,to:3,in:c},{from:1,out:c,to:3,in:c});
  return encodePatch({next:4,nodes:[{id:1,code:code('Stereo audio input'),x:32,y:64},{id:2,code:code('Stereo spectral band'),x:280,y:64},{id:3,code:code('Stereo monitor'),x:528,y:64}],cables,macros:Array.from({length:4},()=>({value:0,mappings:[]})),automation:[]},{name:'Numeric stereo alignment graph',tags:[]});});
- await page.getByLabel('Choose patch file').setInputFiles({name:'stereo-alignment.json',mimeType:'application/json',buffer:Buffer.from(data)});await page.getByRole('button',{name:'Import patch'}).click();await page.locator('#measure summary').click();await page.getByRole('button',{name:'Inspect declared buffering'}).click();
+ await page.getByLabel('Choose patch file').setInputFiles({name:'stereo-alignment.json',mimeType:'application/json',buffer:Buffer.from(data)});await page.getByRole('button',{name:'Import patch'}).click();await expect(page.locator('#file-status')).toHaveText('Patch imported. Audio remains silent.');await page.locator('#measure summary').click();await page.getByRole('button',{name:'Inspect declared buffering'}).click();
  const apply=page.getByRole('button',{name:'Insert stereo 1024-frame alignment for Stereo audio input 1 → Stereo monitor 3',exact:true});await expect(apply).toBeVisible();await apply.click();await expect(page.locator('#summary')).toHaveText('4 modules · 8 cables');
  await page.getByRole('button',{name:'Inspect declared buffering'}).click();await expect(page.locator('#latency-status')).toContainText('1024–1024 frames (spread 0 frames)');
  await page.getByRole('button',{name:'Undo',exact:true}).click();await expect(page.locator('#summary')).toHaveText('3 modules · 6 cables');await expect(page.locator('#status')).toHaveText('Silent');
@@ -2399,7 +2399,7 @@ test('compare reference rates identifies mismatched fixed-frame alignment withou
  await page.goto('./');await page.locator('#patch-file summary').click();
  const data=await page.evaluate(async()=>{const base=document.body.dataset.base,{catalog}=await import(base+'rack-bridge.js'),{encodePatch}=await import(base+'patch-file.js'),dsp=new WebAssembly.Instance(await WebAssembly.compileStreaming(fetch(base+'generated/dsp.wasm'))).exports,code=name=>catalog(dsp).find(m=>m.name===name).code;
  return encodePatch({next:5,nodes:[{id:1,code:code('Sine oscillator'),x:32,y:64,hz:220},{id:2,code:code('Lookahead limiter'),x:280,y:64},{id:3,code:code('Stereo latency alignment'),x:280,y:384,controls:{641:240}},{id:4,code:code('Stereo monitor'),x:528,y:64}],cables:[{from:1,out:0,to:2,in:0},{from:1,out:0,to:3,in:0},{from:2,out:0,to:4,in:0},{from:3,out:0,to:4,in:1}],macros:Array.from({length:4},()=>({value:0,mappings:[]})),automation:[]},{name:'Rate-specific numeric alignment',tags:[]});});
- await page.getByLabel('Choose patch file').setInputFiles({name:'rate-alignment.json',mimeType:'application/json',buffer:Buffer.from(data)});await page.getByRole('button',{name:'Import patch'}).click();await page.locator('#measure summary').click();await page.getByRole('button',{name:'Compare declared rates'}).click();
+ await page.getByLabel('Choose patch file').setInputFiles({name:'rate-alignment.json',mimeType:'application/json',buffer:Buffer.from(data)});await page.getByRole('button',{name:'Import patch'}).click();await expect(page.locator('#file-status')).toHaveText('Patch imported. Audio remains silent.');await page.locator('#measure summary').click();await page.getByRole('button',{name:'Compare declared rates'}).click();
  const list=page.getByRole('list',{name:'Declared buffering by reference rate'});await expect(list).toContainText('44100 Hz · Monitor 4: 221–240 frames (spread 19 frames)');await expect(list).toContainText('48000 Hz · Monitor 4: 240–240 frames (spread 0 frames)');await expect(list).toContainText('96000 Hz · Monitor 4: 240–480 frames (spread 240 frames)');await expect(page.locator('#summary')).toHaveText('4 modules · 4 cables');await expect(page.locator('#status')).toHaveText('Silent');
 });
 
@@ -2763,4 +2763,16 @@ test('Euclidean accent count is a subset of active gates with separate output',a
  await page.goto('./');await page.getByLabel('Search modules').fill('Euclidean gate sequencer');await page.getByRole('button',{name:'Add Euclidean gate sequencer',exact:true}).click();
  await page.getByRole('slider',{name:'Euclidean gate sequencer pulses (clamped to steps)',exact:true}).fill('5');await page.getByRole('slider',{name:'Euclidean gate sequencer accents (clamped to active pulses)',exact:true}).fill('2');
  await expect(page.getByLabel('Euclidean grid 3',{exact:true})).toContainText('2 accented');await expect(page.getByRole('button',{name:'Euclidean gate sequencer 3 output 2',exact:true})).toBeVisible();await expect(page.locator('#status')).toHaveText('Silent');
+});
+
+test('patch import stays disabled until the engine is ready',async({page})=>{
+ let release;const resumed=new Promise(resolve=>{release=resolve;});
+ await page.route('**/generated/dsp.wasm',async route=>{await resumed;await route.continue();});
+ try{
+  await page.goto('./',{waitUntil:'commit'});
+  await page.locator('#patch-file summary').click();
+  await expect(page.getByRole('button',{name:'Import patch',exact:true})).toBeDisabled();
+ }finally{release();}
+ await expect(page.locator('#status')).toHaveText('Silent');
+ await expect(page.getByRole('button',{name:'Import patch',exact:true})).toBeEnabled();
 });
