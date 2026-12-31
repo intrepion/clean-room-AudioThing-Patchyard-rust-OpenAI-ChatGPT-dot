@@ -3629,3 +3629,28 @@ test('local Scala preview uses shared Rust and clears stale results on invalid i
  assert.equal(inspect('Invalid\n1\n0/1'),0);assert.ok(Number.isNaN(dsp.tuning_preview_cv(69)));
  assert.equal(dsp.tuning_preview_begin(65537),0);assert.ok(Number.isNaN(dsp.tuning_preview_cv(69)));assert.equal(dsp.tuning_preview_begin(0),0);
 });
+
+test('authored per-node Scala scale is applied after controls and does not leak to another patch',async()=>{
+ const {instance:{exports:dsp}}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url))),code=name=>catalog(dsp).find(m=>m.name===name).code;
+ const m={nodes:[{id:1,code:code('MIDI note / gate'),tuning:'Numeric fixture\n2\n700.0\n2',controls:{345:12}},{id:2,code:code('Stereo monitor')}],cables:[{from:1,out:0,to:2,in:0}],midi:[{id:1,ms:0,status:144,a:71,b:100,length:3}]};
+ compilePatch(dsp,m,8000);dsp.patch_level(.1);assert.ok(Math.abs(dsp.patch_left()-.1/40)<1e-7);
+ delete m.nodes[0].tuning;compilePatch(dsp,m,8000);dsp.patch_level(.1);assert.ok(Math.abs(dsp.patch_left()-.1/40/6)<1e-7);
+ m.nodes[1].tuning='Fixture\n1\n2';assert.throws(()=>compilePatch(dsp,m,8000),/Invalid authored tuning/);
+});
+
+test('portable authored tuning import enforces target, type, UTF-8 bounds, and Rust validation',async()=>{
+ const {instance:{exports:dsp}}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url))),modules=catalog(dsp),code=name=>modules.find(m=>m.name===name).code;
+ const scale='Numeric fixture\n2\n700.0\n2',meta={name:'Numeric scale',tags:[]};
+ const model={next:4,nodes:[{id:1,code:code('MIDI note / gate'),x:0,y:0,tuning:scale},{id:2,code:code('Polyphonic voice bank'),x:120,y:0,tuning:scale},{id:3,code:code('Stereo monitor'),x:240,y:0}],cables:[],macros:newMacros(),automation:[]};
+ const text=encodePatch(model,meta),validate=p=>compilePatch(dsp,p,8000);
+ assert.deepEqual(decodePatch(text,modules,validate).patch,model);
+ for(const [index,value] of [[0,null],[0,1],[0,''],[0,'é'.repeat(2049)],[0,'x'.repeat(4097)],[2,scale]]){
+  const candidate=JSON.parse(text);candidate.patch.nodes[index].tuning=value;
+  // Shape is validated before the shared Rust decoder; this isolates byte bounds.
+  assert.throws(()=>decodePatch(JSON.stringify(candidate),modules,()=>{}),/Invalid authored tuning/);
+ }
+ const invalid=JSON.parse(text);invalid.patch.nodes[0].tuning='Numeric fixture\n1\n0/1';
+ assert.throws(()=>decodePatch(JSON.stringify(invalid),modules,validate),/Invalid authored tuning/);
+ delete invalid.patch.nodes[0].tuning;
+ assert.equal(decodePatch(JSON.stringify(invalid),modules,validate).patch.nodes[0].tuning,undefined);
+});

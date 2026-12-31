@@ -8,6 +8,8 @@ import os
 
 root=Path(__file__).resolve().parent.parent/"crates/dsp"
 mutants=[
+ ('midi.rs', 'self.steal_policy = value as u8;', 'self.steal_policy = 0;', 'authored polyphonic allocation policy'),
+ ('midi.rs', 'self.glide_remaining = (self.glide_seconds * rate).round().max(1.) as u32;', 'self.glide_remaining = (self.glide_seconds * rate).round().max(1.) as u32 + 1;', 'exact legato glide endpoint'),
  ('midi.rs', 'if mode == 120 {\n                            *voice = PolyVoice::default();', 'if mode == 123 {\n                            *voice = PolyVoice::default();', 'polyphonic channel sound-off distinction'),
  ('midi.rs', 'if down && !self.sostenuto {', 'if down && self.sostenuto {', 'sostenuto rising edge capture'),
  ('midi.rs', '6 | 38 if self.msb == 0 && self.lsb == 0 => {', '6 | 38 if self.msb == 0 || self.lsb == 0 => {', 'RPN exact selector pair'),

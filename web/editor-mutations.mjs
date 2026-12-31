@@ -6,6 +6,8 @@ import {join} from 'node:path';
 import {spawnSync} from 'node:child_process';
 const dir=mkdtempSync(join(tmpdir(),'signalweft-editor-mutants-'));
 const cases=[
+ ["patch-file.js","new TextEncoder().encode(n.tuning).length<=4096","n.tuning.length<=4096","portable authored tuning import enforces","authored scale exact UTF-8 byte bound"],
+ ["patch-file.js","['MIDI note / gate','Polyphonic voice bank'].includes(modules[n.code].name)","true","portable authored tuning import enforces","authored scale MIDI target restriction"],
  ["euclidean-preview.js","(i+rotation)%steps","i%steps","Euclidean preview bounded grid","Euclidean cyclic preview rotation"],
  ['automation.js','first+(p.seconds-first)*scale+offset','first+(p.seconds-first)+offset','automation time transform quantizes','automation relative time scale'],
  ['preset-library.js',"if(choice.action==='keep')continue;","if(choice.action==='keep'){entries.push(entry);continue;}",'preset conflict resolution keeps','keep-local conflict safety'],

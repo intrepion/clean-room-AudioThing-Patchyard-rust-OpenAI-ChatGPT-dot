@@ -106,6 +106,8 @@ struct Node {
     controls: Option<BTreeMap<String, f64>>,
     #[serde(default, deserialize_with = "present")]
     asset: Option<AssetReference>,
+    #[serde(default, deserialize_with = "present")]
+    tuning: Option<String>,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -675,6 +677,13 @@ pub fn validate(raw: &str) -> Result<Metadata, &'static str> {
                 || !(12..=signalweft_dsp::sample::MAX_WAV_BYTES).contains(&asset.bytes))
         {
             return Err("invalid sample asset reference");
+        }
+        if let Some(text) = &n.tuning
+            && (!matches!(kind, ModuleKind::MidiMono | ModuleKind::PolySynth)
+                || text.len() > 4096
+                || signalweft_dsp::tuning::Tuning::parse_scala(text).is_err())
+        {
+            return Err("invalid authored tuning");
         }
         for (key, value) in n.controls.unwrap_or_default() {
             let id = key.parse::<u32>().map_err(|_| "invalid control")?;

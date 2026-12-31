@@ -25,7 +25,7 @@ export function extractSubgraph(model,selected,copyMidi=false,copyMacros=false){
  if(!unique.size||unique.size!==selected.length)return null;
  const originals=model.nodes.filter(n=>unique.has(n.id));if(originals.length!==unique.size)return null;
  const minX=Math.min(...originals.map(n=>n.x)),minY=Math.min(...originals.map(n=>n.y));
- const nodes=originals.map(n=>({id:n.id,code:n.code,x:n.x-minX,y:n.y-minY,...(n.hz===undefined?{}:{hz:n.hz}),...(n.bypassed===undefined?{}:{bypassed:n.bypassed}),...(n.controls?{controls:{...n.controls}}:{})}));
+ const nodes=originals.map(n=>({id:n.id,code:n.code,x:n.x-minX,y:n.y-minY,...(n.hz===undefined?{}:{hz:n.hz}),...(n.bypassed===undefined?{}:{bypassed:n.bypassed}),...(n.controls?{controls:{...n.controls}}:{}),...(n.tuning===undefined?{}:{tuning:n.tuning})}));
  const cables=model.cables.filter(c=>unique.has(c.from)&&unique.has(c.to)).map(c=>({...c}));
  const midi=copyMidi?(model.midi??[]).filter(e=>unique.has(e.id)).map(e=>({...e})):[];
  const macroMappings=copyMacros?(model.macros??[]).flatMap((macro,slot)=>macro.mappings.filter(m=>unique.has(m.id)).map(m=>({...m,slot}))):[];
@@ -57,7 +57,7 @@ export function appendSubgraph(model,fragment,catalog,validate,options={}){
  const draft=structuredClone(model),ids=new Map();
  for(const source of fragment.nodes){
   const id=draft.next++;ids.set(source.id,id);
-  draft.nodes.push({id,code:source.code,x:source.x+place.x,y:source.y+place.y,...(source.hz===undefined?{}:{hz:source.hz}),...(source.bypassed===undefined?{}:{bypassed:source.bypassed}),...(source.controls?{controls:{...source.controls}}:{})});
+  draft.nodes.push({id,code:source.code,x:source.x+place.x,y:source.y+place.y,...(source.hz===undefined?{}:{hz:source.hz}),...(source.bypassed===undefined?{}:{bypassed:source.bypassed}),...(source.controls?{controls:{...source.controls}}:{}),...(source.tuning===undefined?{}:{tuning:source.tuning})});
  }
  for(const c of fragment.cables)draft.cables.push({...c,from:ids.get(c.from),to:ids.get(c.to)});
  if(fragment.midi.length)draft.midi=[...(draft.midi??[]),...fragment.midi.map(e=>({...e,id:ids.get(e.id)}))].sort((a,b)=>a.ms-b.ms);

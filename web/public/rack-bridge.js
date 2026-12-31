@@ -54,6 +54,15 @@ export function compilePatch(dsp,model,rate){
   if(!dsp.patch_compile())throw Error('Patch exceeds engine resource limits');
   for(const n of model.nodes){
    applyNodeControls(dsp,ids.get(n.id),n);
+   if(n.tuning!==undefined){
+    if(typeof n.tuning!=='string')throw Error('Invalid authored tuning');
+    const bytes=new TextEncoder().encode(n.tuning);
+    if(!bytes.length||bytes.length>4096)throw Error('Invalid authored tuning');
+    const ptr=dsp.tuning_preview_begin(bytes.length);
+    if(!ptr)throw Error('Invalid authored tuning');
+    new Uint8Array(dsp.memory.buffer,ptr,bytes.length).set(bytes);
+    if(!dsp.tuning_preview_commit()||!dsp.tuning_preview_apply(ids.get(n.id)))throw Error('Invalid authored tuning');
+   }
    if(n.bypassed!==undefined&&(typeof n.bypassed!=='boolean'||!dsp.patch_bypass(ids.get(n.id),Number(n.bypassed))))throw Error('Invalid module bypass');
   }
   validateTransport(model.transport);

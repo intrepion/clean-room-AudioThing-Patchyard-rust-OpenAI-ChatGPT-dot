@@ -1564,3 +1564,21 @@ pub extern "C" fn tuning_preview_cv(note: u32) -> f64 {
             .unwrap_or(f64::NAN)
     })
 }
+
+#[unsafe(no_mangle)]
+pub extern "C" fn tuning_preview_apply(id: u32) -> u32 {
+    let (Some(id), Some(tuning)) = (
+        NodeId::from_raw(id),
+        SCALE_PREVIEW.with(|state| state.borrow().1.clone()),
+    ) else {
+        return 0;
+    };
+    PATCH.with(|p| {
+        u32::from(
+            p.borrow_mut()
+                .plan
+                .as_mut()
+                .is_some_and(|plan| plan.set_midi_tuning(id, tuning)),
+        )
+    })
+}

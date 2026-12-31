@@ -2282,3 +2282,20 @@ fn independent_transport_bar_counter_accepts_only_bounded_integer_meter() {
         assert!(validate(&base.to_string()).is_err());
     }
 }
+
+#[test]
+fn authored_scale_is_optional_bounded_and_restricted_to_midi_nodes() {
+    let mut p = patch("Numeric scale");
+    p["patch"]["nodes"][0]["code"] = json!(code(ModuleKind::MidiMono));
+    p["patch"]["nodes"][0].as_object_mut().unwrap().remove("hz");
+    assert!(validate(&p.to_string()).is_ok());
+    p["patch"]["nodes"][0]["tuning"] = json!("Fixture\n2\n700.0\n2");
+    assert!(validate(&p.to_string()).is_ok());
+    p["patch"]["nodes"][0]["tuning"] = json!("Fixture\n1\n0/1");
+    assert!(validate(&p.to_string()).is_err());
+    p["patch"]["nodes"][0]["tuning"] = json!("a".repeat(4097));
+    assert!(validate(&p.to_string()).is_err());
+    p["patch"]["nodes"][0]["code"] = json!(code(ModuleKind::StereoOutput));
+    p["patch"]["nodes"][0]["tuning"] = json!("Fixture\n1\n2");
+    assert!(validate(&p.to_string()).is_err());
+}
