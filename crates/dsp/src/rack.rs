@@ -37,6 +37,10 @@ pub enum ModuleKind {
     Output,
     StereoOutput,
     Mixer,
+    MonoSplit,
+    MonoMerge,
+    MidSideEncode,
+    MidSideDecode,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -162,6 +166,26 @@ impl ModuleKind {
             Self::Mixer => Descriptor {
                 name: "Four-channel stereo mixer",
                 inputs: 4,
+                outputs: 2,
+            },
+            Self::MonoSplit => Descriptor {
+                name: "Mono split",
+                inputs: 1,
+                outputs: 2,
+            },
+            Self::MonoMerge => Descriptor {
+                name: "Stereo downmix",
+                inputs: 2,
+                outputs: 1,
+            },
+            Self::MidSideEncode => Descriptor {
+                name: "Mid/side split",
+                inputs: 2,
+                outputs: 2,
+            },
+            Self::MidSideDecode => Descriptor {
+                name: "Mid/side merge",
+                inputs: 2,
                 outputs: 2,
             },
             Self::StereoOutput => Descriptor {

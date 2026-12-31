@@ -40,6 +40,10 @@ enum State {
     Output,
     StereoOutput,
     Mixer(Mixer),
+    MonoSplit,
+    MonoMerge,
+    MidSideEncode,
+    MidSideDecode,
 }
 
 #[derive(Debug, Clone)]
@@ -110,6 +114,10 @@ impl RenderPlan {
                     ModuleKind::Output => State::Output,
                     ModuleKind::StereoOutput => State::StereoOutput,
                     ModuleKind::Mixer => State::Mixer(Mixer::default()),
+                    ModuleKind::MonoSplit => State::MonoSplit,
+                    ModuleKind::MonoMerge => State::MonoMerge,
+                    ModuleKind::MidSideEncode => State::MidSideEncode,
+                    ModuleKind::MidSideDecode => State::MidSideDecode,
                 };
                 let sources = rack
                     .cables()
@@ -415,6 +423,19 @@ impl RenderPlan {
                     let [l, r] = mixer.sample(inputs);
                     self.secondary[index] = r;
                     l
+                }
+                State::MonoSplit => {
+                    self.secondary[index] = input;
+                    input
+                }
+                State::MonoMerge => (inputs[0] + inputs[1]) * 0.5,
+                State::MidSideEncode => {
+                    self.secondary[index] = (inputs[0] - inputs[1]) * 0.5;
+                    (inputs[0] + inputs[1]) * 0.5
+                }
+                State::MidSideDecode => {
+                    self.secondary[index] = inputs[0] - inputs[1];
+                    inputs[0] + inputs[1]
                 }
                 State::StereoOutput => {
                     output[0] += inputs[0];
@@ -1072,6 +1093,79 @@ mod tests {
         plan.render_stereo(&mut frames);
         assert!((frames[4095][0] - 0.05).abs() < 1e-6);
         assert!((frames[4095][1] + 0.05).abs() < 1e-6);
+    }
+
+    #[test]
+    fn split_and_merge_restore_mono_and_mid_side_round_trips() {
+        let mut rack = Rack::default();
+        let l = rack.add(ModuleKind::Constant).unwrap();
+        let r = rack.add(ModuleKind::Constant).unwrap();
+        let enc = rack.add(ModuleKind::MidSideEncode).unwrap();
+        let dec = rack.add(ModuleKind::MidSideDecode).unwrap();
+        let merge = rack.add(ModuleKind::MonoMerge).unwrap();
+        let split = rack.add(ModuleKind::MonoSplit).unwrap();
+        connect(&mut rack, l, enc);
+        rack.connect(Cable {
+            source: Port { node: r, index: 0 },
+            destination: Port {
+                node: enc,
+                index: 1,
+            },
+        })
+        .unwrap();
+        for (src, dst) in [(enc, dec), (dec, merge)] {
+            for port in [0, 1] {
+                rack.connect(Cable {
+                    source: Port {
+                        node: src,
+                        index: port,
+                    },
+                    destination: Port {
+                        node: dst,
+                        index: port,
+                    },
+                })
+                .unwrap();
+            }
+        }
+        connect(&mut rack, merge, split);
+        let mut plan = RenderPlan::compile(&rack, 48000).unwrap();
+        for (a, b) in [(0.5, -0.25), (0.25, 0.25), (-0.75, 0.75)] {
+            plan.set_constant(l, a);
+            plan.set_constant(r, b);
+            plan.sample();
+            assert_eq!(plan.values[plan.index[&dec]], a);
+            assert_eq!(plan.secondary[plan.index[&dec]], b);
+            let mid = (a + b) * 0.5;
+            assert_eq!(plan.values[plan.index[&split]], mid);
+            assert_eq!(plan.secondary[plan.index[&split]], mid);
+        }
+    }
+
+    #[test]
+    fn delayed_route_can_read_secondary_output() {
+        let mut rack = Rack::default();
+        let input = rack.add(ModuleKind::Constant).unwrap();
+        let split = rack.add(ModuleKind::MonoSplit).unwrap();
+        let delay = rack.add(ModuleKind::UnitDelay).unwrap();
+        connect(&mut rack, input, split);
+        rack.connect(Cable {
+            source: Port {
+                node: split,
+                index: 1,
+            },
+            destination: Port {
+                node: delay,
+                index: 0,
+            },
+        })
+        .unwrap();
+        let mut plan = RenderPlan::compile(&rack, 48000).unwrap();
+        plan.set_constant(input, 0.5);
+        plan.sample();
+        assert_eq!(plan.values[plan.index[&delay]], 0.0);
+        plan.sample();
+        assert_eq!(plan.values[plan.index[&delay]], 0.25);
     }
 
     #[test]
