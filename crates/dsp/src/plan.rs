@@ -11,7 +11,7 @@ use crate::meter::{Meter, MeterReading};
 use crate::midi::{MidiEvent, MidiMono, MpeZone, NoteId, PolySynth, VoiceModulation};
 use crate::mixer::Mixer;
 use crate::modulation::{CHORUS_SECONDS, Chorus, FLANGER_SECONDS, Flanger, Phaser, RingMod};
-use crate::noise::{Noise, PinkNoise};
+use crate::noise::{Noise, PinkNoise, RandomVoltage};
 use crate::nonlinear::{Crusher, ShapeMode, Shaper};
 use crate::oscillator::{Oscillator, Waveform};
 use crate::probe::{Impulse, Sweep};
@@ -30,6 +30,7 @@ enum State {
     Oscillator(Oscillator),
     Noise(Noise),
     PinkNoise(PinkNoise),
+    RandomVoltage(RandomVoltage),
     Impulse(Impulse),
     Sweep(Sweep),
     Constant(Ramp),
@@ -168,6 +169,7 @@ impl RenderPlan {
                     ModuleKind::Saw => State::Oscillator(Oscillator::new(Waveform::Saw)),
                     ModuleKind::Triangle => State::Oscillator(Oscillator::new(Waveform::Triangle)),
                     ModuleKind::Pulse => State::Oscillator(Oscillator::new(Waveform::Pulse)),
+                    ModuleKind::RandomStep => State::RandomVoltage(RandomVoltage::default()),
                     ModuleKind::PinkNoise => State::PinkNoise(PinkNoise::new(
                         u64::from(id.get()).wrapping_mul(0x9e3779b97f4a7c15),
                     )),
@@ -463,6 +465,16 @@ impl RenderPlan {
         matrix.control(parameter, value, None)
     }
 
+    pub fn set_random_control(&mut self, id: NodeId, parameter: u32, value: f64) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        let State::RandomVoltage(voltage) = &mut self.steps[i].state else {
+            return false;
+        };
+        voltage.control(parameter, value, None)
+    }
+
     /// Live automation ramps continuous controls for 5 ms. Initial patch setup can
     /// still use the immediate setters. Gain and mute already smooth the output.
     pub fn smooth_control(&mut self, id: NodeId, parameter: u32, value: f64) -> bool {
@@ -489,6 +501,9 @@ impl RenderPlan {
             (State::Oscillator(o), 22..=23) => o.set_unison(parameter, value, Some(self.rate)),
             (State::StereoMatrix(matrix), 24..=27) => {
                 matrix.control(parameter, value, Some(self.rate))
+            }
+            (State::RandomVoltage(voltage), 28) => {
+                voltage.control(parameter, value, Some(self.rate))
             }
             (State::Constant(r), 4) if (-10.0..=10.0).contains(&value) => {
                 r.target(value, self.rate);
@@ -1300,6 +1315,7 @@ impl RenderPlan {
                 }
                 State::Noise(noise) => noise.sample(),
                 State::PinkNoise(noise) => noise.sample(),
+                State::RandomVoltage(voltage) => voltage.sample(self.rate),
                 State::Impulse(impulse) => impulse.sample(self.rate),
                 State::Sweep(sweep) => sweep.sample(self.rate),
                 State::Filter(filter) => filter.sample(input, inputs[1]),

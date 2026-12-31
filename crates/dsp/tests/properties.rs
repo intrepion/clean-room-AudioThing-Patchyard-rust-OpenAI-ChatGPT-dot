@@ -138,6 +138,8 @@ fn wrong_kind_and_unknown_node_controls_leave_the_plan_unchanged() {
         assert!(!plan.set_constant(id, 0.2));
         assert!(!plan.set_stereo_width(id, 1.0));
         assert!(!plan.set_stereo_matrix(id, 24, 1.0));
+        assert!(!plan.set_random_control(id, 28, 2.0));
+        assert!(!plan.smooth_control(id, 28, 2.0));
         assert!(!plan.smooth_control(id, 24, 1.0));
         assert!(!plan.set_wave_morph(id, 0.5));
         assert!(!plan.set_partials(id, 8.0));

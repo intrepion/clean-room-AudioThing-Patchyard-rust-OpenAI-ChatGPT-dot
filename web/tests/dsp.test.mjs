@@ -679,3 +679,22 @@ test('pink noise is a bounded deterministic source in independent WASM instances
  for(let i=0;i<4096;i++){const x=a.patch_left();assert.equal(x,b.patch_left());assert.equal(x,a.patch_right());assert.ok(Math.abs(x)<=.1);power+=x*x;}
  assert.ok(power>0.01);
 });
+
+test('seeded stepped voltage is repeatable and preserves exact sample-clock holds',async()=>{
+ const module=await WebAssembly.compile(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url)));
+ const a=new WebAssembly.Instance(module).exports,b=new WebAssembly.Instance(module).exports;
+ const modules=catalog(a),code=name=>modules.find(m=>m.name===name).code;
+ assert.equal(code('Random stepped voltage'),66);
+ const model={nodes:[{id:1,code:66,controls:{28:40,29:123}},{id:2,code:code('Stereo monitor')}],cables:[{from:1,out:0,to:2,in:0}]};
+ const ids=compilePatch(a,model,48000);compilePatch(b,model,48000);a.patch_level(.1);b.patch_level(.1);
+ let previous,changed=0;
+ for(let i=0;i<6000;i++){
+  const x=a.patch_left();assert.equal(x,b.patch_left());
+  if(i>1200&&i%1200===0){assert.ok(Math.abs(x-previous)>.0001);changed++;}
+  else if(i>2400&&i%1200!==0)assert.ok(Math.abs(x-previous)<1e-6);
+  previous=x;
+ }
+ assert.equal(changed,3);assert.equal(a.patch_control(ids.get(1),29,1.5),0);
+ assert.equal(a.patch_control_live(ids.get(1),29,2),0);
+ assert.equal(a.patch_control_live(ids.get(1),28,2),1);
+});

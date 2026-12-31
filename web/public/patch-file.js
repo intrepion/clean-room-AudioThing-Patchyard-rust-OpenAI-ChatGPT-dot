@@ -47,7 +47,7 @@ export function decodePatch(text,modules,validate){
    node.controls={};
    for(const [key,value] of Object.entries(n.controls)){
     const control=panel.find(c=>String(c.id)===key);
-    requireShape(control&&(control.toggle?(value===0||value===1):finite(value,control.min,control.max)),'Invalid module control');
+    requireShape(control&&(control.toggle?(value===0||value===1):finite(value,control.min,control.max)&&(!control.integer||Number.isInteger(value))),'Invalid module control');
     node.controls[key]=value;
    }
   }

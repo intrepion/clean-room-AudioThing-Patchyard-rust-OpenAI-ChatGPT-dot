@@ -123,3 +123,138 @@ mod pink_tests {
         assert!((pink.sum - exact_sum).abs() < 1e-9);
     }
 }
+
+/// Mix a small authored seed before using the sample-clock random generator.
+/// Adjacent seed values should not have adjacent initial voltages.
+fn authored_seed(seed: u16) -> u64 {
+    let mut x = u64::from(seed).wrapping_add(0x9e3779b97f4a7c15);
+    x = (x ^ (x >> 30)).wrapping_mul(0xbf58476d1ce4e5b9);
+    x = (x ^ (x >> 27)).wrapping_mul(0x94d049bb133111eb);
+    x ^ (x >> 31)
+}
+
+/// Hold an independently selected random voltage for each sample-clock period.
+#[derive(Debug, Clone)]
+pub(crate) struct RandomVoltage {
+    noise: Noise,
+    rate: crate::ramp::Ramp,
+    phase: f64,
+    held: f64,
+}
+impl Default for RandomVoltage {
+    fn default() -> Self {
+        let mut noise = Noise::new(authored_seed(1));
+        let held = noise.sample();
+        Self {
+            noise,
+            rate: crate::ramp::Ramp::new(2.0),
+            phase: 0.0,
+            held,
+        }
+    }
+}
+impl RandomVoltage {
+    pub(crate) fn control(&mut self, parameter: u32, value: f64, live_rate: Option<f64>) -> bool {
+        match parameter {
+            28 if (0.01..=40.0).contains(&value) => {
+                if let Some(rate) = live_rate {
+                    self.rate.target(value, rate);
+                } else {
+                    self.rate.set_now(value);
+                }
+                true
+            }
+            29 if live_rate.is_none()
+                && (0.0..=65535.0).contains(&value)
+                && value.fract() == 0.0 =>
+            {
+                self.noise = Noise::new(authored_seed(value as u16));
+                self.phase = 0.0;
+                self.held = self.noise.sample();
+                true
+            }
+            _ => false,
+        }
+    }
+
+    pub(crate) fn sample(&mut self, sample_rate: f64) -> f64 {
+        let output = self.held;
+        // Count in Hz-sample units: integer rates hit integer boundaries exactly,
+        // fractional periods retain the overshoot instead of rounding each time.
+        self.phase += self.rate.tick();
+        if self.phase >= sample_rate {
+            self.phase -= sample_rate;
+            self.held = self.noise.sample();
+        }
+        output
+    }
+}
+
+#[cfg(test)]
+mod random_voltage_tests {
+    use super::*;
+    #[test]
+    fn random_voltage_exact_hold_boundaries_reseed_and_fractional_rate() {
+        for rate in [8000.0, 48000.0, 384000.0] {
+            let mut voltage = RandomVoltage::default();
+            assert!(voltage.control(28, 40.0, None));
+            assert!(voltage.control(29, 123.0, None));
+            let mut independent = Noise::new(authored_seed(123));
+            for _ in 0..5 {
+                let expected = independent.sample();
+                for _ in 0..(rate / 40.0) as usize {
+                    assert_eq!(voltage.sample(rate), expected);
+                }
+            }
+            assert!(voltage.control(29, 123.0, None));
+            assert_eq!(
+                voltage.sample(rate),
+                Noise::new(authored_seed(123)).sample()
+            );
+        }
+        let mut a = RandomVoltage::default();
+        let mut b = a.clone();
+        assert!(a.control(28, 7.3, None));
+        assert!(b.control(28, 7.3, None));
+        let mut changes = 0;
+        let mut last = a.held;
+        for _ in 0..80000 {
+            let x = a.sample(8000.0);
+            assert_eq!(x, b.sample(8000.0));
+            assert!(x.abs() <= 1.0);
+            changes += usize::from(x != last);
+            last = x;
+        }
+        assert_eq!(changes, 72);
+        assert!(a.control(29, 2.0, None));
+        assert_ne!(a.held, b.held);
+    }
+
+    #[test]
+    fn random_voltage_validates_controls_and_live_rate_keeps_phase() {
+        let mut voltage = RandomVoltage::default();
+        for (id, value) in [
+            (28, 0.0),
+            (28, 41.0),
+            (28, f64::NAN),
+            (29, -1.0),
+            (29, 65536.0),
+            (29, 1.5),
+            (29, f64::INFINITY),
+            (30, 0.0),
+        ] {
+            assert!(!voltage.control(id, value, None));
+        }
+        assert!(!voltage.control(29, 2.0, Some(8000.0)));
+        voltage.sample(8000.0);
+        let phase = voltage.phase;
+        let current = voltage.held;
+        assert!(voltage.control(28, 40.0, Some(8000.0)));
+        assert_eq!(voltage.phase, phase);
+        assert_eq!(voltage.sample(8000.0), current);
+        for _ in 1..40 {
+            voltage.sample(8000.0);
+        }
+        assert_eq!(voltage.rate.current(), 40.0);
+    }
+}

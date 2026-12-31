@@ -93,6 +93,8 @@ fn control(kind: ModuleKind, id: u32) -> Option<(f64, f64, bool)> {
         (Waveshape | Wavefold, 17) => Some((0.0, 1.0, false)),
         (Waveshape | Wavefold, 18) => Some((0.1, 20.0, false)),
         (Waveshape | Wavefold, 19) => Some((0.0, 1.0, false)),
+        (RandomStep, 28) => Some((0.01, 40.0, true)),
+        (RandomStep, 29) => Some((0.0, 65535.0, false)),
         (StereoMatrix, 24..=27) => Some((-2.0, 2.0, true)),
         (Unison, 22) => Some((1.0, 7.0, true)),
         (Unison, 23) => Some((0.0, 100.0, true)),
@@ -165,6 +167,7 @@ pub fn validate(raw: &str) -> Result<Metadata, &'static str> {
             if id.to_string() != key
                 || !finite(value, min, max)
                 || (matches!(id, 3 | 17) && value != 0.0 && value != 1.0)
+                || (id == 29 && value.fract() != 0.0)
             {
                 return Err("invalid control");
             }

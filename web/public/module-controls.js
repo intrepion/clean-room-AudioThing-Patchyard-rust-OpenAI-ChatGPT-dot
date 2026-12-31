@@ -5,7 +5,9 @@ const cutoff=slider(6,'Cutoff',5,3500,1,1000,' Hz');
 const resonance=slider(7,'Resonance',.5,12,.01,Math.SQRT1_2);
 const shaper=[{id:17,label:"Oversample (auto)",value:0,toggle:true,restart:true},{...slider(18,"Drive",.1,20,.1,1,"×"),restart:true},{...slider(19,"Mix",0,1,.01,1),restart:true}];
 const resetPhase=slider(21,"Reset phase",0,1,.01,0," cycles");
+const randomControls=[slider(28,"Rate",.01,40,.01,2," Hz"),{...slider(29,"Seed",0,65535,1,1),restart:true,integer:true}];
 const panels={
+ "Random stepped voltage":randomControls,
  "Soft waveshaper":shaper,
  "Wavefolder":shaper,
  'Sine oscillator':[frequency,resetPhase],
