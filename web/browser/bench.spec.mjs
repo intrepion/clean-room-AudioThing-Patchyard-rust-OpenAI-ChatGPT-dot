@@ -2751,3 +2751,10 @@ test('Euclidean gate authors bounded count and rotation without starting audio',
  await page.getByRole('slider',{name:'Euclidean gate sequencer steps',exact:true}).fill('8');await page.getByRole('slider',{name:'Euclidean gate sequencer pulses (clamped to steps)',exact:true}).fill('3');await page.getByRole('slider',{name:'Euclidean gate sequencer rotation',exact:true}).fill('2');
  await page.locator('#patch-file summary').click();const pending=page.waitForEvent('download');await page.getByRole('button',{name:'Download patch',exact:true}).click();const stream=await (await pending).createReadStream();let raw='';for await(const c of stream)raw+=c.toString();expect(JSON.parse(raw).patch.nodes.some(n=>n.controls?.[725]===8&&n.controls?.[726]===3&&n.controls?.[727]===2)).toBe(true);await expect(page.locator('#status')).toHaveText('Silent');
 });
+
+test('Euclidean grid preview updates count and rotated cells without audible preview',async({page})=>{
+ await page.goto('./');await page.getByLabel('Search modules').fill('Euclidean gate sequencer');await page.getByRole('button',{name:'Add Euclidean gate sequencer',exact:true}).click();const grid=page.getByLabel('Euclidean grid 3',{exact:true});
+ await page.getByRole('slider',{name:'Euclidean gate sequencer steps',exact:true}).fill('8');await page.getByRole('slider',{name:'Euclidean gate sequencer pulses (clamped to steps)',exact:true}).fill('3');await expect(grid).toContainText('3 of 8 active');
+ const before=await grid.textContent();await page.getByRole('slider',{name:'Euclidean gate sequencer rotation',exact:true}).fill('1');await expect(grid).not.toHaveText(before);
+ await page.getByRole('slider',{name:'Euclidean gate sequencer pulses (clamped to steps)',exact:true}).fill('64');await expect(grid).toContainText('8 of 8 active');await expect(page.locator('#status')).toHaveText('Silent');
+});

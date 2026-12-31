@@ -3556,3 +3556,13 @@ test('Euclidean gate WASM clock follows exact rotated numerical mask',async()=>{
  compilePatch(dsp,model,8000);dsp.patch_level(.1);for(let j=0;j<4096;j++)dsp.patch_input_frame(0,0);const result=[];for(let i=0;i<8;i++){result.push(dsp.patch_input_frame(1,0)>.05);assert.equal(dsp.patch_input_frame(0,0),0);}
  const expected=Array(8).fill(false);for(let i=0;i<8;i++)if((i*3)%8<3)expected[(i+2)%8]=true;assert.deepEqual(result,expected);
 });
+
+import {euclideanPreview} from '../public/euclidean-preview.js';
+test('Euclidean preview bounded grid matches all effective counts and cyclic rotations',()=>{
+ for(let steps=1;steps<=64;steps++)for(let pulses=0;pulses<=64;pulses++){
+  const a=euclideanPreview(steps,pulses,0),b=euclideanPreview(steps,pulses,1);
+  assert.equal(a.grid.filter(Boolean).length,Math.min(steps,pulses));assert.equal(a.grid.length,steps);
+  for(let i=0;i<steps;i++)assert.equal(a.grid[i],b.grid[(i+1)%steps]);
+ }
+ for(const values of [[0,0,0],[65,1,0],[8,-1,0],[8,65,0],[8,3,-1],[8,3,64],[8,1.5,0],[NaN,0,0]])assert.equal(euclideanPreview(...values),null);
+});
