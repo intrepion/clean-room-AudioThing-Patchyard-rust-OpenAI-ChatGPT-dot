@@ -575,3 +575,31 @@ test('random modulation and envelope authoring controls roundtrip without enabli
  await expect(page.getByRole('checkbox',{name:'Multi-segment envelope loop while gate held'})).toBeChecked();
  await expect(page.locator('#status')).toHaveText('Silent');
 });
+
+test('filter and dynamics controls export and import real rack patch while silent',async({page})=>{
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Silent');
+ const search=page.getByRole('searchbox',{name:'Search modules'});
+ for(const name of ['Ladder filter','Formant filter','Multiband dynamics','Transient shaper']){
+  await search.fill(name);await page.getByRole('button',{name:'Add '+name,exact:true}).click();
+ }
+ await page.getByRole('slider',{name:'Ladder filter feedback'}).fill('2');
+ await page.getByRole('slider',{name:'Formant filter profile (0 open, 1 bright, 2 narrow, 3 round, 4 deep)'}).fill('3');
+ await page.getByRole('slider',{name:'Multiband dynamics low ratio'}).fill('4');
+ await page.getByRole('slider',{name:'Transient shaper attack'}).fill('.6');
+ await page.getByRole('button',{name:'Ladder filter 3 output 1',exact:true}).click();
+ await page.getByRole('button',{name:'Formant filter 4 input 1',exact:true}).click();
+ await page.locator('#patch-file summary').click();
+ const downloaded=page.waitForEvent('download');await page.getByRole('button',{name:'Download patch'}).click();
+ const file=await downloaded,stream=await file.createReadStream();let data='';for await(const c of stream)data+=c.toString();
+ const nodes=JSON.parse(data).patch.nodes;
+ expect(nodes.find(n=>n.code===75).controls[68]).toBe(2);
+ expect(nodes.find(n=>n.code===80).controls[80]).toBe(3);
+ expect(nodes.find(n=>n.code===82).controls[87]).toBe(4);
+ expect(nodes.find(n=>n.code===83).controls[95]).toBe(.6);
+ await page.getByRole('slider',{name:'Ladder filter feedback'}).fill('0');
+ await page.getByLabel('Choose patch file').setInputFiles({name:'filters.json',mimeType:'application/json',buffer:Buffer.from(data)});
+ await page.getByRole('button',{name:'Import patch'}).click();
+ await expect(page.locator('#file-status')).toContainText('Patch imported');
+ await expect(page.getByRole('slider',{name:'Ladder filter feedback'})).toHaveValue('2');
+ await expect(page.locator('#status')).toHaveText('Silent');
+});

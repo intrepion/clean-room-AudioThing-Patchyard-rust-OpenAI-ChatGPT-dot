@@ -51,3 +51,17 @@ No external audio or music was used in testing. Native catalog support follows s
 - **71, Transient detector:** positive difference between 1 ms and 20 ms absolute-amplitude followers, normalized threshold, sample-clock holdoff, and 1–20 ms trigger pulse. Output 1 is the trigger, output 2 is the continuous novelty voltage, not a stereo pair. A crossing inside holdoff is ignored rather than queued; steady input does not continuously trigger.
 
 All randomness is generated mathematically from explicit or stable seeds. No protected music, recordings, system randomness, or actual devices are involved in these tests. New controls are exposed in the web inspector and validated in the local service. Native catalog discovery uses shared descriptors, and platform-specific inspector parity remains unverified.
+
+## Detection, filters, and dynamics (v0.151–v0.160)
+
+- **72, Peak and RMS detector:** normalized instantaneous peak with exponential release, plus independently smoothed mean-square-to-RMS measurement. Controls 62/63 are time constants in ms. Clamps inputs to normalized magnitude; independent output ports are peak and RMS, not stereo.
+- **73, CV rectifier:** full-wave, positive half-wave, or negative half-wave as positive magnitude, selected by restart-only integer control 64. **74, CV comparator:** compares A minus B minus offset; symmetric hysteresis around the reference, direct high and complementary low outputs. Controls 65–66, non-stereo CV sockets.
+- **75, Ladder filter:** four trapezoidal one-poles with linear feedback solved algebraically in the current sample; low, band, and high modes. Controls 67–69, cutoff CV, feedback ≤3.5, internal/output bounds. No claim of reproducing a specific analog circuit or proprietary model.
+- **76, Notch filter; 77, All-pass filter:** state-variable responses from input minus band/Q and input minus twice band/Q. In the linear regime the notch cancels at the center and the all-pass preserves magnitude with frequency-dependent phase.
+- **78, Parallel resonators:** two independently tuned unity-peak bandpass outputs with common audio input and octave CV; controls 70–73. **79, Resonator bank:** four parallel bands with average output, independent frequencies, shared damping (Q decreases as damping increases), and wet/dry mix (74–79).
+- **80, Formant filter:** five original illustrative mathematical vowel-like three-band profiles (open, bright, narrow, round, deep), independently weighted resonators, octave shift, and mix (80–82). These are synthetic spectral shapes, not copied presets or recorded speech.
+- **81, Crossover band split:** first-order complementary low and high outputs with live cutoff and octave CV (83). They sum exactly to the bounded input; this is a shallow crossover, not a steep brickwall filter.
+- **82, Multiband dynamics:** two serial complementary splits and three independent non-sidechained compressor envelopes, live crossover/mix, restart-only thresholds, ratios, and shared attack/release (84–94). Unity ratio reconstructs the normalized input; higher ratios deliberately modify the summed response.
+- **83, Transient shaper:** original normalized fast/slow absolute envelope difference with independent signed attack and tail amounts plus dry/wet mix (95–97). Default unity; ramps avoid abrupt control jumps.
+
+User-visible web controls and shared service validation are implemented for these modules. Native-specific control layouts remain a separate verification task. All fixtures use synthetic mathematical signals; no external audio or device capture.
