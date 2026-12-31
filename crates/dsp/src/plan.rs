@@ -26,6 +26,7 @@ use crate::midi::{
     VoiceModulation,
 };
 use crate::mixer::Mixer;
+use crate::modal::ModalPercussion;
 use crate::modulation::{
     CHORUS_SECONDS, Chorus, FLANGER_SECONDS, Flanger, FrequencyShift, PITCH_SECONDS, Phaser,
     PitchShift, ROTARY_SECONDS, RingMod, Rotary, WOW_FLUTTER_SECONDS, WowFlutter,
@@ -134,6 +135,7 @@ enum State {
     StereoDiffusion(Box<StereoDiffusion>),
     PluckedString(Box<PluckedString>),
     DrivenWaveguide(Box<DrivenWaveguide>),
+    ModalPercussion(Box<ModalPercussion>),
     Limiter(Limiter),
     MultibandLimiter(Box<MultibandLimiter>),
     NoiseGate(NoiseGate),
@@ -449,6 +451,9 @@ impl RenderPlan {
                     ModuleKind::RingMod => State::RingMod(RingMod::default()),
                     ModuleKind::DcBlock => State::DcBlock(DcBlock::new(sample_rate)),
                     ModuleKind::Math => State::Math(MathMode::default()),
+                    ModuleKind::ModalPercussion => {
+                        State::ModalPercussion(Box::new(ModalPercussion::new(sample_rate)))
+                    }
                     ModuleKind::DrivenWaveguide => {
                         State::DrivenWaveguide(Box::new(DrivenWaveguide::new(sample_rate)))
                     }
@@ -1057,6 +1062,15 @@ impl RenderPlan {
             return false;
         };
         spring.control(parameter, value, false)
+    }
+    pub fn set_modal_percussion_control(&mut self, id: NodeId, parameter: u32, value: f64) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        let State::ModalPercussion(m) = &mut self.steps[i].state else {
+            return false;
+        };
+        m.control(parameter, value)
     }
     pub fn set_driven_waveguide_control(&mut self, id: NodeId, parameter: u32, value: f64) -> bool {
         let Some(&i) = self.index.get(&id) else {
@@ -2456,6 +2470,7 @@ impl RenderPlan {
                     self.secondary[index] = r;
                     l
                 }
+                State::ModalPercussion(m) => m.sample(input, inputs[1], inputs[2]),
                 State::DrivenWaveguide(s) => s.sample(input, inputs[1], inputs[2]),
                 State::PluckedString(s) => s.sample(input, inputs[1], inputs[2]),
                 State::StereoDiffusion(e) => {

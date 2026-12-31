@@ -1271,3 +1271,20 @@ test('driven waveguide polarity and pressure controls roundtrip without playback
  await page.getByRole('button',{name:'Import patch'}).click();await expect(page.locator('#file-status')).toContainText('Patch imported');
  await expect(page.getByRole('checkbox',{name:'Driven waveguide resonator reed-like polarity'})).toBeChecked();await expect(page.locator('#status')).toHaveText('Silent');
 });
+
+test('modal percussion retains separately authored ratio, decay, and level controls',async({page})=>{
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Silent');
+ await page.getByRole('searchbox',{name:'Search modules'}).fill('Inharmonic modal percussion');
+ await page.getByRole('button',{name:'Add Inharmonic modal percussion',exact:true}).click();
+ await page.getByRole('slider',{name:'Inharmonic modal percussion mode 2 ratio'}).fill('1.73');
+ await page.getByRole('slider',{name:'Inharmonic modal percussion mode 3 T60'}).fill('.44');
+ await page.getByRole('slider',{name:'Inharmonic modal percussion mode 4 level'}).fill('.3');
+ await page.locator('#patch-file summary').click();
+ const downloaded=page.waitForEvent('download');await page.getByRole('button',{name:'Download patch'}).click();
+ const file=await downloaded,stream=await file.createReadStream();let data='';for await(const c of stream)data+=c.toString();
+ expect(JSON.parse(data).patch.nodes.find(n=>n.code===115).controls).toMatchObject({391:1.73,396:.44,401:.3});
+ await page.getByRole('slider',{name:'Inharmonic modal percussion mode 2 ratio'}).fill('2');
+ await page.getByLabel('Choose patch file').setInputFiles({name:'modal.json',mimeType:'application/json',buffer:Buffer.from(data)});
+ await page.getByRole('button',{name:'Import patch'}).click();await expect(page.locator('#file-status')).toContainText('Patch imported');
+ await expect(page.getByRole('slider',{name:'Inharmonic modal percussion mode 2 ratio'})).toHaveValue('1.73');await expect(page.locator('#status')).toHaveText('Silent');
+});

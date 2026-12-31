@@ -2052,3 +2052,18 @@ test('driven waveguide distinguishes reflection polarity and remains silent unti
  let peak=0;for(let i=0;i<1024;i++)peak=Math.max(peak,Math.abs(dsp.patch_input_frame(0,1)));
  assert.ok(peak>.01&&peak<=.1);
 });
+
+test('modal percussion combines independently decaying inharmonic numerical modes',async()=>{
+ const {instance}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url))),dsp=instance.exports;
+ const modules=catalog(dsp),code=name=>modules.find(m=>m.name===name).code;assert.equal(code('Inharmonic modal percussion'),115);
+ const controls={389:500,390:1,391:1.7,394:.1,395:.2,398:1,399:.5,400:0,401:0,402:0};
+ const patch={nodes:[{id:1,code:code('Stereo audio input')},{id:2,code:115,controls},{id:3,code:code('Stereo monitor')}],cables:[{from:1,out:0,to:2,in:0},{from:2,out:0,to:3,in:0}]};
+ const ids=compilePatch(dsp,patch,48000);dsp.patch_level(.1);for(let i=0;i<8192;i++)assert.equal(dsp.patch_input_frame(0,0),0);
+ const id=ids.get(2),r0=10**(-3/4800),r1=10**(-3/9600);
+ for(let i=0;i<4000;i++){
+  const got=dsp.patch_input_frame(i===0?1:0,0);
+  const want=.025*(r0**i*Math.sin(2*Math.PI*500*i/48000)+.5*r1**i*Math.sin(2*Math.PI*850*i/48000));
+  assert.ok(Math.abs(got-want)<1e-7);
+ }
+ assert.equal(dsp.patch_control_live(id,395,1),0);assert.equal(dsp.patch_control(id,397,0),0);
+});

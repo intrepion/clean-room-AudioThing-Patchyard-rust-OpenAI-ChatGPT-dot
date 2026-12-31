@@ -130,6 +130,7 @@ pub enum ModuleKind {
     StereoDiffusion,
     PluckedString,
     DrivenWaveguide,
+    ModalPercussion,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -256,6 +257,7 @@ impl ModuleKind {
         Self::StereoDiffusion,
         Self::PluckedString,
         Self::DrivenWaveguide,
+        Self::ModalPercussion,
     ];
     /// Dry bypass paths, independent of modulation/sidechain sockets. A unit
     /// feedback delay, source, sink, recorder, or channel-format converter
@@ -302,6 +304,7 @@ impl ModuleKind {
             | Self::MultibandLimiter
             | Self::PluckedString
             | Self::DrivenWaveguide
+            | Self::ModalPercussion
             | Self::NoiseGate => 1,
             Self::StereoDelay
             | Self::Reverb
@@ -375,6 +378,11 @@ impl ModuleKind {
     }
     pub const fn descriptor(self) -> Descriptor {
         match self {
+            Self::ModalPercussion => Descriptor {
+                name: "Inharmonic modal percussion",
+                inputs: 3,
+                outputs: 1,
+            },
             Self::DrivenWaveguide => Descriptor {
                 name: "Driven waveguide resonator",
                 inputs: 3,

@@ -419,6 +419,26 @@ fn recent_module_control_dispatch_validates_native_plan_targets_and_live_policy(
             &[(344, -0.5, false), (345, 19., false)],
         ),
         (
+            ModalPercussion,
+            RenderPlan::set_modal_percussion_control,
+            &[
+                (389, 440., false),
+                (390, 1.2, false),
+                (391, 1.7, false),
+                (392, 3.3, false),
+                (393, 4.1, false),
+                (394, 0.5, false),
+                (395, 0.4, false),
+                (396, 0.3, false),
+                (397, 0.2, false),
+                (398, 0.9, false),
+                (399, 0.6, false),
+                (400, 0.4, false),
+                (401, 0.2, false),
+                (402, 0.7, false),
+            ],
+        ),
+        (
             DrivenWaveguide,
             RenderPlan::set_driven_waveguide_control,
             &[

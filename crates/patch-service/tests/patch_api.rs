@@ -987,3 +987,26 @@ fn driven_waveguide_controls_require_bounded_reflection_and_binary_polarity() {
         assert!(validate(&invalid.to_string()).is_err(), "{id}");
     }
 }
+
+#[test]
+fn modal_percussion_has_independent_bounded_mode_controls() {
+    let mut base = patch("Modal percussion");
+    base["patch"]["nodes"][0]["code"] = json!(code(ModuleKind::ModalPercussion));
+    base["patch"]["nodes"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("hz");
+    base["patch"]["nodes"][0]["controls"] = json!({"389":220,"390":1,"391":1.47,"392":2.31,"393":3.72,"394":0.8,"395":0.6,"396":0.3,"397":0.15,"398":0.8,"399":0.5,"400":0.35,"401":0.2,"402":0.5});
+    assert!(validate(&base.to_string()).is_ok());
+    for (id, v) in [
+        ("389", 19.),
+        ("393", 12.1),
+        ("396", 0.),
+        ("400", 1.1),
+        ("402", -0.1),
+    ] {
+        let mut invalid = base.clone();
+        invalid["patch"]["nodes"][0]["controls"][id] = json!(v);
+        assert!(validate(&invalid.to_string()).is_err(), "{id}");
+    }
+}

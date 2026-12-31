@@ -645,6 +645,7 @@ pub extern "C" fn patch_control(id: u32, parameter: u32, value: f64) -> u32 {
             341..=343 | 346..=347 => plan.set_midi_route_control(id, parameter, value),
             344..=345 => plan.set_midi_tuning_control(id, parameter, value),
             348..=349 => plan.set_midi_output_control(id, parameter, value),
+            389..=402 => plan.set_modal_percussion_control(id, parameter, value),
             383..=388 => plan.set_driven_waveguide_control(id, parameter, value),
             378..=382 => plan.set_plucked_string_control(id, parameter, value),
             374..=377 => plan.set_stereo_diffusion_control(id, parameter, value),

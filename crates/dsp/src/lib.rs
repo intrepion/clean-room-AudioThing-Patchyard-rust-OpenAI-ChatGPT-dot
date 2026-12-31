@@ -18,6 +18,7 @@ pub mod meter;
 pub mod midi;
 pub mod midi_output;
 mod mixer;
+mod modal;
 mod modulation;
 mod noise;
 mod nonlinear;
