@@ -10,6 +10,7 @@ const envelopeControls=[{id:41,label:"Loop while gate held",value:0,toggle:true,
 const adsrControls=[slider(43,"Attack curve",0,1,.01,0),slider(44,"Release curve",0,1,.01,0),slider(45,"Attack",0,30,.001,.01," s"),slider(46,"Decay",0,30,.001,.2," s"),slider(47,"Sustain",0,1,.01,.65),slider(48,"Release",0,30,.001,.3," s")].map(c=>({...c,restart:true}));
 const gateControls=[{...slider(55,"Gate threshold",.01,1,.01,.5),restart:true},{...slider(56,"Gate hysteresis",0,1,.01,0),restart:true}];
 const panels={
+ "Granular history":[{...slider(152,"Grain length",5,200,1,40," ms"),restart:true},slider(153,"Pitch",-12,12,.01,0," semitones"),slider(154,"Mix",0,1,.01,1),{...slider(155,"Overlap (0 two, 1 four, 2 eight)",0,2,1,0),integer:true,restart:true},{id:156,label:"Freeze history",value:0,toggle:true}],
  "Single-sideband frequency shifter":[slider(150,"Shift",-2000,2000,1,0," Hz"),slider(151,"Mix",0,1,.01,1)],
  "Stereo pitch shifter":[slider(147,"Pitch",-12,12,.01,0," semitones"),{...slider(148,"Window",20,80,1,50," ms"),restart:true},slider(149,"Mix",0,1,.01,1)],
  "Spectral freeze":[slider(145,"Release",10,1000,1,100," ms"),slider(146,"Mix",0,1,.01,1)],

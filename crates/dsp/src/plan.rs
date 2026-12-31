@@ -824,6 +824,16 @@ impl RenderPlan {
         shifter.control(parameter, value, false)
     }
 
+    pub fn set_granular_control(&mut self, id: NodeId, parameter: u32, value: f64) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        let State::Granular(granular) = &mut self.steps[i].state else {
+            return false;
+        };
+        granular.control(parameter, value, false)
+    }
+
     /// Live automation ramps continuous controls for 5 ms. Initial patch setup can
     /// still use the immediate setters. Gain and mute already smooth the output.
     pub fn smooth_control(&mut self, id: NodeId, parameter: u32, value: f64) -> bool {
@@ -877,6 +887,9 @@ impl RenderPlan {
             (State::WowFlutter(delay), 139..=144) => delay.control(parameter, value, true),
             (State::SpectralFreeze(freeze), 145..=146) => freeze.control(parameter, value, true),
             (State::PitchShift(pitch), 147 | 149) => pitch.control(parameter, value, true),
+            (State::Granular(granular), 153 | 154 | 156) => {
+                granular.control(parameter, value, true)
+            }
             (State::FrequencyShift(shifter), 150..=151) => shifter.control(parameter, value, true),
             (State::Constant(r), 4) if (-10.0..=10.0).contains(&value) => {
                 r.target(value, self.rate);

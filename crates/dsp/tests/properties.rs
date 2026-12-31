@@ -337,6 +337,17 @@ fn recent_module_control_dispatch_validates_native_plan_targets_and_live_policy(
             &[(147, 7.0, true), (148, 45.0, false), (149, 0.6, true)],
         ),
         (
+            Granular,
+            RenderPlan::set_granular_control,
+            &[
+                (152, 30., false),
+                (153, 7., true),
+                (154, 0.8, true),
+                (155, 2., false),
+                (156, 1., true),
+            ],
+        ),
+        (
             FrequencyShift,
             RenderPlan::set_frequency_shift_control,
             &[(150, -500.0, true), (151, 0.8, true)],
