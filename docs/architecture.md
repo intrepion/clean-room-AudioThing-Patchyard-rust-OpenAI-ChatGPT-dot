@@ -383,3 +383,5 @@ The fixed 2,048-sample spectrum supports periodic Hann, rectangular, Hamming, an
 - The source waveform navigator uses bounded integer viewport and cursor helpers, cached decimated bins per source viewport, and marker overlays. Frame navigation is keyboard-accessible and selects the existing non-destructive edit range without changing attachments.
 
 - Slice audition is a bounded, explicitly prepared local PCM16 copy with conservative attenuation and its own opt-in player. Rendering, audition playback, downloading, and graph attachment are distinct actions; automated QA never plays the audition or uses audio hardware.
+
+- The integrated sample workflow rehearsal independently verifies exact transformed PCM24 bytes after reverse, mono averaging, and rate reduction, plus distinct local scrub/cloud attachments and explicit marker-file identity after bundle restore. The benchmark compares the actual render paths with a deterministic fixture, not audible monitoring.

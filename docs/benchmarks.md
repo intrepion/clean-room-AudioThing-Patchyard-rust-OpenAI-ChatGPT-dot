@@ -202,3 +202,21 @@ Omarchy ARM64, uninstrumented serial release run (31 samples/workload):
 | decode_32_float_96000 | 0.1948 | 0.2273 | 33025941760 |
 | edit_dc_seam_resample_32_float_96000 | 0.2485 | 0.2887 | 1809532 |
 | convert_aiff16_48000 | 0.3190 | 0.3752 | 5080404 |
+
+### Sample workflow real-time render comparison
+Run `cargo run --locked --release -p signalweft-dsp --example sample_workflow_bench` serially on an otherwise quiet host. It compares 16-voice linear/cubic polyphonic sampling, voltage scrub, and a bounded granular cloud with the same 32,768-frame synthetic stereo source at 48/96 kHz. Each uses 512 warmup and 4,096 timed 128-frame blocks, reporting p50/p95/p99/maximum, wall time, and logical decoded source bytes. The benchmark never opens an audio device; it verifies finite bounded non-silent numeric results. Logical source bytes are not process RSS; separately record OS peak RSS where available.
+
+Measured on Omarchy ARM64, December 31, 2026 (uninstrumented release, serial; identical 262,144 logical sample bytes each):
+
+| Workload | Device rate | p50 (µs) | p95 (µs) | p99 (µs) | Maximum (µs) | Wall (ms) |
+|---|---:|---:|---:|---:|---:|---:|
+| poly-linear | 48000 | 11.708 | 12.333 | 19.500 | 38.583 | 49.411 |
+| poly-cubic | 48000 | 26.708 | 28.333 | 51.208 | 52.417 | 112.665 |
+| scrub | 48000 | 5.167 | 5.334 | 6.584 | 29.583 | 21.902 |
+| granular | 48000 | 7.666 | 7.709 | 12.583 | 31.417 | 32.300 |
+| poly-linear | 96000 | 11.625 | 11.792 | 18.083 | 36.667 | 48.956 |
+| poly-cubic | 96000 | 26.584 | 28.292 | 51.000 | 52.833 | 112.130 |
+| scrub | 96000 | 5.125 | 5.417 | 6.041 | 29.458 | 21.767 |
+| granular | 96000 | 7.625 | 7.709 | 12.458 | 34.042 | 32.250 |
+
+The worst p99 was 0.051208 ms per 128-frame block (below 2% of a 48 kHz block interval, and below 4% at 96 kHz). Cubic interpolation costs more than linear, with both well below the block interval in this synthetic fixture. These are not device-latency or process-RSS measurements.
