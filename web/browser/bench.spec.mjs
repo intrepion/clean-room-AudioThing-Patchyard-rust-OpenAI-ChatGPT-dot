@@ -2800,3 +2800,9 @@ test('mono legato glide is bounded local authoring and defaults silent',async({p
  await page.goto('./');await page.getByLabel('Search modules').fill('MIDI note / gate');await page.getByRole('button',{name:'Add MIDI note / gate',exact:true}).click();await page.getByRole('slider',{name:'MIDI note / gate legato glide seconds',exact:true}).fill('0.125');
  await page.locator('#patch-file summary').click();const pending=page.waitForEvent('download');await page.getByRole('button',{name:'Download patch',exact:true}).click();const stream=await (await pending).createReadStream();let raw='';for await(const c of stream)raw+=c.toString();expect(JSON.parse(raw).patch.nodes.some(n=>n.controls?.[735]===.125)).toBe(true);await expect(page.locator('#status')).toHaveText('Silent');
 });
+
+test('local tuning preview is numeric and silent, with no stale valid table',async({page})=>{
+ await page.goto('./');await page.locator('#scale-preview summary').click();await page.getByLabel('Scala scale text').fill('Fixture\n2\n700.0\n2');await page.getByRole('button',{name:'Preview scale',exact:true}).click();
+ await expect(page.locator('#scale-status')).toHaveText('2 degrees per period; numerical preview only.');await expect(page.locator('#scale-rows tr')).toHaveCount(128);await expect(page.locator('#scale-rows tr').nth(69)).toHaveText('690.000000');await expect(page.locator('#status')).toHaveText('Silent');
+ await page.getByLabel('Scala scale text').fill('Invalid');await expect(page.locator('#scale-rows tr')).toHaveCount(0);await page.getByRole('button',{name:'Preview scale',exact:true}).click();await expect(page.locator('#scale-status')).toHaveText('Invalid or unsupported scale text.');
+});

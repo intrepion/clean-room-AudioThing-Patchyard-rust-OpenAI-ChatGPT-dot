@@ -3621,3 +3621,11 @@ test('mono legato glide in actual WASM snaps first key and reaches exact endpoin
  const model={nodes:[{id:1,code:code('MIDI note / gate'),controls:{735:.001}},{id:2,code:code('Stereo monitor')}],cables:[{from:1,out:0,to:2,in:0}],midi:[{id:1,ms:0,status:0x90,a:69,b:100,length:3},{id:1,ms:1,status:0x90,a:81,b:100,length:3}]};
  compilePatch(dsp,model,8000);dsp.patch_level(.1);for(let i=0;i<24;i++)assert.ok(Math.abs(dsp.patch_left()-(i<8?0:(.1*(1-Math.pow(39/40,i+1)))*Math.min(1,(i-7)/8)))<1e-6);
 });
+
+test('local Scala preview uses shared Rust and clears stale results on invalid input',async()=>{
+ const {instance:{exports:dsp}}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url)));
+ const inspect=text=>{const bytes=new TextEncoder().encode(text),ptr=dsp.tuning_preview_begin(bytes.length);assert.ok(ptr);new Uint8Array(dsp.memory.buffer,ptr,bytes.length).set(bytes);return dsp.tuning_preview_commit();};
+ assert.equal(inspect('Numeric fixture\n3\n200.0\n3/2\n2'),3);assert.equal(dsp.tuning_preview_cv(69),0);assert.equal(dsp.tuning_preview_cv(72),1);assert.ok(Math.abs(dsp.tuning_preview_cv(70)-1/6)<1e-12);assert.ok(Number.isNaN(dsp.tuning_preview_cv(128)));
+ assert.equal(inspect('Invalid\n1\n0/1'),0);assert.ok(Number.isNaN(dsp.tuning_preview_cv(69)));
+ assert.equal(dsp.tuning_preview_begin(65537),0);assert.ok(Number.isNaN(dsp.tuning_preview_cv(69)));assert.equal(dsp.tuning_preview_begin(0),0);
+});

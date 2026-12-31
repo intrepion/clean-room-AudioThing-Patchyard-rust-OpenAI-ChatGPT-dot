@@ -1520,3 +1520,47 @@ pub extern "C" fn patch_meter(channel: u32, kind: u32) -> f64 {
         }
     })
 }
+
+// Separate numerical preview state: never changes the compiled patch or playback.
+use signalweft_dsp::tuning::Tuning;
+thread_local! {
+    static SCALE_PREVIEW: RefCell<(Vec<u8>, Option<Tuning>)> = const { RefCell::new((Vec::new(), None)) };
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn tuning_preview_begin(length: usize) -> usize {
+    SCALE_PREVIEW.with(|state| {
+        let mut state = state.borrow_mut();
+        state.0.clear();
+        state.1 = None;
+        if !(1..=65536).contains(&length) {
+            return 0;
+        }
+        state.0.resize(length, 0);
+        state.0.as_mut_ptr() as usize
+    })
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn tuning_preview_commit() -> u32 {
+    SCALE_PREVIEW.with(|state| {
+        let mut state = state.borrow_mut();
+        let bytes = std::mem::take(&mut state.0);
+        state.1 = std::str::from_utf8(&bytes)
+            .ok()
+            .and_then(|text| Tuning::parse_scala(text).ok());
+        state.1.as_ref().map_or(0, |t| t.degrees() as u32)
+    })
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn tuning_preview_cv(note: u32) -> f64 {
+    SCALE_PREVIEW.with(|state| {
+        if note >= 128 {
+            return f64::NAN;
+        }
+        state
+            .borrow()
+            .1
+            .as_ref()
+            .and_then(|t| t.octave_cv(note as u8))
+            .unwrap_or(f64::NAN)
+    })
+}

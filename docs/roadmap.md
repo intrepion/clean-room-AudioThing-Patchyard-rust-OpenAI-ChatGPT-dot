@@ -447,7 +447,7 @@ The first 128 milestones remain an internal checkpoint. Use documented capabilit
 - [x] v0.432.0 — mono low/high/last note priority modes with exact held-note return and retrigger control; preserve last-note default
 - [x] v0.433.0 — alternative poly voice allocation policy (oldest/quietest/released priority) deterministic tie break, measured CPU and note-state tests
 - [x] v0.434.0 — optional mono legato pitch glide with exact current-pitch retarget and bend behavior, disabled default, no extra gate output onset
-- [ ] v0.435.0 — explicit local Scala text preview via shared Rust parser, strict bounded input and normalized intervals, no external catalog
+- [x] v0.435.0 — explicit local Scala text preview via shared Rust parser, strict bounded input and normalized intervals, no external catalog
 - [ ] v0.436.0 — portable validated per-node authored tuning specification with backward-compatible old patch imports and shared native/WASM application
 - [ ] v0.437.0 — explicit tuning reference note/Hz and out-of-range policy, exact ratio-to-CV mapping; preserve A4 default
 - [ ] v0.438.0 — optional original compact keyboard mapping format or permitted standard local .kbm subset after official specification review, sparse unmapped degree policy
