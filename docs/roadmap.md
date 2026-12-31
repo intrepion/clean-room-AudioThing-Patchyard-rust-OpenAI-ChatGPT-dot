@@ -72,7 +72,7 @@ One implementation branch, one PR only after v0.1024. Each numbered item is a te
 - [x] v0.68.0 — multi-input cable controls
 - [x] v0.69.0 — atomic insert into existing cable
 - [x] v0.70.0 — stereo connection helper
-- [ ] v0.71.0 — pan zoom and fit
+- [x] v0.71.0 — pan zoom and fit
 - [ ] v0.72.0 — keyboard and screen-reader rack editor
 - [ ] v0.73.0 — original module control panels
 - [ ] v0.74.0 — parameter smoothing

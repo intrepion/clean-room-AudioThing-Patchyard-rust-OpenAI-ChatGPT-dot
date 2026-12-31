@@ -83,3 +83,18 @@ test('link stereo left/right pair together or separately',async({page})=>{
  await expect(page.locator('.wires path[data-cable="4-0-2-0"]')).toHaveCount(1);
  await expect(page.locator('.wires path[data-cable="4-1-2-1"]')).toHaveCount(0);
 });
+test('zoom and pan preserve logical module coordinates and fit the patch',async({page})=>{
+ await page.goto('/');await expect(page.locator('#status')).toHaveText('Silent');
+ const card=page.locator('.module-card[data-id="1"]');
+ const before=await card.boundingBox();
+ await page.getByRole('button',{name:'Zoom in',exact:true}).click();await expect(page.locator('#zoom-display')).toHaveText('125%');
+ const after=await card.boundingBox();expect(after.width/before.width).toBeCloseTo(1.25,1);
+ await expect(page.locator('.wires path')).toHaveCount(2);
+ const viewport=page.locator('#viewport'),v=await viewport.boundingBox();
+ const scrollBefore=await viewport.evaluate(e=>e.scrollLeft);
+ await page.mouse.move(v.x+v.width-20,v.y+v.height-80);await page.mouse.down();await page.mouse.move(v.x+v.width-120,v.y+v.height-80,{steps:3});await page.mouse.up();
+ expect(await viewport.evaluate(e=>e.scrollLeft)).toBeGreaterThanOrEqual(scrollBefore);
+ await page.getByRole('button',{name:'Fit patch',exact:true}).click();
+ await expect(card).toBeInViewport();await expect(page.locator('.module-card[data-id="2"]')).toBeInViewport();
+ expect(await card.evaluate(e=>e.style.left)).toBe('32px');
+});
