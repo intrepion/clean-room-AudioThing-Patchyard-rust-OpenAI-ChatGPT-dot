@@ -121,3 +121,14 @@ Omarchy ARM64, uninstrumented release, serial without a concurrent test or build
 | 16 | 20.875 µs | 21.417 µs | 42.042 µs | 46.792 µs | 213 ms |
 
 Combined process CPU 0.235 s, elapsed 0.241 s, and peak RSS 5,984 KiB. The 16-layer p99 is 1.58% of the 2.667 ms block interval. No sound, MIDI hardware, or external transmission; this is a software workload, not device latency.
+
+### Portable subgraph authoring (v0.214.0)
+
+Omarchy ARM64, Node 26, release WASM, serial with no concurrent build or browser workload. After `cd web && npm run build`, run `node bench/subgraphs.mjs`. A 128-module, 127-edge synthetic gain chain; decode versioned subgraph text, validate exact WASM topology, clone the existing patch, search a rigid translation, remap IDs, append, and compile the combined graph. Each size uses 20 warmups, then 200 measured edits, verified for module/cable counts and relative positions.
+
+| Copied group size | Text bytes | p50 | p95 | p99 | Maximum |
+|---|---:|---:|---:|---:|---:|
+| 16 | 3,174 | 0.606 ms | 0.700 ms | 0.774 ms | 0.937 ms |
+| 64 | 12,817 | 0.907 ms | 1.017 ms | 1.104 ms | 1.129 ms |
+
+Combined process CPU 0.450 s, wall 0.375 s, peak RSS 83,648 KiB (includes Node and WASM runtime). This measures detached data preparation and validation, not browser layout or audio callback latency.

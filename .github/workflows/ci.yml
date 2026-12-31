@@ -54,5 +54,6 @@ jobs:
       - run: npm audit --audit-level=moderate
       - run: npm run build
       - run: npm test
+      - run: npm run test:editor-coverage
       - run: npx playwright install --with-deps chromium
       - run: npx playwright test

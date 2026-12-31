@@ -1614,3 +1614,16 @@ test('portable subgraph clipboard is strict and pastes atomically with fresh mod
  assert.deepEqual(appendSubgraph(m,decodeSubgraph(text,modules,validate),modules,validate),[3,4]);
  assert.equal(m.cables[2].label,'copy gate');assert.deepEqual(m.cables[2],{...f.cables[0],from:3,to:4});
 });
+
+import {disconnectCable} from '../src/lib/rack.mjs';
+test('no-space group placement and invalid cable removal are atomic',()=>{
+ const model={next:2,nodes:[{id:1,code:0,x:0,y:0}],cables:[{from:1,out:0,to:1,in:0}]},before=structuredClone(model);
+ const fragment={nodes:[{id:11,code:0,x:0,y:0},{id:12,code:0,x:8192,y:8192}],cables:[],midi:[]};
+ assert.equal(appendSubgraph(model,fragment,[{code:0}],()=>{throw Error('unexpected validation');}),null);
+ for(const index of [-1,1,0.5,NaN])assert.equal(disconnectCable(model,index),false);
+ assert.deepEqual(model,before);
+ assert.equal(disconnectCable(model,0),true);assert.deepEqual(model.cables,[]);
+ const h=new PatchHistory({...model,macros:newMacros(),automation:[]});
+ assert.equal(h.canUndo,false);assert.equal(h.move('unknown',()=>{}),null);
+ h.record({...model,macros:newMacros(),automation:[],next:3});assert.equal(h.canUndo,true);
+});

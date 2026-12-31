@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "build": "cargo build --manifest-path ../Cargo.toml --locked --release --target wasm32-unknown-unknown -p signalweft-wasm && node prepare-wasm.mjs && astro build && node build-offline.mjs",
-    "test": "node --test tests/*.test.mjs"
+    "test": "node --test tests/*.test.mjs",
+    "test:editor-coverage": "node editor-coverage.mjs"
   },
   "dependencies": {
     "astro": "7.5.5"
