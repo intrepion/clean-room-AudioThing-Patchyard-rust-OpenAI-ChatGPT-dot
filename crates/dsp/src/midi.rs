@@ -211,12 +211,24 @@ struct PolyVoice {
     frequency: f64,
     modulation: VoiceModulation,
     lfo_phase: f64,
+    held: bool,
+    age: u64,
+    envelope: f64,
+    release_step: f64,
+    last: f64,
+    tail: f64,
+    tail_left: u32,
+    tail_length: u32,
 }
 #[derive(Debug, Clone)]
 pub(crate) struct PolySynth {
     voices: [PolyVoice; MAX_VOICES],
     limit: usize,
     rate: f64,
+    attack: u32,
+    release: u32,
+    steal: bool,
+    age: u64,
 }
 impl PolySynth {
     pub(crate) fn new(rate: u32) -> Self {
@@ -224,7 +236,23 @@ impl PolySynth {
             voices: [PolyVoice::default(); MAX_VOICES],
             limit: 8,
             rate: f64::from(rate),
+            attack: 0,
+            release: 0,
+            steal: false,
+            age: 0,
         }
+    }
+    pub(crate) fn configure_behavior(&mut self, attack: f64, release: f64, steal: bool) -> bool {
+        if ![attack, release]
+            .into_iter()
+            .all(|v| v.is_finite() && (0.0..=10.0).contains(&v))
+        {
+            return false;
+        }
+        self.attack = (attack * self.rate).round() as u32;
+        self.release = (release * self.rate).round() as u32;
+        self.steal = steal;
+        true
     }
     pub(crate) fn set_count(&mut self, count: usize) -> bool {
         if !(1..=MAX_VOICES).contains(&count) || self.active() != 0 {
@@ -251,15 +279,39 @@ impl PolySynth {
                 let free = self.voices[..self.limit]
                     .iter()
                     .position(|v| v.key.is_none());
-                let Some(i) = existing.or(free) else {
+                let fallback = if self.steal {
+                    self.voices[..self.limit]
+                        .iter()
+                        .enumerate()
+                        .min_by_key(|(_, v)| (v.held, v.age))
+                        .map(|(i, _)| i)
+                } else {
+                    None
+                };
+                let Some(i) = existing.or(free).or(fallback) else {
                     return false;
                 };
+                let tail = if self.attack > 0 {
+                    self.voices[i].last
+                } else {
+                    0.0
+                };
+                let tail_length = if tail != 0.0 { self.attack.min(64) } else { 0 };
+                self.age = self.age.saturating_add(1);
                 self.voices[i] = PolyVoice {
                     key: Some(key),
                     phase: 0.0,
                     frequency: 440.0 * key.octave_cv().exp2(),
                     modulation: VoiceModulation::default(),
                     lfo_phase: 0.0,
+                    held: true,
+                    age: self.age,
+                    envelope: if self.attack == 0 { 1.0 } else { 0.0 },
+                    last: tail,
+                    tail,
+                    tail_left: tail_length,
+                    tail_length,
+                    release_step: 0.0,
                 };
                 true
             }
@@ -270,7 +322,15 @@ impl PolySynth {
                 else {
                     return false;
                 };
-                *voice = PolyVoice::default();
+                if !voice.held {
+                    return false;
+                }
+                if self.release == 0 || voice.envelope == 0.0 {
+                    *voice = PolyVoice::default();
+                } else {
+                    voice.held = false;
+                    voice.release_step = voice.envelope / f64::from(self.release);
+                }
                 true
             }
         }
@@ -297,7 +357,27 @@ impl PolySynth {
         for voice in &mut self.voices[..self.limit] {
             if voice.key.is_some() {
                 let m = voice.modulation;
-                sum += (voice.phase * std::f64::consts::TAU).sin() * m.level;
+                if voice.held {
+                    voice.envelope = if self.attack == 0 {
+                        1.0
+                    } else {
+                        (voice.envelope + 1.0 / f64::from(self.attack)).min(1.0)
+                    };
+                } else {
+                    voice.envelope = (voice.envelope - voice.release_step).max(0.0);
+                }
+                let tail = if voice.tail_left > 0 {
+                    let tail =
+                        voice.tail * f64::from(voice.tail_left) / f64::from(voice.tail_length);
+                    voice.tail_left -= 1;
+                    tail
+                } else {
+                    0.0
+                };
+                let value =
+                    (voice.phase * std::f64::consts::TAU).sin() * m.level * voice.envelope + tail;
+                voice.last = value;
+                sum += value;
                 let pitch = m.pitch_octaves
                     + (voice.lfo_phase * std::f64::consts::TAU).sin() * m.vibrato_depth;
                 let frequency = if pitch == 0.0 {
@@ -307,9 +387,12 @@ impl PolySynth {
                 };
                 voice.phase = (voice.phase + (frequency / self.rate).min(0.45)).fract();
                 voice.lfo_phase = (voice.lfo_phase + m.vibrato_hz / self.rate).fract();
+                if !voice.held && voice.envelope <= 1e-12 && voice.tail_left == 0 {
+                    *voice = PolyVoice::default();
+                }
             }
         }
-        sum / self.limit as f64
+        (sum / self.limit as f64).clamp(-1.0, 1.0)
     }
 }
 #[cfg(test)]
@@ -377,6 +460,41 @@ mod poly_tests {
             assert_eq!(p.sample(), twin.sample());
         }
         assert_ne!(p.voices[0].lfo_phase, p.voices[1].lfo_phase);
+    }
+
+    #[test]
+    fn release_is_bounded_and_oldest_or_releasing_voice_is_stolen() {
+        let mut p = PolySynth::new(8000);
+        assert!(p.set_count(2));
+        assert!(p.configure_behavior(0.001, 0.002, true));
+        assert!(!p.configure_behavior(f64::NAN, 0.0, true));
+        p.event(on(0, 60));
+        p.event(on(0, 61));
+        for _ in 0..8 {
+            p.sample();
+        }
+        let old = p.voices[0].last;
+        assert!(p.event(on(0, 62)));
+        assert_eq!(p.voices[0].key.unwrap().note, 62);
+        assert!((p.voices[0].tail - old).abs() < 1e-12);
+        assert!(!p.event(off(0, 60)));
+        for _ in 0..8 {
+            p.sample();
+        }
+        assert!(p.event(off(0, 62)));
+        assert_eq!(p.active(), 2);
+        assert!(p.event(on(0, 63)));
+        assert_eq!(p.voices[0].key.unwrap().note, 63);
+        for _ in 0..8 {
+            p.sample();
+        }
+        assert!(p.event(off(0, 63)));
+        assert!(p.event(off(0, 61)));
+        for _ in 0..16 {
+            assert!(p.sample().is_finite());
+        }
+        assert_eq!(p.active(), 0);
+        assert_eq!(p.sample(), 0.0);
     }
 
     #[test]

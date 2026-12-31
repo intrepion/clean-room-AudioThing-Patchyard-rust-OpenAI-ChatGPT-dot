@@ -820,6 +820,22 @@ impl RenderPlan {
         poly.set_voice_modulation(key, modulation)
     }
 
+    pub fn set_poly_behavior(
+        &mut self,
+        id: NodeId,
+        attack: f64,
+        release: f64,
+        steal: bool,
+    ) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        let State::PolySynth(poly) = &mut self.steps[i].state else {
+            return false;
+        };
+        poly.configure_behavior(attack, release, steal)
+    }
+
     pub fn set_noise_seed(&mut self, id: NodeId, seed: u64) -> bool {
         let Some(&i) = self.index.get(&id) else {
             return false;
