@@ -191,3 +191,7 @@ Each mapping optionally stores a bounded response curve (linear, quadratic ease-
 ## Macro ownership feedback (v0.221)
 
 The mapping editor reports whether a target is unassigned, owned by the selected macro, or owned by another macro. The add action is disabled for an occupied target. Explicit transfer moves the existing range, curve, and inversion to the selected macro in a single reversible action without changing the current control value; automated mappings take effect on the next playback. Capacity or invalid-target failures leave both owners unchanged.
+
+## Automation lanes (v0.222)
+
+Four visible macro lanes place point markers according to their authored time and normalized value. Selection is identified by lane and time rather than list position, and the selection form can edit a point's lane, timestamp, or value, or remove it. Duplicate time/lane pairs and invalid values reject atomically; sorted sample-frame compilation remains unchanged. Explicit edits are undoable, and automation applies on next playback. The parallel list remains an accessible alternative when visual points overlap.

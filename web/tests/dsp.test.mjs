@@ -1754,3 +1754,15 @@ test('macro collisions expose the owner and transfer preserves the exact mapping
  const full=structuredClone(m);full.macros[1].mappings=Array.from({length:64},(_,i)=>({id:10+i,parameter:0,from:40,to:100}));const saved=structuredClone(full);
  assert.equal(transferMapping(full,modules,1,1,0),false);assert.deepEqual(full,saved);
 });
+
+import {pointKey,editPoint,removePoint} from '../public/automation.js';
+test('automation selection edits lane and time atomically, keeps sample order, and rejects collisions',async()=>{
+ const {instance}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url)));
+ const modules=catalog(instance.exports),m=newRack(modules);m.macros=newMacros();
+ const a={slot:0,seconds:.25,value:.5},b={slot:1,seconds:.5,value:.7};
+ assert.ok(addPoint(m,a));assert.ok(addPoint(m,b));const before=structuredClone(m);
+ assert.equal(editPoint(m,pointKey(a),{...b,value:.9}),false);assert.equal(editPoint(m,'missing',a),false);assert.equal(editPoint(m,pointKey(a),{...a,seconds:601}),false);assert.deepEqual(m,before);
+ const moved={slot:2,seconds:.75,value:.1};assert.ok(editPoint(m,pointKey(a),moved));assert.deepEqual(m.automation,[b,moved]);
+ assert.deepEqual(compileAutomation(m,modules,48000).map(e=>e.frame),[24000,36000]);
+ assert.equal(removePoint(m,'missing'),false);assert.ok(removePoint(m,pointKey(moved)));assert.deepEqual(m.automation,[b]);
+});

@@ -1015,3 +1015,13 @@ test('macro ownership feedback prevents duplicate assignment and makes transfer 
  await expect(page.locator('#macro-owner')).toContainText('Already owned by this macro');
  await page.getByRole('button',{name:'Undo',exact:true}).click();await expect(page.locator('#macro-owner')).toContainText('Owned by Macro 1');
 });
+
+test('automation lanes select, edit, move, delete, and reverse points by stable identity',async({page})=>{
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Silent');await page.locator('#macros summary').click();
+ await page.getByLabel('Time (seconds)',{exact:true}).fill('0.25');await page.getByLabel('Macro value (0–1)',{exact:true}).fill('0.5');await page.getByRole('button',{name:'Add automation point',exact:true}).click();
+ const marker=page.getByRole('button',{name:'Select automation Macro 1 at 0.25 s',exact:true});await marker.click();await expect(marker).toHaveAttribute('aria-pressed','true');
+ await page.getByLabel('Point lane',{exact:true}).selectOption('2');await page.getByLabel('Point position (s)',{exact:true}).fill('0.75');await page.getByLabel('Point value (0–1)',{exact:true}).fill('0.2');
+ await page.getByRole('button',{name:'Apply selected point',exact:true}).click();await expect(page.locator('#automation-points')).toContainText('Macro 3 at 0.75 s → 20%');
+ await page.getByRole('button',{name:'Undo',exact:true}).click();await expect(page.locator('#automation-points')).toContainText('Macro 1 at 0.25 s → 50%');
+ await marker.click();await page.getByRole('button',{name:'Delete selected point',exact:true}).click();await expect(page.locator('#automation-points li')).toHaveCount(0);
+});
