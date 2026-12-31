@@ -7,6 +7,7 @@ import pathlib
 import secrets
 import select
 import subprocess
+import sys
 import tempfile
 import urllib.error
 import urllib.request
@@ -15,7 +16,10 @@ root = pathlib.Path(__file__).resolve().parent.parent
 target = pathlib.Path(json.loads(subprocess.check_output(
     ["cargo", "metadata", "--locked", "--no-deps", "--format-version", "1"], cwd=root
 ))["target_directory"])
-binary = target / "debug/signalweft-patch-service"
+if sys.argv[1:] not in ([], ["--release"]):
+    raise SystemExit("Usage: check-patch-service.py [--release]")
+profile = "release" if sys.argv[1:] else "debug"
+binary = target / profile / "signalweft-patch-service"
 token = secrets.token_hex(32)
 reader = secrets.token_hex(32)
 opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))

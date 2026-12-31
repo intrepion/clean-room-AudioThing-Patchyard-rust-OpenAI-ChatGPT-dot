@@ -12,3 +12,32 @@ Synthetic workload: four oscillators, four LFO-modulated filters, a stereo mixer
 | 3 | 27.625 µs | 29.625 µs | 51.958 µs | 65.375 µs |
 
 The worst measured p99 occupied 1.95% of the nominal 2.667 ms block interval. The stripped benchmark executable is 398,232 bytes, not a product package size. These wall-clock measurements do not include actual audio driver, UI, scheduling, or plug-in overhead, and do not prove real-time performance or underrun rates.
+
+## v0.126.0 internal release-build checkpoint (Omarchy ARM64, December 31, 2026)
+
+Same uninstrumented optimized stable Rust, serial 48 kHz / 128-frame workload as v0.32; additional 256-node/1,012-edge routing graph with a bounded synthetic DC input. Both run faster than the nominal 2.667 ms callback interval in these measurements. No physical audio or MIDI, display capture, or recorded material.
+
+| Workload | Run | p50 (µs) | p95 (µs) | p99 (µs) | max (µs) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 14 nodes | 1 | 30.167 | 33.083 | 55.042 | 71.959 |
+| 14 nodes | 2 | 30.167 | 31.542 | 53.209 | 62.834 |
+| 14 nodes | 3 | 30.125 | 31.750 | 53.250 | 62.209 |
+| 256 nodes | 1 | 652.917 | 662.876 | 673.251 | 698.251 |
+| 256 nodes | 2 | 641.376 | 659.251 | 665.667 | 706.418 |
+| 256 nodes | 3 | 640.917 | 660.209 | 667.500 | 679.793 |
+
+Worst p99 was 2.06% and 25.25% of the nominal interval, respectively. Relative to v0.32, the small graph p50 is about 9% higher; continue tracking this rather than assuming every change is a speedup. The 256-node, 1,014-edge *topology construction* benchmark (separate from rendering) measured 225.970 ms serial vs 0.560 ms batch (403.6×). Exact graph order and gains match.
+
+`python3 scripts/measure-release.py` runs the built examples directly and reports Linux process resource usage. In one extra serial run, graph_bench took 0.315 s wall / 0.306 s CPU and large_render took 0.692 s wall / 0.674 s CPU; kernel-reported peak RSS was 13,056 KiB each, including process startup (not isolated engine allocation). These intentionally run flat-out, not at device cadence.
+
+| Component | Stripped binary / build bytes | Private compressed archive bytes | Unique normal Cargo tree nodes (including root) |
+| --- | ---: | ---: | ---: |
+| DSP library | not a package | — | 1 |
+| WASM | 182,985 | — | 2 |
+| Desktop Linux ARM64 | 5,773,936 | 2,533,885 | 116 |
+| Optional CLAP Linux ARM64 | 463,592 | 227,824 | 3 |
+| Optional patch service | 3,691,552 | — | 79 |
+
+Web offline output totals 275,569 bytes including files and generated service worker. Rust dependency counts exclude build/dev-only dependencies and dynamic system libraries. The exact extracted desktop package passed offscreen GL readback (six colors), and the exact extracted CLAP passed the independent C ABI host. The release service passed the real loopback restart and authorization rehearsal. No archives were uploaded or published. GPU utilization, input latency, driver underruns, actual physical device and DAW playback, and cross-platform release packages remain unmeasured.
+
+Reproduce with `cargo build --locked --release -p signalweft-dsp --example graph_bench --example large_render --example graph_batch`, run each example serially, and `python3 scripts/measure-release.py`. The private package scripts are `scripts/package-linux.sh` and `scripts/package-clap-linux.sh` (the latter requires the pinned official CLAP headers).
