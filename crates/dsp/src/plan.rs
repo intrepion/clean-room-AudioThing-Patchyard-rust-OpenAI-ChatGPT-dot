@@ -916,7 +916,7 @@ impl RenderPlan {
             (State::SpectralFreeze(freeze), 145..=146) => freeze.control(parameter, value, true),
             (State::PitchShift(pitch), 147 | 149) => pitch.control(parameter, value, true),
             (State::Spring(spring), 166..=169) => spring.control(parameter, value, true),
-            (State::Reverb(reverb), 158 | 159 | 162..=165) => {
+            (State::Reverb(reverb), 158 | 159 | 162..=165 | 170) => {
                 reverb.control(parameter, value, true)
             }
             (State::Granular(granular), 153 | 154 | 156) => {

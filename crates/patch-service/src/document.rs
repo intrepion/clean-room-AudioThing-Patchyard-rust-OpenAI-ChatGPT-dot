@@ -103,6 +103,7 @@ fn control(kind: ModuleKind, id: u32) -> Option<(f64, f64, bool)> {
         (Reverb, 161) => Some((0.0, 0.99, false)),
         (Reverb, 163) => Some((0.0, 1.0, true)),
         (Reverb, 164) => Some((0.0, 4.0, true)),
+        (Reverb, 170) => Some((0.0, 1.0, false)),
         (Reverb, 165) => Some((0.03, 2.0, true)),
         (Granular, 152) => Some((5.0, 200.0, false)),
         (Granular, 153) => Some((-12.0, 12.0, true)),
@@ -261,7 +262,7 @@ pub fn validate(raw: &str) -> Result<Metadata, &'static str> {
             let (min, max, _) = control(kind, id).ok_or("unknown control")?;
             if id.to_string() != key
                 || !finite(value, min, max)
-                || (matches!(id, 3 | 17 | 41 | 156) && value != 0.0 && value != 1.0)
+                || (matches!(id, 3 | 17 | 41 | 156 | 170) && value != 0.0 && value != 1.0)
                 || (matches!(id, 29 | 32 | 42 | 64 | 69 | 80 | 98 | 130..=134 | 155)
                     && value.fract() != 0.0)
             {

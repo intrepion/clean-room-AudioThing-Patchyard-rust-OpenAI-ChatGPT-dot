@@ -51,6 +51,7 @@ pub(crate) struct Reverb {
     phase: f64,
     diffusers: [Allpass; 4],
     frozen: bool,
+    freeze_blend: Ramp,
 }
 fn hadamard([a, b, c, d]: [f64; 4]) -> [f64; 4] {
     [
@@ -91,6 +92,7 @@ impl Reverb {
             phase: 0.0,
             diffusers: DIFFUSE_TIMES.map(|t| Allpass::new(rate, t)),
             frozen: false,
+            freeze_blend: Ramp::new(0.),
         };
         s.configure(1.5, 0.2, 0.35);
         s
@@ -125,6 +127,10 @@ impl Reverb {
             163 if (0.0..=1.0).contains(&value) => &mut self.diffusion,
             164 if (0.0..=4.0).contains(&value) => &mut self.mod_depth,
             165 if (0.03..=2.0).contains(&value) => &mut self.mod_rate,
+            170 if value == 0.0 || value == 1.0 => {
+                self.set_frozen(value == 1.0);
+                return true;
+            }
             _ => return false,
         };
         if live {
@@ -143,6 +149,8 @@ impl Reverb {
     }
     pub(crate) fn set_frozen(&mut self, frozen: bool) {
         self.frozen = frozen;
+        self.freeze_blend
+            .target(f64::from(u8::from(frozen)), self.rate);
     }
     pub(crate) fn sample(&mut self, input: [f64; 2]) -> [f64; 2] {
         let [l, r] = input.map(|x| x.clamp(-16.0, 16.0));
@@ -168,9 +176,10 @@ impl Reverb {
         let diffusion = self.diffusion.tick();
         let in_l = l * (1.0 - diffusion) + b * diffusion;
         let in_r = r * (1.0 - diffusion) + d * diffusion;
-        let depth = self.mod_depth.tick() * 0.001 * self.rate;
+        let freeze = self.freeze_blend.tick();
+        let depth = self.mod_depth.tick() * 0.001 * self.rate * (1.0 - freeze);
         let speed = self.mod_rate.tick();
-        let offsets = if depth > 0.0 && !self.frozen {
+        let offsets = if depth > 0.0 {
             let (sin, cos) = (TAU * self.phase).sin_cos();
             [sin, cos, -sin, -cos].map(|x| x * depth)
         } else {
@@ -180,8 +189,7 @@ impl Reverb {
         let wet: [f64; 4] =
             std::array::from_fn(|i| self.lines[i].read(self.distances[i] + offsets[i]));
         for (i, v) in wet.into_iter().enumerate() {
-            self.memory[i] +=
-                (v - self.memory[i]) * if self.frozen { 1.0 } else { 1.0 - self.damping };
+            self.memory[i] += (v - self.memory[i]) * (1.0 - self.damping * (1.0 - freeze));
         }
         let network = hadamard(self.memory);
         let injection = if self.frozen {
@@ -191,11 +199,12 @@ impl Reverb {
         };
         for (i, line) in self.lines.iter_mut().enumerate() {
             line.write(
-                injection[i] * 0.3 + network[i] * if self.frozen { 1.0 } else { self.gains[i] },
+                injection[i] * 0.3 * (1.0 - freeze)
+                    + network[i] * (self.gains[i] * (1.0 - freeze) + 0.99999 * freeze),
             );
         }
         let mix = self.mix.tick();
-        let early_gain = if self.frozen { 0.0 } else { early_level };
+        let early_gain = early_level * (1.0 - freeze);
         [
             l * (1.0 - mix) + ((wet[0] + wet[2]) * 0.5 + self.early_memory[0] * early_gain) * mix,
             r * (1.0 - mix) + ((wet[1] + wet[3]) * 0.5 + self.early_memory[1] * early_gain) * mix,
@@ -308,6 +317,45 @@ mod tests {
             })
             .count();
         assert!(count > 1000);
+    }
+    #[test]
+    fn freeze_transition_excludes_new_input_and_release_restores_decay() {
+        let mut room = Reverb::new(8000);
+        assert!(room.configure(0.5, 0.2, 1.0));
+        assert!(room.control(164, 4., false));
+        assert!(room.control(158, 1., false));
+        assert!(room.control(170, 1., true));
+        for _ in 0..1000 {
+            assert_eq!(room.sample([16., -16.]), [0.; 2]);
+        }
+        assert_eq!(room.freeze_blend.current(), 1.);
+        assert!(room.control(170, 0., true));
+        for i in 0..2000 {
+            room.sample(if i % 17 == 0 { [12., -12.] } else { [0.; 2] });
+        }
+        assert_eq!(room.freeze_blend.current(), 0.);
+        assert!(room.control(170, 1., true));
+        let mut twin = room.clone();
+        let mut held_energy = 0.;
+        for i in 0..160000 {
+            let x = room.sample([0.; 2]);
+            assert_eq!(x, twin.sample([16., -16.]));
+            assert!(x.iter().all(|v| v.is_finite() && v.abs() <= 16.));
+            if i >= 152000 {
+                held_energy += x[0] * x[0] + x[1] * x[1];
+            }
+        }
+        assert!(held_energy > 0.001);
+        assert!(room.control(170, 0., true));
+        let mut tail = 0.;
+        for i in 0..24000 {
+            let x = room.sample([0.; 2]);
+            if i >= 16000 {
+                tail += x[0] * x[0] + x[1] * x[1];
+            }
+        }
+        assert!(tail < held_energy * 1e-6);
+        assert!(!room.control(170, 0.5, true));
     }
     #[test]
     fn stereo_impulse_reverberates_and_decays() {

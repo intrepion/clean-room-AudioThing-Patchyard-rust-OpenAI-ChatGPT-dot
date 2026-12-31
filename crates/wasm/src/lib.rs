@@ -294,7 +294,7 @@ pub extern "C" fn patch_control(id: u32, parameter: u32, value: f64) -> u32 {
             145..=146 => plan.set_freeze_control(id, parameter, value),
             147..=149 => plan.set_pitch_shift_control(id, parameter, value),
             166..=169 => plan.set_spring_control(id, parameter, value),
-            157..=165 => plan.set_reverb_control(id, parameter, value),
+            157..=165 | 170 => plan.set_reverb_control(id, parameter, value),
             152..=156 => plan.set_granular_control(id, parameter, value),
             150..=151 => plan.set_frequency_shift_control(id, parameter, value),
             _ => false,
