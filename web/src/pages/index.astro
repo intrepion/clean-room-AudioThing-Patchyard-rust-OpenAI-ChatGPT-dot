@@ -5,7 +5,7 @@ const base=import.meta.env.BASE_URL;
 <html lang="en">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Signalweft · Modular rack</title><link rel="icon" href={base+"icon.svg"}><link rel="manifest" href={base+"manifest.webmanifest"}></head>
 <body data-base={base}>
-<header><div class="brand">SIGNAL<span>WEFT</span><small> / MODULAR AUDIO</small></div><small>MODULAR AUDIO / 0.403.0</small></header>
+<header><div class="brand">SIGNAL<span>WEFT</span><small> / MODULAR AUDIO</small></div><small>MODULAR AUDIO / 0.404.0</small></header>
 <main>
 <div class="top"><div><div class="eyebrow">01 / PATCH WORKSPACE</div><h1>Modular rack</h1><p>Patch independent modules into a signal chain. Audio starts only when enabled.</p></div><div class="monitor"><label for="level">Monitor <output id="percent">25%</output></label><input id="level" type="range" min="0" max="100" value="25"><button id="toggle" disabled>Enable audio</button><span id="status" role="status">Loading engine…</span><label class="pair-toggle"><input id="live-graph-swap" type="checkbox"> Crossfade supported graph edits</label><small id="graph-swap-status" role="status">Graph edits stop monitoring by default.</small></div></div>
 <div class="workspace">
@@ -35,7 +35,7 @@ const {PatchHistory}=await import(/* @vite-ignore */ base+'history.js');
 const {exportPatchBundle,importPatchBundle,MAX_BUNDLE_BYTES}=await import(/* @vite-ignore */ base+'patch-bundle.js');
 const {patchMetadata,encodePatch,patchFilename,decodePatch,MAX_PATCH_BYTES,CABLE_COLORS,validCableLabel,validateGroups,encodeSubgraph,decodeSubgraph}=await import(/* @vite-ignore */ base+'patch-file.js');
 let history:any,historyBusy=false;
-const {newLibrary,readLibrary,writeLibraryChecked,savePreset,renamePreset,replacePreset,retagPreset,LIBRARY_KEY,removePreset,searchPresets,presetContent,toggleFavorite,markRecent,exportPresetBundle,mergePresetBundle,MAX_LIBRARY_BYTES}=await import(/* @vite-ignore */ base+'preset-library.js');
+const {newLibrary,readLibrary,writeLibraryChecked,savePreset,renamePreset,replacePreset,retagPreset,duplicatePreset,LIBRARY_KEY,removePreset,searchPresets,presetContent,toggleFavorite,markRecent,exportPresetBundle,mergePresetBundle,MAX_LIBRARY_BYTES}=await import(/* @vite-ignore */ base+'preset-library.js');
 let presets=newLibrary(),presetStorageError=false,presetRaw:string|null=null;
 const {prepareReview,reviewedPatch,MAX_TRANSFER_BYTES}=await import(/* @vite-ignore */ base+'transfer-review.js');
 const {readDrafts,writeDraft,DRAFT_KEYS}=await import(/* @vite-ignore */ base+'draft.js');
@@ -711,7 +711,10 @@ function refreshPresets(){
   const tagField=el('input') as HTMLInputElement;tagField.type='text';tagField.maxLength=400;tagField.value=entry.metadata.tags.join(', ');tagField.setAttribute('aria-label','Tags for '+entry.metadata.name);
   const retag=el('button','Update tags');retag.setAttribute('aria-label','Update tags for '+entry.metadata.name);
   retag.addEventListener('click',()=>{try{commitLibrary(retagPreset(presets,entry.metadata.name,tagField.value.split(','),modules,validateCandidate));by('preset-status').textContent='Preset tags updated; current patch unchanged.';}catch(error){by('preset-status').textContent=String(error);}});
-  li.append(load,favorite,remove,renameField,rename,replace,tagField,retag);return li;
+  const duplicate=el('button','Duplicate');duplicate.setAttribute('aria-label','Duplicate preset '+entry.metadata.name);
+  const duplicateName=el('input') as HTMLInputElement;duplicateName.type='text';duplicateName.maxLength=80;duplicateName.placeholder='New preset name';duplicateName.setAttribute('aria-label','Duplicate name for '+entry.metadata.name);
+  duplicate.addEventListener('click',()=>{try{commitLibrary(duplicatePreset(presets,entry.metadata.name,duplicateName.value,modules,validateCandidate));by('preset-status').textContent='Preset duplicated; current patch unchanged.';}catch(error){by('preset-status').textContent=String(error);}});
+  li.append(load,favorite,remove,renameField,rename,replace,tagField,retag,duplicateName,duplicate);return li;
  }));
 }
 by('save-preset').addEventListener('click',()=>{

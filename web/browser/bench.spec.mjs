@@ -2581,3 +2581,11 @@ test('preset tag edits immediately update local tag filters',async({page})=>{
  await expect(page.getByLabel('Tags for Alpha',{exact:true})).toHaveValue('cv, modulation');
  await expect(page.getByLabel('Tags (comma-separated)',{exact:true})).toHaveValue('old');await expect(page.locator('#status')).toHaveText('Silent');
 });
+
+test('preset duplication creates a separate unfavorited local entry',async({page})=>{
+ await page.goto('./');await page.locator('#patch-file summary').click();await page.locator('#presets summary').click();
+ await page.getByLabel('Patch name',{exact:true}).fill('Original');await page.getByRole('button',{name:'Save current as preset'}).click();await page.getByRole('button',{name:'Favorite preset Original',exact:true}).click();
+ await page.getByLabel('Duplicate name for Original',{exact:true}).fill('Copy');await page.getByRole('button',{name:'Duplicate preset Original',exact:true}).click();
+ await expect(page.locator('#preset-list li')).toHaveCount(2);await expect(page.getByRole('button',{name:'Favorite preset Copy',exact:true})).toHaveAttribute('aria-pressed','false');await expect(page.getByRole('button',{name:'Favorite preset Original',exact:true})).toHaveAttribute('aria-pressed','true');
+ await expect(page.getByLabel('Patch name',{exact:true})).toHaveValue('Original');await expect(page.locator('#status')).toHaveText('Silent');
+});

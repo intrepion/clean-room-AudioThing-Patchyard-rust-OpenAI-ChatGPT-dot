@@ -253,7 +253,7 @@ test('strict patch import round-trips and rejects malformed, oversized, cyclic, 
  assert.equal(model.nodes.length,256);assert.ok(model.nodes.every(n=>n.x<=8192&&n.y<=8192));
  assert.doesNotThrow(()=>decodePatch(encodePatch(model,metadata),modules,validate));
 });
-import {newLibrary,readLibrary,writeLibrary,savePreset,removePreset,searchPresets,renamePreset,writeLibraryChecked,replacePreset,retagPreset} from '../public/preset-library.js';
+import {newLibrary,readLibrary,writeLibrary,savePreset,removePreset,searchPresets,renamePreset,writeLibraryChecked,replacePreset,retagPreset,duplicatePreset} from '../public/preset-library.js';
 test('local preset library has deterministic name and tag filters and preserves old data on rejected writes',async()=>{
  const bytes=await readFile(new URL('../public/generated/dsp.wasm',import.meta.url));const {instance}=await WebAssembly.instantiate(bytes);
  const modules=catalog(instance.exports),model=newRack(modules);model.macros=newMacros();model.automation=[];
@@ -3349,4 +3349,14 @@ test('preset retag normalizes filters and preserves portable identity and conten
  assert.deepEqual(searchPresets(result,'','cv'),result.entries);assert.deepEqual(searchPresets(result,'','old'),[]);
  assert.deepEqual(JSON.parse(result.entries[0].file).patch,JSON.parse(library.entries[0].file).patch);assert.deepEqual(library.entries[0].metadata.tags,['old']);
  assert.throws(()=>retagPreset(library,'Not here',[],[],validate));assert.throws(()=>retagPreset(library,'Alpha',[],[],()=>{throw Error('Invalid');}));
+});
+
+test('preset duplicate preserves authored content but begins unfavorited and unrecent',()=>{
+ const model={next:1,nodes:[],cables:[],macros:Array.from({length:4},()=>({value:0,mappings:[]})),automation:[]},validate=()=>{};
+ let library=savePreset(newLibrary(),model,{name:'Alpha',tags:['utility']});library=markRecent(toggleFavorite(library,'Alpha'),'Alpha');
+ const result=duplicatePreset(library,'Alpha','Beta',[],validate);
+ assert.equal(result.entries.length,2);assert.deepEqual(result.entries[1].metadata,{name:'Beta',tags:['utility']});assert.equal(result.entries[1].favorite,false);assert.deepEqual(result.recent,['Alpha']);
+ assert.deepEqual(JSON.parse(result.entries[1].file).patch,JSON.parse(library.entries[0].file).patch);assert.equal(library.entries.length,1);
+ assert.throws(()=>duplicatePreset(library,'Alpha','alpha',[],validate),/unique/);assert.throws(()=>duplicatePreset(library,'Missing','Beta',[],validate));
+ let full=library;for(let i=0;i<63;i++)full=savePreset(full,model,{name:'N'+i,tags:[]});assert.throws(()=>duplicatePreset(full,'Alpha','Beta',[],validate),/unique/);
 });

@@ -415,7 +415,7 @@ The first 128 milestones remain an internal checkpoint. Use documented capabilit
 - [x] v0.401.0 — unique preset rename retaining authored content, favorites, and recent references
 - [x] v0.402.0 — reviewed preset replacement and stale independent writer protection
 - [x] v0.403.0 — preset retagging with normalized filtering and portable metadata
-- [ ] v0.404.0 — explicit new-name preset duplication without copying favorite or recent flags
+- [x] v0.404.0 — explicit new-name preset duplication without copying favorite or recent flags
 - [ ] v0.405.0 — bounded authored identity preset comparison, not signal equivalence
 - [ ] v0.406.0 — explicit selected portable preset bundle export
 - [ ] v0.407.0 — strict local preset import dry-run and conflict/capacity review
