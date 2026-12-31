@@ -451,3 +451,5 @@ The fixed 2,048-sample spectrum supports periodic Hann, rectangular, Hamming, an
 - Explicit 44.1/48/96 kHz comparison exposes the difference between fixed-frame alignment and rate-dependent lookahead. It compiles the same detached authored graph at all three rates only when monitoring is stopped, reports conservative monitor ranges, and does not change any control or cable. The report is invalidated on edits.
 
 - A stopped, explicit buffering comparison may be downloaded as an allowlisted local JSON snapshot of monitor IDs, states, integer frame ranges, and three reference rates. It stores no sound, device information, patch metadata, or graph contents, and is automatically invalidated when the authored graph changes.
+
+- A shared batched declared-latency snapshot computes the same conservative ranges in one pass through execution order and returns entries sorted by stable node ID. Explicit single-node queries retain their early stop. The full-capacity diagnostic benchmark compares repeated queries with the batched snapshot without audio rendering.

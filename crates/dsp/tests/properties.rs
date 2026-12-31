@@ -2009,3 +2009,35 @@ fn declared_buffering_does_not_pretend_feedback_or_variable_spectral_delay_is_kn
         Some(Unknown)
     );
 }
+
+#[test]
+fn batched_declared_path_snapshot_matches_individual_queries_and_stays_sorted() {
+    use ModuleKind::*;
+    let empty = RenderPlan::compile(&Rack::default(), 48000).unwrap();
+    assert!(empty.declared_latency_snapshot().is_empty());
+    let mut r = Rack::default();
+    let out = r.add(StereoOutput).unwrap();
+    let source = r.add(Sine).unwrap();
+    let limiter = r.add(Limiter).unwrap();
+    let unknown = r.add(Delay).unwrap();
+    let disconnected = r.add(Through).unwrap();
+    r.connect(edge(source, 0, limiter, 0)).unwrap();
+    r.connect(edge(limiter, 0, out, 0)).unwrap();
+    r.connect(edge(source, 0, unknown, 0)).unwrap();
+    r.connect(edge(unknown, 0, out, 1)).unwrap();
+    let mut p = RenderPlan::compile(&r, 48000).unwrap();
+    for _ in 0..2 {
+        let snapshot = p.declared_latency_snapshot();
+        assert_eq!(snapshot.len(), 5);
+        assert!(snapshot.windows(2).all(|w| w[0].0 < w[1].0));
+        for (id, path) in snapshot {
+            assert_eq!(p.declared_path_latency(id), Some(path));
+        }
+        assert!(p.set_bypass(limiter, true));
+        assert!(p.set_cable_gain(edge(unknown, 0, out, 1), 0.));
+    }
+    assert_eq!(
+        p.declared_path_latency(disconnected),
+        Some(signalweft_dsp::plan::DeclaredPathLatency::Disconnected)
+    );
+}

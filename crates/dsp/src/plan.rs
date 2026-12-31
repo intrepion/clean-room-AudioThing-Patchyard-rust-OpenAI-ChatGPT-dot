@@ -332,11 +332,23 @@ impl RenderPlan {
     /// cables, or describe phase delay, envelopes, or physical propagation.
     /// A known range includes declared buffering across supported audio paths.
     pub fn declared_path_latency(&self, id: NodeId) -> Option<DeclaredPathLatency> {
+        let &target = self.index.get(&id)?;
+        self.declared_path_ranges(target + 1).get(target).copied()
+    }
+    /// One bounded traversal for all explicit diagnostic queries. Stable node
+    /// IDs, not execution order, determine the returned entry ordering.
+    pub fn declared_latency_snapshot(&self) -> Vec<(NodeId, DeclaredPathLatency)> {
+        let paths = self.declared_path_ranges(self.steps.len());
+        self.index
+            .iter()
+            .map(|(&id, &index)| (id, paths[index]))
+            .collect()
+    }
+    fn declared_path_ranges(&self, limit: usize) -> Vec<DeclaredPathLatency> {
         use DeclaredPathLatency::{Disconnected, Known, Unknown};
         use ModuleKind::*;
-        let &target = self.index.get(&id)?;
-        let mut paths = Vec::with_capacity(target + 1);
-        for (i, step) in self.steps.iter().enumerate().take(target + 1) {
+        let mut paths = Vec::with_capacity(limit);
+        for (i, step) in self.steps.iter().enumerate().take(limit) {
             let (audio_ports, latency) = if step.bypassed {
                 (usize::from(step.bypass_channels), 0)
             } else {
@@ -384,7 +396,7 @@ impl RenderPlan {
             }
             paths.push(range.add(latency));
         }
-        paths.get(target).copied()
+        paths
     }
     pub fn compile(rack: &Rack, sample_rate: u32) -> Result<Self, RackError> {
         if !(8_000..=384_000).contains(&sample_rate) {

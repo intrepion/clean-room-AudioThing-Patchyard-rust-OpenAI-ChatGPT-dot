@@ -272,3 +272,14 @@ Omarchy ARM64, v0.360: 16 workload/rate/settings combinations, p99 4.250–28.41
 | modal-percussion | enhanced-cv | 96000 | 21.376 | 0 |
 | coupled-strings | fixed | 96000 | 4.917 | 38416 |
 | coupled-strings | enhanced-cv | 96000 | 9.875 | 38416 |
+
+### Full graph declared-buffering diagnostic
+Run `cargo run --locked --release -p signalweft-dsp --example latency_diagnostic_bench` serially. A bounded 256-node graph with 128 monitors is queried one monitor at a time, then once as an all-node snapshot, at three reference rates. The benchmark verifies the results match and measures 101 observations after warm-up. This is an explicit authoring-path calculation, not real-time audio processing.
+
+Omarchy ARM64, v0.371 uninstrumented release diagnostic, 101 measured observations after warm-up. Actual repeated versus batched queries, not audio processing:
+
+| Rate | Repeated p50 (µs) | Batch p50 (µs) | Repeated p99 (µs) | Batch p99 (µs) | Median speed ratio |
+|---|---:|---:|---:|---:|---:|
+| 44100 | 58.834 | 1.250 | 84.501 | 1.333 | 47.07× |
+| 48000 | 59.126 | 1.250 | 84.417 | 1.458 | 47.30× |
+| 96000 | 59.959 | 1.250 | 84.917 | 1.334 | 47.97× |
