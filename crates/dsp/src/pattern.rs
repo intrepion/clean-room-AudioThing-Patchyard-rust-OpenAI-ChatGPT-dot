@@ -43,6 +43,12 @@ pub(crate) struct PatternSequencer {
     cycle: u64,
     seed: u64,
     random: u64,
+    pitch_length: usize,
+    pitch_next: usize,
+    pitch_div: u8,
+    gate_div: u8,
+    pitch_count: u8,
+    gate_count: u8,
 }
 impl Default for PatternSequencer {
     fn default() -> Self {
@@ -64,6 +70,12 @@ impl Default for PatternSequencer {
             cycle: 0,
             seed: 0,
             random: 0,
+            pitch_length: 0,
+            pitch_next: 0,
+            pitch_div: 1,
+            gate_div: 1,
+            pitch_count: 0,
+            gate_count: 0,
         }
     }
 }
@@ -99,12 +111,27 @@ impl PatternSequencer {
                 self.seed = value as u64;
                 self.restart();
             }
+            263 if (0.0..=8.0).contains(&value) && value.fract() == 0. => {
+                self.pitch_length = value as usize;
+                self.restart();
+            }
+            264 if (1.0..=8.0).contains(&value) && value.fract() == 0. => {
+                self.pitch_div = value as u8;
+                self.restart();
+            }
+            265 if (1.0..=8.0).contains(&value) && value.fract() == 0. => {
+                self.gate_div = value as u8;
+                self.restart();
+            }
             _ => return false,
         }
         true
     }
     fn restart(&mut self) {
         self.next = 0;
+        self.pitch_next = 0;
+        self.pitch_count = 0;
+        self.gate_count = 0;
         self.pitch = 0.;
         self.accent = 0.;
         self.remaining = 0;
@@ -115,54 +142,72 @@ impl PatternSequencer {
         self.cycle = 0;
         self.random = self.seed;
     }
+    fn trigger_pitch(&mut self, step: Step, rate: f64) {
+        self.pitch_target = step.pitch;
+        self.pitch_remaining = if self.pitched {
+            (step.glide * rate).round() as u32
+        } else {
+            0
+        };
+        if self.pitch_remaining == 0 {
+            self.pitch = step.pitch;
+        } else {
+            self.pitch_delta = (step.pitch - self.pitch) / f64::from(self.pitch_remaining);
+        }
+        self.pitched = true;
+    }
+    fn trigger_gate(&mut self, step: Step, rate: f64) {
+        let pass_condition = match step.condition {
+            0 => true,
+            1 => self.cycle.is_multiple_of(2),
+            2 => !self.cycle.is_multiple_of(2),
+            3 => self.cycle == 0,
+            4 => self.cycle.is_multiple_of(4),
+            _ => false,
+        };
+        let accepted = step.accent > 0.
+            && pass_condition
+            && (step.probability == 100
+                || (step.probability != 0
+                    && bounded(&mut self.random, 100) < usize::from(step.probability)));
+        self.next = (self.next + 1) % self.length;
+        if self.next == 0 {
+            self.cycle = self.cycle.wrapping_add(1);
+        }
+        self.accent = if accepted {
+            0.6 + 0.4 * step.accent
+        } else {
+            0.
+        };
+        self.remaining = if accepted {
+            (rate * step.duration).round().max(1.) as u32
+        } else {
+            0
+        };
+        self.total = self.remaining;
+        self.ratchets = step.ratchets.min((self.total / 2).max(1));
+    }
     pub(crate) fn sample(&mut self, clock: f64, reset: f64, rate: f64) -> [f64; 2] {
         if self.reset.update(reset) {
             self.restart();
         }
         if self.clock.update(clock) {
-            let step = self.steps[self.next];
-            let pass_condition = match step.condition {
-                0 => true,
-                1 => self.cycle.is_multiple_of(2),
-                2 => !self.cycle.is_multiple_of(2),
-                3 => self.cycle == 0,
-                4 => self.cycle.is_multiple_of(4),
-                _ => false,
-            };
-            let accepted = step.accent > 0.
-                && pass_condition
-                && (step.probability == 100
-                    || (step.probability != 0
-                        && bounded(&mut self.random, 100) < usize::from(step.probability)));
-            self.next = (self.next + 1) % self.length;
-            if self.next == 0 {
-                self.cycle = self.cycle.wrapping_add(1);
+            if self.pitch_count == 0 {
+                let length = if self.pitch_length == 0 {
+                    self.length
+                } else {
+                    self.pitch_length
+                };
+                let step = self.steps[self.pitch_next];
+                self.pitch_next = (self.pitch_next + 1) % length;
+                self.trigger_pitch(step, rate);
             }
-            self.pitch_target = step.pitch;
-            self.pitch_remaining = if self.pitched {
-                (step.glide * rate).round() as u32
-            } else {
-                0
-            };
-            if self.pitch_remaining == 0 {
-                self.pitch = step.pitch;
-            } else {
-                self.pitch_delta = (step.pitch - self.pitch) / f64::from(self.pitch_remaining);
+            if self.gate_count == 0 {
+                let step = self.steps[self.next];
+                self.trigger_gate(step, rate);
             }
-            self.pitched = true;
-            self.accent = if accepted {
-                0.6 + 0.4 * step.accent
-            } else {
-                0.
-            };
-            self.remaining = if accepted {
-                (rate * step.duration).round().max(1.) as u32
-            } else {
-                0
-            };
-            self.total = self.remaining;
-            // At least one high and one low frame per repeated pulse.
-            self.ratchets = step.ratchets.min((self.total / 2).max(1));
+            self.pitch_count = (self.pitch_count + 1) % self.pitch_div;
+            self.gate_count = (self.gate_count + 1) % self.gate_div;
         }
         if self.pitch_remaining > 0 {
             self.pitch_remaining -= 1;
@@ -196,6 +241,43 @@ impl PatternSequencer {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn polymetric_pitch_and_gate_lanes_have_independent_lengths_and_divisions() {
+        let mut p = PatternSequencer::default();
+        for (id, v) in [
+            (205, 3.),
+            (206, 0.),
+            (207, 1.),
+            (208, 2.),
+            (214, 1.),
+            (216, 0.5),
+            (222, 0.001),
+            (224, 0.001),
+            (263, 2.),
+            (264, 3.),
+            (265, 2.),
+        ] {
+            assert!(p.control(id, v));
+        }
+        for expected in [
+            [0., 1.],
+            [0., 0.],
+            [0., 0.],
+            [1., 0.],
+            [1., 0.8],
+            [1., 0.],
+            [0., 1.],
+        ] {
+            assert_eq!(p.sample(1., 0., 8000.), expected);
+            for _ in 0..8 {
+                p.sample(0., 0., 8000.);
+            }
+        }
+        assert_eq!(p.sample(1., 1., 8000.), [0., 1.]);
+        assert!(!p.control(263, 9.));
+        assert!(!p.control(264, 0.));
+        assert!(!p.control(265, 1.5));
+    }
     #[test]
     fn conditional_cycles_and_seeded_probability_replay() {
         let mut p = PatternSequencer::default();

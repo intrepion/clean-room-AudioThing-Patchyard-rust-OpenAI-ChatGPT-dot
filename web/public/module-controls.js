@@ -19,7 +19,7 @@ const patternSteps=()=>Array.from({length:8},(_,i)=>[
  {...slider(254+i,"Step "+(i+1)+" condition (0 always, 1 even, 2 odd, 3 first, 4 fourth)",0,4,1,0),integer:true},
 ]).flat().map(c=>({...c,restart:true}));
 const panels={
- "Accent pattern sequencer":[{...slider(205,"Pattern length",1,8,1,8),integer:true,restart:true},{...slider(262,"Probability seed",0,65535,1,0),integer:true,restart:true},...patternSteps()],
+ "Accent pattern sequencer":[{...slider(205,"Pattern length",1,8,1,8),integer:true,restart:true},{...slider(262,"Probability seed",0,65535,1,0),integer:true,restart:true},{...slider(263,"Pitch length (0 follows gate)",0,8,1,0),integer:true,restart:true},{...slider(264,"Pitch clock divisor",1,8,1,1),integer:true,restart:true},{...slider(265,"Gate clock divisor",1,8,1,1),integer:true,restart:true},...patternSteps()],
  "Polyphonic WAV sampler":[{...slider(200,"Voice limit",1,16,1,4),integer:true,restart:true},slider(201,"Level",0,1,.01,1),{...slider(202,"Equal slices",1,64,1,1),integer:true,restart:true},slider(203,"Pitch (+ input 2 octaves)",-24,24,.01,0," semitones"),slider(204,"Slice position (+ input 3 CV)",0,1,.001,0)],
  "WAV sample player":[{id:194,label:"Loop",value:0,toggle:true,restart:true},...[
  slider(195,"Loop point A",0,1,.001,0),slider(196,"Loop point B",0,1,.001,1),slider(197,"Loop overlap fraction",0,.25,.001,0)].map(c=>({...c,restart:true})),{id:198,label:"Reverse playback",value:0,toggle:true,restart:true},{...slider(199,"Retrigger (0 restart, 1 ignore active, 2 toggle)",0,2,1,0),integer:true,restart:true}],

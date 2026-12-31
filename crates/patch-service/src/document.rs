@@ -105,6 +105,8 @@ fn control(kind: ModuleKind, id: u32) -> Option<(f64, f64, bool)> {
         (PatternSequencer, 214..=221) => Some((0., 1., false)),
         (PatternSequencer, 246..=253) => Some((0., 100., false)),
         (PatternSequencer, 254..=261) => Some((0., 4., false)),
+        (PatternSequencer, 263) => Some((0., 8., false)),
+        (PatternSequencer, 264 | 265) => Some((1., 8., false)),
         (PatternSequencer, 262) => Some((0., 65535., false)),
         (PatternSequencer, 238..=245) => Some((1., 8., false)),
         (PatternSequencer, 230..=237) => Some((0., 2., false)),
@@ -324,7 +326,7 @@ pub fn validate(raw: &str) -> Result<Metadata, &'static str> {
                     && value != 1.0)
                 || (matches!(
                     id,
-                    29 | 32 | 42 | 64 | 69 | 80 | 98 | 130..=134 | 155 | 199 | 200 | 202 | 205 | 238..=262
+                    29 | 32 | 42 | 64 | 69 | 80 | 98 | 130..=134 | 155 | 199 | 200 | 202 | 205 | 238..=265
                 ) && value.fract() != 0.0)
             {
                 return Err("invalid control");
