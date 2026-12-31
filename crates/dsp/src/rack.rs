@@ -16,6 +16,7 @@ pub enum ModuleKind {
     Saw,
     Triangle,
     Pulse,
+    Noise,
     Through,
     Gain,
     UnitDelay,
@@ -49,6 +50,11 @@ impl ModuleKind {
             },
             Self::Pulse => Descriptor {
                 name: "Pulse oscillator",
+                inputs: 0,
+                outputs: 1,
+            },
+            Self::Noise => Descriptor {
+                name: "White noise",
                 inputs: 0,
                 outputs: 1,
             },

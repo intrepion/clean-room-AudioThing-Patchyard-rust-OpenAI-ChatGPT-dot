@@ -2,6 +2,7 @@
 #![forbid(unsafe_code)]
 
 use std::f64::consts::TAU;
+mod noise;
 mod oscillator;
 pub mod plan;
 pub mod rack;

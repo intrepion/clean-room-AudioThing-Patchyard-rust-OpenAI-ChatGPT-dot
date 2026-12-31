@@ -1,4 +1,5 @@
 //! Compile rack into an allocation-free, sample-clock execution plan.
+use crate::noise::Noise;
 use crate::oscillator::{Oscillator, Waveform};
 use crate::rack::{ModuleKind, NodeId, Rack, RackError};
 use std::collections::BTreeMap;
@@ -6,6 +7,7 @@ use std::collections::BTreeMap;
 #[derive(Debug, Clone)]
 enum State {
     Oscillator(Oscillator),
+    Noise(Noise),
     Through,
     Gain {
         current: f64,
@@ -50,6 +52,9 @@ impl RenderPlan {
                     ModuleKind::Saw => State::Oscillator(Oscillator::new(Waveform::Saw)),
                     ModuleKind::Triangle => State::Oscillator(Oscillator::new(Waveform::Triangle)),
                     ModuleKind::Pulse => State::Oscillator(Oscillator::new(Waveform::Pulse)),
+                    ModuleKind::Noise => State::Noise(Noise::new(
+                        u64::from(id.get()).wrapping_mul(0x9e3779b97f4a7c15),
+                    )),
                     ModuleKind::Through => State::Through,
                     ModuleKind::Gain => State::Gain {
                         current: 1.0,
@@ -101,6 +106,17 @@ impl RenderPlan {
         true
     }
 
+    pub fn set_noise_seed(&mut self, id: NodeId, seed: u64) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        let State::Noise(noise) = &mut self.steps[i].state else {
+            return false;
+        };
+        *noise = Noise::new(seed);
+        true
+    }
+
     pub fn set_pulse_width(&mut self, id: NodeId, width: f64) -> bool {
         let Some(&i) = self.index.get(&id) else {
             return false;
@@ -128,6 +144,7 @@ impl RenderPlan {
             let input = step.sources.iter().map(|&i| self.values[i]).sum::<f64>();
             self.values[index] = match &mut step.state {
                 State::Oscillator(osc) => osc.sample(self.rate),
+                State::Noise(noise) => noise.sample(),
                 State::Through => input,
                 State::Gain {
                     current,
@@ -295,6 +312,30 @@ mod tests {
         assert!(buf.iter().any(|v| *v > 0.15));
         assert!(buf.iter().any(|v| *v < -0.15));
         assert!(buf.iter().all(|v| v.is_finite() && v.abs() <= 0.2));
+    }
+
+    #[test]
+    fn noise_matches_after_same_seed_and_sample_partition() {
+        let mut rack = Rack::default();
+        let n = rack.add(ModuleKind::Noise).unwrap();
+        let out = rack.add(ModuleKind::Output).unwrap();
+        connect(&mut rack, n, out);
+        let mut a = RenderPlan::compile(&rack, 48000).unwrap();
+        let mut b = a.clone();
+        a.set_monitor(0.1);
+        b.set_monitor(0.1);
+        assert!(a.set_noise_seed(n, 42));
+        assert!(b.set_noise_seed(n, 42));
+        assert!(!a.set_noise_seed(out, 5));
+        let mut x = [0.0; 1024];
+        let mut y = [0.0; 1024];
+        a.render(&mut x);
+        for block in y.chunks_mut(91) {
+            b.render(block);
+        }
+        assert_eq!(x, y);
+        assert!(x.iter().any(|&v| v.abs() > 0.08));
+        assert!(x.iter().all(|&v| v.is_finite() && v.abs() <= 0.1));
     }
 
     #[test]
