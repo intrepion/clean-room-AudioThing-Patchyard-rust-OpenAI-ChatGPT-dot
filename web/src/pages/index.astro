@@ -1,55 +1,79 @@
 ---
-const base = import.meta.env.BASE_URL;
+const base=import.meta.env.BASE_URL;
 ---
 <!doctype html>
 <html lang="en">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Signalweft</title></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Signalweft · Modular rack</title><link rel="icon" href="data:,"></head>
 <body data-base={base}>
-<header><div class="brand">SIGNAL<span>WEFT</span></div><small>MODULAR AUDIO / 0.64.0</small></header>
+<header><div class="brand">SIGNAL<span>WEFT</span><small> / MODULAR AUDIO</small></div><small>MODULAR AUDIO / 0.65.0</small></header>
 <main>
-<h1>Signal bench</h1><p>Start with a single oscillator, then shape its output. Audio is off until you enable it.</p>
-<div class="rack">
-<section><div class="tag">01 · SOURCE</div><h2>Sine oscillator</h2><label for="pitch">Frequency <output id="hz">220 Hz</output></label><input id="pitch" type="range" min="40" max="2000" value="220"></section>
-<div class="patch" aria-label="Oscillator routed to output">● ━━━ ●</div>
-<section><div class="tag">02 · OUTPUT</div><h2>Monitor</h2><label for="level">Level <output id="percent">25%</output></label><input id="level" type="range" min="0" max="100" value="25"><button id="toggle">Enable audio</button><div id="status" role="status">Silent</div></section>
+<div class="top"><div><div class="eyebrow">01 / PATCH WORKSPACE</div><h1>Modular rack</h1><p>Patch independent modules into a signal chain. Audio starts only when enabled.</p></div><div class="monitor"><label for="level">Monitor <output id="percent">25%</output></label><input id="level" type="range" min="0" max="100" value="25"><button id="toggle" disabled>Enable audio</button><span id="status" role="status">Loading engine…</span></div></div>
+<div class="workspace">
+<aside><div class="aside-top"><h2>Module library</h2><span id="module-count"></span></div><label for="search" class="sr">Search modules</label><input id="search" type="search" placeholder="Search modules…"><ul id="library"></ul></aside>
+<section class="editor" aria-label="Rack workspace"><div class="editorbar"><strong>Untitled patch</strong><span id="summary"></span></div><div id="viewport"><div id="canvas" aria-label="Patch canvas"></div></div><div class="help" id="notice" role="status">Select a module from the library to add it to the rack.</div></section>
 </div>
-<p class="footnote">Independent implementation · Test tone only · Use a low monitoring volume.</p>
+<p class="footnote">Original implementation · Local signal processing · Keep monitoring volume low.</p>
 </main>
 <script>
-let context: AudioContext | undefined, node: AudioWorkletNode | undefined;
-const base = document.body.dataset.base!;
-const pitch = document.querySelector<HTMLInputElement>('#pitch')!;
-const level = document.querySelector<HTMLInputElement>('#level')!;
-const toggle = document.querySelector<HTMLButtonElement>('#toggle')!;
-const status = document.querySelector<HTMLElement>('#status')!;
-function update() {
-  document.querySelector('#hz')!.textContent = pitch.value + ' Hz';
-  document.querySelector('#percent')!.textContent = level.value + '%';
-  node?.port.postMessage({hz: Number(pitch.value), gain: Number(level.value) * 0.002});
+import {newRack,addModule,removeModule,searchModules} from '../lib/rack.mjs';
+const base=document.body.dataset.base!;
+const by=(id:string)=>document.getElementById(id)!;
+const search=by('search') as HTMLInputElement,level=by('level') as HTMLInputElement,toggle=by('toggle') as HTMLButtonElement;
+const library=by('library'),canvas=by('canvas'),status=by('status'),notice=by('notice');
+const {catalog,compilePatch}=await import(/* @vite-ignore */ base+'rack-bridge.js');
+let module:WebAssembly.Module, model:any, modules:any[],validator:any;
+let context:AudioContext|undefined,node:AudioWorkletNode|undefined;
+function el(tag:string,text?:string,className?:string){const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(className)e.className=className;return e;}
+function meta(code:number){return modules[code];}
+function refreshLibrary(){
+ const visible=searchModules(modules,search.value);
+ by('module-count').textContent=String(visible.length);
+ library.replaceChildren(...visible.map((m:any)=>{
+  const li=el('li'),button=el('button',m.name,'module-item');
+  button.setAttribute('aria-label','Add '+m.name);button.addEventListener('click',async()=>{await stop();if(addModule(model,m.code,modules)){render();notice.textContent=m.name+' added.';}});
+  li.append(button,el('small',m.inputs+' in / '+m.outputs+' out'));return li;
+ }));
 }
-pitch.addEventListener('input', update); level.addEventListener('input', update);
-toggle.addEventListener('click', async () => {
-  toggle.disabled = true;
-  try {
-    if (context) {
-      await context.close(); context = undefined; node = undefined;
-      toggle.textContent = 'Enable audio'; status.textContent = 'Silent';
-    } else {
-      context = new AudioContext();
-      await context.resume();
-      const module = await WebAssembly.compileStreaming(fetch(base + 'generated/dsp.wasm'));
-      await context.audioWorklet.addModule(base + 'worklet.js');
-      node = new AudioWorkletNode(context, 'signalweft-voice', {numberOfInputs: 0, outputChannelCount: [2], processorOptions: {module}});
-      node.connect(context.destination); update();
-      toggle.textContent = 'Stop audio'; status.textContent = 'Monitoring';
-    }
-  } catch {
-    if (context) await context.close().catch(() => {});
-    context = undefined; node = undefined; status.textContent = 'Audio unavailable';
-  } finally { toggle.disabled = false; }
-});
+function render(){
+ canvas.replaceChildren();
+ for(const n of model.nodes){
+  const m=meta(n.code),card=el('article',undefined,'module-card');card.dataset.id=String(n.id);
+  card.style.left=n.x+'px';card.style.top=n.y+'px';
+  const head=el('div',undefined,'card-head');head.append(el('small','#'+n.id+' / MODULE'),el('strong',m.name));
+  const remove=el('button','×','remove');remove.setAttribute('aria-label','Remove '+m.name+' '+n.id);
+  remove.addEventListener('click',async()=>{await stop();removeModule(model,n.id);render();notice.textContent=m.name+' removed.';});head.append(remove);card.append(head);
+  const body=el('div',undefined,'card-body');
+  if(/oscillator/i.test(m.name)){const lbl=el('label','Frequency ');const output=el('output',(n.hz??220)+' Hz');if(n.id===1)output.id='hz';lbl.append(output);const range=el('input') as HTMLInputElement;range.type='range';range.min='40';range.max='2000';range.value=String(n.hz??220);if(n.id===1)range.id='pitch';range.setAttribute('aria-label',m.name+' frequency');range.addEventListener('input',()=>{n.hz=Number(range.value);output.textContent=n.hz+' Hz';node?.port.postMessage({id:n.id,hz:n.hz});});body.append(lbl,range);}
+  else body.append(el('p',m.inputs+' inputs · '+m.outputs+' outputs'));
+  const ports=el('div',undefined,'ports');
+  for(let i=0;i<m.inputs;i++)ports.append(el('span','◉ In '+(i+1),'input-port'));
+  for(let i=0;i<m.outputs;i++)ports.append(el('span','Out '+(i+1)+' ◉','output-port'));
+  body.append(ports);card.append(body);canvas.append(card);
+ }
+ const w=Math.max(980,...model.nodes.map((n:any)=>n.x+235)),h=Math.max(580,...model.nodes.map((n:any)=>n.y+215));
+ canvas.style.width=w+'px';canvas.style.height=h+'px';
+ by('summary').textContent=model.nodes.length+' modules · '+model.cables.length+' cables';
+}
+async function stop(){if(context){const c=context;context=undefined;node=undefined;await c.close().catch(()=>{});}status.textContent='Silent';toggle.textContent='Enable audio';}
+async function start(){
+ compilePatch(validator,model,48000);
+ context=new AudioContext();await context.resume();
+ await context.audioWorklet.addModule(base+'worklet.js');
+ const gain=Number(level.value)*0.002;
+ node=new AudioWorkletNode(context,'signalweft-voice',{numberOfInputs:0,outputChannelCount:[2],processorOptions:{module,patch:model,gain}});
+ await new Promise<void>((resolve,reject)=>{const timer=setTimeout(()=>reject(Error('Audio engine did not respond')),3000);node!.port.onmessage=({data})=>{if(data.ready){clearTimeout(timer);resolve();}};node!.onprocessorerror=()=>{clearTimeout(timer);reject(Error('Audio engine failed'));};});
+ node.connect(context.destination);status.textContent='Monitoring';toggle.textContent='Stop audio';
+}
+try{
+ module=await WebAssembly.compileStreaming(fetch(base+'generated/dsp.wasm'));
+ validator=new WebAssembly.Instance(module).exports;modules=catalog(validator);model=newRack(modules);
+ refreshLibrary();render();status.textContent='Silent';toggle.disabled=false;
+}catch(e){status.textContent='Engine unavailable';notice.textContent=String(e);}
+search.addEventListener('input',refreshLibrary);
+level.addEventListener('input',()=>{by('percent').textContent=level.value+'%';node?.port.postMessage({gain:Number(level.value)*0.002});});
+toggle.addEventListener('click',async()=>{toggle.disabled=true;try{if(context)await stop();else await start();}catch(e){await stop();status.textContent='Audio unavailable';notice.textContent=String(e);}finally{toggle.disabled=false;}});
 </script>
-<style>
-:global(*){box-sizing:border-box} :global(body){margin:0;background:#111922;color:#ecf4f5;font:16px system-ui,sans-serif} header{padding:20px 5vw;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #344552;background:#18232f}.brand{font-weight:850;letter-spacing:.12em}.brand span{color:#69ead3} small,.tag,.footnote{color:#8db2ba;font:12px ui-monospace,monospace;letter-spacing:.08em}main{max-width:1000px;margin:0 auto;padding:48px 24px}h1{font-size:42px;margin:0}p{color:#aebfc8;line-height:1.55}.rack{display:flex;gap:12px;align-items:center;margin:40px 0}section{flex:1;min-width:0;background:#1d2b38;border:1px solid #425363;border-radius:14px;padding:24px;min-height:240px}.patch{color:#69ead3;white-space:nowrap}label{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}input{width:100%;accent-color:#69ead3;margin:20px 0}button{border:0;border-radius:8px;background:#69ead3;color:#14212a;font-weight:800;padding:12px 18px;cursor:pointer}button:disabled{opacity:.6}#status{margin-top:12px;color:#b5cdd1}@media(max-width:620px){.rack{flex-direction:column;align-items:stretch}.patch{text-align:center}header{gap:10px}h1{font-size:32px}}
+<style is:global>
+*{box-sizing:border-box}body{margin:0;background:#10171c;color:#edf3ef;font:15px system-ui,sans-serif}header{padding:16px 24px;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #324149;background:#182328}.brand{font-weight:850;letter-spacing:.12em}.brand span{color:#8ae7c3}small,.eyebrow,.footnote{color:#a7c5bf;font:11px ui-monospace,monospace;letter-spacing:.05em}main{max-width:1500px;margin:auto;padding:26px 24px}h1{font-size:34px;margin:4px 0}h2{font-size:16px;margin:0}p{color:#bdc9c6;line-height:1.5;margin:8px 0}.top{display:flex;justify-content:space-between;gap:20px;align-items:center;margin-bottom:23px}.monitor{display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:#1e2a30;padding:14px;border:1px solid #3e4b50;border-radius:10px}.monitor input{width:100px}label{font-size:12px;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}input{accent-color:#8ae7c3}button{border:1px solid #4f645e;border-radius:6px;background:#202f32;color:#f0f5f1;font-weight:700;padding:9px 12px;cursor:pointer}button:hover,button:focus-visible{outline:2px solid #8ae7c3;outline-offset:2px}#toggle{background:#8ae7c3;color:#12231b}button:disabled{opacity:.5}.workspace{display:grid;grid-template-columns:240px minmax(0,1fr);border:1px solid #37494c;border-radius:12px;background:#1a2529;overflow:hidden;min-height:620px}aside{padding:15px;border-right:1px solid #37494c;min-width:0}.aside-top{display:flex;align-items:center;justify-content:space-between;gap:4px;margin:0 0 12px}#module-count,#summary{font-size:12px;color:#a0b9b2}#search{width:100%;padding:10px;background:#101a1e;color:inherit;border:1px solid #52635f;border-radius:7px}#library{list-style:none;padding:0;margin:10px 0;max-height:555px;overflow:auto}#library li{padding:7px 0;border-bottom:1px solid #334046;display:grid;gap:5px}.module-item{text-align:left;width:100%;font-size:13px;padding:8px}.editor{min-width:0}.editorbar{height:45px;padding:12px;display:flex;justify-content:space-between;border-bottom:1px solid #37494c}#viewport{overflow:auto;height:560px;background:#111b20}#canvas{position:relative;transform-origin:0 0;background-image:radial-gradient(#34434a 1px,transparent 1px);background-size:20px 20px}.module-card{position:absolute;width:215px;min-height:168px;background:#243236;border:1px solid #52635e;border-radius:9px;box-shadow:0 8px 18px #0005;overflow:hidden}.card-head{position:relative;padding:12px;padding-right:35px;background:#2e3f40;border-bottom:1px solid #53645f;display:grid;gap:5px}.card-head strong{font-size:15px}.remove{position:absolute;right:6px;top:8px;padding:2px 8px;font-size:19px}.card-body{padding:13px}.card-body input{width:100%;margin:10px 0}.ports{display:flex;gap:6px;flex-wrap:wrap;margin-top:12px}.input-port,.output-port{padding:4px 6px;border:1px solid #5e6f6d;border-radius:4px;font:11px ui-monospace,monospace;color:#e7d9a2}.output-port{color:#8ae7c3}.help{padding:12px;background:#1e2a30;color:#b9ccc6;font-size:12px}.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}#status{font-size:12px;color:#bcd8ce}@media(max-width:700px){main{padding:15px}header{padding:12px;gap:10px}.brand small{display:none}.top{align-items:stretch;flex-direction:column}.workspace{grid-template-columns:1fr}aside{border-right:none;border-bottom:1px solid #37494c}#library{max-height:160px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}#viewport{height:430px}.monitor{width:100%}}
 </style>
 </body></html>

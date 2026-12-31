@@ -11,6 +11,6 @@ Development is on a single milestone branch through v0.1024. The initial public-
 - In `web/`, run `npm ci && npm run build && npm test`; serve with `npx astro preview --host 127.0.0.1`.
 - Run `npx playwright test` after installing the Playwright Chromium browser.
 
-The current prototype is a limited sine-oscillator signal bench; it is not yet a modular rack or DAW plugin. Audio starts only on explicit input.
+The browser now uses the shared Rust graph engine and searchable module library. The starter patch is a generic sine test signal; audio starts only on explicit input. Interactive cabling, richer parameter panels, native audio devices, and DAW integration are still under development.
 
 [Architecture](docs/architecture.md) · [1024-milestone roadmap](docs/roadmap.md)

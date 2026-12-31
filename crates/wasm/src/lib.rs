@@ -41,3 +41,167 @@ mod tests {
         assert_eq!(sample(), 0.0);
     }
 }
+
+// Stable numeric catalog IDs are positions in ModuleKind::ALL; append new types.
+use signalweft_dsp::{
+    plan::RenderPlan,
+    rack::{Cable, ModuleKind, NodeId, Port, Rack},
+};
+#[derive(Default)]
+struct Patch {
+    rack: Rack,
+    plan: Option<RenderPlan>,
+    rate: u32,
+    right: f32,
+}
+thread_local! {static PATCH:RefCell<Patch>=RefCell::new(Patch::default());}
+fn kind(code: u32) -> Option<ModuleKind> {
+    ModuleKind::ALL.get(code as usize).copied()
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn module_count() -> u32 {
+    ModuleKind::ALL.len() as u32
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn module_name_ptr(code: u32) -> usize {
+    kind(code).map_or(0, |k| k.descriptor().name.as_ptr() as usize)
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn module_name_len(code: u32) -> u32 {
+    kind(code).map_or(0, |k| k.descriptor().name.len() as u32)
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn module_inputs(code: u32) -> u32 {
+    kind(code).map_or(0, |k| u32::from(k.descriptor().inputs))
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn module_outputs(code: u32) -> u32 {
+    kind(code).map_or(0, |k| u32::from(k.descriptor().outputs))
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn patch_reset(rate: u32) -> u32 {
+    PATCH.with(|p| {
+        *p.borrow_mut() = Patch {
+            rate,
+            ..Patch::default()
+        }
+    });
+    u32::from((8000..=384000).contains(&rate))
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn patch_add(code: u32) -> u32 {
+    let Some(k) = kind(code) else {
+        return 0;
+    };
+    PATCH.with(|p| {
+        let mut p = p.borrow_mut();
+        p.plan = None;
+        p.rack.add(k).map_or(0, NodeId::get)
+    })
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn patch_connect(source: u32, source_port: u32, dest: u32, dest_port: u32) -> u32 {
+    let (Some(source), Some(dest), Ok(source_port), Ok(dest_port)) = (
+        NodeId::from_raw(source),
+        NodeId::from_raw(dest),
+        u8::try_from(source_port),
+        u8::try_from(dest_port),
+    ) else {
+        return 0;
+    };
+    PATCH.with(|p| {
+        let mut p = p.borrow_mut();
+        if p.rack
+            .connect(Cable {
+                source: Port {
+                    node: source,
+                    index: source_port,
+                },
+                destination: Port {
+                    node: dest,
+                    index: dest_port,
+                },
+            })
+            .is_ok()
+        {
+            p.plan = None;
+            1
+        } else {
+            0
+        }
+    })
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn patch_compile() -> u32 {
+    PATCH.with(|p| {
+        let mut p = p.borrow_mut();
+        p.plan = RenderPlan::compile(&p.rack, p.rate).ok();
+        u32::from(p.plan.is_some())
+    })
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn patch_frequency(id: u32, hz: f64) -> u32 {
+    let Some(id) = NodeId::from_raw(id) else {
+        return 0;
+    };
+    PATCH.with(|p| {
+        u32::from(
+            p.borrow_mut()
+                .plan
+                .as_mut()
+                .is_some_and(|v| v.set_frequency(id, hz)),
+        )
+    })
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn patch_level(gain: f64) -> u32 {
+    PATCH.with(|p| {
+        u32::from(
+            p.borrow_mut()
+                .plan
+                .as_mut()
+                .is_some_and(|v| v.set_monitor(gain)),
+        )
+    })
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn patch_left() -> f32 {
+    PATCH.with(|p| {
+        let mut p = p.borrow_mut();
+        let [l, r] = p.plan.as_mut().map_or([0.0; 2], RenderPlan::sample_stereo);
+        p.right = r;
+        l
+    })
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn patch_right() -> f32 {
+    PATCH.with(|p| p.borrow().right)
+}
+
+#[cfg(test)]
+mod patch_tests {
+    use super::*;
+    #[test]
+    fn real_rack_bridge_rejects_invalid_and_renders_stereo() {
+        assert!(module_count() > 40);
+        assert_eq!(patch_reset(48000), 1);
+        let code = |k| ModuleKind::ALL.iter().position(|&v| v == k).unwrap() as u32;
+        let sine = patch_add(code(ModuleKind::Sine));
+        let out = patch_add(code(ModuleKind::StereoOutput));
+        assert_eq!(patch_add(u32::MAX), 0);
+        assert_eq!(patch_connect(sine, 0, out, 9), 0);
+        assert_eq!(patch_connect(sine, 0, out, 0), 1);
+        assert_eq!(patch_connect(sine, 0, out, 1), 1);
+        assert_eq!(patch_compile(), 1);
+        assert_eq!(patch_frequency(sine, 440.0), 1);
+        assert_eq!(patch_left(), 0.0);
+        assert_eq!(patch_level(0.1), 1);
+        let mut peak = 0.0_f32;
+        for _ in 0..4096 {
+            let l = patch_left();
+            assert_eq!(l, patch_right());
+            peak = peak.max(l.abs());
+        }
+        assert!(peak > 0.08 && peak <= 0.1);
+    }
+}

@@ -15,3 +15,28 @@ test('exact built WASM is deterministic, silent by default and bounded', async (
   dsp.initialize(48000); dsp.sample(); dsp.frequency(440); dsp.level(.1);
   assert.deepEqual(Array.from({length:2048}, () => dsp.sample()), values);
 });
+
+import {catalog,compilePatch} from '../public/rack-bridge.js';
+import {newRack,addModule,removeModule,searchModules} from '../src/lib/rack.mjs';
+test('actual compiled rack WASM renders deterministic stereo at 44.1 and 48 kHz',async()=>{
+  const bytes=await readFile(new URL('../public/generated/dsp.wasm',import.meta.url));
+  const module=await WebAssembly.compile(bytes);
+  for(const rate of [44100,48000]){
+    const a=new WebAssembly.Instance(module).exports,b=new WebAssembly.Instance(module).exports;
+    const modules=catalog(a),model=newRack(modules);
+    assert.ok(modules.length>40);
+    assert.equal(searchModules(modules,'reverb').length,1);
+    compilePatch(a,model,rate);compilePatch(b,model,rate);
+    a.patch_level(.1);b.patch_level(.1);
+    let peak=0;
+    for(let i=0;i<4096;i++){
+      const l=a.patch_left(),r=a.patch_right(),other=b.patch_left();
+      assert.equal(l,r);assert.equal(l,other);assert.equal(r,b.patch_right());peak=Math.max(peak,Math.abs(l));
+    }
+    assert.ok(peak>.08&&peak<=.1);
+    const reverb=modules.find(m=>m.name==='Stereo network reverb');
+    assert.ok(addModule(model,reverb.code,modules));assert.ok(removeModule(model,3));
+    model.cables.push({from:1,out:0,to:2,in:9});
+    assert.throws(()=>compilePatch(a,model,rate),/Invalid connection/);
+  }
+});

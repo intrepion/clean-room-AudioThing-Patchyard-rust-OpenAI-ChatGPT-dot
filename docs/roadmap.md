@@ -66,7 +66,7 @@ One implementation branch, one PR only after v0.1024. Each numbered item is a te
 - [x] v0.62.0 — pitch bend
 - [x] v0.63.0 — MPE mapping
 - [x] v0.64.0 — Scala tuning import
-- [ ] v0.65.0 — rack canvas and module browser
+- [x] v0.65.0 — rack canvas and module browser
 - [ ] v0.66.0 — drag placement and selection
 - [ ] v0.67.0 — visual patch cable editor
 - [ ] v0.68.0 — multi-input cable controls

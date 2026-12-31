@@ -5,6 +5,9 @@ use std::collections::{BTreeMap, BTreeSet};
 pub struct NodeId(u32);
 
 impl NodeId {
+    pub const fn from_raw(value: u32) -> Option<Self> {
+        if value == 0 { None } else { Some(Self(value)) }
+    }
     pub const fn get(self) -> u32 {
         self.0
     }
@@ -74,6 +77,60 @@ pub struct Descriptor {
 }
 
 impl ModuleKind {
+    pub const ALL: &'static [Self] = &[
+        Self::Sine,
+        Self::Saw,
+        Self::Triangle,
+        Self::Pulse,
+        Self::Noise,
+        Self::Constant,
+        Self::Lfo,
+        Self::Adsr,
+        Self::Gate,
+        Self::Trigger,
+        Self::Follower,
+        Self::SampleHold,
+        Self::Slew,
+        Self::Attenuverter,
+        Self::Quantizer,
+        Self::Vca,
+        Self::LowPass,
+        Self::HighPass,
+        Self::BandPass,
+        Self::Through,
+        Self::Gain,
+        Self::UnitDelay,
+        Self::Output,
+        Self::StereoOutput,
+        Self::Mixer,
+        Self::MonoSplit,
+        Self::MonoMerge,
+        Self::MidSideEncode,
+        Self::MidSideDecode,
+        Self::Delay,
+        Self::StereoDelay,
+        Self::Chorus,
+        Self::Flanger,
+        Self::Phaser,
+        Self::Waveshape,
+        Self::Wavefold,
+        Self::Crusher,
+        Self::RingMod,
+        Self::DcBlock,
+        Self::Math,
+        Self::Compressor,
+        Self::Limiter,
+        Self::Equalizer,
+        Self::Reverb,
+        Self::Granular,
+        Self::Transport,
+        Self::ClockDivision,
+        Self::StepGate,
+        Self::PitchSequence,
+        Self::Arpeggiator,
+        Self::MidiMono,
+        Self::PolySynth,
+    ];
     pub const fn descriptor(self) -> Descriptor {
         match self {
             Self::Sine => Descriptor {
