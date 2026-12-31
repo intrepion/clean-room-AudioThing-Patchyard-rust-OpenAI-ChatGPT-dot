@@ -464,7 +464,7 @@ The first 128 milestones remain an internal checkpoint. Use documented capabilit
 
 - [x] v0.449.0 — Extract the already-tested strict Rust patch document validator into a small shared format crate with only DSP + existing serde/serde_json; retain patch-service re-export and byte/schema behavior. Verify lockfile and no server runtime dependency in native clients.
 - [x] v0.450.0 — Expose typed validated topology (stable authored node IDs, module codes, coordinates, signed cables and labels) and explicit unsupported feature inventory; never ignore an unsupported field.
-- [ ] v0.451.0 — Build an authored-ID to fresh native NodeId map and validate detached Rack conversion, cap and duplicate checks, including feedback, exact signed gain, and no file/asset loading.
+- [x] v0.451.0 — Build an authored-ID to fresh native NodeId map and validate detached Rack conversion, cap and duplicate checks, including feedback, exact signed gain, and no file/asset loading.
 - [ ] v0.452.0 — Export current native topology to the canonical v1 document, including portable stable IDs, metadata, and default empty macro/automation collections; independent web/Rust decode fixture, exact topology roundtrip.
 - [ ] v0.453.0 — Native stopped-only CLI --inspect-patch explicit local file path, bounded read, no audio/device/window startup; report unsupported features and graph budgets.
 - [ ] v0.454.0 — Native CLI --verify-patch explicit file and reference rate, compile detached validated graph and compare deterministic numerical output/resource receipt; reject unsupported state without silently dropping it.

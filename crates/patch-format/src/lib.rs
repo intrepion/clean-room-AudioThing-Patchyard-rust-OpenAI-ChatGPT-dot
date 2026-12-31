@@ -1,7 +1,7 @@
 //! Bounded version-one patch document checks; matches the web format.
 //! No rendering, audio device, or external file access occurs during validation.
 use serde::{Deserialize, Deserializer};
-use signalweft_dsp::rack::{Cable, ModuleKind, Port, Rack};
+use signalweft_dsp::rack::{Cable, ModuleKind, NodeId, Port, Rack};
 use std::collections::{BTreeMap, BTreeSet};
 
 pub const MAX_PATCH_BYTES: usize = 512 * 1024;
@@ -647,6 +647,18 @@ pub enum PatchFeature {
     Groups,
     CablePresentation,
 }
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum TopologyError {
+    Unsupported(Vec<PatchFeature>),
+    NodeLimit,
+    Invalid,
+}
+pub struct PreparedTopology {
+    pub rack: Rack,
+    pub ids: BTreeMap<u32, NodeId>,
+    pub positions: BTreeMap<NodeId, (u32, u32)>,
+}
 impl ValidatedPatch {
     pub fn metadata(&self) -> &Metadata {
         &self.metadata
@@ -674,6 +686,63 @@ impl ValidatedPatch {
     }
     pub fn groups(&self) -> Option<&[SubrackGroup]> {
         self.patch.groups.as_deref()
+    }
+
+    /// Build a detached topology only after the caller explicitly declares
+    /// which authored features it can preserve/prepare. A missing capability
+    /// never turns into a default setting or an accidental file load.
+    pub fn build_topology(
+        &self,
+        max_nodes: usize,
+        supported: &[PatchFeature],
+    ) -> Result<PreparedTopology, TopologyError> {
+        let missing = self
+            .features()
+            .into_iter()
+            .filter(|f| !supported.contains(f))
+            .collect::<Vec<_>>();
+        if !missing.is_empty() {
+            return Err(TopologyError::Unsupported(missing));
+        }
+        if self.nodes().len() > max_nodes || max_nodes > 256 {
+            return Err(TopologyError::NodeLimit);
+        }
+        let mut rack = Rack::default();
+        let mut ids = BTreeMap::new();
+        let mut positions = BTreeMap::new();
+        for n in self.nodes() {
+            let kind = *ModuleKind::ALL.get(n.code).ok_or(TopologyError::Invalid)?;
+            let id = rack.add(kind).map_err(|_| TopologyError::Invalid)?;
+            if ids.insert(n.id, id).is_some() {
+                return Err(TopologyError::Invalid);
+            }
+            positions.insert(id, (n.x, n.y));
+        }
+        let mut cables = Vec::with_capacity(self.cables().len());
+        for e in self.cables() {
+            let from = *ids.get(&e.from).ok_or(TopologyError::Invalid)?;
+            let to = *ids.get(&e.to).ok_or(TopologyError::Invalid)?;
+            cables.push((
+                Cable {
+                    source: Port {
+                        node: from,
+                        index: e.out,
+                    },
+                    destination: Port {
+                        node: to,
+                        index: e.input,
+                    },
+                },
+                e.gain.unwrap_or(1.),
+            ));
+        }
+        rack.connect_batch(&cables)
+            .map_err(|_| TopologyError::Invalid)?;
+        Ok(PreparedTopology {
+            rack,
+            ids,
+            positions,
+        })
     }
     /// Explicit authored feature inventory; no implication that a client supports it.
     pub fn features(&self) -> Vec<PatchFeature> {
@@ -1065,5 +1134,49 @@ mod typed_tests {
             ]
         );
         assert_eq!(d.midi().unwrap().len(), 0);
+    }
+}
+
+#[cfg(test)]
+mod topology_tests {
+    use super::*;
+    fn document() -> serde_json::Value {
+        let code = ModuleKind::ALL
+            .iter()
+            .position(|k| *k == ModuleKind::Sine)
+            .unwrap();
+        let sink = ModuleKind::ALL
+            .iter()
+            .position(|k| *k == ModuleKind::StereoOutput)
+            .unwrap();
+        serde_json::json!({"schema":"signalweft.patch","version":1,"metadata":{"name":"Numeric topology","tags":[]},"patch":{"next":99,"nodes":[{"id":14,"code":code,"x":12,"y":34},{"id":8,"code":sink,"x":48,"y":50}],"cables":[{"from":14,"out":0,"to":8,"in":0,"gain":-0.5}],"macros":[{"value":0,"mappings":[]},{"value":0,"mappings":[]},{"value":0,"mappings":[]},{"value":0,"mappings":[]}],"automation":[]}})
+    }
+    #[test]
+    fn detached_topology_keeps_original_ids_coordinates_and_signed_routes() {
+        let raw = document();
+        let doc = decode(&raw.to_string()).unwrap();
+        assert!(matches!(
+            doc.build_topology(1, &[]),
+            Err(TopologyError::NodeLimit)
+        ));
+        let t = doc.build_topology(16, &[]).unwrap();
+        let a = t.ids[&14];
+        let b = t.ids[&8];
+        assert_ne!(a, b);
+        assert_eq!(t.positions[&a], (12, 34));
+        assert_eq!(t.positions[&b], (48, 50));
+        let c = Cable {
+            source: Port { node: a, index: 0 },
+            destination: Port { node: b, index: 0 },
+        };
+        assert_eq!(t.rack.cable_gain(c), Some(-0.5));
+        let mut bad = raw;
+        bad["patch"]["nodes"][0]["hz"] = serde_json::json!(440.);
+        let doc = decode(&bad.to_string()).unwrap();
+        assert!(
+            matches!(doc.build_topology(16,&[]),Err(TopologyError::Unsupported(v)) if v==vec![PatchFeature::Frequency])
+        );
+        assert!(doc.build_topology(16, &[PatchFeature::Frequency]).is_ok());
+        assert_eq!(doc.nodes()[0].hz, Some(440.));
     }
 }
