@@ -20,3 +20,9 @@ One always-stereo f32 input and one stereo output, no note ports, no device I/O,
 ## Acceptance
 
 Unit tests exercise invalid lifecycle transitions, bounds, route isolation, sample partition equivalence, reset, nonfinite input, gain ceiling, and host transport. The optional adapter will be checked from an independent C host against the official tagged headers, with silent synthetic buffers, no DAW install, and no device activity. Platform builds and actual host interoperability remain separate.
+
+## Adapter verification
+
+Build the optional library with `cargo build --locked --release -p signalweft-plugin --features clap`. Default builds do not enable the CLAP exports. The [upstream spec](https://github.com/free-audio/clap/tree/1.2.11) checkout is required for `scripts/check-clap-abi.sh`; its commit and header integrity are checked. The independent C host loads only the exact self-built Linux library, then verifies entry, factory, independent instances, stereo ports, gain metadata, sample-timed gain, silence, reset, in-place processing, malformed blocks, and reactivation. This does not establish actual DAW compatibility.
+
+License notices for the optional bindings and CLAP spec are retained in `licenses/clap-sys/`.

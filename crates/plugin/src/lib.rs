@@ -258,3 +258,6 @@ mod tests {
         assert_eq!(core.transport_position().unwrap().rendered_frames, 0);
     }
 }
+
+#[cfg(feature = "clap")]
+mod clap;
