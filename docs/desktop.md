@@ -18,7 +18,7 @@ with the browser (for example, native patch file persistence is not implemented)
 - Brackets select a module in the catalog; A adds it. Click catalog rows to
   select them, click or Tab to select modules, drag or use arrows to move.
 - Click an output then an input, or use C between selected modules to connect
-  any ports: I cycles inputs, O cycles outputs, and X cancels the pending cable.
+  any ports: I cycles inputs, O cycles outputs, and X cancels the pending cable. L explicitly toggles matching stereo-pair connections for both pointer and keyboard (off by default). Matching pair links complete missing edges atomically; cross-channel links remain single cables. Focus loss cancels pointer and pending cable gestures.
   The highlighted socket and window title expose keyboard selection. Backspace disconnects one cable on the selected input;
   Delete removes the module. Structural edits stop audio.
 - Escape closes. The GPU meter depicts pre-monitor peak, RMS, and clipping.

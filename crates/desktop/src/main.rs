@@ -433,6 +433,8 @@ impl ApplicationHandler<UserEvent> for App {
                 g.window.request_redraw();
             }
             WindowEvent::Focused(false) => {
+                self.editor.cancel_pointer();
+                self.editor.cancel_pending();
                 self.audio_generation = self.audio_generation.wrapping_add(1);
                 self.audio = None;
                 self.midi = None;
@@ -517,7 +519,7 @@ impl ApplicationHandler<UserEvent> for App {
                         self.midi = None;
                     }
                 } else {
-                    self.editor.dragging = None;
+                    self.editor.cancel_pointer();
                 }
                 g.window.request_redraw();
             }
@@ -565,6 +567,12 @@ impl ApplicationHandler<UserEvent> for App {
                     }
                     Key::Character(ref key) if key.as_str().eq_ignore_ascii_case("o") => {
                         self.editor.cycle_socket(true);
+                        false
+                    }
+                    Key::Character(ref key) if key.as_str().eq_ignore_ascii_case("l") => {
+                        if !event.repeat {
+                            self.editor.toggle_stereo_link();
+                        }
                         false
                     }
                     Key::Character(ref key) if key.as_str().eq_ignore_ascii_case("x") => {

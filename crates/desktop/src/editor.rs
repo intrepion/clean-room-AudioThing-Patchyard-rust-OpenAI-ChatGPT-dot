@@ -28,6 +28,7 @@ pub struct Editor {
     pub catalog: usize,
     pub status: String,
     pub dragging: Option<(NodeId, Point)>,
+    pub link_stereo: bool,
 }
 impl Default for Editor {
     fn default() -> Self {
@@ -47,6 +48,7 @@ impl Default for Editor {
             catalog: 0,
             status: "READY - AUDIO OFF".into(),
             dragging: None,
+            link_stereo: false,
         }
     }
 }
@@ -68,7 +70,11 @@ impl Editor {
             self.status = "RESOURCE LIMIT".into();
             return false;
         }
-        self.rack = candidate;
+        let free = |p: &Point| {
+            self.positions
+                .values()
+                .all(|q| (q.x - p.x).abs() >= CW || (q.y - p.y).abs() >= CH)
+        };
         let point = (0..MAX_NATIVE_NODES)
             .map(|i| {
                 Point::new(
@@ -76,12 +82,22 @@ impl Editor {
                     115.0 + (i / 4) as f32 * 115.0,
                 )
             })
-            .find(|p| {
-                self.positions
-                    .values()
-                    .all(|q| (q.x - p.x).abs() >= CW || (q.y - p.y).abs() >= CH)
-            })
-            .unwrap_or(Point::new(242.0, 115.0));
+            .find(free)
+            .or_else(|| {
+                (100..=459)
+                    .step_by(8)
+                    .flat_map(|y| {
+                        (232..=822)
+                            .step_by(8)
+                            .map(move |x| Point::new(x as f32, y as f32))
+                    })
+                    .find(free)
+            });
+        let Some(point) = point else {
+            self.status = "NO FREE CARD SPACE - MOVE A MODULE FIRST".into();
+            return false;
+        };
+        self.rack = candidate;
         self.positions.insert(id, point);
         self.selected = Some(id);
         self.input_cursor = 0;
@@ -169,12 +185,45 @@ impl Editor {
             return false;
         };
         let mut candidate = self.rack.clone();
-        if candidate
-            .connect(Cable {
-                source,
-                destination: target,
-            })
-            .is_err()
+        let paired = self.link_stereo
+            && source.index == target.index
+            && source.index < 2
+            && candidate
+                .kind(source.node)
+                .is_some_and(ModuleKind::stereo_outputs)
+            && candidate
+                .kind(target.node)
+                .is_some_and(ModuleKind::stereo_inputs);
+        let edges = if paired {
+            (0..2)
+                .map(|i| {
+                    (
+                        Cable {
+                            source: Port {
+                                node: source.node,
+                                index: i,
+                            },
+                            destination: Port {
+                                node: target.node,
+                                index: i,
+                            },
+                        },
+                        1.,
+                    )
+                })
+                .filter(|(edge, _)| !candidate.cables().any(|existing| existing == *edge))
+                .collect::<Vec<_>>()
+        } else {
+            vec![(
+                Cable {
+                    source,
+                    destination: target,
+                },
+                1.,
+            )]
+        };
+        if edges.is_empty()
+            || candidate.connect_batch(&edges).is_err()
             || RenderPlan::compile(&candidate, 48000).is_err()
         {
             self.status = "CONNECTION REJECTED".into();
@@ -182,7 +231,12 @@ impl Editor {
         }
         self.rack = candidate;
         self.pending = None;
-        self.status = "CABLE CONNECTED".into();
+        self.status = if edges.len() == 2 {
+            "STEREO PAIR CONNECTED"
+        } else {
+            "CABLE CONNECTED"
+        }
+        .into();
         true
     }
     pub fn connect_key(&mut self) -> bool {
@@ -229,7 +283,23 @@ impl Editor {
         }
         false
     }
+    pub fn toggle_stereo_link(&mut self) {
+        self.link_stereo = !self.link_stereo;
+        self.status = if self.link_stereo {
+            "STEREO LINK ON"
+        } else {
+            "STEREO LINK OFF"
+        }
+        .into();
+    }
+    pub fn cancel_pointer(&mut self) {
+        self.dragging = None;
+    }
     pub fn press(&mut self, p: Point) -> bool {
+        self.cancel_pointer();
+        if !p.x.is_finite() || !p.y.is_finite() {
+            return false;
+        }
         if (23.0..=209.0).contains(&p.x) && (140.0..509.0).contains(&p.y) {
             let row = ((p.y - 140.0) / 41.0) as usize;
             let start = self
@@ -273,6 +343,10 @@ impl Editor {
         false
     }
     pub fn drag(&mut self, p: Point) -> bool {
+        if !p.x.is_finite() || !p.y.is_finite() {
+            self.cancel_pointer();
+            return false;
+        }
         let Some((id, offset)) = self.dragging else {
             return false;
         };
@@ -494,7 +568,11 @@ impl Mesh {
         self.text(
             15.,
             634.,
-            "BACKSPACE DISCONNECT SELECTED INPUT   SPACE AUDIO",
+            if editor.link_stereo {
+                "BACKSPACE DISCONNECT   L STEREO LINK ON"
+            } else {
+                "BACKSPACE DISCONNECT   L STEREO LINK OFF"
+            },
             1.4,
             TEXT,
         );
@@ -594,6 +672,56 @@ mod tests {
 #[cfg(test)]
 mod pointer_tests {
     use super::*;
+    #[test]
+    fn paired_stereo_connections_complete_missing_edge_and_reject_cycle_atomically() {
+        let mut e = Editor {
+            catalog: ModuleKind::ALL
+                .iter()
+                .position(|k| *k == ModuleKind::StereoWidth)
+                .unwrap(),
+            ..Editor::default()
+        };
+        assert!(e.add());
+        let a = e.selected.unwrap();
+        assert!(e.add());
+        let b = e.selected.unwrap();
+        e.press(e.port(a, 0, true).unwrap());
+        assert!(e.press(e.port(b, 0, false).unwrap()));
+        e.toggle_stereo_link();
+        e.press(e.port(a, 0, true).unwrap());
+        assert!(e.press(e.port(b, 0, false).unwrap()));
+        let before = e.rack.cables().collect::<Vec<_>>();
+        assert_eq!(before.len(), 4);
+        assert!(before.iter().any(|c| c.source.node == a
+            && c.source.index == 1
+            && c.destination.node == b
+            && c.destination.index == 1));
+        e.press(e.port(b, 1, true).unwrap());
+        assert!(!e.press(e.port(a, 1, false).unwrap()));
+        assert_eq!(e.rack.cables().collect::<Vec<_>>(), before);
+        e.cancel_pending();
+        e.press(e.port(a, 0, true).unwrap());
+        assert!(!e.press(e.port(b, 0, false).unwrap()));
+        assert_eq!(e.rack.cables().collect::<Vec<_>>(), before);
+    }
+    #[test]
+    fn drag_cancels_on_release_or_invalid_coordinate_and_preserves_graph() {
+        let mut e = Editor::default();
+        let id = e.rack.nodes().next().unwrap().0;
+        let p = e.positions[&id];
+        let before = e.rack.cables().collect::<Vec<_>>();
+        e.press(Point::new(p.x + 25., p.y + 12.));
+        assert!(e.drag(Point::new(-100., 2000.)));
+        assert_eq!(e.positions[&id], Point::new(232., 565. - CH));
+        e.cancel_pointer();
+        assert!(!e.drag(Point::new(500., 200.)));
+        let p = e.positions[&id];
+        e.press(Point::new(p.x + 25., p.y + 12.));
+        assert!(!e.drag(Point::new(f32::NAN, 0.)));
+        assert_eq!(e.positions[&id], p);
+        assert!(e.dragging.is_none());
+        assert_eq!(e.rack.cables().collect::<Vec<_>>(), before);
+    }
     #[test]
     fn pointer_ports_drag_and_catalog_target_actual_graph() {
         let mut e = Editor::default();
