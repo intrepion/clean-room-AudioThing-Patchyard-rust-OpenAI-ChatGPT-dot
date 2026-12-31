@@ -14,6 +14,7 @@ pub(crate) enum Waveform {
     PhaseModulation,
     Additive,
     Sub,
+    Unison,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -55,6 +56,58 @@ impl SyncState {
 }
 
 #[derive(Debug, Clone)]
+struct UnisonState {
+    phases: [f64; 6],
+    ratios: [f64; 6],
+    cached_cents: f64,
+    spread: Ramp,
+    voices: Ramp,
+}
+
+impl Default for UnisonState {
+    fn default() -> Self {
+        Self {
+            phases: [0.0; 6],
+            ratios: [1.0; 6],
+            cached_cents: -1.0,
+            spread: Ramp::new(12.0),
+            voices: Ramp::new(3.0),
+        }
+    }
+}
+
+impl UnisonState {
+    fn sample(&mut self, phase: f64, step: f64) -> f64 {
+        let cents = self.spread.tick();
+        if cents != self.cached_cents {
+            for pair in 0..3 {
+                let ratio = (cents * (pair + 1) as f64 / 3600.0).exp2();
+                self.ratios[pair * 2] = 1.0 / ratio;
+                self.ratios[pair * 2 + 1] = ratio;
+            }
+            self.cached_cents = cents;
+        }
+        let voices = self.voices.tick();
+        let mut value = (phase * TAU).sin();
+        let mut weight_sum = 1.0;
+        // Always advance dormant voices. A voice-count sweep can fade each
+        // symmetric pair in without resetting their phases or shifting pitch.
+        for pair in 0..3 {
+            let weight = ((voices - (pair * 2 + 1) as f64) * 0.5).clamp(0.0, 1.0);
+            let i = pair * 2;
+            if weight > 0.0 {
+                value += weight * ((self.phases[i] * TAU).sin() + (self.phases[i + 1] * TAU).sin());
+                weight_sum += 2.0 * weight;
+            }
+            for j in i..=i + 1 {
+                self.phases[j] = (self.phases[j] + (step * self.ratios[j]).min(0.45)).fract();
+            }
+        }
+        (value / weight_sum).clamp(-1.0, 1.0)
+    }
+}
+
+#[derive(Debug, Clone)]
 pub(crate) struct Oscillator {
     waveform: Waveform,
     phase: f64,
@@ -69,6 +122,7 @@ pub(crate) struct Oscillator {
     sub_octaves: Ramp,
     reset_phase: f64,
     reset_high: bool,
+    unison: Option<Box<UnisonState>>,
     aux: f64,
     tables: Option<&'static crate::wavetable::Bank>,
 }
@@ -89,6 +143,7 @@ impl Oscillator {
             sub_octaves: Ramp::new(1.0),
             reset_phase: 0.0,
             reset_high: false,
+            unison: (waveform == Waveform::Unison).then(|| Box::new(UnisonState::default())),
             aux: 0.0,
             tables: (waveform == Waveform::Wavetable).then(crate::wavetable::tables),
         }
@@ -196,6 +251,23 @@ impl Oscillator {
         true
     }
 
+    pub(crate) fn set_unison(&mut self, parameter: u32, value: f64, rate: Option<f64>) -> bool {
+        let Some(state) = &mut self.unison else {
+            return false;
+        };
+        let ramp = match parameter {
+            22 if (1.0..=7.0).contains(&value) => &mut state.voices,
+            23 if (0.0..=100.0).contains(&value) => &mut state.spread,
+            _ => return false,
+        };
+        if let Some(rate) = rate {
+            ramp.target(value, rate);
+        } else {
+            ramp.set_now(value);
+        }
+        true
+    }
+
     fn supports_reset(&self) -> bool {
         matches!(
             self.waveform,
@@ -266,6 +338,11 @@ impl Oscillator {
             }
             Waveform::Triangle => triangle(self.phase, step),
             Waveform::Additive => additive(self.phase, step, self.partials.tick()),
+            Waveform::Unison => self
+                .unison
+                .as_mut()
+                .expect("compiled voice bank")
+                .sample(self.phase, step),
             Waveform::Wavetable => crate::wavetable::morph(
                 self.tables.expect("compiled table"),
                 self.phase,
@@ -704,6 +781,71 @@ mod tests {
             }
         }
         assert!(!Oscillator::new(Waveform::HardSync).set_reset_phase(0.25));
+    }
+
+    #[test]
+    fn unison_matches_independent_symmetric_voice_bank_and_normalizes() {
+        let rate = 48000.0;
+        let step = 440.0 / rate;
+        for voices in [1.0, 2.0, 3.0, 5.5, 7.0] {
+            let mut osc = Oscillator::new(Waveform::Unison);
+            assert!(osc.set_frequency(440.0, rate));
+            assert!(osc.set_unison(22, voices, None));
+            assert!(osc.set_unison(23, 60.0, None));
+            let mut phases = [0.0_f64; 7];
+            for _ in 0..1024 {
+                let mut value = (phases[0] * TAU).sin();
+                let mut norm = 1.0;
+                for pair in 0..3 {
+                    let weight = ((voices - (pair * 2 + 1) as f64) / 2.0).clamp(0.0, 1.0);
+                    for side in 0..2 {
+                        let i = 1 + pair * 2 + side;
+                        let sign = if side == 0 { -1.0 } else { 1.0 };
+                        let ratio = (sign * 60.0 * (pair + 1) as f64 / 3600.0).exp2();
+                        value += weight * (phases[i] * TAU).sin();
+                        phases[i] = (phases[i] + step * ratio).fract();
+                        norm += weight;
+                    }
+                }
+                let actual = osc.sample(rate, 0.0);
+                assert!((actual - value / norm).abs() < 1e-10);
+                assert!(actual.abs() <= 1.0);
+                phases[0] = (phases[0] + step).fract();
+            }
+        }
+    }
+
+    #[test]
+    fn unison_ramps_controls_without_reinitializing_dormant_voices() {
+        let mut osc = Oscillator::new(Waveform::Unison);
+        for (id, bad) in [
+            (22, 0.0),
+            (22, 8.0),
+            (23, -1.0),
+            (23, 101.0),
+            (23, f64::NAN),
+            (24, 1.0),
+        ] {
+            assert!(!osc.set_unison(id, bad, None));
+        }
+        assert!(!Oscillator::new(Waveform::Sine).set_unison(22, 3.0, None));
+        assert!(osc.set_unison(22, 1.0, None));
+        assert!(osc.set_unison(23, 0.0, None));
+        for _ in 0..31 {
+            osc.sample(8000.0, 0.0);
+        }
+        assert_eq!(osc.unison.as_ref().unwrap().phases, [osc.phase; 6]);
+        let phases = osc.unison.as_ref().unwrap().phases;
+        assert!(osc.set_unison(22, 7.0, Some(8000.0)));
+        assert!(osc.set_unison(23, 100.0, Some(8000.0)));
+        assert_eq!(osc.unison.as_ref().unwrap().phases, phases);
+        for _ in 0..40 {
+            assert!(osc.sample(8000.0, 4.0).abs() <= 1.0);
+        }
+        let state = osc.unison.as_ref().unwrap();
+        assert_eq!(state.voices.current(), 7.0);
+        assert_eq!(state.spread.current(), 100.0);
+        assert!(state.phases.iter().all(|v| (0.0..1.0).contains(v)));
     }
 
     #[test]

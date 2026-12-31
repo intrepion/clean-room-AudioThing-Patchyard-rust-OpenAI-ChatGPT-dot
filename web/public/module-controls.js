@@ -9,6 +9,7 @@ const panels={
  "Soft waveshaper":shaper,
  "Wavefolder":shaper,
  'Sine oscillator':[frequency,resetPhase],
+ 'Unison oscillator':[frequency,slider(22,'Voices',1,7,.1,3),slider(23,'Detune',0,100,1,12,' cents')],
  'Sub oscillator':[frequency,slider(20,'Octaves down',1,3,.01,1),resetPhase],
  'Additive oscillator':[frequency,slider(16,'Partials',1,16,.1,8),resetPhase],
  'Hard sync oscillator':[frequency],

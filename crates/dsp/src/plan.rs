@@ -149,6 +149,7 @@ impl RenderPlan {
             .iter()
             .map(|&id| {
                 let state = match rack.kind(id).ok_or(RackError::UnknownNode)? {
+                    ModuleKind::Unison => State::Oscillator(Oscillator::new(Waveform::Unison)),
                     ModuleKind::Sub => State::Oscillator(Oscillator::new(Waveform::Sub)),
                     ModuleKind::Additive => State::Oscillator(Oscillator::new(Waveform::Additive)),
                     ModuleKind::PhaseModulation => {
@@ -436,6 +437,16 @@ impl RenderPlan {
         osc.set_reset_phase(value)
     }
 
+    pub fn set_unison_control(&mut self, id: NodeId, parameter: u32, value: f64) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        let State::Oscillator(osc) = &mut self.steps[i].state else {
+            return false;
+        };
+        osc.set_unison(parameter, value, None)
+    }
+
     /// Live automation ramps continuous controls for 5 ms. Initial patch setup can
     /// still use the immediate setters. Gain and mute already smooth the output.
     pub fn smooth_control(&mut self, id: NodeId, parameter: u32, value: f64) -> bool {
@@ -459,6 +470,7 @@ impl RenderPlan {
             (State::Oscillator(o), 16) => o.set_partials(value, Some(self.rate)),
             (State::Oscillator(o), 20) => o.set_sub_octaves(value, Some(self.rate)),
             (State::Oscillator(o), 21) => o.set_reset_phase(value),
+            (State::Oscillator(o), 22..=23) => o.set_unison(parameter, value, Some(self.rate)),
             (State::Constant(r), 4) if (-10.0..=10.0).contains(&value) => {
                 r.target(value, self.rate);
                 true

@@ -271,6 +271,7 @@ pub extern "C" fn patch_control(id: u32, parameter: u32, value: f64) -> u32 {
             17..=19 => plan.set_shaper_control(id, parameter, value),
             20 => plan.set_sub_octaves(id, value),
             21 => plan.set_reset_phase(id, value),
+            22..=23 => plan.set_unison_control(id, parameter, value),
             _ => false,
         })
     })

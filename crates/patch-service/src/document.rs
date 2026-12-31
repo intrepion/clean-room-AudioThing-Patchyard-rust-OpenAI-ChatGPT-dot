@@ -87,12 +87,14 @@ fn control(kind: ModuleKind, id: u32) -> Option<(f64, f64, bool)> {
     match (kind, id) {
         (
             Sine | Saw | Triangle | Pulse | Wavetable | HardSync | FrequencyModulation
-            | PhaseModulation | Additive | Sub,
+            | PhaseModulation | Additive | Sub | Unison,
             0,
         ) => Some((40.0, 2000.0, true)),
         (Waveshape | Wavefold, 17) => Some((0.0, 1.0, false)),
         (Waveshape | Wavefold, 18) => Some((0.1, 20.0, false)),
         (Waveshape | Wavefold, 19) => Some((0.0, 1.0, false)),
+        (Unison, 22) => Some((1.0, 7.0, true)),
+        (Unison, 23) => Some((0.0, 100.0, true)),
         (Sine | Additive | Sub, 21) => Some((0.0, 1.0, true)),
         (Sub, 20) => Some((1.0, 3.0, true)),
         (Additive, 16) => Some((1.0, 16.0, true)),

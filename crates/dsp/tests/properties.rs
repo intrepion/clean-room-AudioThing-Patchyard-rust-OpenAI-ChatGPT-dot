@@ -141,6 +141,8 @@ fn wrong_kind_and_unknown_node_controls_leave_the_plan_unchanged() {
         assert!(!plan.set_partials(id, 8.0));
         assert!(!plan.set_sub_octaves(id, 2.0));
         assert!(!plan.set_reset_phase(id, 0.25));
+        assert!(!plan.set_unison_control(id, 22, 3.0));
+        assert!(!plan.smooth_control(id, 22, 3.0));
         assert!(!plan.smooth_control(id, 21, 0.25));
         assert!(!plan.smooth_control(id, 20, 2.0));
         assert!(!plan.smooth_control(id, 16, 8.0));

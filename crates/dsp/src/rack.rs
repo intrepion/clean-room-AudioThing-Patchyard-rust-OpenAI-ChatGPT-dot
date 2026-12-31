@@ -78,6 +78,7 @@ pub enum ModuleKind {
     PhaseModulation,
     Additive,
     Sub,
+    Unison,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -152,6 +153,7 @@ impl ModuleKind {
         Self::PhaseModulation,
         Self::Additive,
         Self::Sub,
+        Self::Unison,
     ];
     /// Only true left/right audio pairs qualify; pitch/gate and M/S sockets do not.
     pub const fn stereo_inputs(self) -> bool {
@@ -181,6 +183,11 @@ impl ModuleKind {
     }
     pub const fn descriptor(self) -> Descriptor {
         match self {
+            Self::Unison => Descriptor {
+                name: "Unison oscillator",
+                inputs: 2,
+                outputs: 1,
+            },
             Self::Sub => Descriptor {
                 name: "Sub oscillator",
                 inputs: 3,

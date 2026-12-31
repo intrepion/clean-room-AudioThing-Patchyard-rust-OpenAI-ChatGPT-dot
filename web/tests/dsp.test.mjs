@@ -627,3 +627,23 @@ test('phase-aligned reset port is stable and a held gate cannot repeatedly reset
  assert.equal(dsp.patch_control(ids.get(2),4,1),1);
  assert.ok(dsp.patch_left()<-.099);
 });
+
+test('unison normalized voice bank matches sine when detune is zero and spreads smoothly',async()=>{
+ const module=await WebAssembly.compile(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url)));
+ const a=new WebAssembly.Instance(module).exports,b=new WebAssembly.Instance(module).exports;
+ const modules=catalog(a),code=name=>modules.find(m=>m.name===name).code;
+ assert.equal(code('Unison oscillator'),63);
+ const model={nodes:[{id:1,code:63,controls:{0:440,22:7,23:0}},{id:2,code:code('Stereo monitor')}],cables:[{from:1,out:0,to:2,in:0}]};
+ const ids=compilePatch(a,model,48000);
+ model.nodes[0]={id:1,code:code('Sine oscillator'),controls:{0:440}};
+ compilePatch(b,model,48000);a.patch_level(.1);b.patch_level(.1);
+ for(let i=0;i<1024;i++)assert.ok(Math.abs(a.patch_left()-b.patch_left())<1e-7);
+ assert.equal(a.patch_control(ids.get(1),22,8),0);
+ assert.equal(a.patch_control_live(ids.get(1),23,60),1);
+ let differs=false;
+ for(let i=0;i<1024;i++){const x=a.patch_left();assert.ok(Math.abs(x)<=.1);if(Math.abs(x-b.patch_left())>.001)differs=true;}
+ assert.ok(differs);
+ assert.equal(a.patch_control_live(ids.get(1),22,1),1);
+ for(let i=0;i<240;i++){a.patch_left();b.patch_left();}
+ for(let i=0;i<512;i++)assert.ok(Math.abs(a.patch_left()-b.patch_left())<1e-7);
+});
