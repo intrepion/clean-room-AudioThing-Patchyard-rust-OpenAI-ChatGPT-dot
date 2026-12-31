@@ -183,12 +183,12 @@ impl ModuleKind {
         match self {
             Self::Sub => Descriptor {
                 name: "Sub oscillator",
-                inputs: 2,
+                inputs: 3,
                 outputs: 1,
             },
             Self::Additive => Descriptor {
                 name: "Additive oscillator",
-                inputs: 2,
+                inputs: 3,
                 outputs: 1,
             },
             Self::PhaseModulation => Descriptor {
@@ -213,7 +213,7 @@ impl ModuleKind {
             },
             Self::Sine => Descriptor {
                 name: "Sine oscillator",
-                inputs: 2,
+                inputs: 3,
                 outputs: 1,
             },
             Self::Saw => Descriptor {

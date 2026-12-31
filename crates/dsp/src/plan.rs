@@ -426,6 +426,16 @@ impl RenderPlan {
         osc.set_sub_octaves(value, None)
     }
 
+    pub fn set_reset_phase(&mut self, id: NodeId, value: f64) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        let State::Oscillator(osc) = &mut self.steps[i].state else {
+            return false;
+        };
+        osc.set_reset_phase(value)
+    }
+
     /// Live automation ramps continuous controls for 5 ms. Initial patch setup can
     /// still use the immediate setters. Gain and mute already smooth the output.
     pub fn smooth_control(&mut self, id: NodeId, parameter: u32, value: f64) -> bool {
@@ -448,6 +458,7 @@ impl RenderPlan {
             }
             (State::Oscillator(o), 16) => o.set_partials(value, Some(self.rate)),
             (State::Oscillator(o), 20) => o.set_sub_octaves(value, Some(self.rate)),
+            (State::Oscillator(o), 21) => o.set_reset_phase(value),
             (State::Constant(r), 4) if (-10.0..=10.0).contains(&value) => {
                 r.target(value, self.rate);
                 true

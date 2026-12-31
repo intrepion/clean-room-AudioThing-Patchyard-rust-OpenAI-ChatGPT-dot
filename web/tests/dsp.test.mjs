@@ -131,11 +131,13 @@ test('static modulation probe distinguishes constants, polarity, summed sources,
  const bytes=await readFile(new URL('../public/generated/dsp.wasm',import.meta.url));const {instance}=await WebAssembly.instantiate(bytes);
  const modules=catalog(instance.exports),code=name=>modules.find(m=>m.name===name).code;
  const model=newRack(modules);
- assert.deepEqual(previews(model,modules,1).map(r=>[r.low,r.high]),[[220,220],[1,1]]);
+ assert.deepEqual(previews(model,modules,1).map(r=>[r.low,r.high]),[[220,220],[1,1],[0,0]]);
  model.nodes.push({id:3,code:code('Constant control'),controls:{4:2}},{id:4,code:code('Sine LFO')});
  model.cables.push({from:3,out:0,to:1,in:0,gain:-.5},{from:4,out:0,to:1,in:0,gain:.5},{from:4,out:0,to:1,in:1,gain:-.5});
  assert.deepEqual(inputRange(model,modules,1,0),{min:-1.5,max:-.5,count:2});
- const [p,a]=previews(model,modules,1);
+ model.cables.push({from:3,out:0,to:1,in:2,gain:.5});
+ const [p,a,reset]=previews(model,modules,1);
+ assert.deepEqual([reset.low,reset.high],[1,1]);
  assert.ok(Math.abs(p.low-220*2**-1.5)<1e-10);assert.ok(Math.abs(p.high-220*2**-.5)<1e-10);
  assert.deepEqual([a.low,a.high],[0,.5]);
  model.nodes.push({id:5,code:code('Low-pass filter'),controls:{6:3500}});
@@ -562,7 +564,7 @@ test('additive partial count is bounded, deterministic, and ramps to the fundame
  const a=new WebAssembly.Instance(module).exports,b=new WebAssembly.Instance(module).exports;
  const modules=catalog(a),code=name=>modules.find(m=>m.name===name).code;
  assert.equal(code('Additive oscillator'),61);
- assert.deepEqual(controlsFor('Additive oscillator').map(c=>c.id),[0,16]);
+ assert.deepEqual(controlsFor('Additive oscillator').map(c=>c.id),[0,16,21]);
  const model={nodes:[{id:1,code:61,controls:{0:240,16:16}},{id:2,code:code('Stereo monitor')}],cables:[{from:1,out:0,to:2,in:0}]};
  const ids=compilePatch(a,model,48000);
  model.nodes[0]={id:1,code:code('Sine oscillator'),controls:{0:240}};
@@ -607,4 +609,21 @@ test('sub oscillator produces exact octave division in the compiled rack',async(
   for(let i=0;i<1024;i++)assert.equal(a.patch_left(),b.patch_left());
   assert.equal(a.patch_control(ids.get(1),20,4),0);
  }
+});
+
+test('phase-aligned reset port is stable and a held gate cannot repeatedly reset',async()=>{
+ const {instance}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url)));
+ const dsp=instance.exports,modules=catalog(dsp),code=name=>modules.find(m=>m.name===name).code;
+ for(const name of ['Sine oscillator','Sub oscillator','Additive oscillator'])assert.equal(modules[code(name)].inputs,3);
+ const model={nodes:[{id:1,code:code('Sine oscillator'),controls:{0:480,21:.25}},{id:2,code:code('Constant control'),controls:{4:0}},{id:3,code:code('Stereo monitor')}],cables:[{from:2,out:0,to:1,in:2},{from:1,out:0,to:3,in:0}]};
+ const ids=compilePatch(dsp,model,48000);dsp.patch_level(.1);
+ for(let i=0;i<8192;i++)dsp.patch_left();
+ assert.equal(dsp.patch_control(ids.get(2),4,1),1);
+ const peak=dsp.patch_left();assert.ok(peak>.099);
+ const next=dsp.patch_left();assert.ok(next<peak);
+ assert.equal(dsp.patch_control_live(ids.get(1),21,.75),1);
+ assert.ok(dsp.patch_left()>0);
+ assert.equal(dsp.patch_control(ids.get(2),4,0),1);dsp.patch_left();
+ assert.equal(dsp.patch_control(ids.get(2),4,1),1);
+ assert.ok(dsp.patch_left()<-.099);
 });

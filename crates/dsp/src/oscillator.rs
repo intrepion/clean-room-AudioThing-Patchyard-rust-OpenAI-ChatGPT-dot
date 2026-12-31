@@ -67,6 +67,8 @@ pub(crate) struct Oscillator {
     phase_offset: Ramp,
     partials: Ramp,
     sub_octaves: Ramp,
+    reset_phase: f64,
+    reset_high: bool,
     aux: f64,
     tables: Option<&'static crate::wavetable::Bank>,
 }
@@ -85,6 +87,8 @@ impl Oscillator {
             phase_offset: Ramp::new(0.0),
             partials: Ramp::new(8.0),
             sub_octaves: Ramp::new(1.0),
+            reset_phase: 0.0,
+            reset_high: false,
             aux: 0.0,
             tables: (waveform == Waveform::Wavetable).then(crate::wavetable::tables),
         }
@@ -192,8 +196,31 @@ impl Oscillator {
         true
     }
 
+    fn supports_reset(&self) -> bool {
+        matches!(
+            self.waveform,
+            Waveform::Sine | Waveform::Additive | Waveform::Sub
+        )
+    }
+
+    /// The target phase is sampled on the next rising edge, not while held.
+    pub(crate) fn set_reset_phase(&mut self, value: f64) -> bool {
+        if !self.supports_reset() || !(0.0..=1.0).contains(&value) {
+            return false;
+        }
+        self.reset_phase = value.fract();
+        true
+    }
+
     pub(crate) fn set_aux(&mut self, signal: f64) {
         self.aux = if signal.is_finite() { signal } else { 0.0 };
+        if self.supports_reset() {
+            let high = self.aux >= 0.5;
+            if high && !self.reset_high {
+                self.phase = self.reset_phase;
+            }
+            self.reset_high = high;
+        }
         if let Some(state) = &mut self.sync {
             state.gate(self.aux);
             if state.reset {
@@ -478,11 +505,11 @@ mod tests {
             osc.set_aux(1.0);
             assert_eq!(osc.sample(rate, 0.0), previous);
         }
-        let mut sine = Oscillator::new(Waveform::Sine);
-        sine.sample(48000.0, 0.0);
-        let phase = sine.phase;
-        sine.set_aux(1.0);
-        assert_eq!(sine.phase, phase);
+        let mut wave = Oscillator::new(Waveform::Wavetable);
+        wave.sample(48000.0, 0.0);
+        let phase = wave.phase;
+        wave.set_aux(1.0);
+        assert_eq!(wave.phase, phase);
     }
 
     #[test]
@@ -642,6 +669,41 @@ mod tests {
             assert!(!sub.set_sub_octaves(bad, None));
         }
         assert!(!Oscillator::new(Waveform::Sine).set_sub_octaves(1.0, None));
+    }
+
+    #[test]
+    fn phase_aligned_reset_is_rising_edge_only_and_wrapped() {
+        for kind in [Waveform::Sine, Waveform::Additive, Waveform::Sub] {
+            for rate in [8000.0, 48000.0, 384000.0] {
+                let mut osc = Oscillator::new(kind);
+                assert!(osc.set_frequency(100.0, rate));
+                for bad in [-0.1, 1.1, f64::NAN] {
+                    assert!(!osc.set_reset_phase(bad));
+                }
+                osc.sample(rate, 0.0);
+                let before = osc.phase;
+                assert!(osc.set_reset_phase(0.25));
+                assert_eq!(osc.phase, before);
+                osc.set_aux(0.49);
+                assert_eq!(osc.phase, before);
+                osc.set_aux(0.5);
+                assert_eq!(osc.phase, 0.25);
+                let mut reference = osc.clone();
+                assert_eq!(osc.sample(rate, 0.0), reference.sample(rate, 0.0));
+                let before = osc.phase;
+                assert!(osc.set_reset_phase(0.75));
+                osc.set_aux(1.0);
+                assert_eq!(osc.phase, before);
+                osc.set_aux(f64::NAN);
+                osc.set_aux(1.0);
+                assert_eq!(osc.phase, 0.75);
+                osc.set_aux(0.0);
+                assert!(osc.set_reset_phase(1.0));
+                osc.set_aux(1.0);
+                assert_eq!(osc.phase, 0.0);
+            }
+        }
+        assert!(!Oscillator::new(Waveform::HardSync).set_reset_phase(0.25));
     }
 
     #[test]

@@ -4,12 +4,13 @@ const frequency=slider(0,'Frequency',40,2000,1,220,' Hz');
 const cutoff=slider(6,'Cutoff',5,3500,1,1000,' Hz');
 const resonance=slider(7,'Resonance',.5,12,.01,Math.SQRT1_2);
 const shaper=[{id:17,label:"Oversample (auto)",value:0,toggle:true,restart:true},{...slider(18,"Drive",.1,20,.1,1,"×"),restart:true},{...slider(19,"Mix",0,1,.01,1),restart:true}];
+const resetPhase=slider(21,"Reset phase",0,1,.01,0," cycles");
 const panels={
  "Soft waveshaper":shaper,
  "Wavefolder":shaper,
- 'Sine oscillator':[frequency],
- 'Sub oscillator':[frequency,slider(20,'Octaves down',1,3,.01,1)],
- 'Additive oscillator':[frequency,slider(16,'Partials',1,16,.1,8)],
+ 'Sine oscillator':[frequency,resetPhase],
+ 'Sub oscillator':[frequency,slider(20,'Octaves down',1,3,.01,1),resetPhase],
+ 'Additive oscillator':[frequency,slider(16,'Partials',1,16,.1,8),resetPhase],
  'Hard sync oscillator':[frequency],
  'Frequency modulation oscillator':[frequency,slider(13,'FM depth',0,2000,1,100,' Hz')],
  'Phase modulation oscillator':[frequency,slider(14,'Phase offset',-1,1,.01,0,' cycles'),slider(15,'PM depth',0,4,.01,.25,' cycles')],

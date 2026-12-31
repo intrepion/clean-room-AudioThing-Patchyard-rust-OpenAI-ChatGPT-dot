@@ -144,7 +144,7 @@ The first 128 milestones remain an internal checkpoint. Use documented capabilit
 - [x] v0.135.0 — additive partial oscillator with bounded partial count
 - [x] v0.136.0 — sample-rate-aware oversampling quality mode
 - [x] v0.137.0 — sub oscillator and octave control
-- [ ] v0.138.0 — phase-aligned oscillator reset
+- [x] v0.138.0 — phase-aligned oscillator reset
 - [ ] v0.139.0 — multi-voice unison detune and gain normalization
 - [ ] v0.140.0 — stereo width and mid/side matrix
 - [ ] v0.141.0 — pink noise and spectrum validation

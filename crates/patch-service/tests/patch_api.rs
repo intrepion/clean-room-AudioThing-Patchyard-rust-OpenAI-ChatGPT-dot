@@ -381,3 +381,16 @@ fn oversampling_quality_is_boolean_and_restart_only() {
         assert!(validate(&p.to_string()).is_err());
     }
 }
+
+#[test]
+fn phase_reset_control_is_optional_and_limited_to_resettable_oscillators() {
+    let mut p = patch("Reset");
+    p["patch"]["nodes"][0]["controls"] = json!({"21":0.75});
+    p["patch"]["macros"][0]["mappings"] = json!([{"id":1,"parameter":21,"from":0,"to":1}]);
+    for kind in [ModuleKind::Sine, ModuleKind::Sub, ModuleKind::Additive] {
+        p["patch"]["nodes"][0]["code"] = json!(code(kind));
+        assert!(validate(&p.to_string()).is_ok());
+    }
+    p["patch"]["nodes"][0]["code"] = json!(code(ModuleKind::HardSync));
+    assert!(validate(&p.to_string()).is_err());
+}

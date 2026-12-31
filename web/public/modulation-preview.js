@@ -28,6 +28,7 @@ export function previews(model,modules,id,rate=48000){
   row(0,'Pitch','Hz',v=>clamp(control(0)*2**(clamp(v,-10,10)-(meta.name==='Sub oscillator'?control(20):0)),0,.45*rate));
   row(1,'Amplitude','×',(v,count)=>count?clamp(v,0,1):1);
   if(meta.name==='Hard sync oscillator')row(2,'Sync threshold','',v=>v>=.5?1:0);
+  if(['Sine oscillator','Additive oscillator','Sub oscillator'].includes(meta.name))row(2,'Reset threshold','',v=>v>=.5?1:0);
   if(meta.name==='Frequency modulation oscillator')row(2,'Frequency deviation','Hz',v=>clamp(v,-1,1)*control(13));
   if(meta.name==='Phase modulation oscillator')row(2,'Phase offset','cycles',v=>control(14)+clamp(v,-1,1)*control(15));
  }else if(meta.name.endsWith('pass filter')){
