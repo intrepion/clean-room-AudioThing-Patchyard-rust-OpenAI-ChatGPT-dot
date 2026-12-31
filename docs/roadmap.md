@@ -183,7 +183,7 @@ The first 128 milestones remain an internal checkpoint. Use documented capabilit
 - [x] v0.174.0 — stereo pitch shifter
 - [x] v0.175.0 — single-sideband frequency shifter
 - [x] v0.176.0 — granular pitch and density control
-- [ ] v0.177.0 — algorithmic room coloration and early reflections
+- [x] v0.177.0 — algorithmic room coloration and early reflections
 - [ ] v0.178.0 — long modulated reverb and diffusion
 - [ ] v0.179.0 — spring-inspired dispersive all-pass network
 - [ ] v0.180.0 — reverb freeze stability with bounded output

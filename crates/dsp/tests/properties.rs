@@ -337,6 +337,19 @@ fn recent_module_control_dispatch_validates_native_plan_targets_and_live_policy(
             &[(147, 7.0, true), (148, 45.0, false), (149, 0.6, true)],
         ),
         (
+            Reverb,
+            RenderPlan::set_reverb_control,
+            &[
+                (157, 0.8, false),
+                (158, 0.7, true),
+                (159, 0.3, true),
+                (160, 2., false),
+                (161, 0.5, false),
+                (162, 0.8, true),
+                (163, 0.7, false),
+            ],
+        ),
+        (
             Granular,
             RenderPlan::set_granular_control,
             &[
