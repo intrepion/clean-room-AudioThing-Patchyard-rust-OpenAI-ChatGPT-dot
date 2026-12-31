@@ -930,3 +930,28 @@ test('processor bypass is reversible and remove-and-reconnect restores the dry t
  await expect(page.locator('.wires path[data-cable="1-0-2-0"]')).toHaveCount(1);
  await page.getByRole('button',{name:'Undo',exact:true}).click();await expect(page.locator('#summary')).toHaveText('3 modules · 3 cables');
 });
+
+test('opt-in graph crossfade keeps one audio context and prepares a new graph before committing',async({page})=>{
+ await page.addInitScript(()=>{
+  window.graphRampCalls=[];window.graphContexts=0;
+  const original=AudioParam.prototype.linearRampToValueAtTime;
+  AudioParam.prototype.linearRampToValueAtTime=function(v,t){window.graphRampCalls.push([v,t]);return original.call(this,v,t);};
+  const Native=window.AudioContext;
+  window.AudioContext=class extends Native{constructor(...args){super(...args);window.graphContexts++;}};
+ });
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Silent');
+ await page.locator('.wire-list summary').click();
+ const label='Sine oscillator 1 output 1 → Stereo monitor 2 input 1';
+ await page.getByRole('combobox',{name:'Insert module on '+label,exact:true}).selectOption({label:'Gain / mute'});
+ await page.getByRole('button',{name:'Insert into '+label,exact:true}).click();await expect(page.locator('#summary')).toHaveText('3 modules · 3 cables');
+ await page.getByLabel('Crossfade supported graph edits',{exact:true}).check();
+ await page.getByRole('button',{name:'Enable audio'}).click();await expect(page.locator('#status')).toHaveText('Monitoring');
+ await page.getByRole('button',{name:'Bypass Gain / mute 3',exact:true}).click();
+ await expect(page.getByRole('button',{name:'Bypass Gain / mute 3',exact:true})).toHaveAttribute('aria-pressed','true');
+ await expect(page.locator('#status')).toHaveText('Monitoring');await expect(page.locator('#graph-swap-status')).toContainText('Graph crossfaded (20 ms)');
+ const trace=await page.evaluate(()=>({contexts:window.graphContexts,ramps:window.graphRampCalls}));
+ expect(trace.contexts).toBe(1);expect(trace.ramps.at(-2)[0]).toBe(0);expect(trace.ramps.at(-1)[0]).toBe(1);expect(trace.ramps.at(-2)[1]).toBe(trace.ramps.at(-1)[1]);
+ const search=page.getByRole('searchbox',{name:'Search modules'});await search.fill('Stereo audio input');await page.getByRole('button',{name:'Add Stereo audio input',exact:true}).click();
+ await expect(page.locator('#notice')).toContainText('Stop audio first');await expect(page.locator('#summary')).toHaveText('3 modules · 3 cables');await expect(page.locator('#status')).toHaveText('Monitoring');
+ await page.getByRole('button',{name:'Stop audio'}).click();await expect(page.locator('#status')).toHaveText('Silent');
+});

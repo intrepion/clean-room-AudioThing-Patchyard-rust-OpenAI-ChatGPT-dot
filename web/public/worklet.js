@@ -9,8 +9,9 @@ class SignalVoice extends AudioWorkletProcessor {
     this.dsp.patch_level(options.processorOptions.gain);
     // Resolve target IDs and point order once, outside the render loop.
     this.automation=(options.processorOptions.automation??[]).map(e=>({frame:e.frame,controls:e.controls.map(c=>({id:this.ids.get(c.id)||0,parameter:c.parameter,value:c.value}))}));
-    this.frame=0;this.nextEvent=0;
+    this.frame=0;this.nextEvent=0;this.retired=false;
     this.port.onmessage=({data})=>{
+      if(data.retire===true){this.retired=true;return;}
       if(data.meter){
         const frames=this.dsp.patch_take_meter();
         if(data.meter==='read')this.port.postMessage({meterGeneration:data.meterGeneration,meter:{frames,peak:[this.dsp.patch_meter(0,0),this.dsp.patch_meter(1,0)],rms:[this.dsp.patch_meter(0,1),this.dsp.patch_meter(1,1)],clipped:[this.dsp.patch_meter(0,2),this.dsp.patch_meter(1,2)]}});
@@ -23,6 +24,7 @@ class SignalVoice extends AudioWorkletProcessor {
     this.port.postMessage({ready:true});
   }
   process(inputs,outputs){
+    if(this.retired)return false;
     const channels=outputs[0];
     if(!channels?.length)return true;
     const source=inputs[0];

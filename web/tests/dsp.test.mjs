@@ -1660,3 +1660,14 @@ test('reconnect removal composes gains per channel with atomic failure paths',as
  const rejected=structuredClone(original);assert.equal(removeAndReconnect(rejected,2,modules,()=>{throw Error('reject');}),false);assert.deepEqual(rejected,original);
  assert.equal(removeAndReconnect(rejected,999,modules,validate),false);assert.equal(removeAndReconnect(rejected,1,modules,validate),false);
 });
+
+import {scheduleGraphCrossfade,resetGraphCrossfade,SWAP_SECONDS} from '../public/graph-swap.js';
+test('graph crossfade schedules complementary gains and bounded rollback',()=>{
+ const fake=()=>{const calls=[];return {calls,cancelScheduledValues:t=>calls.push(['cancel',t]),setValueAtTime:(v,t)=>calls.push(['set',v,t]),linearRampToValueAtTime:(v,t)=>calls.push(['ramp',v,t])};};
+ const a=fake(),b=fake(),end=scheduleGraphCrossfade(a,b,1);
+ assert.equal(end,1.01+SWAP_SECONDS);
+ assert.deepEqual(a.calls,[['cancel',1],['set',1,1],['set',1,1.01],['ramp',0,end]]);
+ assert.deepEqual(b.calls,[['cancel',1],['set',0,1],['set',0,1.01],['ramp',1,end]]);
+ resetGraphCrossfade(a,b,2);assert.deepEqual(a.calls.slice(-2),[['cancel',2],['set',1,2]]);assert.deepEqual(b.calls.slice(-2),[['cancel',2],['set',0,2]]);
+ assert.throws(()=>scheduleGraphCrossfade(a,b,NaN),/clock/);assert.throws(()=>scheduleGraphCrossfade(a,b,-1),/clock/);
+});
