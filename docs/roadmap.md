@@ -19,7 +19,7 @@ One implementation branch, one PR only after v0.256. Each numbered item is a tes
 - [x] v0.15.0 — sine LFO
 - [x] v0.16.0 — tempo-synced LFO
 - [x] v0.17.0 — ADSR envelope
-- [ ] v0.18.0 — trigger and gate
+- [x] v0.18.0 — trigger and gate
 - [ ] v0.19.0 — envelope follower
 - [ ] v0.20.0 — sample and hold
 - [ ] v0.21.0 — slew limiter

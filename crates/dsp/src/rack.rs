@@ -20,6 +20,8 @@ pub enum ModuleKind {
     Constant,
     Lfo,
     Adsr,
+    Gate,
+    Trigger,
     Through,
     Gain,
     UnitDelay,
@@ -73,6 +75,16 @@ impl ModuleKind {
             },
             Self::Adsr => Descriptor {
                 name: "ADSR envelope",
+                inputs: 1,
+                outputs: 1,
+            },
+            Self::Gate => Descriptor {
+                name: "Gate threshold",
+                inputs: 1,
+                outputs: 1,
+            },
+            Self::Trigger => Descriptor {
+                name: "Trigger pulse",
                 inputs: 1,
                 outputs: 1,
             },

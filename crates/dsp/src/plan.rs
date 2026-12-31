@@ -1,5 +1,5 @@
 //! Compile rack into an allocation-free, sample-clock execution plan.
-use crate::control::{Adsr, AdsrSettings};
+use crate::control::{Adsr, AdsrSettings, Edge, Trigger};
 use crate::lfo::Lfo;
 use crate::noise::Noise;
 use crate::oscillator::{Oscillator, Waveform};
@@ -13,6 +13,8 @@ enum State {
     Constant(f64),
     Lfo(Lfo),
     Adsr(Adsr),
+    Gate(Edge),
+    Trigger(Trigger),
     Through,
     Gain {
         current: f64,
@@ -65,6 +67,8 @@ impl RenderPlan {
                     ModuleKind::Constant => State::Constant(0.0),
                     ModuleKind::Lfo => State::Lfo(Lfo::default()),
                     ModuleKind::Adsr => State::Adsr(Adsr::default()),
+                    ModuleKind::Gate => State::Gate(Edge::default()),
+                    ModuleKind::Trigger => State::Trigger(Trigger::default()),
                     ModuleKind::Through => State::Through,
                     ModuleKind::Gain => State::Gain {
                         current: 1.0,
@@ -184,6 +188,16 @@ impl RenderPlan {
         env.configure(settings)
     }
 
+    pub fn set_trigger_duration(&mut self, id: NodeId, seconds: f64) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        let State::Trigger(trigger) = &mut self.steps[i].state else {
+            return false;
+        };
+        trigger.set_duration(seconds)
+    }
+
     pub fn set_noise_seed(&mut self, id: NodeId, seed: u64) -> bool {
         let Some(&i) = self.index.get(&id) else {
             return false;
@@ -236,6 +250,11 @@ impl RenderPlan {
                 State::Constant(value) => *value,
                 State::Lfo(lfo) => lfo.sample(self.rate, self.bpm),
                 State::Adsr(adsr) => adsr.sample(input, self.rate),
+                State::Gate(edge) => {
+                    edge.update(input);
+                    f64::from(edge.high())
+                }
+                State::Trigger(trigger) => trigger.sample(input, self.rate),
                 State::Noise(noise) => noise.sample(),
                 State::Through => input,
                 State::Gain {
@@ -578,6 +597,29 @@ mod tests {
         assert!((0..1024).any(|_| plan.sample().abs() > 0.08));
         plan.set_constant(gate, 0.0);
         assert!((0..128).all(|_| plan.sample() == 0.0));
+    }
+
+    #[test]
+    fn routed_gate_drives_single_trigger_on_rising_edge() {
+        let mut rack = Rack::default();
+        let cv = rack.add(ModuleKind::Constant).unwrap();
+        let gate = rack.add(ModuleKind::Gate).unwrap();
+        let trigger = rack.add(ModuleKind::Trigger).unwrap();
+        connect(&mut rack, cv, gate);
+        connect(&mut rack, gate, trigger);
+        let mut plan = RenderPlan::compile(&rack, 8000).unwrap();
+        assert!(plan.set_trigger_duration(trigger, 0.00025));
+        assert!(!plan.set_trigger_duration(gate, 0.00025));
+        plan.set_constant(cv, 1.0);
+        for expected in [1.0, 1.0, 0.0, 0.0] {
+            plan.sample();
+            assert_eq!(plan.values[plan.index[&trigger]], expected);
+        }
+        plan.set_constant(cv, 0.0);
+        plan.sample();
+        plan.set_constant(cv, 1.0);
+        plan.sample();
+        assert_eq!(plan.values[plan.index[&trigger]], 1.0);
     }
 
     #[test]

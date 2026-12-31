@@ -177,3 +177,92 @@ mod tests {
         assert_eq!(e.sample(0.0, 48000.0), 0.0);
     }
 }
+
+/// Hysteretic threshold shared by switches and edge-triggered utilities.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Edge {
+    high: bool,
+}
+impl Edge {
+    pub(crate) fn update(&mut self, input: f64) -> bool {
+        let was = self.high;
+        self.high = if was { input > 0.4 } else { input >= 0.6 };
+        self.high && !was
+    }
+    pub(crate) fn high(&self) -> bool {
+        self.high
+    }
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct Trigger {
+    edge: Edge,
+    seconds: f64,
+    remaining: u32,
+}
+impl Default for Trigger {
+    fn default() -> Self {
+        Self {
+            edge: Edge::default(),
+            seconds: 0.001,
+            remaining: 0,
+        }
+    }
+}
+impl Trigger {
+    pub(crate) fn set_duration(&mut self, seconds: f64) -> bool {
+        if !seconds.is_finite() || !(0.00001..=1.0).contains(&seconds) {
+            return false;
+        }
+        self.seconds = seconds;
+        true
+    }
+    pub(crate) fn sample(&mut self, input: f64, rate: f64) -> f64 {
+        if self.edge.update(input) {
+            self.remaining = (self.seconds * rate).round().max(1.0) as u32;
+        }
+        if self.remaining == 0 {
+            0.0
+        } else {
+            self.remaining -= 1;
+            1.0
+        }
+    }
+}
+
+#[cfg(test)]
+mod edge_tests {
+    use super::*;
+    #[test]
+    fn gate_hysteresis_has_no_middle_band_chatter() {
+        let mut gate = Edge::default();
+        for (input, rising, high) in [
+            (0.5, false, false),
+            (0.6, true, true),
+            (0.5, false, true),
+            (0.41, false, true),
+            (0.4, false, false),
+            (0.5, false, false),
+            (0.7, true, true),
+        ] {
+            assert_eq!(gate.update(input), rising);
+            assert_eq!(gate.high(), high);
+        }
+    }
+    #[test]
+    fn trigger_is_fixed_length_and_rearms_only_after_fall() {
+        let mut t = Trigger::default();
+        assert!(t.set_duration(0.0005));
+        assert!(!t.set_duration(f64::NAN));
+        for expected in [1.0, 1.0, 1.0, 1.0, 0.0, 0.0] {
+            assert_eq!(t.sample(1.0, 8000.0), expected)
+        }
+        assert_eq!(t.sample(0.0, 8000.0), 0.0);
+        assert_eq!(t.sample(1.0, 8000.0), 1.0);
+        assert_eq!(t.sample(0.0, 8000.0), 1.0);
+        assert_eq!(t.sample(1.0, 8000.0), 1.0);
+        for expected in [1.0, 1.0, 1.0, 0.0] {
+            assert_eq!(t.sample(1.0, 8000.0), expected)
+        }
+    }
+}
