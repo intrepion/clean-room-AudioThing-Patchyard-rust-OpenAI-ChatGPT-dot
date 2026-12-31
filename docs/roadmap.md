@@ -198,7 +198,7 @@ The first 128 milestones remain an internal checkpoint. Use documented capabilit
 - [x] v0.189.0 — sampler polyphony and voice limits
 - [x] v0.190.0 — slice trigger and pitch mapping
 - [x] v0.191.0 — sample asset reference integrity and missing-file handling
-- [ ] v0.192.0 — large media library search and bounded memory
+- [x] v0.192.0 — large media library search and bounded memory
 - [ ] v0.193.0 — pattern accents and per-step duration
 - [ ] v0.194.0 — step slide and glide
 - [ ] v0.195.0 — ratchets with deterministic sample events

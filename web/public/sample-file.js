@@ -2,6 +2,11 @@
 export const MAX_WAV_BYTES=2*1024*1024;
 export function attachSample(dsp,ids,asset){
  if(!asset)return;
+ if(Array.isArray(asset)){
+  const seen=new Set();
+  for(const item of asset){if(seen.has(item.id))throw Error('Duplicate sample attachment');seen.add(item.id);attachSample(dsp,ids,item);}
+  return;
+ }
  const id=ids.get(asset.id),bytes=asset.bytes;
  if(!id||!(bytes instanceof Uint8Array)||bytes.length<12||bytes.length>MAX_WAV_BYTES)throw Error('Invalid sample attachment');
  const ptr=dsp.patch_sample_begin(bytes.length);
@@ -52,11 +57,37 @@ export function validSampleReference(ref){
  &&typeof ref.sha256==='string'&&/^[0-9a-f]{64}$/.test(ref.sha256)&&Number.isInteger(ref.bytes)&&ref.bytes>=12&&ref.bytes<=MAX_WAV_BYTES);
 }
 export function acceptsSampleKind(name){return ['WAV sample player','Polyphonic WAV sampler','WAV impulse convolver'].includes(name);}
-export async function verifySampleReferences(patch,asset){
+export async function verifySampleReferences(patch,assets){
+ const items=Array.isArray(assets)?assets:assets?[assets]:[];
  for(const node of patch.nodes){
   if(!node.asset)continue;
   if(!validSampleReference(node.asset))throw Error('Invalid sample reference');
-  if(!asset||asset.id!==node.id)throw Error('Expected sample missing for module '+node.id+'. Reattach matching WAV or forget its reference.');
+  const asset=items.find(a=>a.id===node.id);
+  if(!asset)throw Error('Expected sample missing for module '+node.id+'. Reattach matching WAV or forget its reference.');
   if(!sameSampleReference(node.asset,await fingerprintSample(asset.bytes)))throw Error('Sample fingerprint mismatch for module '+node.id);
  }
+}
+
+// Bounded in-memory content-addressed library. Names are local display metadata
+// only; entries are not serialized with the patch. One copy per fingerprint.
+export function createSampleLibrary({maxEntries=64,maxBytes=16*1024*1024}={}){
+ if(!Number.isInteger(maxEntries)||maxEntries<1||maxEntries>64||!Number.isInteger(maxBytes)||maxBytes<12||maxBytes>16*1024*1024)throw Error('Invalid media library limits');
+ const entries=new Map();let size=0;
+ return {
+  add(bytes,name,reference){
+   if(!validSampleReference(reference)||!(bytes instanceof Uint8Array)||bytes.length!==reference.bytes)throw Error('Invalid media library entry');
+   const existing=entries.get(reference.sha256);
+   if(existing){
+    if(existing.bytes.length!==bytes.length||!existing.bytes.every((v,i)=>v===bytes[i]))throw Error('Conflicting media fingerprint');
+    return existing;
+   }
+   if(entries.size>=maxEntries||size+bytes.length>maxBytes)throw Error('Session media library limit reached; remove unused WAVs.');
+   const entry={bytes:bytes.slice(),name:String(name).slice(0,160),reference:{...reference}};
+   entries.set(reference.sha256,entry);size+=bytes.length;return entry;
+  },
+  get(hash){return entries.get(hash);},
+  search(query=''){const q=String(query).trim().toLowerCase();return [...entries.values()].filter(e=>e.name.toLowerCase().includes(q)||e.reference.sha256.includes(q));},
+  remove(hash,inUse=[]){if(inUse.includes(hash))return false;const entry=entries.get(hash);if(!entry)return false;size-=entry.bytes.length;return entries.delete(hash);},
+  stats(){return {entries:entries.size,bytes:size,maxEntries,maxBytes};}
+ };
 }

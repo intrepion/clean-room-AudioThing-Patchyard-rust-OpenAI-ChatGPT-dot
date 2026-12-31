@@ -1354,3 +1354,32 @@ test('pinned sample fingerprints reject missing and altered bytes without storin
  const wrong=structuredClone(model);wrong.nodes[0].code=code('Sine oscillator');
  assert.throws(()=>decodePatch(encodePatch(wrong,{name:'Bad',tags:[]}),modules,()=>{}),/asset reference/);
 });
+
+test('session media library deduplicates actual PCM, bounds memory, and supports multiple attachments',async()=>{
+ const {createSampleLibrary,fingerprintSample,verifySampleReferences}=await import('../public/sample-file.js');
+ const {wavHeader}=await import('../public/bounce.js');
+ const a=wavHeader(4,48000),b=a.slice(),c=a.slice();
+ new DataView(b.buffer).setInt16(44,16384,true);
+ new DataView(c.buffer).setInt16(44,8192,true);
+ const ar=await fingerprintSample(a),br=await fingerprintSample(b),cr=await fingerprintSample(c);
+ const lib=createSampleLibrary({maxEntries:2,maxBytes:a.length+b.length});
+ const first=lib.add(a,'first.wav',ar),second=lib.add(b,'second.wav',br);
+ assert.equal(lib.add(a.slice(),'dup.wav',ar),first);
+ assert.equal(lib.stats().bytes,a.length+b.length);
+ assert.deepEqual(lib.search('SECOND'),[second]);
+ assert.deepEqual(lib.search(ar.sha256.slice(0,12)),[first]);
+ assert.throws(()=>lib.add(c,'third.wav',cr),/limit/);
+ assert.throws(()=>lib.add(b,'bad.wav',ar),/fingerprint/);
+ assert.equal(lib.remove(ar.sha256,[ar.sha256]),false);
+ assert.equal(lib.remove(ar.sha256,[]),true);
+ assert.equal(lib.add(c,'third.wav',cr).name,'third.wav');
+ const module=await WebAssembly.compile(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url)));
+ const dsp=new WebAssembly.Instance(module).exports,code=name=>catalog(dsp).find(m=>m.name===name).code;
+ const model={nodes:[{id:1,code:code('WAV sample player'),asset:br},{id:2,code:code('WAV sample player'),asset:cr},{id:3,code:code('Stereo monitor')}],cables:[{from:1,out:0,to:3,in:0},{from:2,out:0,to:3,in:1}]};
+ const ids=compilePatch(dsp,model,48000);dsp.patch_level(.1);for(let i=0;i<4096;i++)dsp.patch_left();
+ const assets=[{id:1,bytes:b},{id:2,bytes:c}];
+ await verifySampleReferences(model,assets);attachSample(dsp,ids,assets);
+ assert.ok(Math.abs(dsp.patch_left()-.05)<1e-7);assert.ok(Math.abs(dsp.patch_right()-.025)<1e-7);
+ await assert.rejects(verifySampleReferences(model,assets.slice(0,1)),/missing/);
+ assert.throws(()=>attachSample(dsp,ids,[assets[0],assets[0]]),/Duplicate/);
+});

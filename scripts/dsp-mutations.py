@@ -26,6 +26,9 @@ mutants=[
  ("dynamics.rs","self.remaining -= 1;","self.remaining = 0;","gate hold duration"),
  ("sample.rs","if self.active || !(1..=self.frames.len()).contains(&frames) {","if self.active || (1..=self.frames.len()).contains(&frames) {","capture duration guard"),
  ("sample.rs","self.end - 1 - i","self.start + i","reverse sample traversal"),
+ ("sample.rs","(32767.0 / 32768.0) / peak","(32767.0 / 32768.0) * peak","sample peak normalization"),
+ ("sample.rs",".max_by_key(|(_, v)| self.epoch.wrapping_sub(v.born))",".min_by_key(|(_, v)| self.epoch.wrapping_sub(v.born))","oldest sampler voice stealing"),
+ ("sample.rs","if index + 1 < voice.end {","if index + 1 < buffer.frames.len() {","slice boundary isolation"),
 ]
 with tempfile.TemporaryDirectory(prefix="signalweft-dsp-mutations-") as tmp:
     path=Path(tmp)

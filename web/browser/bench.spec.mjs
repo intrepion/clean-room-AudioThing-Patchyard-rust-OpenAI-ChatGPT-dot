@@ -718,3 +718,36 @@ test('pinned sample reference survives reload, rejects altered WAV, and can be f
  await expect(page.locator('#asset-reference-status')).toHaveText('No pinned sample reference.');
  await expect(page.locator('#status')).toHaveText('Silent');
 });
+
+test('bounded session WAV library searches, attaches multiple modules, and protects in-use media',async({page})=>{
+ await page.goto('./');
+ const search=page.getByRole('searchbox',{name:'Search modules'});
+ for(const name of ['WAV sample player','Polyphonic WAV sampler']){
+  await search.fill(name);await page.getByRole('button',{name:'Add '+name,exact:true}).click();
+ }
+ await page.locator('#sample-player summary').click();
+ const a=Buffer.alloc(52);a.write('RIFF');a.writeUInt32LE(44,4);a.write('WAVEfmt ',8);a.writeUInt32LE(16,16);a.writeUInt16LE(1,20);a.writeUInt16LE(2,22);a.writeUInt32LE(48000,24);a.writeUInt32LE(192000,28);a.writeUInt16LE(4,32);a.writeUInt16LE(16,34);a.write('data',36);a.writeUInt32LE(8,40);
+ const b=Buffer.from(a);b.writeInt16LE(1234,44);
+ await page.getByLabel('Choose library WAVs').setInputFiles([{name:'First.wav',mimeType:'audio/wav',buffer:a},{name:'Second.wav',mimeType:'audio/wav',buffer:b},{name:'Duplicate.wav',mimeType:'audio/wav',buffer:a}]);
+ await page.getByRole('button',{name:'Add WAVs to library'}).click();
+ await expect(page.locator('#media-library-status')).toContainText('2/64 WAVs');
+ await page.getByLabel('Search session WAVs').fill('First');
+ await page.getByLabel('Sample or impulse module').selectOption('3');
+ await page.getByRole('button',{name:'Attach selected library WAV'}).click();
+ await expect(page.locator('#sample-status')).toContainText('Attached First.wav');
+ await expect(page.getByRole('button',{name:'Remove unused library WAV'})).toBeDisabled();
+ await page.getByLabel('Search session WAVs').fill('Second');
+ await page.getByLabel('Sample or impulse module').selectOption('4');
+ await page.getByRole('button',{name:'Attach selected library WAV'}).click();
+ await expect(page.locator('#media-library-status')).toContainText('2 attached');
+ await expect(page.locator('#sample-status')).toContainText('Attached Second.wav');
+ await page.getByRole('button',{name:'Clear attachment'}).click();
+ await expect(page.locator('#media-library-status')).toContainText('1 attached');
+ await page.getByRole('button',{name:'Remove unused library WAV'}).click();
+ await expect(page.locator('#media-library-status')).toContainText('1/64 WAVs');
+ await page.getByLabel('Sample or impulse module').selectOption('3');
+ await expect(page.locator('#sample-status')).toContainText('Attached First.wav');
+ await expect(page.locator('#status')).toHaveText('Silent');
+ await page.reload();await page.locator('#sample-player summary').click();
+ await expect(page.locator('#media-library-status')).toContainText('0/64 WAVs');
+});
