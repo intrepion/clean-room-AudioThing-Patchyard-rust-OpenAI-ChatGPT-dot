@@ -276,3 +276,266 @@ fn independent_dual_envelopes_match_two_single_envelopes() {
         );
     }
 }
+
+#[test]
+fn recent_module_control_dispatch_validates_native_plan_targets_and_live_policy() {
+    use ModuleKind::*;
+    type Setter = fn(&mut RenderPlan, NodeId, u32, f64) -> bool;
+    type Control = (u32, f64, bool);
+    let cases: &[(ModuleKind, Setter, &[Control])] = &[
+        (
+            TransientDetector,
+            RenderPlan::set_detector_control,
+            &[(59, 0.2, true), (60, 80., true), (61, 4., true)],
+        ),
+        (
+            LevelDetector,
+            RenderPlan::set_detector_control,
+            &[(62, 30., true), (63, 100., true)],
+        ),
+        (Rectifier, RenderPlan::set_cv_control, &[(64, 2., false)]),
+        (
+            Comparator,
+            RenderPlan::set_cv_control,
+            &[(65, 0.3, true), (66, 0.2, true)],
+        ),
+        (
+            Ladder,
+            RenderPlan::set_ladder_control,
+            &[(67, 1000., true), (68, 2., true), (69, 1., false)],
+        ),
+        (
+            ResonatorPair,
+            RenderPlan::set_resonator_control,
+            &[
+                (70, 330., true),
+                (71, 4., true),
+                (72, 660., true),
+                (73, 5., true),
+            ],
+        ),
+        (
+            ResonatorBank,
+            RenderPlan::set_resonator_control,
+            &[
+                (74, 330., true),
+                (75, 440., true),
+                (76, 550., true),
+                (77, 660., true),
+                (78, 0.3, true),
+                (79, 0.8, true),
+            ],
+        ),
+        (
+            Formant,
+            RenderPlan::set_resonator_control,
+            &[(80, 3., false), (81, 0.2, true), (82, 0.7, true)],
+        ),
+        (
+            Crossover,
+            |p, id, _, v| p.set_crossover(id, v),
+            &[(83, 800., true)],
+        ),
+        (
+            Multiband,
+            RenderPlan::set_multiband_control,
+            &[
+                (84, 250., true),
+                (85, 2000., true),
+                (86, 0.2, false),
+                (87, 3., false),
+                (88, 0.3, false),
+                (89, 2., false),
+                (90, 0.4, false),
+                (91, 4., false),
+                (92, 0.7, true),
+                (93, 0.01, false),
+                (94, 0.2, false),
+            ],
+        ),
+        (
+            TransientShaper,
+            RenderPlan::set_transient_shaper,
+            &[(95, 0.5, true), (96, -0.2, true), (97, 0.7, true)],
+        ),
+        (
+            Waveshape,
+            RenderPlan::set_shaper_control,
+            &[
+                (17, 1., false),
+                (18, 2., false),
+                (19, 0.5, false),
+                (98, 2., false),
+            ],
+        ),
+        (
+            DiodeShaper,
+            RenderPlan::set_shaper_control,
+            &[(99, 0.8, false)],
+        ),
+        (
+            Tape,
+            RenderPlan::set_tape_control,
+            &[
+                (100, 3., true),
+                (101, 0.1, true),
+                (102, 0.4, true),
+                (103, 0.5, true),
+                (104, 0.8, true),
+            ],
+        ),
+        (
+            Amp,
+            RenderPlan::set_amp_control,
+            &[
+                (105, 3., true),
+                (106, 0.5, true),
+                (107, 1.3, true),
+                (108, 0.9, true),
+                (109, 0.7, true),
+                (110, 0.8, true),
+            ],
+        ),
+        (
+            Convolver,
+            |p, id, _, v| p.set_convolution_mix(id, v),
+            &[(111, 0.5, true)],
+        ),
+        (
+            Cabinet,
+            RenderPlan::set_cabinet_control,
+            &[
+                (112, 100., true),
+                (113, 2000., true),
+                (114, 220., true),
+                (115, 0.4, true),
+                (116, 0.8, true),
+            ],
+        ),
+        (
+            Rotary,
+            RenderPlan::set_rotary_control,
+            &[(117, 4., true), (118, 0.8, true), (119, 0.7, true)],
+        ),
+    ];
+    for &(kind, set, controls) in cases {
+        let mut rack = Rack::default();
+        let source = rack.add(StereoInput).unwrap();
+        let target = rack.add(kind).unwrap();
+        let output = rack.add(StereoOutput).unwrap();
+        for input in 0..kind.descriptor().inputs {
+            rack.connect(edge(source, input % 2, target, input))
+                .unwrap();
+        }
+        for port in 0..kind.descriptor().outputs {
+            rack.connect(edge(target, port, output, port)).unwrap();
+        }
+        let mut plan = RenderPlan::compile(&rack, 48000).unwrap();
+        assert!(plan.set_monitor(0.1));
+        let unknown = NodeId::from_raw(9999).unwrap();
+        let mut reference = plan.clone();
+        for &(parameter, value, live) in controls {
+            for id in [source, unknown] {
+                assert!(
+                    !set(&mut plan, id, parameter, value),
+                    "{kind:?} {parameter}"
+                );
+                assert!(
+                    !plan.smooth_control(id, parameter, value),
+                    "{kind:?} {parameter}"
+                );
+            }
+            assert!(
+                !set(&mut plan, target, parameter, f64::NAN),
+                "{kind:?} {parameter}"
+            );
+            assert!(
+                !plan.smooth_control(target, parameter, f64::NAN),
+                "{kind:?} {parameter}"
+            );
+            if !live {
+                assert!(
+                    !plan.smooth_control(target, parameter, value),
+                    "{kind:?} {parameter}"
+                );
+            }
+        }
+        for i in 0..512 {
+            let x = [(i as f32 * 0.13).sin() * 0.5, (i as f32 * 0.21).cos() * 0.4];
+            assert_eq!(
+                plan.sample_stereo_input(x),
+                reference.sample_stereo_input(x),
+                "{kind:?}"
+            );
+        }
+        for &(parameter, value, live) in controls {
+            assert!(
+                set(&mut plan, target, parameter, value),
+                "{kind:?} {parameter}"
+            );
+            if live {
+                assert!(
+                    plan.smooth_control(target, parameter, value),
+                    "{kind:?} {parameter}"
+                );
+            }
+        }
+        assert!(plan.set_monitor(0.1));
+        for i in 0..512 {
+            let x = [(i as f32 * 0.13).sin() * 0.5, (i as f32 * 0.21).cos() * 0.4];
+            assert!(
+                plan.sample_stereo_input(x)
+                    .iter()
+                    .all(|v| v.is_finite() && v.abs() <= 0.1)
+            );
+        }
+    }
+}
+
+#[test]
+fn convolution_plan_budget_rejects_third_large_attachment_and_recovers_after_replacement() {
+    use signalweft_dsp::sample::SampleBuffer;
+    fn impulse(frames: usize) -> SampleBuffer {
+        let size = (frames * 2) as u32;
+        let mut wav = b"RIFF".to_vec();
+        wav.extend((36 + size).to_le_bytes());
+        wav.extend(b"WAVEfmt ");
+        wav.extend(16_u32.to_le_bytes());
+        wav.extend(1_u16.to_le_bytes());
+        wav.extend(1_u16.to_le_bytes());
+        wav.extend(48000_u32.to_le_bytes());
+        wav.extend(96000_u32.to_le_bytes());
+        wav.extend(2_u16.to_le_bytes());
+        wav.extend(16_u16.to_le_bytes());
+        wav.extend(b"data");
+        wav.extend(size.to_le_bytes());
+        wav.resize(44 + size as usize, 0);
+        wav[44..46].copy_from_slice(&16384_i16.to_le_bytes());
+        SampleBuffer::from_wav(&wav).unwrap()
+    }
+    let mut rack = Rack::default();
+    let src = rack.add(ModuleKind::StereoInput).unwrap();
+    let a = rack.add(ModuleKind::Convolver).unwrap();
+    let b = rack.add(ModuleKind::Convolver).unwrap();
+    let c = rack.add(ModuleKind::Convolver).unwrap();
+    let out = rack.add(ModuleKind::StereoOutput).unwrap();
+    rack.connect(edge(src, 0, c, 0)).unwrap();
+    rack.connect(edge(c, 0, out, 0)).unwrap();
+    let mut plan = RenderPlan::compile(&rack, 48000).unwrap();
+    let large = impulse(16384);
+    assert!(plan.set_sample_buffer(a, large.clone()));
+    assert!(plan.set_sample_buffer(b, large.clone()));
+    assert!(!plan.set_sample_buffer(c, large.clone()));
+    assert!(!plan.set_sample_buffer(src, large.clone()));
+    assert!(!plan.set_sample_buffer(NodeId::from_raw(9999).unwrap(), large.clone()));
+    assert!(plan.set_monitor(0.1));
+    for _ in 0..8192 {
+        plan.sample_stereo_input([0.0; 2]);
+    }
+    let bypass = plan.sample_stereo_input([0.5, 0.0])[0];
+    assert!((bypass - 0.05).abs() < 1e-7);
+    assert!(plan.set_sample_buffer(a, impulse(1)));
+    assert!(plan.set_sample_buffer(c, impulse(16383)));
+    let wet = plan.sample_stereo_input([0.5, 0.0])[0];
+    assert!((wet - 0.025).abs() < 1e-7);
+}
