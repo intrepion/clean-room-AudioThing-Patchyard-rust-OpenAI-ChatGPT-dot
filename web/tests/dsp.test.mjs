@@ -523,3 +523,17 @@ test('hard sync module uses its third input for rising-edge reset with bounded c
  for(let i=0;i<128;i++){const x=a.patch_left();assert.ok(Number.isFinite(x)&&Math.abs(x)<=.1);if(Math.abs(x-b.patch_left())>.001)differs=true;}
  assert.ok(differs);
 });
+
+test('frequency modulation input adds explicit Hz deviation without changing amplitude',async()=>{
+ const module=await WebAssembly.compile(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url)));
+ const a=new WebAssembly.Instance(module).exports,b=new WebAssembly.Instance(module).exports;
+ const modules=catalog(a),code=name=>modules.find(m=>m.name===name).code;
+ assert.equal(code('Frequency modulation oscillator'),59);assert.equal(controlsFor('Frequency modulation oscillator')[1].id,13);
+ const model={nodes:[{id:1,code:59,controls:{0:400,13:200}},{id:2,code:code('Constant control'),controls:{4:.5}},{id:3,code:code('Stereo monitor')}],cables:[{from:2,out:0,to:1,in:2},{from:1,out:0,to:3,in:0}]};
+ const ids=compilePatch(a,model,48000);
+ model.nodes[0]={id:1,code:code('Sine oscillator'),controls:{0:500}};model.cables.shift();
+ compilePatch(b,model,48000);a.patch_level(.1);b.patch_level(.1);
+ for(let i=0;i<1024;i++)assert.ok(Math.abs(a.patch_left()-b.patch_left())<1e-7);
+ assert.equal(a.patch_control(ids.get(1),13,2001),0);
+ assert.equal(a.patch_control_live(ids.get(1),13,0),1);
+});

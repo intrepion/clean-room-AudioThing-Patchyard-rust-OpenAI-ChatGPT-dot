@@ -10,6 +10,7 @@ pub(crate) enum Waveform {
     Pulse,
     Wavetable,
     HardSync,
+    FrequencyModulation,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -58,6 +59,8 @@ pub(crate) struct Oscillator {
     width: Ramp,
     morph: Ramp,
     sync: Option<SyncState>,
+    fm_depth: Ramp,
+    aux: f64,
     tables: Option<&'static crate::wavetable::Bank>,
 }
 
@@ -70,6 +73,8 @@ impl Oscillator {
             width: Ramp::new(0.5),
             morph: Ramp::new(0.0),
             sync: (waveform == Waveform::HardSync).then(SyncState::default),
+            fm_depth: Ramp::new(100.0),
+            aux: 0.0,
             tables: (waveform == Waveform::Wavetable).then(crate::wavetable::tables),
         }
     }
@@ -118,9 +123,22 @@ impl Oscillator {
         true
     }
 
-    pub(crate) fn sync_gate(&mut self, gate: f64) {
+    pub(crate) fn set_fm_depth(&mut self, value: f64, rate: Option<f64>) -> bool {
+        if self.waveform != Waveform::FrequencyModulation || !(0.0..=2000.0).contains(&value) {
+            return false;
+        }
+        if let Some(rate) = rate {
+            self.fm_depth.target(value, rate);
+        } else {
+            self.fm_depth.set_now(value);
+        }
+        true
+    }
+
+    pub(crate) fn set_aux(&mut self, signal: f64) {
+        self.aux = if signal.is_finite() { signal } else { 0.0 };
         if let Some(state) = &mut self.sync {
-            state.gate(gate);
+            state.gate(self.aux);
             if state.reset {
                 self.phase = 0.0;
             }
@@ -135,9 +153,15 @@ impl Oscillator {
         } else {
             frequency * pitch_cv.clamp(-10.0, 10.0).exp2()
         };
-        let step = (hz / rate).min(0.45);
+        let step = if self.waveform == Waveform::FrequencyModulation {
+            // Signed Hz deviation, not octave modulation. Through-zero motion
+            // naturally reverses the phase accumulator.
+            (hz / rate + self.aux.clamp(-1.0, 1.0) * self.fm_depth.tick() / rate).clamp(-0.45, 0.45)
+        } else {
+            (hz / rate).min(0.45)
+        };
         let value = match self.waveform {
-            Waveform::Sine => (self.phase * TAU).sin(),
+            Waveform::Sine | Waveform::FrequencyModulation => (self.phase * TAU).sin(),
             // A polynomial band-limited step suppresses the discontinuity at the wrap.
             Waveform::Pulse => {
                 let high = if self.phase < width { 1.0 } else { -1.0 };
@@ -156,7 +180,11 @@ impl Oscillator {
                 2.0 * self.phase - 1.0 - correction(self.phase, step)
             }
         };
-        self.phase = (self.phase + step).fract();
+        self.phase = if self.waveform == Waveform::FrequencyModulation {
+            (self.phase + step).rem_euclid(1.0)
+        } else {
+            (self.phase + step).fract()
+        };
         if let Some(state) = &mut self.sync {
             state.correct(value, rate)
         } else {
@@ -332,13 +360,13 @@ mod tests {
                 previous = osc.sample(rate, 0.0);
                 assert_eq!(previous, reference.sample(rate, 0.0));
             }
-            osc.sync_gate(1.0);
+            osc.set_aux(1.0);
             assert_eq!(osc.phase, 0.0);
             assert_eq!(osc.sample(rate, 0.0), previous);
             reference.phase = 0.0;
             reference.sample(rate, 0.0);
             for i in 1..100 {
-                osc.sync_gate(1.0);
+                osc.set_aux(1.0);
                 let actual = osc.sample(rate, 0.0);
                 let expected = reference.sample(rate, 0.0);
                 assert!(actual.is_finite() && actual.abs() <= 1.0);
@@ -347,21 +375,60 @@ mod tests {
                     assert_eq!(actual, expected);
                 }
             }
-            osc.sync_gate(0.0);
+            osc.set_aux(0.0);
             previous = osc.sample(rate, 0.0);
-            osc.sync_gate(1.0);
+            osc.set_aux(1.0);
             assert_eq!(osc.sample(rate, 0.0), previous);
-            osc.sync_gate(0.0);
+            osc.set_aux(0.0);
             previous = osc.sample(rate, 0.0);
             // Retrigger during the previous transition.
-            osc.sync_gate(1.0);
+            osc.set_aux(1.0);
             assert_eq!(osc.sample(rate, 0.0), previous);
         }
         let mut sine = Oscillator::new(Waveform::Sine);
         sine.sample(48000.0, 0.0);
         let phase = sine.phase;
-        sine.sync_gate(1.0);
+        sine.set_aux(1.0);
         assert_eq!(sine.phase, phase);
+    }
+
+    #[test]
+    fn frequency_modulation_is_signed_hz_and_through_zero_preserves_phase() {
+        let mut fm = Oscillator::new(Waveform::FrequencyModulation);
+        let rate = 8000.0;
+        assert!(fm.set_frequency(100.0, rate));
+        assert!(fm.set_fm_depth(200.0, None));
+        for bad in [-1.0, 2001.0, f64::NAN] {
+            assert!(!fm.set_fm_depth(bad, None));
+        }
+        assert!(!Oscillator::new(Waveform::Sine).set_fm_depth(100.0, None));
+        for (cv, hz) in [
+            (0.0, 100.0),
+            (0.5, 200.0),
+            (-0.5, 0.0),
+            (-1.0, -100.0),
+            (99.0, 300.0),
+            (f64::NAN, 100.0),
+        ] {
+            fm.set_aux(cv);
+            let phase = fm.phase;
+            assert_eq!(fm.sample(rate, 0.0), (TAU * phase).sin());
+            assert!((fm.phase - (phase + hz / rate).rem_euclid(1.0)).abs() < 1e-12);
+        }
+        fm.phase = 0.0;
+        fm.set_aux(-1.0);
+        fm.sample(rate, 0.0);
+        assert!((fm.phase - 0.9875).abs() < 1e-12);
+        assert!(fm.set_frequency(3600.0, rate));
+        fm.set_aux(1.0);
+        let before = fm.phase;
+        fm.sample(rate, 1.0);
+        assert!((fm.phase - (before + 0.45).rem_euclid(1.0)).abs() < 1e-12);
+        assert!(fm.set_fm_depth(0.0, Some(rate)));
+        for _ in 0..40 {
+            fm.sample(rate, 0.0);
+        }
+        assert_eq!(fm.fm_depth.current(), 0.0);
     }
 
     #[test]

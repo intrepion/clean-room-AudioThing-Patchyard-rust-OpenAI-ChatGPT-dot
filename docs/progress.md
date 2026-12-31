@@ -2,6 +2,6 @@
 
 Target: v0.1024.0. Branch: dev/v0.128. No PR before all 1024 milestones are implemented and verified. Work on Omarchy, serial builds, bounded disk. No cloud resources, system installs, or publication without authorization.
 
-Current: v0.132.0 — hard sync oscillator and discontinuity smoothing. Dedicated hard-sync saw oscillator module 58, independent pitch/amplitude/sync input, rising edge resets phase, compact rate-scaled cubic correction carries previous output through reset, including retriggers. Not brickwall bandlimited. 145 DSP tests, 36 WASM Node tests, and workspace lint passed.
+Current: v0.133.0 — frequency modulation with explicit Hz input. Stable module 59 and control 13 provide signed Hz depth (0–2000 Hz per normalized bipolar input), through-zero phase reversal, bounded instantaneous frequency, and 5 ms live depth ramp. 146 DSP tests and 37 actual WASM Node tests; graph cross-check matches a 500 Hz sine exactly within float tolerance.
 
-Next: v0.133.0 — frequency modulation with explicit Hz input.
+Next: v0.134.0 — phase modulation and stable phase offset.
