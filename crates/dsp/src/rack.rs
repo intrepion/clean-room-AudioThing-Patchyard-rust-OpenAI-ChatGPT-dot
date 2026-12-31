@@ -43,6 +43,7 @@ pub enum ModuleKind {
     MidSideDecode,
     Delay,
     StereoDelay,
+    Chorus,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -198,6 +199,11 @@ impl ModuleKind {
             Self::StereoDelay => Descriptor {
                 name: "Stereo delay",
                 inputs: 2,
+                outputs: 2,
+            },
+            Self::Chorus => Descriptor {
+                name: "Stereo chorus",
+                inputs: 1,
                 outputs: 2,
             },
             Self::StereoOutput => Descriptor {

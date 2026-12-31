@@ -8,6 +8,7 @@ mod filter;
 mod lfo;
 pub mod meter;
 mod mixer;
+mod modulation;
 mod noise;
 mod oscillator;
 pub mod plan;

@@ -7,6 +7,7 @@ use crate::filter::{Filter, FilterMode};
 use crate::lfo::Lfo;
 use crate::meter::{Meter, MeterReading};
 use crate::mixer::Mixer;
+use crate::modulation::{CHORUS_SECONDS, Chorus};
 use crate::noise::Noise;
 use crate::oscillator::{Oscillator, Waveform};
 use crate::rack::{ModuleKind, NodeId, Rack, RackError};
@@ -48,6 +49,7 @@ enum State {
     MidSideDecode,
     Delay(Delay),
     StereoDelay([Delay; 2]),
+    Chorus(Chorus),
 }
 
 #[derive(Debug, Clone)]
@@ -75,16 +77,15 @@ impl RenderPlan {
         if !(8_000..=384_000).contains(&sample_rate) {
             return Err(RackError::InvalidSampleRate);
         }
-        let delay_count = rack
+        let delay_bytes = rack
             .nodes()
             .map(|(_, kind)| match kind {
-                ModuleKind::Delay => 1usize,
-                ModuleKind::StereoDelay => 2,
+                ModuleKind::Delay => DelayLine::capacity(sample_rate, MAX_DELAY_SECONDS),
+                ModuleKind::StereoDelay => 2 * DelayLine::capacity(sample_rate, MAX_DELAY_SECONDS),
+                ModuleKind::Chorus => DelayLine::capacity(sample_rate, CHORUS_SECONDS),
                 _ => 0,
             })
-            .sum::<usize>();
-        let delay_bytes = delay_count
-            * DelayLine::capacity(sample_rate, MAX_DELAY_SECONDS)
+            .sum::<usize>()
             * std::mem::size_of::<f32>();
         if delay_bytes > 32 * 1024 * 1024 {
             return Err(RackError::ResourceLimit);
@@ -132,6 +133,7 @@ impl RenderPlan {
                     ModuleKind::UnitDelay => State::UnitDelay { memory: 0.0 },
                     ModuleKind::Output => State::Output,
                     ModuleKind::StereoOutput => State::StereoOutput,
+                    ModuleKind::Chorus => State::Chorus(Chorus::new(sample_rate)),
                     ModuleKind::Mixer => State::Mixer(Mixer::default()),
                     ModuleKind::MonoSplit => State::MonoSplit,
                     ModuleKind::MonoMerge => State::MonoMerge,
@@ -396,6 +398,16 @@ impl RenderPlan {
         }
     }
 
+    pub fn set_chorus(&mut self, id: NodeId, speed: f64, depth: f64, mix: f64) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        let State::Chorus(chorus) = &mut self.steps[i].state else {
+            return false;
+        };
+        chorus.configure(speed, depth, mix)
+    }
+
     pub fn set_noise_seed(&mut self, id: NodeId, seed: u64) -> bool {
         let Some(&i) = self.index.get(&id) else {
             return false;
@@ -487,6 +499,11 @@ impl RenderPlan {
                 State::UnitDelay { memory } => *memory,
                 State::Mixer(mixer) => {
                     let [l, r] = mixer.sample(inputs);
+                    self.secondary[index] = r;
+                    l
+                }
+                State::Chorus(chorus) => {
+                    let [l, r] = chorus.sample(input);
                     self.secondary[index] = r;
                     l
                 }
@@ -1356,6 +1373,39 @@ mod tests {
             plan.sample();
             assert_eq!(plan.values[plan.index[&delay]], want);
         }
+    }
+
+    #[test]
+    fn chorus_graph_routes_two_modulated_taps_and_replays() {
+        let mut rack = Rack::default();
+        let sine = rack.add(ModuleKind::Sine).unwrap();
+        let chorus = rack.add(ModuleKind::Chorus).unwrap();
+        let out = rack.add(ModuleKind::StereoOutput).unwrap();
+        connect(&mut rack, sine, chorus);
+        connect(&mut rack, chorus, out);
+        rack.connect(Cable {
+            source: Port {
+                node: chorus,
+                index: 1,
+            },
+            destination: Port {
+                node: out,
+                index: 1,
+            },
+        })
+        .unwrap();
+        let mut plan = RenderPlan::compile(&rack, 48000).unwrap();
+        assert!(plan.set_chorus(chorus, 2.0, 0.006, 0.8));
+        plan.set_monitor(0.2);
+        let mut twin = plan.clone();
+        let mut a = [[0.0; 2]; 4096];
+        let mut b = [[0.0; 2]; 4096];
+        plan.render_stereo(&mut a);
+        for block in b.chunks_mut(83) {
+            twin.render_stereo(block);
+        }
+        assert_eq!(a, b);
+        assert!(a.iter().any(|[l, r]| (l - r).abs() > 0.03));
     }
 
     #[test]
