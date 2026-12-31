@@ -2554,3 +2554,10 @@ test('bulk cable disconnection requires explicit review and rejects a stale sele
  await preview.click();await apply.click();await expect(page.locator('#summary')).toHaveText('2 modules · 0 cables');await expect(page.locator('#cable-selected-count')).toHaveText('0 selected');
  await page.getByRole('button',{name:'Undo',exact:true}).click();await expect(page.locator('#summary')).toHaveText('2 modules · 2 cables');await expect(page.locator('#status')).toHaveText('Silent');
 });
+
+test('preset rename changes only local entry and retains favorite',async({page})=>{
+ await page.goto('./');await page.locator('#patch-file summary').click();await page.locator('#presets summary').click();await page.getByLabel('Patch name',{exact:true}).fill('Alpha');await page.getByRole('button',{name:'Save current as preset',exact:true}).click();
+ await page.getByRole('button',{name:'Favorite preset Alpha',exact:true}).click();await page.getByLabel('New name for Alpha',{exact:true}).fill('Renamed');
+ await page.getByRole('button',{name:'Rename preset Alpha',exact:true}).click();await expect(page.getByRole('button',{name:'Favorite preset Renamed',exact:true})).toHaveAttribute('aria-pressed','true');await expect(page.getByLabel('Patch name',{exact:true})).toHaveValue('Alpha');
+ await expect(page.getByRole('button',{name:'Load preset Renamed',exact:true})).toBeVisible();await expect(page.locator('#status')).toHaveText('Silent');
+});

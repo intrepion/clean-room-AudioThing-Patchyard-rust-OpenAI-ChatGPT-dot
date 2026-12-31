@@ -109,3 +109,15 @@ export function mergePresetBundle(library,raw,modules,validate){
  if(entries.length>MAX_ENTRIES||bytes(JSON.stringify(result))>MAX_SIZE)throw Error('Merged preset library exceeds capacity');
  return result;
 }
+
+// Rename only the chosen immutable library entry, never the currently loaded
+// graph. Preserve favorites and recent order while validating the old patch.
+export function renamePreset(library,name,replacement,modules,validate){
+ const entry=library.entries.find(e=>e.metadata.name===name);
+ if(!entry)throw Error('Preset no longer exists');
+ const {patch,metadata}=decodePatch(entry.file,modules,validate),next=patchMetadata(replacement,metadata.tags);
+ if(library.entries.some(e=>e!==entry&&e.metadata.name.toLowerCase()===next.name.toLowerCase()))throw Error('Choose a unique preset name');
+ if(next.name===name)return library;
+ const updated={...entry,metadata:next,file:encodePatch(patch,next)};
+ return {...library,entries:library.entries.map(e=>e===entry?updated:e),recent:library.recent.map(n=>n===name?next.name:n)};
+}

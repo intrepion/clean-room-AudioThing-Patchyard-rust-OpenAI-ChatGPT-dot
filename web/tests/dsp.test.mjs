@@ -253,7 +253,7 @@ test('strict patch import round-trips and rejects malformed, oversized, cyclic, 
  assert.equal(model.nodes.length,256);assert.ok(model.nodes.every(n=>n.x<=8192&&n.y<=8192));
  assert.doesNotThrow(()=>decodePatch(encodePatch(model,metadata),modules,validate));
 });
-import {newLibrary,readLibrary,writeLibrary,savePreset,removePreset,searchPresets} from '../public/preset-library.js';
+import {newLibrary,readLibrary,writeLibrary,savePreset,removePreset,searchPresets,renamePreset} from '../public/preset-library.js';
 test('local preset library has deterministic name and tag filters and preserves old data on rejected writes',async()=>{
  const bytes=await readFile(new URL('../public/generated/dsp.wasm',import.meta.url));const {instance}=await WebAssembly.instantiate(bytes);
  const modules=catalog(instance.exports),model=newRack(modules);model.macros=newMacros();model.automation=[];
@@ -3311,4 +3311,18 @@ test('bulk cable removal preserves unrelated edges and rejects stale identities'
  const model={cables:[{from:1,out:0,to:2,in:0},{from:1,out:0,to:2,in:1,gain:-.5},{from:2,out:0,to:3,in:0,label:'Other'}]},before=JSON.stringify(model);
  const keys=model.cables.map(cableKey);assert.deepEqual(bulkCableRemoval(model,[keys[1],keys[0]]),[model.cables[2]]);
  assert.deepEqual(bulkCableRemoval(model,keys),[]);assert.equal(bulkCableRemoval(model,[keys[0],'invalid']),null);assert.equal(bulkCableRemoval(model,[]),null);assert.equal(JSON.stringify(model),before);
+});
+
+test('preset rename preserves immutable patch, favorites, tags, and recent references',()=>{
+ const model={next:1,nodes:[],cables:[],macros:Array.from({length:4},()=>({value:0,mappings:[]})),automation:[]},validate=()=>{};
+ let library=savePreset(newLibrary(),model,{name:'Alpha',tags:['utility']});library=savePreset(library,model,{name:'Beta',tags:[]});
+ library=toggleFavorite(library,'Alpha');library=markRecent(markRecent(library,'Beta'),'Alpha');const before=JSON.stringify(library);
+ const change=renamePreset(library,'Alpha','New name',[],validate);
+ assert.equal(change.entries[0].metadata.name,'New name');assert.deepEqual(change.entries[0].metadata.tags,['utility']);assert.equal(change.entries[0].favorite,true);
+ assert.deepEqual(change.recent,['New name','Beta']);assert.deepEqual(JSON.parse(change.entries[0].file).patch,JSON.parse(library.entries[0].file).patch);assert.equal(JSON.stringify(library),before);
+ assert.equal(renamePreset(library,'Alpha','Alpha',[],validate),library);
+ assert.equal(renamePreset(library,'Alpha','ALPHA',[],validate).entries[0].metadata.name,'ALPHA');
+ assert.throws(()=>renamePreset(library,'Alpha','beta',[],validate),/unique/);
+ assert.throws(()=>renamePreset(library,'Missing','New',[],validate),/no longer exists/);
+ assert.throws(()=>renamePreset(library,'Alpha','',[],validate));assert.throws(()=>renamePreset(library,'Alpha','Good',[],()=>{throw Error('Invalid');}));
 });

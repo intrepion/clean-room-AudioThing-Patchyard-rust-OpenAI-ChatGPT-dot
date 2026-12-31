@@ -5,7 +5,7 @@ const base=import.meta.env.BASE_URL;
 <html lang="en">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Signalweft · Modular rack</title><link rel="icon" href={base+"icon.svg"}><link rel="manifest" href={base+"manifest.webmanifest"}></head>
 <body data-base={base}>
-<header><div class="brand">SIGNAL<span>WEFT</span><small> / MODULAR AUDIO</small></div><small>MODULAR AUDIO / 0.400.0</small></header>
+<header><div class="brand">SIGNAL<span>WEFT</span><small> / MODULAR AUDIO</small></div><small>MODULAR AUDIO / 0.401.0</small></header>
 <main>
 <div class="top"><div><div class="eyebrow">01 / PATCH WORKSPACE</div><h1>Modular rack</h1><p>Patch independent modules into a signal chain. Audio starts only when enabled.</p></div><div class="monitor"><label for="level">Monitor <output id="percent">25%</output></label><input id="level" type="range" min="0" max="100" value="25"><button id="toggle" disabled>Enable audio</button><span id="status" role="status">Loading engine…</span><label class="pair-toggle"><input id="live-graph-swap" type="checkbox"> Crossfade supported graph edits</label><small id="graph-swap-status" role="status">Graph edits stop monitoring by default.</small></div></div>
 <div class="workspace">
@@ -35,7 +35,7 @@ const {PatchHistory}=await import(/* @vite-ignore */ base+'history.js');
 const {exportPatchBundle,importPatchBundle,MAX_BUNDLE_BYTES}=await import(/* @vite-ignore */ base+'patch-bundle.js');
 const {patchMetadata,encodePatch,patchFilename,decodePatch,MAX_PATCH_BYTES,CABLE_COLORS,validCableLabel,validateGroups,encodeSubgraph,decodeSubgraph}=await import(/* @vite-ignore */ base+'patch-file.js');
 let history:any,historyBusy=false;
-const {newLibrary,readLibrary,writeLibrary,savePreset,removePreset,searchPresets,presetContent,toggleFavorite,markRecent,exportPresetBundle,mergePresetBundle,MAX_LIBRARY_BYTES}=await import(/* @vite-ignore */ base+'preset-library.js');
+const {newLibrary,readLibrary,writeLibrary,savePreset,renamePreset,removePreset,searchPresets,presetContent,toggleFavorite,markRecent,exportPresetBundle,mergePresetBundle,MAX_LIBRARY_BYTES}=await import(/* @vite-ignore */ base+'preset-library.js');
 let presets=newLibrary(),presetStorageError=false;
 const {prepareReview,reviewedPatch,MAX_TRANSFER_BYTES}=await import(/* @vite-ignore */ base+'transfer-review.js');
 const {readDrafts,writeDraft,DRAFT_KEYS}=await import(/* @vite-ignore */ base+'draft.js');
@@ -685,7 +685,10 @@ function refreshPresets(){
   remove.addEventListener('click',()=>{try{commitLibrary(removePreset(presets,entry.metadata.name));by('preset-status').textContent='Preset deleted.';}catch(error){by('preset-status').textContent=String(error);}});
   const favorite=el('button',entry.favorite?'★ Favorited':'☆ Favorite');favorite.setAttribute('aria-label','Favorite preset '+entry.metadata.name);favorite.setAttribute('aria-pressed',String(entry.favorite));
   favorite.addEventListener('click',()=>{try{commitLibrary(toggleFavorite(presets,entry.metadata.name));}catch(error){by('preset-status').textContent=String(error);}});
-  li.append(load,favorite,remove);return li;
+  const renameField=el('input') as HTMLInputElement;renameField.type='text';renameField.maxLength=80;renameField.value=entry.metadata.name;renameField.setAttribute('aria-label','New name for '+entry.metadata.name);
+  const rename=el('button','Rename');rename.setAttribute('aria-label','Rename preset '+entry.metadata.name);
+  rename.addEventListener('click',()=>{try{const next=renamePreset(presets,entry.metadata.name,renameField.value,modules,validateCandidate);commitLibrary(next);by('preset-status').textContent='Preset renamed locally; current patch unchanged.';}catch(error){by('preset-status').textContent=String(error);}});
+  li.append(load,favorite,remove,renameField,rename);return li;
  }));
 }
 by('save-preset').addEventListener('click',()=>{

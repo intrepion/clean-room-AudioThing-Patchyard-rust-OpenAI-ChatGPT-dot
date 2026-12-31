@@ -412,7 +412,7 @@ The first 128 milestones remain an internal checkpoint. Use documented capabilit
 - [x] v0.398.0 — validated stopped-only signed bulk cable gain edits
 - [x] v0.399.0 — explicit reviewed bulk disconnection with stale checks and one undo
 - [x] v0.400.0 — actual large rack browser workload and before/after DOM and timing comparison
-- [ ] v0.401.0 — unique preset rename retaining authored content, favorites, and recent references
+- [x] v0.401.0 — unique preset rename retaining authored content, favorites, and recent references
 - [ ] v0.402.0 — reviewed preset replacement and stale independent writer protection
 - [ ] v0.403.0 — preset retagging with normalized filtering and portable metadata
 - [ ] v0.404.0 — explicit new-name preset duplication without copying favorite or recent flags
