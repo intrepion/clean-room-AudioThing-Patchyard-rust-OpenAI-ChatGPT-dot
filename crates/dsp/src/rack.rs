@@ -60,6 +60,7 @@ pub enum ModuleKind {
     Transport,
     ClockDivision,
     StepGate,
+    PitchSequence,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -299,6 +300,11 @@ impl ModuleKind {
             },
             Self::StepGate => Descriptor {
                 name: "Step gate sequencer",
+                inputs: 2,
+                outputs: 2,
+            },
+            Self::PitchSequence => Descriptor {
+                name: "Pitch + gate sequencer",
                 inputs: 2,
                 outputs: 2,
             },

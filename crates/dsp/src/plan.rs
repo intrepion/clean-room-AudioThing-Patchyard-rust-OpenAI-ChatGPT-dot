@@ -71,7 +71,8 @@ enum State {
     Granular(Box<Granular>),
     Transport,
     Division(Division),
-    StepGate(Sequence),
+    StepGate(Box<Sequence>),
+    PitchSequence(Box<Sequence>),
 }
 
 #[derive(Debug, Clone)]
@@ -187,7 +188,8 @@ impl RenderPlan {
                     ModuleKind::Granular => State::Granular(Box::new(Granular::new(sample_rate))),
                     ModuleKind::Transport => State::Transport,
                     ModuleKind::ClockDivision => State::Division(Division::default()),
-                    ModuleKind::StepGate => State::StepGate(Sequence::default()),
+                    ModuleKind::StepGate => State::StepGate(Box::default()),
+                    ModuleKind::PitchSequence => State::PitchSequence(Box::default()),
                     ModuleKind::Mixer => State::Mixer(Mixer::default()),
                     ModuleKind::MonoSplit => State::MonoSplit,
                     ModuleKind::MonoMerge => State::MonoMerge,
@@ -649,6 +651,22 @@ impl RenderPlan {
         sequence.configure(length, mask, width)
     }
 
+    pub fn set_pitch_pattern(
+        &mut self,
+        id: NodeId,
+        pitches: &[f64],
+        mask: u64,
+        width: f64,
+    ) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        let State::PitchSequence(sequence) = &mut self.steps[i].state else {
+            return false;
+        };
+        sequence.configure_pitch(pitches, mask, width)
+    }
+
     pub fn set_noise_seed(&mut self, id: NodeId, seed: u64) -> bool {
         let Some(&i) = self.index.get(&id) else {
             return false;
@@ -708,6 +726,11 @@ impl RenderPlan {
                 }
                 State::Constant(value) => *value,
                 State::Lfo(lfo) => lfo.sample(self.rate, bpm),
+                State::PitchSequence(sequence) => {
+                    let [pitch, gate] = sequence.sample_pitch(input, inputs[1], self.rate);
+                    self.secondary[index] = gate;
+                    pitch
+                }
                 State::StepGate(sequence) => {
                     let [gate, step] = sequence.sample(input, inputs[1], self.rate);
                     self.secondary[index] = step;
@@ -2010,6 +2033,40 @@ mod tests {
             let k = plan.index[&seq];
             assert_eq!(plan.values[k], f64::from(i % 2000 < 8));
             assert_eq!(plan.secondary[k], ((i / 1000) % 2) as f64);
+        }
+    }
+
+    #[test]
+    fn pitch_sequence_routes_gate_and_pitch_as_separate_signals() {
+        let mut rack = Rack::default();
+        let clock = rack.add(ModuleKind::ClockDivision).unwrap();
+        let seq = rack.add(ModuleKind::PitchSequence).unwrap();
+        let osc = rack.add(ModuleKind::Sine).unwrap();
+        connect(&mut rack, clock, seq);
+        connect(&mut rack, seq, osc);
+        rack.connect(Cable {
+            source: Port {
+                node: seq,
+                index: 1,
+            },
+            destination: Port {
+                node: osc,
+                index: 1,
+            },
+        })
+        .unwrap();
+        let mut plan = RenderPlan::compile(&rack, 8000).unwrap();
+        assert!(plan.set_clock_division(clock, 4, 1));
+        assert!(plan.set_pitch_pattern(seq, &[1.0, 0.0], 1, 0.01));
+        plan.play_transport(true);
+        for i in 0..2001 {
+            plan.sample();
+            let k = plan.index[&seq];
+            assert_eq!(plan.values[k], if (i / 1000) % 2 == 0 { 1.0 } else { 0.0 });
+            assert_eq!(plan.secondary[k], f64::from(i % 2000 < 80));
+            if i % 2000 >= 80 {
+                assert_eq!(plan.values[plan.index[&osc]], 0.0);
+            }
         }
     }
 

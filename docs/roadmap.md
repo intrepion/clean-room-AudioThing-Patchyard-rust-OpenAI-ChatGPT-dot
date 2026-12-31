@@ -53,7 +53,7 @@ One implementation branch, one PR only after v0.1024. Each numbered item is a te
 - [x] v0.49.0 — master sample-clock transport
 - [x] v0.50.0 — clock divider and multiplier
 - [x] v0.51.0 — step gate sequencer
-- [ ] v0.52.0 — pitch sequencer
+- [x] v0.52.0 — pitch sequencer
 - [ ] v0.53.0 — probability and seeded random stepping
 - [ ] v0.54.0 — Euclidean rhythm
 - [ ] v0.55.0 — arpeggiator
