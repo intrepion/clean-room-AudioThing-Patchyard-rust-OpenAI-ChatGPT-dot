@@ -135,7 +135,7 @@ One implementation branch, one PR only after v0.1024. Each numbered item is a te
 
 The first 128 milestones remain an internal checkpoint. Use documented capabilities and independent DSP algorithms, and revise details when tested evidence reveals a better path. An unavailable platform or licensed integration remains explicitly unverified, not a counted pass.
 
-- [ ] v0.129.0 — band-limited triangle frequency sweep and alias regression
+- [x] v0.129.0 — band-limited triangle frequency sweep and alias regression
 - [ ] v0.130.0 — wavetable oscillator with original analytic tables and interpolation
 - [ ] v0.131.0 — wave morphing with phase continuity
 - [ ] v0.132.0 — hard sync oscillator and discontinuity smoothing

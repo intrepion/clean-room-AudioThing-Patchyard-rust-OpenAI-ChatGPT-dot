@@ -78,12 +78,29 @@ impl Oscillator {
                     - correction((self.phase + 1.0 - width).fract(), step))
                 .clamp(-1.0, 1.0)
             }
-            Waveform::Triangle => 1.0 - 4.0 * (self.phase - 0.5).abs(),
+            Waveform::Triangle => triangle(self.phase, step),
             Waveform::Saw => 2.0 * self.phase - 1.0 - correction(self.phase, step),
         };
         self.phase = (self.phase + step).fract();
         value
     }
+}
+
+// Smooth the slope discontinuities using the integral of a triangular kernel.
+// This local polynomial approximation attenuates above-Nyquist harmonics without
+// an accumulator, allocation, or frequency-dependent phase shift.
+fn triangle(phase: f64, step: f64) -> f64 {
+    let base = 1.0 - 4.0 * (phase - 0.5).abs();
+    if step == 0.0 {
+        return base;
+    }
+    let low = phase.min(1.0 - phase);
+    let high = (phase - 0.5).abs();
+    let corner = |distance: f64| {
+        let t = (1.0 - distance / step).max(0.0);
+        t * t * t
+    };
+    base + (4.0 / 3.0) * step * (corner(low) - corner(high))
 }
 
 fn correction(phase: f64, step: f64) -> f64 {
@@ -118,12 +135,75 @@ mod tests {
     }
 
     #[test]
-    fn triangle_has_symmetric_linear_segments() {
+    fn triangle_rounds_corners_and_preserves_linear_segments() {
         let mut osc = Oscillator::new(Waveform::Triangle);
         osc.frequency.set_now(1000.0);
-        let expected = [-1.0, -0.5, 0.0, 0.5, 1.0, 0.5, 0.0, -0.5, -1.0];
+        let expected = [
+            -5.0 / 6.0,
+            -0.5,
+            0.0,
+            0.5,
+            5.0 / 6.0,
+            0.5,
+            0.0,
+            -0.5,
+            -5.0 / 6.0,
+        ];
         for e in expected {
             assert!((osc.sample(8000.0, 0.0) - e).abs() < 1e-12);
+        }
+    }
+
+    #[test]
+    fn triangle_alias_energy_falls_without_losing_the_fundamental() {
+        // A bin-centred tone: only the fundamental and third harmonic fit
+        // below Nyquist. All remaining energy is distortion from folded harmonics.
+        const N: usize = 4096;
+        const BIN: usize = 673;
+        let step = BIN as f64 / N as f64;
+        let power = |samples: &[f64], bin: usize| {
+            let (re, im) = samples
+                .iter()
+                .enumerate()
+                .fold((0.0, 0.0), |(re, im), (i, x)| {
+                    let (sin, cos) = (TAU * bin as f64 * i as f64 / N as f64).sin_cos();
+                    (re + x * cos, im + x * sin)
+                });
+            2.0 * (re * re + im * im) / (N * N) as f64
+        };
+        let residual = |samples: &[f64]| {
+            let total = samples.iter().map(|x| x * x).sum::<f64>() / N as f64;
+            total - power(samples, BIN) - power(samples, BIN * 3)
+        };
+        let raw: Vec<_> = (0..N)
+            .map(|i| 1.0 - 4.0 * ((i as f64 * step).fract() - 0.5).abs())
+            .collect();
+        let smooth: Vec<_> = (0..N)
+            .map(|i| triangle((i as f64 * step).fract(), step))
+            .collect();
+        assert!(residual(&smooth) < residual(&raw) * 0.2);
+        assert!(power(&smooth, BIN) > power(&raw, BIN) * 0.8);
+    }
+
+    #[test]
+    fn triangle_sweeps_at_supported_rates_and_zero_frequency() {
+        assert_eq!(triangle(0.0, 0.0), -1.0);
+        for rate in [8000.0, 44100.0, 48000.0, 96000.0, 384000.0] {
+            let mut osc = Oscillator::new(Waveform::Triangle);
+            for i in 0..=512 {
+                assert!(osc.smooth_frequency(rate * 0.45 * f64::from(i) / 512.0, rate));
+                for _ in 0..8 {
+                    let x = osc.sample(rate, 0.0);
+                    assert!(x.is_finite() && (-1.0..=1.0).contains(&x));
+                }
+            }
+        }
+        for step in [0.01, 0.125, 0.45] {
+            assert!((triangle(0.0, step) - triangle(1.0 - 1e-9, step)).abs() < 1e-8);
+            for i in 0..500 {
+                let phase = f64::from(i) / 1000.0;
+                assert!((triangle(phase, step) + triangle(phase + 0.5, step)).abs() < 1e-12);
+            }
         }
     }
 
