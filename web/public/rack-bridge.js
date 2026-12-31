@@ -1,4 +1,5 @@
 import {applyNodeControls} from './module-controls.js';
+import {midiTime,compareMidiTime,midiFrame} from './midi-timing.js';
 // Shared, dependency-free browser/WASM graph bridge. Graph edits happen before audio starts.
 export function catalog(dsp){
   const decode=new TextDecoder();
@@ -20,13 +21,14 @@ export function validateTransport(transport){
 export function validateMidiTimeline(model,modules){
  if(model.midi===undefined)return;
  if(!Array.isArray(model.midi)||model.midi.length>128)throw Error('MIDI timeline limit exceeded');
- let prior=-1;
+ let prior=null;
  const targets=new Set(model.nodes.filter(n=>["MIDI note / gate","Polyphonic voice bank","MIDI CC mapping"].includes(modules[n.code]?.name)).map(n=>n.id));
  for(const e of model.midi){
-  if(!e||Object.getPrototypeOf(e)!==Object.prototype||Object.keys(e).length!==6||!targets.has(e.id)||!Number.isInteger(e.ms)||e.ms<0||e.ms>600000||e.ms<prior||!Number.isInteger(e.status)||e.status<128||e.status>239||!Number.isInteger(e.a)||e.a<0||e.a>127||!Number.isInteger(e.b)||e.b<0||e.b>127)throw Error('Invalid MIDI timeline event');
+  if(!e||Object.getPrototypeOf(e)!==Object.prototype||Object.keys(e).length!==(Object.hasOwn(e,"time")?7:6)||!targets.has(e.id)||!Number.isInteger(e.ms)||e.ms<0||e.ms>600000||!Number.isInteger(e.status)||e.status<128||e.status>239||!Number.isInteger(e.a)||e.a<0||e.a>127||!Number.isInteger(e.b)||e.b<0||e.b>127)throw Error('Invalid MIDI timeline event');
+  midiTime(e);if(prior&&compareMidiTime(prior,e)>0)throw Error("Invalid MIDI timeline order");
   const type=e.status&240;
   if(![128,144,160,176,208,224].includes(type)||e.length!==(type===208?2:3)||(type===176&&e.a>=120&&(![120,123].includes(e.a)||e.b!==0))||(type===208&&e.b!==0))throw Error('Invalid MIDI packet');
-  prior=e.ms;
+  prior=e;
  }
 }
 export function compilePatch(dsp,model,rate){
@@ -81,7 +83,7 @@ export function compilePatch(dsp,model,rate){
   }
   if(model.midi!==undefined){
    validateMidiTimeline(model,catalog(dsp));
-   for(const e of model.midi)if(!dsp.patch_midi_schedule(ids.get(e.id),Math.round(e.ms*rate/1000),e.status,e.a,e.b,e.length))throw Error('Invalid scheduled MIDI event');
+   for(const e of model.midi)if(!dsp.patch_midi_schedule(ids.get(e.id),midiFrame(e,rate),e.status,e.a,e.b,e.length))throw Error('Invalid scheduled MIDI event');
   }
   return ids;
 }

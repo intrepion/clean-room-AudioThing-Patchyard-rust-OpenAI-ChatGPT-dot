@@ -90,6 +90,14 @@ struct MidiPoint {
     a: u8,
     b: u8,
     length: u8,
+    #[serde(default, deserialize_with = "present")]
+    time: Option<MidiTime>,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct MidiTime {
+    numerator: u64,
+    ppq: u16,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -864,14 +872,29 @@ pub fn validate(raw: &str) -> Result<Metadata, &'static str> {
         if events.len() > 128 {
             return Err("MIDI timeline limit");
         }
-        let mut prior = 0;
+        let mut prior = (0u64, 1u64);
         for e in events {
+            let (num, den) = if let Some(t) = &e.time {
+                let den = u64::from(t.ppq);
+                if den == 0
+                    || den > 32767
+                    || t.numerator > 600_000_000 * den
+                    || t.numerator / (den * 1000) != u64::from(e.ms)
+                {
+                    return Err("invalid exact MIDI timestamp");
+                }
+                (t.numerator, den)
+            } else {
+                (u64::from(e.ms) * 1000, 1)
+            };
+            if u128::from(num) * u128::from(prior.1) < u128::from(prior.0) * u128::from(den) {
+                return Err("invalid MIDI timeline order");
+            }
             let kind = nodes.get(&e.id).map(|(_, kind)| *kind);
             if !matches!(
                 kind,
                 Some(ModuleKind::MidiMono | ModuleKind::PolySynth | ModuleKind::MidiCc)
             ) || e.ms > 600000
-                || e.ms < prior
                 || !(2..=3).contains(&e.length)
                 || e.a >= 128
                 || e.b >= 128
@@ -883,7 +906,7 @@ pub fn validate(raw: &str) -> Result<Metadata, &'static str> {
             {
                 return Err("invalid MIDI timeline event");
             }
-            prior = e.ms;
+            prior = (num, den);
         }
     }
     for point in p.automation {

@@ -2311,3 +2311,17 @@ fn portable_sparse_map_is_validated_against_the_authored_scale() {
     p["patch"]["nodes"][0]["keyMap"] = json!("0 2");
     assert!(validate(&p.to_string()).is_err());
 }
+
+#[test]
+fn exact_midi_timestamp_is_bounded_and_sorted_against_legacy_milliseconds() {
+    let mut p = patch("Rational");
+    p["patch"]["nodes"][0]["code"] = json!(code(ModuleKind::MidiMono));
+    p["patch"]["nodes"][0].as_object_mut().unwrap().remove("hz");
+    p["patch"]["midi"] = json!([{"id":1,"ms":133,"status":176,"a":7,"b":0,"length":3},{"id":1,"ms":133,"status":176,"a":7,"b":1,"length":3,"time":{"numerator":64000000,"ppq":480}}]);
+    assert!(validate(&p.to_string()).is_ok());
+    p["patch"]["midi"].as_array_mut().unwrap().swap(0, 1);
+    assert!(validate(&p.to_string()).is_err());
+    p["patch"]["midi"].as_array_mut().unwrap().swap(0, 1);
+    p["patch"]["midi"][1]["time"]["ppq"] = json!(0);
+    assert!(validate(&p.to_string()).is_err());
+}

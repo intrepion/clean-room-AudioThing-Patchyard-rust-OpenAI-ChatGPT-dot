@@ -3707,3 +3707,38 @@ test('local MIDI file preview reports only supported aggregate lanes and clears 
  for(const input of [null,new Uint8Array(0),new Uint8Array(MAX_SMF_BYTES+1)])assert.throws(()=>inspectLocalSmf(dsp,input),/no larger/);
  assert.throws(()=>inspectLocalSmf({smf_preview_begin:()=>0},bytes),/buffer unavailable/);
 });
+
+test('selected local MIDI lane retains exact rational time and never broadcasts across targets',async()=>{
+ const {instance:{exports:dsp}}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url))),{inspectLocalSmf,selectSmfLane}=await import('../public/smf-preview.js'),{midiFrame,compareMidiTime}=await import('../public/midi-timing.js');
+ const bytes=Uint8Array.from([77,84,104,100,0,0,0,6,0,0,0,1,1,224,77,84,114,107,0,0,0,12,0,0xb2,7,40,0x81,0,7,0,0,0xff,0x2f,0]),review=inspectLocalSmf(dsp,bytes);
+ const result=selectSmfLane(dsp,review,0,2,4,1000,'MIDI CC mapping');assert.equal(result.events.length,2);assert.ok(result.events.every(e=>e.id===4&&e.status===0xb2));assert.deepEqual(result.events[1].time,{numerator:64000000,ppq:480});assert.equal(midiFrame(result.events[1],48000),6400);assert.equal(compareMidiTime(result.events[1],{ms:133}),1);
+ const cut=selectSmfLane(dsp,review,0,2,4,100,'MIDI note / gate');assert.equal(cut.clipped,1);assert.equal(cut.cleanup,true);assert.deepEqual(cut.events.at(-1),{id:4,ms:100,status:0xb2,a:120,b:0,length:3});
+ assert.throws(()=>selectSmfLane(dsp,review,0,1,4,100,'MIDI CC mapping'),/valid MIDI lane/);
+ assert.throws(()=>midiFrame({ms:133,time:{numerator:64000000,ppq:0}},48000),/Invalid exact/);
+});
+
+test('exact MIDI timestamp rejects malformed rational fields and bounds',async()=>{
+ const {midiTime,midiFrame,compareMidiTime}=await import('../public/midi-timing.js');
+ const exact={ms:0,time:{numerator:500000,ppq:960}};
+ assert.deepEqual(midiTime({ms:3}),[3000n,1n]);
+ const t={ms:5,time:{numerator:500000,ppq:96}};
+ assert.deepEqual(midiTime(t),[500000n,96n]);assert.equal(midiFrame(t,8000),42);
+ assert.equal(compareMidiTime(exact,t),-1);assert.equal(compareMidiTime(t,exact),1);assert.equal(compareMidiTime(t,t),0);
+ for(const time of [null,0,[],{}, {numerator:1,ppq:1,extra:1},{numerator:1.5,ppq:1},{numerator:-1,ppq:1},{numerator:1,ppq:1.5},{numerator:1,ppq:0},{numerator:1,ppq:32768},{numerator:600000001,ppq:1},{numerator:1000,ppq:1}]){
+  assert.throws(()=>midiTime({ms:0,time}),/Invalid exact MIDI timestamp/);
+ }
+});
+
+test('local MIDI lane selection rejects stale oversized or missing reviewed controller packets',async()=>{
+ const {selectSmfLane}=await import('../public/smf-preview.js');
+ const packet=(track,status,numerator)=>[track,status,7,40,3,numerator,480];
+ const review={events:3,lanes:[{track:0,channel:2,count:1}]};
+ let packets=[packet(1,0xb2,0),packet(0,0xb3,0),packet(0,0xb2,480000)];
+ const dsp={smf_preview_info:()=>BigInt(packets.length),smf_preview_packet:(i,j)=>BigInt(packets[i][j])};
+ assert.equal(selectSmfLane(dsp,review,0,2,4,2,'MIDI CC mapping').events.length,1);
+ for(const args of [[null,0,2,4,2,'MIDI CC mapping'],[review,.5,2,4,2,'MIDI CC mapping'],[review,0,.5,4,2,'MIDI CC mapping'],[review,0,1,4,2,'MIDI CC mapping'],[review,0,2,.5,2,'MIDI CC mapping'],[review,0,2,0,2,'MIDI CC mapping'],[review,0,2,4,.5,'MIDI CC mapping'],[review,0,2,4,-1,'MIDI CC mapping'],[review,0,2,4,600001,'MIDI CC mapping'],[review,0,2,4,2,'Other']])assert.throws(()=>selectSmfLane(dsp,...args),/valid MIDI lane/);
+ assert.throws(()=>selectSmfLane(dsp,review,0,2,4,0,'MIDI CC mapping'),/No supported packets/);
+ assert.throws(()=>selectSmfLane(dsp,{...review,events:4},0,2,4,2,'MIDI CC mapping'),/review changed/);
+ packets=Array.from({length:129},()=>packet(0,0xb2,0));
+ assert.throws(()=>selectSmfLane(dsp,{events:129,lanes:[{track:0,channel:2,count:129}]},0,2,4,2,'MIDI CC mapping'),/128-event/);
+});

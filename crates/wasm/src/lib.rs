@@ -1723,3 +1723,27 @@ pub extern "C" fn smf_preview_lane_count(track: u32, channel: u32) -> u32 {
         state.lanes[track as usize * 16 + channel as usize]
     })
 }
+
+#[unsafe(no_mangle)]
+pub extern "C" fn smf_preview_packet(index: u32, field: u32) -> u64 {
+    SMF_PREVIEW.with(|state| {
+        let state = state.borrow();
+        let Some(e) = state
+            .timed
+            .as_ref()
+            .and_then(|t| t.packets.get(index as usize))
+        else {
+            return 0;
+        };
+        match field {
+            0 => u64::from(e.packet.track),
+            1 => u64::from(e.packet.status),
+            2 => u64::from(e.packet.a),
+            3 => u64::from(e.packet.b),
+            4 => u64::from(e.packet.length),
+            5 => u64::try_from(e.time.numerator()).unwrap_or(0),
+            6 => u64::from(e.time.denominator()),
+            _ => 0,
+        }
+    })
+}

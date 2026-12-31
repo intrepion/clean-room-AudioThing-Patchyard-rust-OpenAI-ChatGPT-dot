@@ -2839,3 +2839,12 @@ test('local MIDI review reports controller packet lanes without making a patch o
  await page.getByRole('button',{name:'Review MIDI file',exact:true}).click();await expect(page.locator('#midi-file-status')).toContainText('2 supported packets');await expect(page.getByRole('list',{name:'MIDI file lanes'})).toContainText('Track 1 · channel 3 · 2 packets');await expect(page.locator('#summary')).toHaveText(before);await expect(page.locator('#status')).toHaveText('Silent');
  await page.getByLabel('Choose MIDI file').setInputFiles({name:'invalid.mid',mimeType:'audio/midi',buffer:Buffer.from([0])});await expect(page.locator('#midi-file-lanes li')).toHaveCount(0);
 });
+
+test('one reviewed local MIDI lane imports atomically to its explicit target and can be undone',async({page})=>{
+ await page.goto('./');await page.getByLabel('Search modules').fill('MIDI CC mapping');await page.getByRole('button',{name:'Add MIDI CC mapping',exact:true}).click();
+ await page.locator('#midi-file-panel summary').click();const bytes=Buffer.from([77,84,104,100,0,0,0,6,0,0,0,1,1,224,77,84,114,107,0,0,0,12,0,0xb2,7,40,0x81,0,7,0,0,0xff,0x2f,0]);
+ await page.getByLabel('Choose MIDI file').setInputFiles({name:'numeric.mid',mimeType:'audio/midi',buffer:bytes});await page.getByRole('button',{name:'Review MIDI file',exact:true}).click();await expect(page.locator('#midi-file-status')).toContainText('2 supported packets');
+ await page.getByRole('button',{name:'Prepare selected lane',exact:true}).click();await expect(page.locator('#midi-lane-status')).toContainText('2 packets ready');await page.getByRole('button',{name:'Apply reviewed MIDI lane',exact:true}).click();await expect(page.locator('#midi-lane-status')).toContainText('Reviewed lane imported');
+ await page.locator('#patch-file summary').click();const pending=page.waitForEvent('download');await page.getByRole('button',{name:'Download patch',exact:true}).click();const stream=await(await pending).createReadStream();let text='';for await(const c of stream)text+=c.toString();const events=JSON.parse(text).patch.midi;expect(events).toHaveLength(2);expect(events[1].time).toEqual({numerator:64000000,ppq:480});
+ await page.getByRole('button',{name:'Undo',exact:true}).click();await expect(page.locator('#expression-list li')).toHaveCount(0);await expect(page.locator('#status')).toHaveText('Silent');
+});

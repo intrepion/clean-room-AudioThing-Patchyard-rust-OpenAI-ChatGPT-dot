@@ -1,3 +1,4 @@
+import {compareMidiTime} from '../../public/midi-timing.js';
 export function newRack(catalog){
   const sine=catalog.find(m=>m.name==='Sine oscillator'),out=catalog.find(m=>m.name==='Stereo monitor');
   return {next:3,nodes:[{id:1,code:sine.code,x:32,y:64,hz:220},{id:2,code:out.code,x:280,y:64}],cables:[{from:1,out:0,to:2,in:0},{from:1,out:0,to:2,in:1}]};
@@ -60,7 +61,7 @@ export function appendSubgraph(model,fragment,catalog,validate,options={}){
   draft.nodes.push({id,code:source.code,x:source.x+place.x,y:source.y+place.y,...(source.hz===undefined?{}:{hz:source.hz}),...(source.bypassed===undefined?{}:{bypassed:source.bypassed}),...(source.controls?{controls:{...source.controls}}:{}),...(source.tuning===undefined?{}:{tuning:source.tuning}),...(source.keyMap===undefined?{}:{keyMap:source.keyMap})});
  }
  for(const c of fragment.cables)draft.cables.push({...c,from:ids.get(c.from),to:ids.get(c.to)});
- if(fragment.midi.length)draft.midi=[...(draft.midi??[]),...fragment.midi.map(e=>({...e,id:ids.get(e.id)}))].sort((a,b)=>a.ms-b.ms);
+ if(fragment.midi.length)draft.midi=[...(draft.midi??[]),...fragment.midi.map(e=>({...e,id:ids.get(e.id)}))].sort(compareMidiTime);
  if(options.macroPolicy==='preserve')for(const m of mappings){
   const {slot,...mapping}=m;
   if(!ids.has(m.id)||!Number.isInteger(slot)||slot<0||slot>3||!options.addMapping(draft,catalog,slot,{...mapping,id:ids.get(m.id)}))return null;
