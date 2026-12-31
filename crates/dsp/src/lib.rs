@@ -17,6 +17,7 @@ mod oscillator;
 pub mod plan;
 pub mod rack;
 mod reverb;
+pub mod sequencer;
 pub mod transport;
 pub mod utility;
 

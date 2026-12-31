@@ -15,6 +15,7 @@ use crate::nonlinear::{Crusher, ShapeMode, Shaper};
 use crate::oscillator::{Oscillator, Waveform};
 use crate::rack::{ModuleKind, NodeId, Rack, RackError};
 use crate::reverb::Reverb;
+use crate::sequencer::Sequence;
 use crate::transport::{Division, Transport, TransportPosition};
 use crate::utility::{DcBlock, MathMode};
 use std::collections::BTreeMap;
@@ -70,6 +71,7 @@ enum State {
     Granular(Box<Granular>),
     Transport,
     Division(Division),
+    StepGate(Sequence),
 }
 
 #[derive(Debug, Clone)]
@@ -185,6 +187,7 @@ impl RenderPlan {
                     ModuleKind::Granular => State::Granular(Box::new(Granular::new(sample_rate))),
                     ModuleKind::Transport => State::Transport,
                     ModuleKind::ClockDivision => State::Division(Division::default()),
+                    ModuleKind::StepGate => State::StepGate(Sequence::default()),
                     ModuleKind::Mixer => State::Mixer(Mixer::default()),
                     ModuleKind::MonoSplit => State::MonoSplit,
                     ModuleKind::MonoMerge => State::MonoMerge,
@@ -636,6 +639,16 @@ impl RenderPlan {
         div.configure(numerator, denominator)
     }
 
+    pub fn set_gate_pattern(&mut self, id: NodeId, length: usize, mask: u64, width: f64) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        let State::StepGate(sequence) = &mut self.steps[i].state else {
+            return false;
+        };
+        sequence.configure(length, mask, width)
+    }
+
     pub fn set_noise_seed(&mut self, id: NodeId, seed: u64) -> bool {
         let Some(&i) = self.index.get(&id) else {
             return false;
@@ -695,6 +708,11 @@ impl RenderPlan {
                 }
                 State::Constant(value) => *value,
                 State::Lfo(lfo) => lfo.sample(self.rate, bpm),
+                State::StepGate(sequence) => {
+                    let [gate, step] = sequence.sample(input, inputs[1], self.rate);
+                    self.secondary[index] = step;
+                    gate
+                }
                 State::Division(div) => {
                     let [pulse, phase] = div.sample(clock);
                     self.secondary[index] = phase;
@@ -1974,6 +1992,24 @@ mod tests {
             let k = plan.index[&clock];
             assert_eq!(plan.values[k], f64::from(i % 1000 == 0));
             assert!((plan.secondary[k] - (i % 1000) as f64 / 1000.0).abs() < 1e-12);
+        }
+    }
+
+    #[test]
+    fn step_gate_can_follow_master_subdivision() {
+        let mut rack = Rack::default();
+        let clock = rack.add(ModuleKind::ClockDivision).unwrap();
+        let seq = rack.add(ModuleKind::StepGate).unwrap();
+        connect(&mut rack, clock, seq);
+        let mut plan = RenderPlan::compile(&rack, 8000).unwrap();
+        assert!(plan.set_clock_division(clock, 4, 1));
+        assert!(plan.set_gate_pattern(seq, 2, 1, 0.001));
+        plan.play_transport(true);
+        for i in 0..2010 {
+            plan.sample();
+            let k = plan.index[&seq];
+            assert_eq!(plan.values[k], f64::from(i % 2000 < 8));
+            assert_eq!(plan.secondary[k], ((i / 1000) % 2) as f64);
         }
     }
 

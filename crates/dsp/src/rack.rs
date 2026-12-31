@@ -59,6 +59,7 @@ pub enum ModuleKind {
     Granular,
     Transport,
     ClockDivision,
+    StepGate,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -294,6 +295,11 @@ impl ModuleKind {
             Self::ClockDivision => Descriptor {
                 name: "Clock divide / multiply",
                 inputs: 0,
+                outputs: 2,
+            },
+            Self::StepGate => Descriptor {
+                name: "Step gate sequencer",
+                inputs: 2,
                 outputs: 2,
             },
             Self::StereoOutput => Descriptor {

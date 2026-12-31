@@ -52,7 +52,7 @@ One implementation branch, one PR only after v0.1024. Each numbered item is a te
 - [x] v0.48.0 — granular buffer primitive
 - [x] v0.49.0 — master sample-clock transport
 - [x] v0.50.0 — clock divider and multiplier
-- [ ] v0.51.0 — step gate sequencer
+- [x] v0.51.0 — step gate sequencer
 - [ ] v0.52.0 — pitch sequencer
 - [ ] v0.53.0 — probability and seeded random stepping
 - [ ] v0.54.0 — Euclidean rhythm
