@@ -4,12 +4,16 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import sys
 import time
 
 root=Path(__file__).resolve().parent.parent
 meta=json.loads(subprocess.check_output(["cargo","metadata","--locked","--no-deps","--format-version","1"],cwd=root))
 target=Path(meta["target_directory"])/"release"/"examples"
-for name in ("graph_bench","large_render"):
+if sys.argv[1:] not in ([],["--wide"]):
+    raise SystemExit("Usage: measure-release.py [--wide]")
+names=("wide_bench",)*3 if sys.argv[1:] else ("graph_bench","large_render")
+for name in names:
     executable=target/name
     if not executable.is_file():raise SystemExit(f"Build release example {name} first")
     started=time.perf_counter()

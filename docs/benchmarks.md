@@ -136,3 +136,18 @@ Combined process CPU 0.450 s, wall 0.375 s, peak RSS 83,648 KiB (includes Node a
 ### Local patch bundles (v0.224)
 
 Omarchy ARM64, release WASM and Node, serial. Run `cd web && npm run build && node bench/bundles.mjs`; 5 warmups and 20 measurements, synthetic PCM16 stereo at 48 kHz, SHA-256 plus WAV validation. 16,384 frames: 88,728-byte bundle, export p50 1.577 ms / p95 2.432 ms; import p50 4.726 ms / p95 5.883 ms. 262,144 frames: 1,399,450-byte bundle, export p50 24.809 ms / p95 25.352 ms; import p50 72.145 ms / p95 74.150 ms. No playback, device, or external media.
+
+## Wide fan-out graph limit (v0.249–v0.250; Omarchy ARM64)
+
+The same deterministic fixture contains exactly 256 nodes and 1,024 edges, including 127-way external-input fan-out, a second 127-node layer, and a stereo output. The separately instrumented allocator test recorded 489 compile allocations, 208,304 retained bytes, 209,328 peak tracked bytes, zero allocations/frees during 16,384 frames, and complete tracked release at both 44.1 and 96 kHz. The 8 MiB tracked compile peak bound is enforced in CI; it is not total process RSS.
+
+Build the noninstrumented benchmark independently:
+`cargo build --locked --release -p signalweft-dsp --example wide_bench`,
+then `python3 scripts/measure-release.py --wide` for three serial runs.
+
+| Rate | p50 range | p95 range | p99 range | Worst max | Nominal block |
+|---|---:|---:|---:|---:|---:|
+| 44.1 kHz | 354.042–369.334 µs | 396.084–403.209 µs | 421.001–427.625 µs | 451.375 µs | 2,902.494 µs |
+| 96 kHz | 364.250–371.626 µs | 401.167–405.084 µs | 427.584–442.834 µs | 457.834 µs | 1,333.333 µs |
+
+Three 500-block runs per rate, 128 frames/block, checksum `4b370ac211822e00` for the final steady-state block. Wall 0.394–0.410 s, process CPU 0.385–0.400 s, and peak RSS 14,032–14,544 KiB per two-rate run. Worst p99 occupied 14.7% and 33.2% of the nominal block interval respectively; this uninstrumented release fixture runs flat-out without audio devices and is not a device latency or underrun guarantee.
