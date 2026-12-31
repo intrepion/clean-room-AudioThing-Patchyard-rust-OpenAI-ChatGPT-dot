@@ -2342,3 +2342,12 @@ test('bipolar logic preserves independent threshold memory and complementary tru
  }
  assert.equal(dsp.patch_control_live(ids.get(2),508,0),0);assert.equal(dsp.patch_control_live(ids.get(2),509,0),1);
 });
+
+test('stereo follower linked peak and RMS use independent time constants',async()=>{
+ const {instance}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url))),dsp=instance.exports;
+ const modules=catalog(dsp),code=name=>modules.find(m=>m.name===name).code;assert.equal(code('Stereo peak and RMS follower'),137);
+ const patch={nodes:[{id:1,code:code('Stereo audio input')},{id:2,code:137,controls:{511:10,512:20,513:40,514:0}},{id:3,code:code('Stereo monitor')}],cables:[{from:1,out:0,to:2,in:0},{from:1,out:1,to:2,in:1},{from:2,out:0,to:3,in:0},{from:2,out:1,to:3,in:1}]};
+ const ids=compilePatch(dsp,patch,48000);dsp.patch_level(.1);for(let i=0;i<8192;i++)dsp.patch_input_frame(0,0);
+ for(let i=1;i<=4800;i++){const x=dsp.patch_input_frame(.8,-.2);assert.ok(Math.abs(x-.08*(1-Math.exp(-i/480)))<1e-7);assert.ok(Math.abs(dsp.patch_right()-.1*Math.sqrt(.34*(1-Math.exp(-i/1920))))<1e-7);}
+ assert.equal(dsp.patch_control_live(ids.get(2),512,0),1);assert.equal(dsp.patch_input_frame(0,0),0);assert.ok(dsp.patch_right()>0);assert.equal(dsp.patch_control_live(ids.get(2),514,1),0);
+});

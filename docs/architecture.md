@@ -289,3 +289,5 @@ The fixed 2,048-sample spectrum supports periodic Hann, rectangular, Hamming, an
 - **135, Clock multiplier:** measured input period through ten seconds, integer factor 1–8, and bounded timeout 1–8 periods. Subdivision floor indices yield ceiling-aligned pulse frames without cumulative rounding drift, coalesce multiple subdivisions on an impossibly fast clock, and re-align on actual rising edges. Second output indicates measurement lock; reset clears lock and suppresses a simultaneous pulse.
 
 - **136, Hysteretic bipolar logic:** independently latched input comparisons with symmetric hysteresis about a live threshold. AND, OR, XOR, or NAND produces complementary signed -1/+1 gate outputs. Changing the threshold or hysteresis does not couple the input states; invalid samples take the corresponding input low.
+
+- **137, Stereo peak and RMS follower:** stereo-linked peak tracks the larger magnitude while RMS tracks average channel power. Left, right, and mid measurement modes are also available. Independent live peak attack, peak release, and RMS averaging coefficients are cached outside the sample loop; outputs are measurements, not an audio stereo pair.

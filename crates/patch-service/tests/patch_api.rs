@@ -1564,3 +1564,22 @@ fn bipolar_logic_operation_and_hysteresis_controls_validate() {
     base["patch"]["macros"][0]["mappings"] = json!([{"id":1,"parameter":509,"from":-1,"to":1}]);
     assert!(validate(&base.to_string()).is_ok());
 }
+
+#[test]
+fn stereo_peak_rms_follower_validates_independent_times_and_source() {
+    let mut base = patch("Stereo peak RMS follower");
+    base["patch"]["nodes"][0]["code"] = json!(code(ModuleKind::StereoPeakRms));
+    base["patch"]["nodes"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("hz");
+    base["patch"]["nodes"][0]["controls"] = json!({"511":2,"512":80,"513":60,"514":3});
+    assert!(validate(&base.to_string()).is_ok());
+    for (id, v) in [("511", -1.), ("512", 2001.), ("513", 0.), ("514", 1.5)] {
+        let mut invalid = base.clone();
+        invalid["patch"]["nodes"][0]["controls"][id] = json!(v);
+        assert!(validate(&invalid.to_string()).is_err(), "{id}");
+    }
+    base["patch"]["macros"][0]["mappings"] = json!([{"id":1,"parameter":513,"from":1,"to":2000}]);
+    assert!(validate(&base.to_string()).is_ok());
+}

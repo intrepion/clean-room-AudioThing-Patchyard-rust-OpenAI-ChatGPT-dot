@@ -8,6 +8,7 @@ import os
 
 root=Path(__file__).resolve().parent.parent/"crates/dsp"
 mutants=[
+ ("detector.rs","0 => (l.abs().max(r.abs()), (l * l + r * r) * 0.5),","0 => (l.abs().max(r.abs()), l * l + r * r),","linked stereo RMS mean energy"),
  ("control.rs","2 => a ^ b,","2 => a || b,","bipolar XOR truth table"),
  ("control.rs","let subdivision = self.age * self.factor / self.period;","let subdivision = self.age / self.period;","clock multiplier subdivision timing"),
  ("noise.rs","self.held = self.degrees[(rank % self.count) as usize] + 12 * (rank / self.count);","self.held = self.degrees[(rank % self.count) as usize];","random scale octave selection"),

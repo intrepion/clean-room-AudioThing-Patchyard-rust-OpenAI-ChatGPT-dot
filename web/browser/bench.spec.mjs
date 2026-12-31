@@ -1668,3 +1668,19 @@ test('hysteretic bipolar logic operation and threshold roundtrip silently',async
  await page.getByRole('button',{name:'Import patch'}).click();await expect(page.locator('#file-status')).toContainText('Patch imported');
  await expect(page.getByRole('slider',{name:'Hysteretic bipolar logic threshold'})).toHaveValue('0.25');await expect(page.locator('#status')).toHaveText('Silent');
 });
+
+test('stereo peak RMS follower independent time and signal source roundtrip silently',async({page})=>{
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Silent');
+ await page.getByRole('searchbox',{name:'Search modules'}).fill('Stereo peak and RMS follower');
+ await page.getByRole('button',{name:'Add Stereo peak and RMS follower',exact:true}).click();
+ await page.getByRole('slider',{name:'Stereo peak and RMS follower peak attack'}).fill('10');
+ await page.getByRole('slider',{name:'Stereo peak and RMS follower RMS envelope'}).fill('40');
+ await page.getByRole('slider',{name:'Stereo peak and RMS follower source (0 linked, 1 left, 2 right, 3 mid)'}).fill('3');
+ await page.locator('#patch-file summary').click();const downloaded=page.waitForEvent('download');await page.getByRole('button',{name:'Download patch'}).click();
+ const file=await downloaded,stream=await file.createReadStream();let data='';for await(const c of stream)data+=c.toString();
+ expect(JSON.parse(data).patch.nodes.find(n=>n.code===137).controls).toMatchObject({511:10,513:40,514:3});
+ await page.getByRole('slider',{name:'Stereo peak and RMS follower peak attack'}).fill('30');
+ await page.getByLabel('Choose patch file').setInputFiles({name:'stereo-follower.json',mimeType:'application/json',buffer:Buffer.from(data)});
+ await page.getByRole('button',{name:'Import patch'}).click();await expect(page.locator('#file-status')).toContainText('Patch imported');
+ await expect(page.getByRole('slider',{name:'Stereo peak and RMS follower peak attack'})).toHaveValue('10');await expect(page.locator('#status')).toHaveText('Silent');
+});

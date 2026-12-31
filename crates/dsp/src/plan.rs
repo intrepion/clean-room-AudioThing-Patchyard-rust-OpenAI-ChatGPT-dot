@@ -9,7 +9,7 @@ use crate::delay::{
     CrossFeedbackDelay, Delay, DelayLine, DrivenWaveguide, DuckingStereoDelay, MAX_DELAY_SECONDS,
     MultiTap, PluckedString, ReverseEcho, STRING_SECONDS, StereoDiffusion, TunedComb,
 };
-use crate::detector::{LevelDetector, SubharmonicDivider, TransientDetector};
+use crate::detector::{LevelDetector, StereoPeakRms, SubharmonicDivider, TransientDetector};
 use crate::dynamics::{
     Compressor, CompressorSettings, DynamicEq, Limiter, Multiband, MultibandLimiter, NoiseGate,
     StereoCompressor, StereoDeEsser, StereoExpander, StereoRmsGate, StereoTransientShaper,
@@ -164,6 +164,7 @@ enum State {
     RandomScaleStep(RandomScaleStep),
     ClockMultiplier(ClockMultiplier),
     BipolarLogic(BipolarLogic),
+    StereoPeakRms(StereoPeakRms),
     Limiter(Limiter),
     MultibandLimiter(Box<MultibandLimiter>),
     NoiseGate(NoiseGate),
@@ -488,6 +489,9 @@ impl RenderPlan {
                     ModuleKind::RingMod => State::RingMod(RingMod::default()),
                     ModuleKind::DcBlock => State::DcBlock(DcBlock::new(sample_rate)),
                     ModuleKind::Math => State::Math(MathMode::default()),
+                    ModuleKind::StereoPeakRms => {
+                        State::StereoPeakRms(StereoPeakRms::new(sample_rate))
+                    }
                     ModuleKind::BipolarLogic => State::BipolarLogic(BipolarLogic::default()),
                     ModuleKind::ClockMultiplier => {
                         State::ClockMultiplier(ClockMultiplier::new(sample_rate))
@@ -1197,6 +1201,15 @@ impl RenderPlan {
         };
         spring.control(parameter, value, false)
     }
+    pub fn set_stereo_peak_rms_control(&mut self, id: NodeId, parameter: u32, value: f64) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        let State::StereoPeakRms(c) = &mut self.steps[i].state else {
+            return false;
+        };
+        c.control(parameter, value, false)
+    }
     pub fn set_bipolar_logic_control(&mut self, id: NodeId, parameter: u32, value: f64) -> bool {
         let Some(&i) = self.index.get(&id) else {
             return false;
@@ -1625,6 +1638,7 @@ impl RenderPlan {
             (State::Oscillator(o), 0) => o.smooth_frequency(value, self.rate),
             (State::Oscillator(o), 1) => o.smooth_width(value, self.rate),
             (State::Oscillator(o), 12) => o.set_morph(value, Some(self.rate)),
+            (State::StereoPeakRms(c), 511..=514) => c.control(parameter, value, true),
             (State::BipolarLogic(c), 508..=510) => c.control(parameter, value, true),
             (State::StereoCrossfade(c), 497..=498) => c.control(parameter, value, true),
             (State::AsymmetricSlew(c), 494..=496) => c.control(parameter, value, true),
@@ -2857,6 +2871,11 @@ impl RenderPlan {
                     let [l, r] = reverb.sample([input, inputs[1]]);
                     self.secondary[index] = r;
                     l
+                }
+                State::StereoPeakRms(c) => {
+                    let [peak, rms] = c.sample(input, inputs[1]);
+                    self.secondary[index] = rms;
+                    peak
                 }
                 State::BipolarLogic(c) => {
                     let [yes, no] = c.sample(input, inputs[1]);

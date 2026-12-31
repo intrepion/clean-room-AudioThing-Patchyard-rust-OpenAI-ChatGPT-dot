@@ -358,3 +358,128 @@ mod subharmonic_tests {
         }
     }
 }
+
+/// Complementary measurements, not stereo output: linked peak uses the larger
+/// magnitude and linked RMS uses mean channel energy. The selected channel or
+/// mid source can instead be inspected without changing the signal patch.
+#[derive(Debug, Clone)]
+pub(crate) struct StereoPeakRms {
+    rate: f64,
+    attack: f64,
+    release: f64,
+    rms: f64,
+    peak: f64,
+    power: f64,
+    mode: u8,
+}
+impl StereoPeakRms {
+    pub(crate) fn new(rate: u32) -> Self {
+        let rate = f64::from(rate);
+        let coefficient = |ms: f64| -(-1000. / (rate * ms)).exp_m1();
+        Self {
+            rate,
+            attack: coefficient(5.),
+            release: coefficient(100.),
+            rms: coefficient(50.),
+            peak: 0.,
+            power: 0.,
+            mode: 0,
+        }
+    }
+    pub(crate) fn control(&mut self, id: u32, value: f64, live: bool) -> bool {
+        let coefficient = |ms: f64| {
+            if ms == 0. {
+                1.
+            } else {
+                -(-1000. / (self.rate * ms)).exp_m1()
+            }
+        };
+        match id {
+            511 if (0. ..=2000.).contains(&value) => self.attack = coefficient(value),
+            512 if (0. ..=2000.).contains(&value) => self.release = coefficient(value),
+            513 if (1. ..=2000.).contains(&value) => self.rms = coefficient(value),
+            514 if !live && (0. ..=3.).contains(&value) && value.fract() == 0. => {
+                self.mode = value as u8
+            }
+            _ => return false,
+        }
+        true
+    }
+    pub(crate) fn sample(&mut self, left: f64, right: f64) -> [f64; 2] {
+        let sanitize = |x: f64| {
+            if x.is_finite() {
+                x.clamp(-16., 16.)
+            } else {
+                0.
+            }
+        };
+        let (l, r) = (sanitize(left), sanitize(right));
+        let (magnitude, power) = match self.mode {
+            0 => (l.abs().max(r.abs()), (l * l + r * r) * 0.5),
+            1 => (l.abs(), l * l),
+            2 => (r.abs(), r * r),
+            _ => {
+                let mid = (l + r) * 0.5;
+                (mid.abs(), mid * mid)
+            }
+        };
+        let coefficient = if magnitude >= self.peak {
+            self.attack
+        } else {
+            self.release
+        };
+        self.peak += (magnitude - self.peak) * coefficient;
+        self.power += (power - self.power) * self.rms;
+        [self.peak, self.power.sqrt()]
+    }
+}
+#[cfg(test)]
+mod stereo_peak_rms_tests {
+    use super::*;
+    #[test]
+    fn analytic_envelopes_independent_peak_release_and_channel_source() {
+        for rate in [8000, 48000, 96000, 384000] {
+            for (mode, magnitude, power) in [
+                (0, 0.8, 0.34),
+                (1, 0.8, 0.64),
+                (2, 0.2, 0.04),
+                (3, 0.3, 0.09),
+            ] {
+                let mut d = StereoPeakRms::new(rate);
+                for (id, v) in [(511, 10.), (512, 20.), (513, 40.), (514, f64::from(mode))] {
+                    assert!(d.control(id, v, false));
+                }
+                for i in 1..=rate / 100 {
+                    let y = d.sample(0.8, -0.2);
+                    let t = f64::from(i) / f64::from(rate);
+                    assert!((y[0] - magnitude * (1. - (-t / 0.01).exp())).abs() < 1e-10);
+                    assert!((y[1] - (power * (1. - (-t / 0.04).exp())).sqrt()).abs() < 1e-10);
+                }
+                let peak = d.peak;
+                let energy = d.power;
+                for i in 1..=rate / 100 {
+                    let y = d.sample(0., 0.);
+                    let t = f64::from(i) / f64::from(rate);
+                    assert!((y[0] - peak * (-t / 0.02).exp()).abs() < 1e-10);
+                    assert!((y[1] - (energy * (-t / 0.04).exp()).sqrt()).abs() < 1e-10);
+                }
+                assert!(d.control(511, 0., true));
+                assert_eq!(d.sample(16., 16.)[0], 16.);
+                assert!(d.control(512, 0., true));
+                assert_eq!(d.sample(f64::NAN, f64::INFINITY)[0], 0.);
+                for (id, v) in [
+                    (511, -1.),
+                    (512, 2001.),
+                    (513, 0.),
+                    (514, 1.5),
+                    (514, 4.),
+                    (999, 0.),
+                ] {
+                    assert!(!d.control(id, v, false));
+                    assert!(!d.control(id, f64::NAN, true));
+                }
+                assert!(!d.control(514, 1., true));
+            }
+        }
+    }
+}

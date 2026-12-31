@@ -152,6 +152,7 @@ pub enum ModuleKind {
     RandomScaleStep,
     ClockMultiplier,
     BipolarLogic,
+    StereoPeakRms,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -300,6 +301,7 @@ impl ModuleKind {
         Self::RandomScaleStep,
         Self::ClockMultiplier,
         Self::BipolarLogic,
+        Self::StereoPeakRms,
     ];
     /// Dry bypass paths, independent of modulation/sidechain sockets. A unit
     /// feedback delay, source, sink, recorder, or channel-format converter
@@ -395,6 +397,7 @@ impl ModuleKind {
                 | Self::StereoTransientShaper
                 | Self::StereoRmsGate
                 | Self::StereoCrossfade
+                | Self::StereoPeakRms
                 | Self::Reverb
                 | Self::Spring
                 | Self::StereoCompressor
@@ -456,6 +459,11 @@ impl ModuleKind {
     }
     pub const fn descriptor(self) -> Descriptor {
         match self {
+            Self::StereoPeakRms => Descriptor {
+                name: "Stereo peak and RMS follower",
+                inputs: 2,
+                outputs: 2,
+            },
             Self::BipolarLogic => Descriptor {
                 name: "Hysteretic bipolar logic",
                 inputs: 2,
