@@ -2973,3 +2973,17 @@ test('phase scope projects aligned and opposite polarities on distinct fixed axe
  points.length=0;const many=new Float32Array(2048);many[0]=NaN;assert.equal(drawPhaseScope(canvas,[many,many]),255);assert.equal(points.length,255);
  assert.equal(drawPhaseScope(canvas,null),0);assert.equal(drawPhaseScope(canvas,[a,many]),0);assert.equal(drawPhaseScope({getContext:()=>null},null),0);
 });
+
+test('spectral band selection reports exact discrete peaks and squared amplitudes without time-power claims',async()=>{
+ const {measureSpectrumBand}=await import('../public/scope.js'),a=new Float32Array([0,.25,.5,.25,0]),b=new Float32Array(5);
+ const r=measureSpectrumBand([a,b],8000,8,998,3001);
+ assert.equal(r.firstBin,1);assert.equal(r.lastBin,3);assert.equal(r.binHz,1000);
+ assert.deepEqual(r.channels,[{peakBin:2,peakHz:2000,peakAmplitude:.5,sumSquaredAmplitude:.375},{peakBin:null,peakHz:null,peakAmplitude:0,sumSquaredAmplitude:0}]);
+ assert.equal(measureSpectrumBand([a,b],8000,8,1001,1999),null);
+ assert.equal(measureSpectrumBand([a,b],8000,8,2000,2000).firstBin,2);
+ assert.equal(measureSpectrumBand([a,b],8000,8,1,4001),null);
+ assert.equal(measureSpectrumBand([a,b],8000,8,2000,1000),null);
+ assert.equal(measureSpectrumBand([a,b],8000,8,NaN,1000),null);
+ assert.equal(measureSpectrumBand([a,b],8000,10,0,4000),null);
+ a[2]=NaN;assert.equal(measureSpectrumBand([a,b],8000,8,0,4000),null);
+});

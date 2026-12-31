@@ -409,3 +409,5 @@ The fixed 2,048-sample spectrum supports periodic Hann, rectangular, Hamming, an
 - Spectral regression fixtures verify pass/reject complement, identical-source morph, and zero-hop delay reconstruction at five device rates. Block partitioning and resets reproduce exact identity output; oversized spectral history plans are rejected before allocation. The WASM fixture verifies the numerical parallel pass/reject identity under the same fixed latency.
 
 - The optional stereo phase scope displays at most 256 finite points from the latest existing monitor window, projecting mid vertically and side horizontally on a fixed scale. It clears on stop, graph replacement, or disabling correlation, and retains no sample history or additional signal buffers.
+
+- Opt-in spectral band cursors use the current FFT's exact inclusive bin range, with logarithmic visual guides, per-channel maximum-amplitude frequency, and squared-bin-amplitude sum. The sum is explicitly not time-domain power; invalid and empty bands are unavailable. No bin array is persisted.

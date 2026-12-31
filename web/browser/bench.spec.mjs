@@ -2272,3 +2272,11 @@ test('stereo phase scope shows bounded current monitor vectors and clears when s
  await page.getByRole('button',{name:'Enable audio'}).click();await expect(page.locator('#phase-status')).toHaveText('256 current-window vectors');await expect(page.locator('#correlation-status')).toHaveText('+1.000');
  await page.getByRole('button',{name:'Stop audio'}).click();await expect(page.locator('#phase-status')).toHaveText('Silent');await page.getByLabel('Stereo phase correlation',{exact:true}).uncheck();await expect(page.locator('#phase-scope')).toBeHidden();
 });
+
+test('frequency band cursors inspect selected bins and clear without persisting spectra',async({page})=>{
+ await page.goto('./');await page.locator('#measure summary').click();await page.getByLabel('FFT spectrum (20 Hz to Nyquist, 0 to −90 dBFS)',{exact:true}).check();
+ await expect(page.locator('#band-panel')).toBeHidden();await page.getByLabel('Inspect frequency band',{exact:true}).check();await page.getByLabel('Band lower frequency (Hz)',{exact:true}).fill('100');await page.getByLabel('Band upper frequency (Hz)',{exact:true}).fill('300');
+ await page.getByRole('button',{name:'Enable audio'}).click();await expect(page.locator('#band-status')).toContainText(/Bins \d+–\d+.*2\d\d\.\d Hz/);
+ await page.getByLabel('Band upper frequency (Hz)',{exact:true}).fill('50');await expect(page.locator('#band-status')).toHaveText('Invalid band or no FFT bins in range');
+ await page.getByRole('button',{name:'Stop audio'}).click();await expect(page.locator('#band-status')).toHaveText('Silent');
+});

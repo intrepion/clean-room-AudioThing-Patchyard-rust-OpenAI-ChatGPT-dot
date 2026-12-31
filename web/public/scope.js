@@ -69,7 +69,7 @@ export function createSpectrumReader(dsp){
  }};
 }
 export const dbfs=value=>20*Math.log10(Math.max(1e-9,value));
-export function drawSpectrum(canvas,bins,rate,held){
+export function drawSpectrum(canvas,bins,rate,held,band){
  const ctx=canvas.getContext('2d');if(!ctx)return;
  const w=canvas.width,h=canvas.height;ctx.fillStyle='#111b20';ctx.fillRect(0,0,w,h);
  ctx.strokeStyle='#31464d';ctx.beginPath();
@@ -89,6 +89,13 @@ export function drawSpectrum(canvas,bins,rate,held){
   ctx.stroke();
  }
  ctx.globalAlpha=1;
+ if(band){
+  ctx.strokeStyle='#e7d9a2';ctx.setLineDash([4,4]);ctx.beginPath();
+  for(const hz of [band.lowHz,band.highHz])if(hz>=min&&hz<=nyquist){
+   const x=w*Math.log(hz/min)/Math.log(ratio);ctx.moveTo(x,0);ctx.lineTo(x,h);
+  }
+  ctx.stroke();ctx.setLineDash([]);
+ }
 }
 // One rolling pixel column at a time; no retained raw audio or spectrum frames.
 export function spectrogramColor(db){
@@ -177,4 +184,24 @@ export function drawPhaseScope(canvas,channels){
   ctx.fillRect(x-1,y-1,2,2);drawn++;
  }
  return drawn;
+}
+
+// Measurements refer to discrete one-sided, amplitude-calibrated FFT bins.
+// Sum-of-squared-bin-amplitudes is a spectral quantity, NOT time-domain power.
+export function measureSpectrumBand(bins,rate,size,lowHz,highHz){
+ if(!Array.isArray(bins)||bins.length!==2||!Number.isFinite(rate)||rate<8000||rate>384000||!Number.isInteger(size)||size<2||size>8192||size%2!==0||!bins.every(v=>v instanceof Float32Array&&v.length===size/2+1)||!Number.isFinite(lowHz)||!Number.isFinite(highHz)||lowHz<0||highHz<lowHz||highHz>rate/2)return null;
+ const binHz=rate/size,firstBin=Math.ceil(lowHz/binHz),lastBin=Math.floor(highHz/binHz);
+ if(firstBin>lastBin)return null;
+ const channels=[];
+ for(const values of bins){
+  let peakBin=null,peakAmplitude=0,sumSquaredAmplitude=0;
+  for(let bin=firstBin;bin<=lastBin;bin++){
+   const amplitude=values[bin];
+   if(!Number.isFinite(amplitude)||amplitude<0)return null;
+   if(amplitude>peakAmplitude){peakAmplitude=amplitude;peakBin=bin;}
+   sumSquaredAmplitude+=amplitude*amplitude;
+  }
+  channels.push({peakBin,peakHz:peakBin===null?null:peakBin*binHz,peakAmplitude,sumSquaredAmplitude});
+ }
+ return {sampleRate:rate,fftSize:size,lowHz,highHz,binHz,firstBin,lastBin,channels};
 }

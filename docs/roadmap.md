@@ -360,7 +360,7 @@ The first 128 milestones remain an internal checkpoint. Use documented capabilit
 - [x] v0.347.0 — deterministic multi-rate spectral identity, leakage, and transient regression suite
 - [x] v0.348.0 — uninstrumented spectral processing p99 block benchmark and allocation accounting
 - [x] v0.349.0 — stereo phase scope with bounded in-memory vectors and channel correlation
-- [ ] v0.350.0 — spectrum band cursors and exact numerical peak/energy inspection
+- [x] v0.350.0 — spectrum band cursors and exact numerical peak/energy inspection
 - [ ] v0.351.0 — local spectral measurement export containing aggregate measurements only
 - [ ] v0.352.0 — integrated spectral signal chain, offline reproduction receipt, and exact cross-layout rehearsal
 

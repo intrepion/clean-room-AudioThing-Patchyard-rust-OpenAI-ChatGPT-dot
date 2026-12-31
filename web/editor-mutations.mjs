@@ -6,6 +6,7 @@ import {join} from 'node:path';
 import {spawnSync} from 'node:child_process';
 const dir=mkdtempSync(join(tmpdir(),'signalweft-editor-mutants-'));
 const cases=[
+ ["scope.js", "firstBin=Math.ceil(lowHz/binHz)", "firstBin=Math.floor(lowHz/binHz)", "spectral band selection reports", "exact spectral lower-bin bound"],
  ["scope.js", "project((l-r)/2)", "project((l+r)/2)", "phase scope projects aligned", "phase scope axis isolation"],
  ['sample-audition.js','const bytes=new Uint8Array(source),','const bytes=source,','slice audition scales','audition nonaliasing copy'],
  ['sample-audition.js','level>.2','level>1','slice audition scales','audition maximum level'],
