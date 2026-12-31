@@ -241,7 +241,7 @@ The first 128 milestones remain an internal checkpoint. Use documented capabilit
 - [x] v0.232.0 — calibration signal generator and measurement readout
 - [x] v0.233.0 — explicit native stereo input and device permission UX
 - [x] v0.234.0 — native audio buffer size negotiation
-- [ ] v0.235.0 — native sample rate change and hotplug recovery
+- [x] v0.235.0 — native sample rate change and hotplug recovery
 - [ ] v0.236.0 — native MIDI reconnect and port selectors
 - [ ] v0.237.0 — native drag/cable editor parity regression
 - [ ] v0.238.0 — native keyboard and assistive-control regression

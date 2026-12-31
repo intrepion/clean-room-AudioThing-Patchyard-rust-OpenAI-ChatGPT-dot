@@ -1,5 +1,6 @@
 //! Explicit output and opt-in input device adapter. Never opens a device until explicitly requested.
 use crate::{
+    audio_health::{Fault, Health},
     input::{InputLease, Reader},
     meter::MeterMailbox,
     midi::MidiReader,
@@ -22,7 +23,7 @@ pub struct AudioOutput {
     _stream: Stream,
     input: Option<InputLease>,
     monitor: Arc<AtomicBool>,
-    failed: Arc<AtomicBool>,
+    health: Arc<Health>,
     pub description: String,
     pub buffer_description: String,
     meter: Arc<MeterMailbox>,
@@ -97,12 +98,10 @@ impl AudioOutput {
         );
         let monitor = Arc::new(AtomicBool::new(!input_enabled));
         plan.set_monitor(if input_enabled { 0. } else { 0.05 });
-        let failed = Arc::new(AtomicBool::new(false));
+        let health = Arc::new(Health::new(notify));
         let meter = Arc::new(MeterMailbox::default());
-        let notify: Arc<dyn Fn() + Send + Sync> = Arc::new(notify);
         let (input, reader) = if input_enabled {
-            let (lease, reader) =
-                InputLease::prepare(config.sample_rate, buffer, failed.clone(), notify.clone())?;
+            let (lease, reader) = InputLease::prepare(config.sample_rate, buffer, health.clone())?;
             (Some(lease), Some(reader))
         } else {
             (None, None)
@@ -121,12 +120,11 @@ impl AudioOutput {
                     &device,
                     config,
                     plan,
-                    failed.clone(),
+                    health.clone(),
                     midi,
                     reader,
                     monitor.clone(),
                     meter.clone(),
-                    notify,
                 )
             };
         }
@@ -152,7 +150,7 @@ impl AudioOutput {
             _stream: stream,
             input,
             monitor,
-            failed,
+            health,
             description,
             buffer_description,
             meter,
@@ -174,8 +172,8 @@ impl AudioOutput {
     pub fn processor_metrics(&self) -> Option<signalweft_dsp::processor::ProcessorReading> {
         self.meter.read_processor()
     }
-    pub fn failed(&self) -> bool {
-        self.failed.load(Ordering::Relaxed)
+    pub fn fault(&self) -> Option<Fault> {
+        self.health.fault()
     }
 }
 /// An advertised range only describes what can be requested. Actual callback
@@ -273,21 +271,20 @@ fn build<T: SizedSample + FromSample<f32>>(
     device: &cpal::Device,
     config: StreamConfig,
     mut plan: RenderPlan,
-    failed: Arc<AtomicBool>,
+    health: Arc<Health>,
     mut midi: Option<(MidiReader, NodeId)>,
     mut input: Option<Reader>,
     monitor: Arc<AtomicBool>,
     meter: Arc<MeterMailbox>,
-    notify: Arc<dyn Fn() + Send + Sync>,
 ) -> std::result::Result<Stream, cpal::Error> {
     let channels = config.channels as usize;
     let window = (config.sample_rate / 20).max(1) as usize;
     let mut frames = 0usize;
-    let error_flag = failed.clone();
+    let error_health = health.clone();
     device.build_output_stream(
         config,
         move |data: &mut [T], _| {
-            if failed.load(Ordering::Relaxed) {
+            if !health.healthy() {
                 data.fill(T::from_sample(0.0));
                 return;
             }
@@ -296,7 +293,7 @@ fn build<T: SizedSample + FromSample<f32>>(
                 && !reader.drain(&mut plan, *target)
             {
                 data.fill(T::from_sample(0.0));
-                failed.store(true, Ordering::Relaxed);
+                health.fail(Fault::MidiQueue);
                 return;
             }
             let audible = monitor.load(Ordering::Acquire);
@@ -308,9 +305,9 @@ fn build<T: SizedSample + FromSample<f32>>(
                     plan.sample_stereo()
                 }
             });
-            if failed.load(Ordering::Acquire) || input.as_ref().is_some_and(|r| !r.healthy()) {
+            if !health.healthy() || input.as_ref().is_some_and(|r| !r.healthy()) {
                 data.fill(T::from_sample(0.0));
-                failed.store(true, Ordering::Release);
+                health.fail(Fault::InputQueue);
                 return;
             }
             let count = data.len() / channels;
@@ -326,11 +323,7 @@ fn build<T: SizedSample + FromSample<f32>>(
                 frames = 0;
             }
         },
-        move |_error| {
-            if !error_flag.swap(true, Ordering::Relaxed) {
-                notify();
-            }
-        },
+        move |error| error_health.fail(Fault::from_kind(error.kind())),
         None,
     )
 }
@@ -495,6 +488,41 @@ mod negotiation_tests {
                 .1
                 .contains("64 → 128")
         );
+    }
+    #[test]
+    fn explicit_retry_builds_fresh_plan_for_new_default_rate() {
+        use crate::audio_health::{Fault, Health};
+        let rack = crate::starter_rack();
+        let first =
+            SupportedStreamConfig::new(2, 44100, SupportedBufferSize::Unknown, SampleFormat::F32);
+        let new =
+            SupportedStreamConfig::new(2, 96000, SupportedBufferSize::Unknown, SampleFormat::F32);
+        let mut old = RenderPlan::compile(
+            &rack,
+            choose_output(Some(first), [].into_iter())
+                .unwrap()
+                .sample_rate(),
+        )
+        .unwrap();
+        for _ in 0..100 {
+            old.sample_stereo();
+        }
+        let prior = Health::new(|| {});
+        prior.fail(Fault::Format);
+        assert!(!prior.healthy());
+        // A fresh explicit start, not an update of the old plan or latch.
+        let fresh = Health::new(|| {});
+        let mut plan = RenderPlan::compile(
+            &rack,
+            choose_output(Some(new), [].into_iter())
+                .unwrap()
+                .sample_rate(),
+        )
+        .unwrap();
+        assert!(fresh.healthy());
+        assert_eq!(plan.graph_budget().sample_rate, 96000);
+        assert_eq!(plan.take_meter().frames, 0);
+        assert_eq!(plan.sample_stereo(), [0.; 2]);
     }
     #[test]
     fn prefers_compatible_stereo_default_and_selects_safe_fallback() {

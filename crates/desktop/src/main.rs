@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 mod audio;
+mod audio_health;
 mod editor;
 mod input;
 mod meter;
@@ -224,17 +225,29 @@ struct App {
     last_meter_draw: std::time::Instant,
     last_processor_title: std::time::Instant,
 }
+impl App {
+    fn finish_audio_fault(&mut self) {
+        let Some(audio) = self.audio.as_ref() else {
+            return;
+        };
+        let Some(fault) = audio.fault() else {
+            return;
+        };
+        let title = fault.retry_title(audio.input_enabled(), self.midi.is_some());
+        self.audio_generation = self.audio_generation.wrapping_add(1);
+        self.audio = None;
+        self.midi = None;
+        if let Some(g) = self.graphics.as_ref() {
+            g.window.set_title(&title);
+            g.window.request_redraw();
+        }
+    }
+}
 impl ApplicationHandler<UserEvent> for App {
     fn user_event(&mut self, _loop_: &ActiveEventLoop, event: UserEvent) {
         match event {
             UserEvent::AudioFailed(generation) if generation == self.audio_generation => {
-                self.audio = None;
-                self.midi = None;
-                if let Some(g) = self.graphics.as_ref() {
-                    g.window
-                        .set_title("Signalweft • device lost • Space to retry");
-                    g.window.request_redraw();
-                }
+                self.finish_audio_fault();
             }
             _ => {}
         }
@@ -558,15 +571,7 @@ impl ApplicationHandler<UserEvent> for App {
         }
     }
     fn about_to_wait(&mut self, loop_: &ActiveEventLoop) {
-        if self.audio.as_ref().is_some_and(audio::AudioOutput::failed) {
-            self.audio = None;
-            self.midi = None;
-            if let Some(g) = self.graphics.as_ref() {
-                g.window
-                    .set_title("Signalweft • audio stopped after device error");
-                g.window.request_redraw();
-            }
-        }
+        self.finish_audio_fault();
         loop_.set_control_flow(if self.audio.is_some() {
             let now = std::time::Instant::now();
             let interval = std::time::Duration::from_millis(50);

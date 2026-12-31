@@ -1,5 +1,6 @@
 //! Session-only stereo input bridge. One producer and consumer, bounded storage,
 //! no recording, allocation, or locking in either device callback.
+use crate::audio_health::{Fault, Health};
 use cpal::{
     FromSample, Sample, SampleFormat, Stream, StreamConfig, SupportedStreamConfig,
     SupportedStreamConfigRange,
@@ -125,8 +126,7 @@ impl InputLease {
     pub fn prepare(
         rate: u32,
         buffer: Option<u32>,
-        failed: Arc<AtomicBool>,
-        notify: Arc<dyn Fn() + Send + Sync>,
+        health: Arc<Health>,
     ) -> Result<(Self, Reader), Box<dyn std::error::Error>> {
         let device = cpal::default_host()
             .default_input_device()
@@ -149,26 +149,18 @@ impl InputLease {
         );
         let (writer, reader) = queue();
         let channels = config.channels as usize;
-        let error_failed = failed.clone();
-        let error_notify = notify.clone();
+        let error_health = health.clone();
         macro_rules! stream {
             ($t:ty) => {{
                 let mut writer = writer;
                 device.build_input_stream(
                     config,
                     move |data: &[$t], _| {
-                        if !failed.load(Ordering::Acquire)
-                            && !accept_data(&mut writer, data, channels)
-                            && !failed.swap(true, Ordering::AcqRel)
-                        {
-                            notify();
+                        if health.healthy() && !accept_data(&mut writer, data, channels) {
+                            health.fail(Fault::InputQueue);
                         }
                     },
-                    move |_| {
-                        if !error_failed.swap(true, Ordering::AcqRel) {
-                            error_notify();
-                        }
-                    },
+                    move |error| error_health.fail(Fault::from_kind(error.kind())),
                     None,
                 )
             }};
