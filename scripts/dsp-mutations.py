@@ -8,6 +8,7 @@ import os
 
 root=Path(__file__).resolve().parent.parent/"crates/dsp"
 mutants=[
+ ('sample.rs', 'envelope = envelope.min(frames_after as f64 / self.release_frames as f64);', 'envelope = envelope.min(1.);', 'polyphonic sample natural-end fade'),
  ('sample.rs', 'if connected && (!gate.is_finite() || gate < 0.5) {', 'if connected && (!gate.is_finite() || gate < 0.0) {', 'sample scrub gate threshold'),
  ('sample.rs', 'self.release_left -= 1;', 'self.release_left = self.release_left.saturating_sub(2);', 'sample falling gate frame countdown'),
  ('sample.rs', 'let reflected = self.position.min(period - self.position);', 'let reflected = self.position.min(span);', 'sample ping-pong reflection'),

@@ -1040,6 +1040,7 @@ struct SampleVoice {
     start: usize,
     end: usize,
     advance: u64,
+    age: u64,
 }
 /// One immutable shared source, a fixed voice pool, deterministic oldest-voice stealing.
 #[derive(Debug, Clone)]
@@ -1056,6 +1057,8 @@ pub(crate) struct PolySample {
     pitch: f64,
     slice_bias: f64,
     cubic: bool,
+    attack_frames: u64,
+    release_frames: u64,
 }
 impl PolySample {
     pub(crate) fn new(rate: u32) -> Self {
@@ -1072,6 +1075,8 @@ impl PolySample {
             pitch: 0.,
             slice_bias: 0.,
             cubic: false,
+            attack_frames: 0,
+            release_frames: 0,
         }
     }
     fn reset(&mut self) {
@@ -1089,6 +1094,16 @@ impl PolySample {
     }
     pub(crate) fn control(&mut self, id: u32, value: f64, live: bool) -> bool {
         match id {
+            592 | 593 if !live && (0.0..=2000.).contains(&value) => {
+                let frames = (value * self.rate / 1000.).round() as u64;
+                if id == 592 {
+                    self.attack_frames = frames;
+                } else {
+                    self.release_frames = frames;
+                }
+                self.reset();
+                true
+            }
             581 if !live && (value == 0. || value == 1.) => {
                 self.cubic = value == 1.;
                 self.reset();
@@ -1172,6 +1187,7 @@ impl PolySample {
                 start,
                 end,
                 advance,
+                age: 0,
             };
             self.epoch = self.epoch.wrapping_add(1);
             self.started = true;
@@ -1203,9 +1219,21 @@ impl PolySample {
                     f64::from(a[c]) + (f64::from(b[c]) - f64::from(a[c])) * fraction
                 })
             };
-            for c in 0..2 {
-                sum[c] += value[c];
+            let mut envelope = 1.0_f64;
+            if self.attack_frames > 0 && voice.age < self.attack_frames {
+                envelope = voice.age as f64 / self.attack_frames as f64;
             }
+            if self.release_frames > 0 {
+                let remaining = (voice.end - voice.start) as u64 * den - voice.position;
+                let frames_after = remaining.div_ceil(voice.advance).saturating_sub(1);
+                if frames_after < self.release_frames {
+                    envelope = envelope.min(frames_after as f64 / self.release_frames as f64);
+                }
+            }
+            for c in 0..2 {
+                sum[c] += value[c] * envelope;
+            }
+            voice.age += 1;
             voice.position += voice.advance;
         }
         let gain = self.level.tick() / self.limit as f64;
@@ -2411,5 +2439,36 @@ mod sample_scrub_tests {
         assert!(s.control(589, 0.25, false));
         assert_eq!(s.sample(1., 1., false), [0.; 2]);
         assert_eq!(s.frames(), 4);
+    }
+}
+
+#[cfg(test)]
+mod poly_envelope_tests {
+    use super::*;
+    #[test]
+    fn voice_attack_release_exact_at_native_and_transposed_rates() {
+        let buffer = SampleBuffer {
+            rate: 8000,
+            frames: vec![[0.5, -0.25]; 8].into(),
+        };
+        let mut p = PolySample::new(8000);
+        p.load(buffer.clone());
+        assert!(p.control(200, 1., false));
+        assert!(p.control(592, 0.5, false));
+        assert!(p.control(593, 0.5, false));
+        for g in [0., 0.25, 0.5, 0.75, 0.75, 0.5, 0.25, 0., 0.] {
+            assert_eq!(p.sample([0.; 3], false, 8000), [0.5 * g, -0.25 * g]);
+        }
+        assert!(p.control(203, 12., false));
+        p.load(buffer);
+        for g in [0., 0.25, 0.25, 0., 0.] {
+            assert_eq!(p.sample([0.; 3], false, 8000), [0.5 * g, -0.25 * g]);
+        }
+        assert!(p.control(592, 0., false));
+        assert!(p.control(593, 0., false));
+        assert_eq!(p.sample([0.; 3], false, 8000), [0.5, -0.25]);
+        assert!(!p.control(592, 2001., false));
+        assert!(!p.control(593, 1., true));
+        assert!(!p.control(592, f64::NAN, false));
     }
 }

@@ -2009,3 +2009,17 @@ fn scrub_module_controls_and_asset_types_validate() {
     base["patch"]["nodes"][0]["controls"] = json!({"591":0.5});
     assert!(validate(&base.to_string()).is_err());
 }
+
+#[test]
+fn sample_voice_envelope_times_are_bounded_and_restart_only() {
+    let mut base = patch("Sample envelope");
+    base["patch"]["nodes"][0]["code"] = json!(code(ModuleKind::PolySample));
+    base["patch"]["nodes"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("hz");
+    base["patch"]["nodes"][0]["controls"] = json!({"592":250,"593":500});
+    assert!(validate(&base.to_string()).is_ok());
+    base["patch"]["nodes"][0]["controls"] = json!({"592":2001,"593":500});
+    assert!(validate(&base.to_string()).is_err());
+}

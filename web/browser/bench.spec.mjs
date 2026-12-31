@@ -2104,3 +2104,10 @@ test('voltage-controlled WAV scrub attaches local source and authors position wi
  await page.getByLabel('Choose PCM WAV').setInputFiles({name:'numeric-scrub.wav',mimeType:'audio/wav',buffer:bytes});await page.getByRole('button',{name:'Attach sample'}).click();await expect(page.locator('#sample-status')).toContainText('Attached numeric-scrub.wav');
  await page.locator('#patch-file summary').click();const downloaded=page.waitForEvent('download');await page.getByRole('button',{name:'Export patch and attached WAVs'}).click();const file=await downloaded,stream=await file.createReadStream();let data='';for await(const c of stream)data+=c.toString();const bundle=JSON.parse(data);expect(bundle.media).toHaveLength(1);await expect(page.locator('#status')).toHaveText('Silent');
 });
+
+test('polyphonic sample voice envelopes author independent attack and end fade',async({page})=>{
+ await page.goto('./');await page.getByRole('searchbox',{name:'Search modules'}).fill('Polyphonic WAV sampler');await page.getByRole('button',{name:'Add Polyphonic WAV sampler',exact:true}).click();
+ await page.getByRole('slider',{name:'Polyphonic WAV sampler voice attack'}).fill('250');await page.getByRole('slider',{name:'Polyphonic WAV sampler voice end fade'}).fill('500');
+ await page.locator('#patch-file summary').click();const downloaded=page.waitForEvent('download');await page.getByRole('button',{name:'Download patch'}).click();const file=await downloaded,stream=await file.createReadStream();let data='';for await(const c of stream)data+=c.toString();
+ expect(JSON.parse(data).patch.nodes.some(n=>n.controls?.[592]===250&&n.controls?.[593]===500)).toBe(true);await expect(page.locator('#status')).toHaveText('Silent');
+});

@@ -2737,3 +2737,13 @@ test('sample scrub addresses an isolated attached region',async()=>{
  assert.equal(dsp.patch_control_live(ids.get(1),586,1),1);for(let i=0;i<240;i++)dsp.patch_left();assert.ok(Math.abs(dsp.patch_left()-.05)<1e-7);
  assert.equal(dsp.patch_control_live(ids.get(1),588,0),0);assert.equal(dsp.patch_control(ids.get(1),591,.5),0);
 });
+
+test('polyphonic sample attack and end fade follow exact device frames',async()=>{
+ const module=await WebAssembly.compile(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url))),{wavHeader}=await import('../public/bounce.js');
+ const dsp=new WebAssembly.Instance(module).exports,code=name=>catalog(dsp).find(m=>m.name===name).code,bytes=wavHeader(8,48000),view=new DataView(bytes.buffer);view.setUint32(24,8000,true);view.setUint32(28,32000,true);
+ for(let i=0;i<8;i++){view.setInt16(44+i*4,16384,true);view.setInt16(46+i*4,-8192,true);}
+ const model={nodes:[{id:1,code:code('Polyphonic WAV sampler'),controls:{200:1,592:.5,593:.5}},{id:2,code:code('Stereo monitor')}],cables:[{from:1,out:0,to:2,in:0},{from:1,out:1,to:2,in:1}]};
+ const ids=compilePatch(dsp,model,8000);dsp.patch_level(.1);for(let i=0;i<4096;i++)dsp.patch_left();attachSample(dsp,ids,{id:1,bytes});
+ for(const gain of [0,.25,.5,.75,.75,.5,.25,0,0]){assert.ok(Math.abs(dsp.patch_left()-.05*gain)<1e-7);assert.ok(Math.abs(dsp.patch_right()+.025*gain)<1e-7);}
+ assert.equal(dsp.patch_control_live(ids.get(1),592,250),0);assert.equal(dsp.patch_control(ids.get(1),593,2001),0);
+});

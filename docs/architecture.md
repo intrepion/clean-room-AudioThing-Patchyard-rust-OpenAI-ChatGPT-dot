@@ -361,3 +361,5 @@ The fixed 2,048-sample spectrum supports periodic Hann, rectangular, Hamming, an
 - Sample controls 584/585 select optional gate-release semantics and bounded duration. Falling edges arm a deterministic integer frame countdown without allocating; both wrapping and reflected playback apply the same stereo gain, and restart cancels release.
 
 - Module 154, voltage-controlled WAV scrub, is an addressable stereo source with CV/gate (not a stereo input pair), bounded region interpolation, optional cubic mode, ramped position/depth/level, and shared sample storage cap. Attachment, graph accounting, and private bundles use the existing local media contract.
+
+- Polyphonic sampler controls 592/593 author per-voice attack and natural-end fade at the device sample rate. Integer voice age and remaining fixed-point slice duration bound the envelope; there are no render allocations or changes to the voice-stealing policy.
