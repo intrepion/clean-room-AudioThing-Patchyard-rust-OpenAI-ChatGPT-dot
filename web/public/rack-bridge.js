@@ -89,3 +89,15 @@ export function alignmentHints(dsp,model,ids,sinkId){
  const hints=measured.filter(({path})=>path.latest<max).map(({c,path})=>({from:c.from,out:c.out,to:c.to,in:c.in,frames:max-path.latest,withinSingleModule:max-path.latest<=16384}));
  return {state:hints.length?'mismatch':'aligned',hints};
 }
+
+export function stereoAlignmentPairs(hints,model,modules){
+ const pairs=[];
+ for(const h of hints){
+  if(h.out!==0||h.in!==0||!h.withinSingleModule)continue;
+  const source=modules.find(m=>m.code===model.nodes.find(n=>n.id===h.from)?.code),sink=modules.find(m=>m.code===model.nodes.find(n=>n.id===h.to)?.code);
+  if(!source?.stereoOut||!sink?.stereoIn)continue;
+  const right=hints.find(x=>x.from===h.from&&x.to===h.to&&x.out===1&&x.in===1&&x.frames===h.frames&&x.withinSingleModule);
+  if(right)pairs.push([h,right]);
+ }
+ return pairs;
+}

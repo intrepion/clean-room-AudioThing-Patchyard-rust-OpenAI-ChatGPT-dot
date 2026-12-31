@@ -2383,3 +2383,14 @@ test('an explicit manual alignment insertion is undoable and produces the inspec
  await page.getByRole('button',{name:'Inspect declared buffering'}).click();await expect(page.locator('#latency-status')).toContainText('1024–1024 frames (spread 0 frames)');await expect(page.locator('#status')).toHaveText('Silent');
  await page.getByRole('button',{name:'Undo',exact:true}).click();await expect(page.locator('#summary')).toHaveText('3 modules · 3 cables');await page.getByRole('button',{name:'Inspect declared buffering'}).click();await expect(page.locator('#latency-status')).toContainText('0–1024 frames (spread 1024 frames)');
 });
+
+test('one explicit stereo alignment action preserves both routes and can be undone together',async({page})=>{
+ await page.goto('./');await page.locator('#patch-file summary').click();
+ const data=await page.evaluate(async()=>{const base=document.body.dataset.base,{catalog}=await import(base+'rack-bridge.js'),{encodePatch}=await import(base+'patch-file.js'),dsp=new WebAssembly.Instance(await WebAssembly.compileStreaming(fetch(base+'generated/dsp.wasm'))).exports,code=name=>catalog(dsp).find(m=>m.name===name).code;
+ const cables=[];for(let c=0;c<2;c++)cables.push({from:1,out:c,to:2,in:c},{from:2,out:c,to:3,in:c},{from:1,out:c,to:3,in:c});
+ return encodePatch({next:4,nodes:[{id:1,code:code('Stereo audio input'),x:32,y:64},{id:2,code:code('Stereo spectral band'),x:280,y:64},{id:3,code:code('Stereo monitor'),x:528,y:64}],cables,macros:Array.from({length:4},()=>({value:0,mappings:[]})),automation:[]},{name:'Numeric stereo alignment graph',tags:[]});});
+ await page.getByLabel('Choose patch file').setInputFiles({name:'stereo-alignment.json',mimeType:'application/json',buffer:Buffer.from(data)});await page.getByRole('button',{name:'Import patch'}).click();await page.locator('#measure summary').click();await page.getByRole('button',{name:'Inspect declared buffering'}).click();
+ const apply=page.getByRole('button',{name:'Insert stereo 1024-frame alignment for Stereo audio input 1 → Stereo monitor 3',exact:true});await expect(apply).toBeVisible();await apply.click();await expect(page.locator('#summary')).toHaveText('4 modules · 8 cables');
+ await page.getByRole('button',{name:'Inspect declared buffering'}).click();await expect(page.locator('#latency-status')).toContainText('1024–1024 frames (spread 0 frames)');
+ await page.getByRole('button',{name:'Undo',exact:true}).click();await expect(page.locator('#summary')).toHaveText('3 modules · 6 cables');await expect(page.locator('#status')).toHaveText('Silent');
+});

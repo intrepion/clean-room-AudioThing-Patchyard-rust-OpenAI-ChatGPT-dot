@@ -3140,3 +3140,10 @@ test('true stereo alignment pair uses one bounded module and preserves both down
  assert.deepEqual(model.cables,[{from:1,out:0,to:3,in:0,gain:1},{...before.cables[0],from:3,out:0},{from:1,out:1,to:3,in:1,gain:1},{...before.cables[1],from:3,out:1}]);
  const ids=valid(model),packed=d.patch_declared_path_latency(ids.get(2));assert.equal(packed,(1024n<<32n)|1024n);
 });
+
+test('stereo alignment advice groups only complementary known routes with identical frame requirements',async()=>{
+ const {stereoAlignmentPairs}=await import('../public/rack-bridge.js'),modules=[{code:1,stereoOut:true},{code:2,stereoIn:true},{code:3,stereoOut:false},{code:4,stereoIn:false}],model={nodes:[{id:1,code:1},{id:2,code:2},{id:3,code:3},{id:4,code:4}]};
+ const a={from:1,to:2,out:0,in:0,frames:1024,withinSingleModule:true},b={...a,out:1,in:1};
+ assert.deepEqual(stereoAlignmentPairs([a,b],model,modules),[[a,b]]);
+ for(const hints of [[a],[b],[a,{...b,frames:2048}],[a,{...b,withinSingleModule:false}],[a,{...b,to:4}],[{...a,from:3},{...b,from:3}],[{...a,to:4},{...b,to:4}],[{...a,out:1},b]])assert.deepEqual(stereoAlignmentPairs(hints,model,modules),[]);
+});
