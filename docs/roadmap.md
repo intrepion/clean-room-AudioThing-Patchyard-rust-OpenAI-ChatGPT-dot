@@ -262,7 +262,7 @@ The first 128 milestones remain an internal checkpoint. Use documented capabilit
 - [x] v0.253.0 — mutation and coverage gate refinement per component
 - [x] v0.254.0 — browser offline update and migration of real saved patches
 - [x] v0.255.0 — cross-platform release candidate rehearsal with explicit unsupported-platform report
-- [ ] v0.256.0 — v0.256 internal integration, audit, and documented comparison (no PR)
+- [x] v0.256.0 — v0.256 internal integration, audit, and documented comparison (no PR)
 
 
 ### Next DSP and modulation slices (independently verified)
