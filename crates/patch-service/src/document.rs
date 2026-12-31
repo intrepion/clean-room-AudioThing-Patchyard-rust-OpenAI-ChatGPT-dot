@@ -90,6 +90,7 @@ fn control(kind: ModuleKind, id: u32) -> Option<(f64, f64, bool)> {
             | PhaseModulation | Additive | Sub | Unison,
             0,
         ) => Some((40.0, 2000.0, true)),
+        (Waveshape, 98) => Some((0.0, 3.0, false)),
         (Waveshape | Wavefold, 17) => Some((0.0, 1.0, false)),
         (Waveshape | Wavefold, 18) => Some((0.1, 20.0, false)),
         (Waveshape | Wavefold, 19) => Some((0.0, 1.0, false)),
@@ -208,7 +209,7 @@ pub fn validate(raw: &str) -> Result<Metadata, &'static str> {
             if id.to_string() != key
                 || !finite(value, min, max)
                 || (matches!(id, 3 | 17 | 41) && value != 0.0 && value != 1.0)
-                || (matches!(id, 29 | 32 | 42 | 64 | 69 | 80) && value.fract() != 0.0)
+                || (matches!(id, 29 | 32 | 42 | 64 | 69 | 80 | 98) && value.fract() != 0.0)
             {
                 return Err("invalid control");
             }

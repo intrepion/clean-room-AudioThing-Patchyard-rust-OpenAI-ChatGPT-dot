@@ -2,6 +2,9 @@
 #[derive(Debug, Clone, Copy)]
 pub(crate) enum ShapeMode {
     Soft,
+    Rational,
+    Cubic,
+    Arctan,
     Fold,
 }
 #[derive(Debug, Clone)]
@@ -44,6 +47,18 @@ impl Shaper {
             }
             18 => self.configure(value, self.mix),
             19 => self.configure(self.drive, value),
+            98 if !matches!(self.mode, ShapeMode::Fold)
+                && (0.0..=3.0).contains(&value)
+                && value.fract() == 0.0 =>
+            {
+                self.mode = match value as u8 {
+                    1 => ShapeMode::Rational,
+                    2 => ShapeMode::Cubic,
+                    3 => ShapeMode::Arctan,
+                    _ => ShapeMode::Soft,
+                };
+                true
+            }
             _ => false,
         }
     }
@@ -66,6 +81,12 @@ fn shape(mode: ShapeMode, drive: f64, mix: f64, dry: f64) -> f64 {
     let x = dry * drive;
     let wet = match mode {
         ShapeMode::Soft => x.tanh(),
+        ShapeMode::Rational => x / (1.0 + x.abs()),
+        ShapeMode::Cubic => {
+            let clipped = x.clamp(-1.5, 1.5);
+            clipped * (1.0 - 4.0 * clipped * clipped / 27.0)
+        }
+        ShapeMode::Arctan => std::f64::consts::FRAC_2_PI * (std::f64::consts::FRAC_PI_2 * x).atan(),
         // Reflect a linear signal at alternating +/-1 limits, including negative input.
         ShapeMode::Fold => 1.0 - ((x + 1.0).rem_euclid(4.0) - 2.0).abs(),
     };
@@ -146,6 +167,40 @@ impl Oversampling {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn soft_saturation_modes_match_curves_are_odd_monotonic_and_bounded() {
+        let mut shaper = Shaper::new(ShapeMode::Soft);
+        for mode in 0..4 {
+            assert!(shaper.control(98, f64::from(mode), 48000.0));
+            let mut prior = -1.0;
+            for i in -320..=320 {
+                let x = f64::from(i) * 0.05;
+                let y = shaper.sample(x);
+                assert!(y >= prior - 1e-12 && y.abs() <= 1.0 + 1e-12);
+                assert!((y + shaper.sample(-x)).abs() < 1e-12);
+                prior = y;
+            }
+            let expected = match mode {
+                0 => 1.0_f64.tanh(),
+                1 => 0.5,
+                2 => 23.0 / 27.0,
+                _ => 2.0 / std::f64::consts::PI * std::f64::consts::FRAC_PI_2.atan(),
+            };
+            assert!((shaper.sample(1.0) - expected).abs() < 1e-12);
+            assert!((shaper.sample(1e-6) / 1e-6 - 1.0).abs() < 2e-6);
+            assert!(shaper.control(17, 1.0, 48000.0));
+            for _ in 0..128 {
+                shaper.sample(0.25);
+            }
+            assert!((shaper.sample(0.25) - shape(shaper.mode, 1.0, 1.0, 0.25)).abs() < 1e-12);
+            assert!(shaper.control(17, 0.0, 48000.0));
+        }
+        for value in [-1.0, 0.5, 4.0, f64::NAN] {
+            assert!(!shaper.control(98, value, 48000.0));
+        }
+        assert!(!Shaper::new(ShapeMode::Fold).control(98, 1.0, 48000.0));
+    }
+
     #[test]
     fn oversampling_quality_adapts_rate_and_preserves_dc() {
         for (rate, factor) in [

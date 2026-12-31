@@ -167,7 +167,7 @@ The first 128 milestones remain an internal checkpoint. Use documented capabilit
 - [x] v0.158.0 — crossover and band split
 - [x] v0.159.0 — multiband dynamics
 - [x] v0.160.0 — transient shaper
-- [ ] v0.161.0 — soft saturation modes with transfer-curve tests
+- [x] v0.161.0 — soft saturation modes with transfer-curve tests
 - [ ] v0.162.0 — diode-inspired asymmetric shaping
 - [ ] v0.163.0 — tape-inspired nonlinear model with explicit controls
 - [ ] v0.164.0 — amp drive and tone stack independently derived

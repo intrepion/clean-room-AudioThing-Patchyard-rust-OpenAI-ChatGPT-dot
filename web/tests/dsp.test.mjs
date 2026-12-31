@@ -971,3 +971,16 @@ test('transient shaper independently accentuates attacks and reduces tails with 
  for(let i=0;i<240;i++)dsp.patch_input_frame(.25,0);
  assert.ok(Math.abs(dsp.patch_input_frame(.25,0)-.025)<1e-7);
 });
+
+test('soft saturation curves have distinct exact DC transfer and quality compatibility',async()=>{
+ const {instance}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url)));
+ const dsp=instance.exports,modules=catalog(dsp),code=name=>modules.find(m=>m.name===name).code;
+ for(const [mode,expected] of [[0,Math.tanh(1)],[1,.5],[2,23/27],[3,2/Math.PI*Math.atan(Math.PI/2)]]){
+  const model={nodes:[{id:1,code:code('Stereo audio input')},{id:2,code:code('Soft waveshaper'),controls:{17:1,18:2,19:1,98:mode}},{id:3,code:code('Stereo monitor')}],cables:[{from:1,out:0,to:2,in:0},{from:2,out:0,to:3,in:0}]};
+  const ids=compilePatch(dsp,model,48000);dsp.patch_level(.1);
+  let x;for(let i=0;i<8192;i++)x=dsp.patch_input_frame(.5,0);
+  assert.ok(Math.abs(x-.1*expected)<1e-7);
+  assert.equal(dsp.patch_control_live(ids.get(2),98,2),0);
+  assert.equal(dsp.patch_control(ids.get(2),98,2.5),0);
+ }
+});

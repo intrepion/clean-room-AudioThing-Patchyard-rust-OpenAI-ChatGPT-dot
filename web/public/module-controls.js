@@ -27,7 +27,7 @@ const panels={
  "Random stepped voltage":randomControls,
  "Random smooth voltage":randomControls,
  "Random trigger":[...randomControls,slider(30,"Chance",0,1,.01,.5),slider(31,"Pulse width",1,20,1,2," ms")],
- "Soft waveshaper":shaper,
+ "Soft waveshaper":[...shaper,{...slider(98,"Curve (0 tanh, 1 rational, 2 cubic, 3 arctan)",0,3,1,0),integer:true,restart:true}],
  "Wavefolder":shaper,
  'Sine oscillator':[frequency,resetPhase],
  'Unison oscillator':[frequency,slider(22,'Voices',1,7,.1,3),slider(23,'Detune',0,100,1,12,' cents')],
