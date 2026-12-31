@@ -337,6 +337,17 @@ fn recent_module_control_dispatch_validates_native_plan_targets_and_live_policy(
             &[(147, 7.0, true), (148, 45.0, false), (149, 0.6, true)],
         ),
         (
+            Cellular,
+            RenderPlan::set_cellular_control,
+            &[
+                (326, 8., false),
+                (333, 255., false),
+                (334, 3., false),
+                (335, 0.1, false),
+                (336, 1., false),
+            ],
+        ),
+        (
             PatternSequencer,
             RenderPlan::set_pattern_control,
             &[

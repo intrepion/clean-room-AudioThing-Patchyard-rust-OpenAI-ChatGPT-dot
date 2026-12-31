@@ -528,3 +528,38 @@ fn sample_fingerprint_metadata_and_polyphonic_controls_are_strict() {
     wrong["patch"]["nodes"][0]["code"] = json!(code(ModuleKind::Sine));
     assert!(validate(&wrong.to_string()).is_err());
 }
+
+#[test]
+fn authored_pattern_and_cellular_control_ranges_and_macro_policy() {
+    for (kind, id, value, invalid) in [
+        (ModuleKind::PatternSequencer, 205, 4., 4.5),
+        (ModuleKind::PatternSequencer, 214, 0.5, 1.1),
+        (ModuleKind::PatternSequencer, 222, 0.05, 0.),
+        (ModuleKind::PatternSequencer, 230, 1., 2.1),
+        (ModuleKind::PatternSequencer, 238, 4., 4.5),
+        (ModuleKind::PatternSequencer, 246, 75., 101.),
+        (ModuleKind::PatternSequencer, 254, 4., 5.),
+        (ModuleKind::PatternSequencer, 262, 42., 65536.),
+        (ModuleKind::PatternSequencer, 263, 3., 9.),
+        (ModuleKind::PatternSequencer, 264, 3., 0.),
+        (ModuleKind::PatternSequencer, 267, 2., 2.5),
+        (ModuleKind::PatternSequencer, 270, -0.5, -4.1),
+        (ModuleKind::PatternSequencer, 302, 4., 2.5),
+        (ModuleKind::PatternSequencer, 318, 4., 5.),
+        (ModuleKind::Cellular, 326, 131., 1.5),
+        (ModuleKind::Cellular, 334, 7., 8.),
+        (ModuleKind::Cellular, 336, 1., 0.5),
+    ] {
+        let mut p = patch("Pattern controls");
+        p["patch"]["nodes"][0]["code"] = json!(code(kind));
+        p["patch"]["nodes"][0].as_object_mut().unwrap().remove("hz");
+        p["patch"]["nodes"][0]["controls"] = json!({id.to_string():value});
+        assert!(validate(&p.to_string()).is_ok(), "{kind:?} {id}");
+        p["patch"]["macros"][0]["mappings"] =
+            json!([{"id":1,"parameter":id,"from":value,"to":value}]);
+        assert!(validate(&p.to_string()).is_err());
+        p["patch"]["macros"][0]["mappings"] = json!([]);
+        p["patch"]["nodes"][0]["controls"][id.to_string()] = json!(invalid);
+        assert!(validate(&p.to_string()).is_err(), "{kind:?} {id}");
+    }
+}

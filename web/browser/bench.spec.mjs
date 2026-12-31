@@ -755,3 +755,33 @@ test('bounded session WAV library searches, attaches multiple modules, and prote
  await page.reload();await page.locator('#sample-player summary').click();
  await expect(page.locator('#media-library-status')).toContainText('0/64 WAVs');
 });
+
+test('pattern bank edits undo and redo and cellular grid exports an authored seed silently',async({page})=>{
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Silent');
+ const search=page.getByRole('searchbox',{name:'Search modules'});
+ for(const name of ['Accent pattern sequencer','Cellular grid sequencer']){
+  await search.fill(name);await page.getByRole('button',{name:'Add '+name,exact:true}).click();
+ }
+ await page.getByText('Edit pattern steps',{exact:true}).click();
+ const pitch=page.getByRole('slider',{name:'Accent pattern sequencer step 1 pitch',exact:true});
+ await pitch.fill('.25');
+ await page.getByRole('button',{name:'Copy A to B',exact:true}).click();
+ const b=page.getByRole('slider',{name:'Accent pattern sequencer b step 1 pitch',exact:true});
+ await expect(b).toHaveValue('0.25');
+ await page.getByRole('button',{name:'Undo',exact:true}).click();
+ await page.getByText('Edit pattern steps',{exact:true}).click();
+ await expect(b).toHaveValue('0');
+ await page.getByRole('button',{name:'Redo',exact:true}).click();
+ await page.getByText('Edit pattern steps',{exact:true}).click();
+ await expect(b).toHaveValue('0.25');
+ await page.getByText('Edit pattern steps',{exact:true}).click();
+ await page.getByText('Edit cellular seed grid',{exact:true}).click();
+ for(const row of [3,4,5])await page.getByRole('checkbox',{name:'Seed row '+row+' column 4',exact:true}).check();
+ await page.locator('#patch-file summary').click();
+ const downloaded=page.waitForEvent('download');await page.getByRole('button',{name:'Download patch'}).click();
+ const file=await downloaded,stream=await file.createReadStream();let data='';for await(const c of stream)data+=c.toString();
+ const nodes=JSON.parse(data).patch.nodes;
+ expect(nodes.find(n=>n.code===103).controls[270]).toBe(.25);
+ expect(nodes.find(n=>n.code===104).controls).toMatchObject({328:8,329:8,330:8});
+ await expect(page.locator('#status')).toHaveText('Silent');
+});

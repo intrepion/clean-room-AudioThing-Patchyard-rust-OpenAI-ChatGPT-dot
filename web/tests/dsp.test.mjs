@@ -1385,3 +1385,47 @@ test('session media library deduplicates actual PCM, bounds memory, and supports
  await assert.rejects(verifySampleReferences(model,assets.slice(0,1)),/missing/);
  assert.throws(()=>attachSample(dsp,ids,[assets[0],assets[0]]),/Duplicate/);
 });
+
+test('accent pattern banks, ratchets, lane division and cellular scan dispatch in exact WASM',async()=>{
+ const {instance}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url)));
+ const dsp=instance.exports,code=name=>catalog(dsp).find(m=>m.name===name).code;
+ assert.equal(code('Accent pattern sequencer'),103);assert.equal(code('Cellular grid sequencer'),104);
+ const model={nodes:[{id:1,code:code('Stereo audio input')},{id:2,code:103,controls:{205:2,206:.25,207:.5,214:1,215:.5,222:.001,223:.001,266:1,267:2,268:2,269:1,270:-.75,278:1,286:.001}},{id:3,code:code('Stereo monitor')}],cables:[{from:1,out:0,to:2,in:0},{from:1,out:1,to:2,in:1},{from:2,out:0,to:3,in:0},{from:2,out:1,to:3,in:1}]};
+ compilePatch(dsp,model,8000);dsp.patch_level(.1);
+ for(let i=0;i<1000;i++)dsp.patch_input_frame(0,0);
+ for(const [pitch,gate] of [[.25,1],[.5,.8],[.25,1],[.5,.8],[-.75,1],[.25,1]]){
+  assert.ok(Math.abs(dsp.patch_input_frame(1,0)-.1*pitch)<1e-7);
+  assert.ok(Math.abs(dsp.patch_right()-.1*gate)<1e-7);
+  for(let i=0;i<8;i++)dsp.patch_input_frame(0,0);
+ }
+ model.nodes[1].controls={205:1,214:1,222:.001375,238:3};
+ compilePatch(dsp,model,8000);dsp.patch_level(.1);
+ for(let i=0;i<1000;i++)dsp.patch_input_frame(0,0);
+ for(const [i,g] of [1,1,0,0,1,1,0,0,1,1,0,0].entries()){
+  dsp.patch_input_frame(i===0?1:0,0);assert.ok(Math.abs(dsp.patch_right()-.1*g)<1e-7);
+ }
+ model.nodes[1]={id:2,code:104,controls:{328:8,329:8,330:8,334:3,335:.001}};
+ const ids=compilePatch(dsp,model,8000);dsp.patch_level(.1);
+ for(let i=0;i<1000;i++)dsp.patch_input_frame(0,0);
+ for(const expected of [[0,0,0,1,0,0,0,0],[0,0,1,1,1,0,0,0]]){
+  for(const gate of expected){
+   assert.ok(Math.abs(dsp.patch_input_frame(1,0)-.1*gate)<1e-7);
+   assert.ok(Math.abs(dsp.patch_right()-.1*3/64)<1e-7);
+   for(let i=0;i<8;i++)dsp.patch_input_frame(0,0);
+  }
+ }
+ assert.equal(dsp.patch_control(ids.get(2),326,2.5),0);
+});
+
+test('pattern bank copy swap and clear are reversible pure edits preserving chain settings',async()=>{
+ const {editPatternBanks}=await import('../public/module-controls.js');
+ const node={id:1,code:103,controls:{205:3,206:.25,214:.5,267:2,266:1,270:-.5}};
+ const original=structuredClone(node),copy=editPatternBanks(node,'copy');
+ assert.equal(copy[266],3);assert.equal(copy[270],.25);assert.equal(copy[278],.5);assert.equal(copy[267],2);
+ assert.deepEqual(node,original);
+ const swapped=editPatternBanks(node,'swap');
+ assert.equal(swapped[205],1);assert.equal(swapped[206],-.5);assert.equal(swapped[270],.25);
+ const restored=editPatternBanks({...node,controls:swapped},'swap');
+ for(const id of [205,206,214,266,267,270])assert.equal(restored[id],node.controls[id]);
+ const cleared=editPatternBanks(node,'clear');assert.equal(cleared[270],0);assert.equal(cleared[266],8);assert.equal(cleared[206],.25);
+});

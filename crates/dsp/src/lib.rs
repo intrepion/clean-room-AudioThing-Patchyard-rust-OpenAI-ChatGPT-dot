@@ -2,6 +2,7 @@
 #![forbid(unsafe_code)]
 
 use std::f64::consts::TAU;
+mod cellular;
 pub mod control;
 mod convolution;
 mod delay;

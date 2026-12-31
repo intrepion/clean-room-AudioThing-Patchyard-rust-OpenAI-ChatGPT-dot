@@ -29,6 +29,10 @@ mutants=[
  ("sample.rs","(32767.0 / 32768.0) / peak","(32767.0 / 32768.0) * peak","sample peak normalization"),
  ("sample.rs",".max_by_key(|(_, v)| self.epoch.wrapping_sub(v.born))",".min_by_key(|(_, v)| self.epoch.wrapping_sub(v.born))","oldest sampler voice stealing"),
  ("sample.rs","if index + 1 < voice.end {","if index + 1 < buffer.frames.len() {","slice boundary isolation"),
+ ("pattern.rs","self.pitch = self.pitch_target;","self.pitch += self.pitch_delta * 0.5;","pattern glide endpoint"),
+ ("pattern.rs","if elapsed - start < (end - start).div_ceil(2) {","if elapsed - start < end - start {","ratchet low interval"),
+ ("pattern.rs","self.bank = 1 - self.bank;","self.bank = 0;","pattern bank chain"),
+ ("cellular.rs","neighbors == 3 || (neighbors == 2 && cell(board, x, y, wrap))","neighbors == 4 || (neighbors == 2 && cell(board, x, y, wrap))","cellular birth rule"),
 ]
 with tempfile.TemporaryDirectory(prefix="signalweft-dsp-mutations-") as tmp:
     path=Path(tmp)

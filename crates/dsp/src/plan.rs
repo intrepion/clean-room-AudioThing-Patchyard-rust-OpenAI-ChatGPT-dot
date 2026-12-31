@@ -1,4 +1,5 @@
 //! Compile rack into an allocation-free, sample-clock execution plan.
+use crate::cellular::Cellular;
 use crate::control::{
     Adsr, AdsrSettings, Affine, Edge, Follower, Quantizer, SampleHold, Slew, Trigger,
 };
@@ -133,6 +134,7 @@ enum State {
     StepGate(Box<Sequence>),
     PitchSequence(Box<Sequence>),
     PatternSequencer(Box<PatternSequencer>),
+    Cellular(Cellular),
     Arpeggiator(Arpeggiator),
     MidiMono(Box<MidiMono>),
     PolySynth(Box<PolySynth>),
@@ -394,6 +396,7 @@ impl RenderPlan {
                     ModuleKind::Transport => State::Transport,
                     ModuleKind::ClockDivision => State::Division(Division::default()),
                     ModuleKind::StepGate => State::StepGate(Box::default()),
+                    ModuleKind::Cellular => State::Cellular(Cellular::default()),
                     ModuleKind::PatternSequencer => State::PatternSequencer(Box::default()),
                     ModuleKind::PitchSequence => State::PitchSequence(Box::default()),
                     ModuleKind::Arpeggiator => State::Arpeggiator(Arpeggiator::default()),
@@ -1024,6 +1027,15 @@ impl RenderPlan {
             return false;
         };
         let State::PatternSequencer(p) = &mut self.steps[i].state else {
+            return false;
+        };
+        p.control(parameter, value)
+    }
+    pub fn set_cellular_control(&mut self, id: NodeId, parameter: u32, value: f64) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        let State::Cellular(p) = &mut self.steps[i].state else {
             return false;
         };
         p.control(parameter, value)
@@ -1864,6 +1876,11 @@ impl RenderPlan {
                     let [pitch, gate] = arp.sample(input, inputs[1], self.rate);
                     self.secondary[index] = gate;
                     pitch
+                }
+                State::Cellular(p) => {
+                    let [gate, density] = p.sample(input, inputs[1], self.rate);
+                    self.secondary[index] = density;
+                    gate
                 }
                 State::PatternSequencer(p) => {
                     let [pitch, gate] = p.sample(input, inputs[1], self.rate);

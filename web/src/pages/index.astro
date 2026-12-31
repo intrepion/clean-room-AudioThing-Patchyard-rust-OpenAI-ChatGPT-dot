@@ -5,7 +5,7 @@ const base=import.meta.env.BASE_URL;
 <html lang="en">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Signalweft · Modular rack</title><link rel="icon" href={base+"icon.svg"}><link rel="manifest" href={base+"manifest.webmanifest"}></head>
 <body data-base={base}>
-<header><div class="brand">SIGNAL<span>WEFT</span><small> / MODULAR AUDIO</small></div><small>MODULAR AUDIO / 0.198.0</small></header>
+<header><div class="brand">SIGNAL<span>WEFT</span><small> / MODULAR AUDIO</small></div><small>MODULAR AUDIO / 0.199.0</small></header>
 <main>
 <div class="top"><div><div class="eyebrow">01 / PATCH WORKSPACE</div><h1>Modular rack</h1><p>Patch independent modules into a signal chain. Audio starts only when enabled.</p></div><div class="monitor"><label for="level">Monitor <output id="percent">25%</output></label><input id="level" type="range" min="0" max="100" value="25"><button id="toggle" disabled>Enable audio</button><span id="status" role="status">Loading engine…</span></div></div>
 <div class="workspace">
@@ -678,8 +678,20 @@ function render(){
     });details.append(button);
    }
   }
+  if(m.name==='Cellular grid sequencer'){
+   const detail=el('details'),summary=el('summary','Edit cellular seed grid');detail.append(summary);body.append(detail);controlBody=detail as HTMLElement;
+   const grid=el('div');grid.style.display='grid';grid.style.gridTemplateColumns='repeat(8,1fr)';grid.style.gap='2px';
+   for(let row=0;row<8;row++)for(let col=0;col<8;col++){
+    const check=el('input') as HTMLInputElement;check.type='checkbox';check.setAttribute('aria-label','Seed row '+(row+1)+' column '+(col+1));check.checked=Boolean((n.controls?.[326+row]??0)&(1<<col));
+    check.addEventListener('change',()=>{const mask=n.controls?.[326+row]??0;(n.controls??={})[326+row]=check.checked?mask|(1<<col):mask&~(1<<col);recordHistory();refreshSnapshots();});
+    grid.append(check);
+   }
+   detail.append(grid);body.append(el('p','Clock / reset in · gate / density out'));
+   detail.addEventListener('toggle',()=>{canvas.style.height=Math.max(canvas.offsetHeight,n.y+card.offsetHeight+20)+'px';applyZoom();drawCables();});
+  }
   if(!panel.length)body.append(el('p',m.inputs+' inputs · '+m.outputs+' outputs'));
   for(const control of panel){
+   if(m.name==='Cellular grid sequencer'&&control.id>=326&&control.id<=333)continue;
    const lbl=el('label',control.label+(control.restart?' (next playback) ':' ')),input=el('input') as HTMLInputElement;
    const name=m.name+' '+control.label.toLowerCase();
    input.setAttribute('aria-label',name);input.dataset.control=n.id+':'+control.id;
