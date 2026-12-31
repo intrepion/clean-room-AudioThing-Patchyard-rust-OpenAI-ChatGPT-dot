@@ -36,6 +36,7 @@ pub struct RenderPlan {
     index: BTreeMap<NodeId, usize>,
     values: Vec<f64>,
     rate: f64,
+    bpm: f64,
     monitor: f64,
     target: f64,
 }
@@ -88,6 +89,7 @@ impl RenderPlan {
             steps,
             index,
             rate: f64::from(sample_rate),
+            bpm: 120.0,
             monitor: 0.0,
             target: 0.0,
         })
@@ -139,6 +141,24 @@ impl RenderPlan {
         };
         *constant = value;
         true
+    }
+
+    pub fn set_tempo(&mut self, bpm: f64) -> bool {
+        if !bpm.is_finite() || !(20.0..=300.0).contains(&bpm) {
+            return false;
+        }
+        self.bpm = bpm;
+        true
+    }
+
+    pub fn sync_lfo(&mut self, id: NodeId, numerator: u8, denominator: u8) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        let State::Lfo(lfo) = &mut self.steps[i].state else {
+            return false;
+        };
+        lfo.sync(numerator, denominator)
     }
 
     pub fn set_lfo(&mut self, id: NodeId, hz: f64, depth: f64) -> bool {
@@ -201,7 +221,7 @@ impl RenderPlan {
                     osc.sample(self.rate, input) * amplitude
                 }
                 State::Constant(value) => *value,
-                State::Lfo(lfo) => lfo.sample(self.rate),
+                State::Lfo(lfo) => lfo.sample(self.rate, self.bpm),
                 State::Noise(noise) => noise.sample(),
                 State::Through => input,
                 State::Gain {
@@ -477,6 +497,34 @@ mod tests {
         }
         assert!((0..1999).all(|_| plan.sample().abs() < 1e-6));
         assert!((0..2000).any(|_| plan.sample().abs() > 0.08));
+    }
+
+    #[test]
+    fn shared_tempo_controls_synced_lfo_without_block_dependence() {
+        let mut rack = Rack::default();
+        let lfo = rack.add(ModuleKind::Lfo).unwrap();
+        let out = rack.add(ModuleKind::Output).unwrap();
+        connect(&mut rack, lfo, out);
+        let mut plan = RenderPlan::compile(&rack, 8000).unwrap();
+        assert!(!plan.set_tempo(19.0));
+        assert!(!plan.set_tempo(f64::NAN));
+        assert!(plan.set_tempo(90.0));
+        assert!(!plan.sync_lfo(out, 1, 1));
+        assert!(plan.sync_lfo(lfo, 3, 4)); // 2 Hz
+        for _ in 0..1000 {
+            plan.sample();
+        }
+        plan.sample();
+        assert!((plan.values[plan.index[&lfo]] - 1.0).abs() < 1e-10);
+        plan.set_monitor(0.2);
+        let mut twin = plan.clone();
+        let mut a = [0.0; 2048];
+        let mut b = [0.0; 2048];
+        plan.render(&mut a);
+        for block in b.chunks_mut(93) {
+            twin.render(block);
+        }
+        assert_eq!(a, b);
     }
 
     #[test]
