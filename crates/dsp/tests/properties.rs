@@ -226,3 +226,51 @@ fn wrong_kind_and_unknown_node_controls_leave_the_plan_unchanged() {
         assert_eq!(plan.sample_stereo(), reference.sample_stereo());
     }
 }
+
+#[test]
+fn independent_dual_envelopes_match_two_single_envelopes() {
+    let mut rack = Rack::default();
+    let input = rack.add(ModuleKind::StereoInput).unwrap();
+    let dual = rack.add(ModuleKind::DualEnvelope).unwrap();
+    let out = rack.add(ModuleKind::StereoOutput).unwrap();
+    assert!(!ModuleKind::DualEnvelope.stereo_inputs());
+    assert!(!ModuleKind::DualEnvelope.stereo_outputs());
+    for port in 0..2_u8 {
+        rack.connect(edge(input, port, dual, port)).unwrap();
+        rack.connect(edge(dual, port, out, port)).unwrap();
+    }
+    let mut singles = Rack::default();
+    let src = singles.add(ModuleKind::StereoInput).unwrap();
+    let a = singles.add(ModuleKind::Adsr).unwrap();
+    let b = singles.add(ModuleKind::Adsr).unwrap();
+    let dst = singles.add(ModuleKind::StereoOutput).unwrap();
+    for (port, id) in [(0, a), (1, b)] {
+        singles.connect(edge(src, port, id, 0)).unwrap();
+        singles.connect(edge(id, 0, dst, port)).unwrap();
+    }
+    let mut paired = RenderPlan::compile(&rack, 48000).unwrap();
+    let mut independent = RenderPlan::compile(&singles, 48000).unwrap();
+    assert!(paired.set_monitor(0.1) && independent.set_monitor(0.1));
+    for (id, offset, curve, attack, sustain) in [(a, 0, 0.0, 0.001, 0.2), (b, 6, 1.0, 0.003, 0.8)] {
+        for (param, value) in [
+            (43, curve),
+            (44, curve),
+            (45, attack),
+            (46, 0.005),
+            (47, sustain),
+            (48, 0.002),
+        ] {
+            assert!(paired.set_adsr_control(dual, param + offset, value));
+            assert!(independent.set_adsr_control(id, param, value));
+        }
+    }
+    assert!(!independent.set_adsr_control(a, 49, 0.5));
+    assert!(!paired.set_adsr_control(dual, 55, 0.5));
+    for i in 0..4096 {
+        let gates = [f32::from(i % 751 < 307), f32::from(i % 437 < 283)];
+        assert_eq!(
+            paired.sample_stereo_input(gates),
+            independent.sample_stereo_input(gates)
+        );
+    }
+}

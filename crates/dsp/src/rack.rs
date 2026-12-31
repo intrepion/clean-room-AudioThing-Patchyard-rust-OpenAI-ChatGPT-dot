@@ -85,6 +85,7 @@ pub enum ModuleKind {
     RandomSmooth,
     RandomTrigger,
     SegmentEnvelope,
+    DualEnvelope,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -166,6 +167,7 @@ impl ModuleKind {
         Self::RandomSmooth,
         Self::RandomTrigger,
         Self::SegmentEnvelope,
+        Self::DualEnvelope,
     ];
     /// Only true left/right audio pairs qualify; pitch/gate and M/S sockets do not.
     pub const fn stereo_inputs(self) -> bool {
@@ -197,6 +199,11 @@ impl ModuleKind {
     }
     pub const fn descriptor(self) -> Descriptor {
         match self {
+            Self::DualEnvelope => Descriptor {
+                name: "Dual ADSR envelope",
+                inputs: 2,
+                outputs: 2,
+            },
             Self::SegmentEnvelope => Descriptor {
                 name: "Multi-segment envelope",
                 inputs: 1,

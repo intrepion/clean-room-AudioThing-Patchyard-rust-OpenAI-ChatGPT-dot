@@ -154,7 +154,7 @@ The first 128 milestones remain an internal checkpoint. Use documented capabilit
 - [x] v0.145.0 — multi-segment envelopes with bounded authored points
 - [x] v0.146.0 — loopable envelope and retrigger policy
 - [x] v0.147.0 — exponential attack and release control
-- [ ] v0.148.0 — dual envelope with independent outputs
+- [x] v0.148.0 — dual envelope with independent outputs
 - [ ] v0.149.0 — envelope gate threshold and hysteresis
 - [ ] v0.150.0 — transient detector and holdoff
 - [ ] v0.151.0 — peak detector and RMS smoothing

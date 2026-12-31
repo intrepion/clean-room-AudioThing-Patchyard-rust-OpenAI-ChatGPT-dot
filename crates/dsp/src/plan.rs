@@ -39,6 +39,7 @@ enum State {
     Constant(Ramp),
     Lfo(Lfo),
     Adsr(Adsr),
+    DualAdsr([Adsr; 2]),
     Gate(Edge),
     Trigger(Trigger),
     Follower(Follower),
@@ -188,6 +189,9 @@ impl RenderPlan {
                     ModuleKind::LinearSweep => State::Sweep(Sweep::default()),
                     ModuleKind::Constant => State::Constant(Ramp::new(0.0)),
                     ModuleKind::Lfo => State::Lfo(Lfo::default()),
+                    ModuleKind::DualEnvelope => {
+                        State::DualAdsr(std::array::from_fn(|_| Adsr::default()))
+                    }
                     ModuleKind::Adsr => State::Adsr(Adsr::default()),
                     ModuleKind::Gate => State::Gate(Edge::default()),
                     ModuleKind::Trigger => State::Trigger(Trigger::default()),
@@ -498,10 +502,15 @@ impl RenderPlan {
         let Some(&i) = self.index.get(&id) else {
             return false;
         };
-        let State::Adsr(envelope) = &mut self.steps[i].state else {
-            return false;
-        };
-        envelope.control(parameter, value)
+        match &mut self.steps[i].state {
+            State::Adsr(envelope) => envelope.control(parameter, value),
+            State::DualAdsr(envelopes) => match parameter {
+                43..=48 => envelopes[0].control(parameter, value),
+                49..=54 => envelopes[1].control(parameter - 6, value),
+                _ => false,
+            },
+            _ => false,
+        }
     }
 
     /// Live automation ramps continuous controls for 5 ms. Initial patch setup can
@@ -1327,6 +1336,10 @@ impl RenderPlan {
                     f64::from(clock.beat_pulse)
                 }
                 State::Adsr(adsr) => adsr.sample(input, self.rate),
+                State::DualAdsr(envelopes) => {
+                    self.secondary[index] = envelopes[1].sample(inputs[1], self.rate);
+                    envelopes[0].sample(input, self.rate)
+                }
                 State::Gate(edge) => {
                     edge.update(input);
                     f64::from(edge.high())

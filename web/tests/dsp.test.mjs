@@ -779,3 +779,18 @@ test('ADSR exponential attack and release are independently authored and exact a
  for(let i=1;i<=96;i++)assert.ok(Math.abs(dsp.patch_left()-.1*(1-progress(i/96)))<1e-7);
  assert.equal(dsp.patch_left(),0);assert.equal(dsp.patch_control_live(ids.get(2),43,0),0);
 });
+
+test('dual envelope exposes independent gates and outputs rather than stereo-pair linking',async()=>{
+ const {instance}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url)));
+ const dsp=instance.exports,modules=catalog(dsp),code=name=>modules.find(m=>m.name===name).code;
+ const dual=modules[code('Dual ADSR envelope')];assert.equal(dual.code,70);assert.ok(!dual.stereoIn&&!dual.stereoOut);
+ const model={nodes:[{id:1,code:code('Stereo audio input')},{id:2,code:70,controls:{45:.001,46:0,47:1,48:.001,51:.002,52:0,53:1,54:.002}},{id:3,code:code('Stereo monitor')}],cables:[{from:1,out:0,to:2,in:0},{from:1,out:1,to:2,in:1},{from:2,out:0,to:3,in:0},{from:2,out:1,to:3,in:1}]};
+ compilePatch(dsp,model,48000);dsp.patch_level(.1);
+ for(let i=0;i<8192;i++)dsp.patch_input_frame(0,0);
+ for(let i=1;i<=48;i++){assert.ok(Math.abs(dsp.patch_input_frame(1,0)-.1*i/48)<1e-7);assert.equal(dsp.patch_right(),0);}
+ for(let i=1;i<=96;i++){
+  const l=dsp.patch_input_frame(0,1),r=dsp.patch_right();
+  assert.ok(Math.abs(l-.1*Math.max(0,1-i/48))<1e-7);
+  assert.ok(Math.abs(r-.1*i/96)<1e-7);
+ }
+});
