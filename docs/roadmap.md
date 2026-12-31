@@ -299,6 +299,22 @@ The first 128 milestones remain an internal checkpoint. Use documented capabilit
 - [ ] v0.286.0 — clock multiplier with measured-period interpolation and missing-clock timeout
 - [ ] v0.287.0 — hysteretic bipolar logic module with selectable AND, OR, XOR, and NAND
 - [ ] v0.288.0 — dual-output stereo peak/RMS follower with independent envelope times and linked mode
+- [ ] v0.289.0 — clocked burst generator with exact pulse count, sample spacing, and reset cancellation
+- [ ] v0.290.0 — trigger delay with bounded pending event queue and explicit cancellation
+- [ ] v0.291.0 — pulse width and period measurement with validity and missing-clock expiry
+- [ ] v0.292.0 — CV-addressed three-way signal selector with optional bounded transition smoothing
+- [ ] v0.293.0 — clocked three-way sequential signal switch with deterministic direction and wrap
+- [ ] v0.294.0 — attack-hold-release envelope with gated hold, curvature, and explicit retrigger policy
+- [ ] v0.295.0 — seeded bounded random-walk drift source with independent step and slew rates
+- [ ] v0.296.0 — stereo precedence microdelay with independent dry channels and mono-compatibility blend
+- [ ] v0.297.0 — stereo through-comb flanger with fractional delay modulation and signed feedback
+- [ ] v0.298.0 — phase-coherent stereo band-pass/notch morph with bounded resonance
+- [ ] v0.299.0 — linked stereo parametric peaking equalizer with independently editable frequency, Q, and gain
+- [ ] v0.300.0 — stereo dual-shelf equalizer with independent crossover frequencies and signed shelf gain
+- [ ] v0.301.0 — linked stereo oversampled waveshaper with selectable transfer, bias, and wet mix
+- [ ] v0.302.0 — stereo DC removal with independently measurable mid/side response and dry bypass
+- [ ] v0.303.0 — frequency-selective mid/side width processor with exact neutral response
+- [ ] v0.304.0 — bounded stereo automatic gain control with target RMS, independent timing, and explicit gain limits
 
 
 ## Extended development through v0.1024
