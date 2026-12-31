@@ -209,6 +209,97 @@ pub fn parse_smf(mut bytes: &[u8]) -> Result<Smf, SmfError> {
     result.packets.sort_by_key(|p| (p.tick, p.track)); // stable order within track and tick
     Ok(result)
 }
+
+/// Absolute time, exact numerator in quarter-note microseconds / PPQ.
+/// Use the same rational at each sample rate; never accumulate rounded deltas.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SmfTime {
+    numerator: u128,
+    ppq: u16,
+}
+impl SmfTime {
+    pub fn numerator(self) -> u128 {
+        self.numerator
+    }
+    pub fn denominator(self) -> u16 {
+        self.ppq
+    }
+    pub fn micros(self) -> Option<u64> {
+        u64::try_from(self.numerator / u128::from(self.ppq)).ok()
+    }
+    pub fn frame(self, rate: u32) -> Option<u64> {
+        if !(8000..=384000).contains(&rate) {
+            return None;
+        }
+        let denominator = u128::from(self.ppq) * 1_000_000;
+        let rounded = self
+            .numerator
+            .checked_mul(u128::from(rate))?
+            .checked_add(denominator / 2)?
+            / denominator;
+        u64::try_from(rounded).ok()
+    }
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TimedPacket {
+    pub packet: Packet,
+    pub time: SmfTime,
+}
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TimedSmf {
+    pub packets: Vec<TimedPacket>,
+    pub duration: SmfTime,
+}
+impl Smf {
+    pub fn timed(&self) -> Option<TimedSmf> {
+        if self.ppq == 0
+            || self.ppq & 0x8000 != 0
+            || self.packets.len() + self.tempos.len() > MAX_SMF_EVENTS
+        {
+            return None;
+        }
+        let mut tick = 0u64;
+        let mut numerator = 0u128;
+        let mut rate = 500_000u32;
+        let mut tempo = 0usize;
+        let mut advance = |target: u64| -> Option<SmfTime> {
+            if target < tick {
+                return None;
+            }
+            while let Some(change) = self.tempos.get(tempo).filter(|t| t.tick <= target) {
+                if change.tick < tick
+                    || change.micros_per_quarter == 0
+                    || change.micros_per_quarter > 0xff_ffff
+                {
+                    return None;
+                }
+                numerator =
+                    numerator.checked_add(u128::from(change.tick - tick) * u128::from(rate))?;
+                tick = change.tick;
+                rate = change.micros_per_quarter;
+                tempo += 1;
+            }
+            numerator = numerator.checked_add(u128::from(target - tick) * u128::from(rate))?;
+            tick = target;
+            Some(SmfTime {
+                numerator,
+                ppq: self.ppq,
+            })
+        };
+        let mut packets = Vec::with_capacity(self.packets.len());
+        for &packet in &self.packets {
+            packets.push(TimedPacket {
+                packet,
+                time: advance(packet.tick)?,
+            });
+        }
+        let duration = advance(self.end_tick)?;
+        if tempo != self.tempos.len() {
+            return None;
+        }
+        Some(TimedSmf { packets, duration })
+    }
+}
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -298,5 +389,127 @@ mod tests {
         let mut long = [0, 0xb0, 1, 0].repeat(MAX_SMF_EVENTS);
         long.extend(END);
         assert_eq!(parse_smf(&file(0, 96, &[&long])), Err(SmfError::EventLimit));
+    }
+}
+
+#[cfg(test)]
+mod timed_tests {
+    use super::*;
+    fn packet(tick: u64) -> Packet {
+        Packet {
+            track: 0,
+            tick,
+            status: 0xb0,
+            a: 7,
+            b: 0,
+            length: 3,
+        }
+    }
+    #[test]
+    fn tempo_boundaries_have_exact_rational_time_and_no_accumulating_roundoff() {
+        let source = Smf {
+            format: 0,
+            tracks: 1,
+            ppq: 480,
+            packets: vec![packet(0), packet(1), packet(480), packet(481), packet(960)],
+            tempos: vec![Tempo {
+                tick: 480,
+                micros_per_quarter: 250_000,
+            }],
+            ignored: 0,
+            end_tick: 960,
+        };
+        let t = source.timed().unwrap();
+        assert_eq!(
+            t.packets
+                .iter()
+                .map(|p| p.time.numerator())
+                .collect::<Vec<_>>(),
+            vec![0, 500_000, 240_000_000, 240_250_000, 360_000_000]
+        );
+        assert_eq!(t.duration.micros(), Some(750_000));
+        assert_eq!(t.duration.denominator(), 480);
+        for rate in [8000, 44100, 48000, 96000, 384000] {
+            assert_eq!(t.duration.frame(rate), Some(u64::from(rate) * 3 / 4));
+        }
+        assert_eq!(t.packets[1].time.frame(48000), Some(50));
+        assert_eq!(t.packets[3].time.frame(48000), Some(24025));
+        assert_eq!(t.duration.frame(0), None);
+        let mut dense = source.clone();
+        dense.ppq = 3;
+        dense.tempos.clear();
+        dense.end_tick = 300;
+        dense.packets = (0..=300).map(packet).collect();
+        let time = dense.timed().unwrap();
+        assert_eq!(time.duration.frame(44100), Some(2_205_000));
+        assert_eq!(time.packets[1].time.frame(44100), Some(7350));
+        dense.end_tick = 299;
+        assert!(dense.timed().is_none());
+        dense.end_tick = 300;
+        dense.packets.swap(0, 1);
+        assert!(dense.timed().is_none());
+        dense.packets.clear();
+        dense.tempos = vec![Tempo {
+            tick: 0,
+            micros_per_quarter: 0,
+        }];
+        assert!(dense.timed().is_none());
+        dense.tempos.clear();
+        dense.ppq = 0;
+        assert!(dense.timed().is_none());
+    }
+}
+
+#[cfg(test)]
+mod absolute_rounding_tests {
+    use super::*;
+    #[test]
+    fn a_fractional_microsecond_timestamp_rounds_once_at_requested_rate() {
+        let t = SmfTime {
+            numerator: 500_000,
+            ppq: 96,
+        };
+        assert_eq!(t.frame(8000), Some(42));
+        assert_eq!(t.frame(44100), Some(230));
+        assert_eq!(t.micros(), Some(5208));
+    }
+    #[test]
+    fn independently_authored_format_one_tempo_track_controls_cross_boundary() {
+        // Original hand-authored protocol data, only CC1 controller values.
+        // Format 1: 96 PPQ, tempo 400001 us/quarter at tick 96 on track 0.
+        let raw: [u8; 61] = [
+            77, 84, 104, 100, 0, 0, 0, 6, 0, 1, 0, 2, 0, 96, 77, 84, 114, 107, 0, 0, 0, 11, 96,
+            255, 81, 3, 6, 26, 129, 0, 255, 47, 0, 77, 84, 114, 107, 0, 0, 0, 20, 95, 177, 1, 1, 1,
+            177, 1, 2, 1, 177, 1, 3, 95, 177, 1, 4, 0, 255, 47, 0,
+        ];
+        let parsed = parse_smf(&raw).unwrap();
+        assert_eq!((parsed.format, parsed.tracks, parsed.ppq), (1, 2, 96));
+        let timed = parsed.timed().unwrap();
+        let events = timed
+            .packets
+            .iter()
+            .map(|e| {
+                (
+                    e.packet.track,
+                    e.packet.tick,
+                    e.packet.status,
+                    e.packet.a,
+                    e.packet.b,
+                    e.time.numerator(),
+                    e.time.frame(44100).unwrap(),
+                )
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(
+            events,
+            vec![
+                (1, 95, 177, 1, 1, 47_500_000, 21_820),
+                (1, 96, 177, 1, 2, 48_000_000, 22_050),
+                (1, 97, 177, 1, 3, 48_400_001, 22_234),
+                (1, 192, 177, 1, 4, 86_400_096, 39_690)
+            ]
+        );
+        assert_eq!(timed.duration.numerator(), 86_400_096);
+        assert_eq!(timed.duration.denominator(), 96);
     }
 }
