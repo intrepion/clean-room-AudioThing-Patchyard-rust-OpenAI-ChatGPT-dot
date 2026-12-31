@@ -140,6 +140,8 @@ fn wrong_kind_and_unknown_node_controls_leave_the_plan_unchanged() {
         assert!(!plan.set_stereo_matrix(id, 24, 1.0));
         assert!(!plan.set_random_control(id, 28, 2.0));
         assert!(!plan.set_segment_envelope(id, 32, 2.0));
+        assert!(!plan.set_adsr_control(id, 43, 0.5));
+        assert!(!plan.smooth_control(id, 43, 0.5));
         assert!(!plan.smooth_control(id, 32, 2.0));
         assert!(!plan.smooth_control(id, 28, 2.0));
         assert!(!plan.smooth_control(id, 24, 1.0));

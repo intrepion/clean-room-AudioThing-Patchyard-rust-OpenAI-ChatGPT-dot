@@ -765,3 +765,17 @@ test('loopable envelope repeats on held gate and completes the current cycle on 
  assert.equal(dsp.patch_control(ids.get(2),42,.5),0);
  assert.equal(dsp.patch_control_live(ids.get(2),41,0),0);
 });
+
+test('ADSR exponential attack and release are independently authored and exact at endpoints',async()=>{
+ const {instance}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url)));
+ const dsp=instance.exports,modules=catalog(dsp),code=name=>modules.find(m=>m.name===name).code;
+ const model={nodes:[{id:1,code:code('Constant control'),controls:{4:0}},{id:2,code:code('ADSR envelope'),controls:{43:1,44:1,45:.001,46:0,47:1,48:.002}},{id:3,code:code('Stereo monitor')}],cables:[{from:1,out:0,to:2,in:0},{from:2,out:0,to:3,in:0}]};
+ const ids=compilePatch(dsp,model,48000);dsp.patch_level(.1);
+ for(let i=0;i<8192;i++)dsp.patch_left();
+ const progress=t=>(1-Math.exp(-5*t))/(1-Math.exp(-5));
+ dsp.patch_control(ids.get(1),4,1);
+ for(let i=1;i<=48;i++)assert.ok(Math.abs(dsp.patch_left()-.1*progress(i/48))<1e-7);
+ dsp.patch_control(ids.get(1),4,0);
+ for(let i=1;i<=96;i++)assert.ok(Math.abs(dsp.patch_left()-.1*(1-progress(i/96)))<1e-7);
+ assert.equal(dsp.patch_left(),0);assert.equal(dsp.patch_control_live(ids.get(2),43,0),0);
+});

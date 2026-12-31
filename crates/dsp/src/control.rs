@@ -46,6 +46,8 @@ pub(crate) struct Adsr {
     length: u32,
     elapsed: u32,
     held: bool,
+    attack_curve: f64,
+    release_curve: f64,
 }
 impl Default for Adsr {
     fn default() -> Self {
@@ -58,6 +60,8 @@ impl Default for Adsr {
             length: 0,
             elapsed: 0,
             held: false,
+            attack_curve: 0.0,
+            release_curve: 0.0,
         }
     }
 }
@@ -68,6 +72,33 @@ impl Adsr {
         }
         self.settings = settings;
         true
+    }
+
+    /// Restart-only authored controls. Existing linear settings/defaults remain
+    /// unchanged; curve settings blend toward a normalized exponential.
+    pub(crate) fn control(&mut self, parameter: u32, value: f64) -> bool {
+        match parameter {
+            43 if (0.0..=1.0).contains(&value) => {
+                self.attack_curve = value;
+                true
+            }
+            44 if (0.0..=1.0).contains(&value) => {
+                self.release_curve = value;
+                true
+            }
+            45..=48 => {
+                let mut settings = self.settings;
+                match parameter {
+                    45 => settings.attack = value,
+                    46 => settings.decay = value,
+                    47 => settings.sustain = value,
+                    48 => settings.release = value,
+                    _ => unreachable!(),
+                }
+                self.configure(settings)
+            }
+            _ => false,
+        }
     }
 
     fn begin(&mut self, stage: Stage, rate: f64) {
@@ -110,8 +141,20 @@ impl Adsr {
                 self.value = self.goal;
             } else {
                 self.elapsed += 1;
-                self.value = self.start
-                    + (self.goal - self.start) * f64::from(self.elapsed) / f64::from(self.length);
+                let curve = match self.stage {
+                    Stage::Attack => self.attack_curve,
+                    Stage::Release => self.release_curve,
+                    _ => 0.0,
+                };
+                self.value = if curve == 0.0 {
+                    self.start
+                        + (self.goal - self.start) * f64::from(self.elapsed)
+                            / f64::from(self.length)
+                } else {
+                    let t = f64::from(self.elapsed) / f64::from(self.length);
+                    let shaped = (-5.0 * t).exp_m1() / (-5.0_f64).exp_m1();
+                    self.start + (self.goal - self.start) * (t + curve * (shaped - t))
+                };
                 if self.elapsed < self.length {
                     return self.value;
                 }
@@ -136,6 +179,59 @@ impl Adsr {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn exponential_attack_and_release_have_exact_endpoints_and_retrigger_from_current() {
+        for rate in [8000.0, 48000.0, 384000.0] {
+            let mut e = Adsr::default();
+            for (id, v) in [
+                (43, 1.0),
+                (44, 1.0),
+                (45, 0.001),
+                (46, 0.0),
+                (47, 1.0),
+                (48, 0.002),
+            ] {
+                assert!(e.control(id, v));
+            }
+            let n = (rate * 0.001) as u32;
+            let m = (rate * 0.002) as u32;
+            let progress = |t: f64| (1.0 - (-5.0 * t).exp()) / (1.0 - (-5.0_f64).exp());
+            for i in 1..=n {
+                assert!(
+                    (e.sample(1.0, rate) - progress(f64::from(i) / f64::from(n))).abs() < 1e-12
+                );
+            }
+            assert_eq!(e.sample(1.0, rate), 1.0);
+            for i in 1..=m {
+                assert!(
+                    (e.sample(0.0, rate) - (1.0 - progress(f64::from(i) / f64::from(m)))).abs()
+                        < 1e-12
+                );
+            }
+            assert_eq!(e.sample(0.0, rate), 0.0);
+            let current = e.sample(1.0, rate);
+            let released = e.sample(0.0, rate);
+            assert!((released - current * (1.0 - progress(1.0 / f64::from(m)))).abs() < 1e-12);
+            let retrigger = e.sample(1.0, rate);
+            assert!(
+                (retrigger - (released + (1.0 - released) * progress(1.0 / f64::from(n)))).abs()
+                    < 1e-12
+            );
+        }
+        let mut e = Adsr::default();
+        for (id, v) in [
+            (43, -0.1),
+            (44, 1.1),
+            (45, 31.0),
+            (46, f64::NAN),
+            (47, 2.0),
+            (48, -1.0),
+            (49, 0.0),
+        ] {
+            assert!(!e.control(id, v));
+        }
+    }
+
     #[test]
     fn adsr_exact_sample_counts_and_release_from_current_level() {
         let mut e = Adsr::default();
