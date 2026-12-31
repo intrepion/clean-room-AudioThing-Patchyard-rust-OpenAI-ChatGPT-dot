@@ -340,3 +340,13 @@ test('share link is generated locally, previews without replacing, and imports o
  await page.getByRole('button',{name:'Load shared patch'}).click();
  await expect(page.locator('#pitch')).toHaveValue('880');await expect(page.locator('#status')).toHaveText('Silent');expect(new URL(page.url()).hash).toBe('');
 });
+test('all six demonstration probes are local and load silently',async({page})=>{
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Silent');
+ await page.locator('#demos summary').click();await expect(page.locator('#demo-list li')).toHaveCount(6);
+ const probes=['Stereo polarity probe','Gain calibration probe','Cutoff comparison probe','CV attenuation probe','Feedback stability probe','Macro transition probe'];
+ for(const name of probes){
+  await page.getByRole('button',{name:'Load demo '+name}).click();
+  await expect(page.locator('#patch-title')).toHaveText(name);await expect(page.locator('#status')).toHaveText('Silent');
+ }
+ await expect(page.locator('#automation-points li')).toHaveCount(2);
+});

@@ -312,3 +312,21 @@ test('bounded local share fragment round-trips Unicode patch metadata and reject
  for(let i=3;i<=256;i++)model.cables.push({from:i,out:0,to:2,in:0,gain:.5});
  assert.throws(()=>shareFragment(model,metadata),/too large/);
 });
+import {demoPatches} from '../public/demos.js';
+test('six original demonstration probes compile and render bounded deterministic signals',async()=>{
+ const bytes=await readFile(new URL('../public/generated/dsp.wasm',import.meta.url));const module=await WebAssembly.compile(bytes);
+ const dsp=new WebAssembly.Instance(module).exports,modules=catalog(dsp),demos=demoPatches(modules);
+ assert.equal(demos.length,6);
+ for(const rate of [44100,48000])for(const demo of demos){
+  const validate=m=>{compilePatch(dsp,m,rate);compileAutomation(m,modules,rate);};
+  const result=decodePatch(encodePatch(demo.patch,demo.metadata),modules,validate);
+  const ids=compilePatch(dsp,result.patch,rate),events=compileAutomation(result.patch,modules,rate);dsp.patch_level(.1);
+  let peak=0,j=0;for(let i=0;i<Math.round(rate*.4);i++){
+   while(j<events.length&&events[j].frame===i){for(const c of events[j++].controls)dsp.patch_control_live(ids.get(c.id),c.parameter,c.value);}
+   const l=dsp.patch_left(),r=dsp.patch_right();assert.ok(Number.isFinite(l)&&Number.isFinite(r)&&Math.abs(l)<=.1&&Math.abs(r)<=.1);
+   if(demo.metadata.name==='Stereo polarity probe')assert.equal(l+r,0);
+   peak=Math.max(peak,Math.abs(l),Math.abs(r));
+  }
+  assert.ok(peak>.005,demo.metadata.name);
+ }
+});
