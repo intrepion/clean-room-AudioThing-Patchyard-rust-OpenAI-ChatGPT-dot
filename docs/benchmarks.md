@@ -132,3 +132,7 @@ Omarchy ARM64, Node 26, release WASM, serial with no concurrent build or browser
 | 64 | 12,817 | 0.907 ms | 1.017 ms | 1.104 ms | 1.129 ms |
 
 Combined process CPU 0.450 s, wall 0.375 s, peak RSS 83,648 KiB (includes Node and WASM runtime). This measures detached data preparation and validation, not browser layout or audio callback latency.
+
+### Local patch bundles (v0.224)
+
+Omarchy ARM64, release WASM and Node, serial. Run `cd web && npm run build && node bench/bundles.mjs`; 5 warmups and 20 measurements, synthetic PCM16 stereo at 48 kHz, SHA-256 plus WAV validation. 16,384 frames: 88,728-byte bundle, export p50 1.577 ms / p95 2.432 ms; import p50 4.726 ms / p95 5.883 ms. 262,144 frames: 1,399,450-byte bundle, export p50 24.809 ms / p95 25.352 ms; import p50 72.145 ms / p95 74.150 ms. No playback, device, or external media.

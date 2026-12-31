@@ -1050,6 +1050,6 @@ test('explicit bundle export and import restores verified session WAV without st
  const file=await downloaded,stream=await file.createReadStream();let data='';for await(const c of stream)data+=c.toString();
  expect(JSON.parse(data).media).toHaveLength(1);expect(data).not.toContain('private-fixture');
  await page.reload();await expect(page.locator('#status')).toHaveText('Silent');await page.locator('#patch-file summary').click();
- await page.getByLabel('Choose patch bundle',{exact:true}).setInputFiles({name:'bundle.json',mimeType:'application/json',buffer:Buffer.from(data)});await page.getByRole('button',{name:'Import patch bundle',exact:true}).click();
+ await page.getByLabel('Choose patch bundle',{exact:true}).setInputFiles({name:'bundle.json',mimeType:'application/json',buffer:Buffer.from(data)});await page.getByRole('button',{name:'Restore bundle',exact:true}).click();
  await expect(page.locator('#bundle-status')).toContainText('1 verified WAVs');await page.locator('#sample-player summary').click();await expect(page.locator('#sample-status')).toContainText('Attached Bundled WAV');await expect(page.locator('#status')).toHaveText('Silent');
 });

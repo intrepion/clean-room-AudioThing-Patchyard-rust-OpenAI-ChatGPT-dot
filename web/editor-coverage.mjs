@@ -1,6 +1,12 @@
-// Per-component coverage regression checks for portable editor data operations.
+// Per-component coverage regression checks for editor and portable data operations.
+// Branch floors are measured baselines for each component, not shared averages.
 import {spawnSync} from 'node:child_process';
-for(const file of ['src/lib/rack.mjs','public/patch-file.js','public/history.js','public/snapshots.js']){
- const result=spawnSync(process.execPath,['--test','--experimental-test-coverage','--test-coverage-include='+file,'--test-coverage-lines=100','--test-coverage-branches=90','tests/dsp.test.mjs'],{stdio:'inherit'});
+const gates=[
+ ['src/lib/rack.mjs',90],['public/patch-file.js',90],['public/history.js',90],['public/snapshots.js',90],
+ ['public/automation.js',82],['public/graph-swap.js',100],['public/macros.js',93],
+ ['public/patch-bundle.js',82],['public/preset-library.js',86],
+];
+for(const [file,branch] of gates){
+ const result=spawnSync(process.execPath,['--test','--experimental-test-coverage','--test-coverage-include='+file,'--test-coverage-lines=100','--test-coverage-branches='+branch,'tests/dsp.test.mjs'],{stdio:'inherit'});
  if(result.status!==0)process.exit(result.status??1);
 }

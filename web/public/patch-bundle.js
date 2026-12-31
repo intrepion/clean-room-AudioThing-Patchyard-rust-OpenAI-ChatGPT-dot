@@ -23,6 +23,8 @@ function validateMedia(module,modules,patch,assets){
 }
 export async function exportPatchBundle(module,modules,patch,metadata,assets){
  if(!Array.isArray(assets)||assets.length>MAX_ATTACHMENTS)throw Error('Too many bundle attachments');
+ if(assets.some(a=>!(a.bytes instanceof Uint8Array)||a.bytes.length<12||a.bytes.length>MAX_WAV_BYTES))throw Error('Invalid bundle WAV bytes');
+ if(assets.reduce((total,a)=>total+a.bytes.length,0)>MAX_MEDIA)throw Error('Bundle media exceeds limit');
  const draft=structuredClone(patch),seen=new Set(),media=[];let total=0;
  await verifySampleReferences(draft,assets);
  for(const asset of assets){
