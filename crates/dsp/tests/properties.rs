@@ -467,6 +467,11 @@ fn recent_module_control_dispatch_validates_native_plan_targets_and_live_policy(
             ],
         ),
         (
+            StereoLatencyAlign,
+            RenderPlan::set_latency_align_control,
+            &[(641, 1024., false)],
+        ),
+        (
             SpectralFlux,
             RenderPlan::set_spectral_flux_control,
             &[(639, 0.2, false), (640, 100., false)],
@@ -1793,4 +1798,34 @@ fn selective_spectral_hold_charges_preallocated_heap_and_resource_limit() {
         RenderPlan::compile(&rack, 48000),
         Err(RackError::ResourceLimit)
     ));
+}
+
+#[test]
+fn parallel_alignment_matches_fixed_spectral_latency_in_render_plan() {
+    use ModuleKind::*;
+    let mut r = Rack::default();
+    let input = r.add(StereoInput).unwrap();
+    let spectral = r.add(StereoSpectralBand).unwrap();
+    let align = r.add(StereoLatencyAlign).unwrap();
+    let out = r.add(StereoOutput).unwrap();
+    r.connect(edge(input, 0, spectral, 0)).unwrap();
+    r.connect(edge(input, 0, align, 0)).unwrap();
+    r.connect(edge(spectral, 0, out, 0)).unwrap();
+    r.connect(edge(align, 0, out, 1)).unwrap();
+    assert_eq!(StereoSpectralBand.fixed_latency_frames(), 1024);
+    assert_eq!(StereoLatencyAlign.fixed_latency_frames(), 0);
+    let mut plan = RenderPlan::compile(&r, 48000).unwrap();
+    assert!(plan.set_monitor(0.1));
+    assert!(plan.set_latency_align_control(align, 641, 1024.));
+    let mut y = [[0.; 2]; 1];
+    for _ in 0..4096 {
+        assert!(plan.render_stereo_input(&[[0.; 2]], &mut y));
+    }
+    for i in 0..2048 {
+        assert!(plan.render_stereo_input(&[[if i == 0 { 0.5 } else { 0. }, 0.]], &mut y));
+        assert!((y[0][0] - y[0][1]).abs() < 1e-7);
+        if i == 1024 {
+            assert!((y[0][0] - 0.05).abs() < 1e-7);
+        }
+    }
 }

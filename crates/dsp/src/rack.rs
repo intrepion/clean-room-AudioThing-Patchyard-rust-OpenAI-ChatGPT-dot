@@ -179,6 +179,7 @@ pub enum ModuleKind {
     StereoSpectralShift,
     StereoSpectralDelay,
     SpectralFlux,
+    StereoLatencyAlign,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -354,6 +355,7 @@ impl ModuleKind {
         Self::StereoSpectralShift,
         Self::StereoSpectralDelay,
         Self::SpectralFlux,
+        Self::StereoLatencyAlign,
     ];
     /// Dry bypass paths, independent of modulation/sidechain sockets. A unit
     /// feedback delay, source, sink, recorder, or channel-format converter
@@ -475,6 +477,7 @@ impl ModuleKind {
                 | Self::StereoSpectralHold
                 | Self::StereoSpectralShift
                 | Self::StereoSpectralDelay
+                | Self::StereoLatencyAlign
                 | Self::StereoPeakRms
                 | Self::Reverb
                 | Self::Spring
@@ -525,6 +528,7 @@ impl ModuleKind {
                 | Self::StereoSpectralHold
                 | Self::StereoSpectralShift
                 | Self::StereoSpectralDelay
+                | Self::StereoLatencyAlign
                 | Self::Reverb
                 | Self::Spring
                 | Self::StereoCompressor
@@ -553,8 +557,26 @@ impl ModuleKind {
                 | Self::Calibration
         )
     }
+    /// Intentional fixed processing latency only. User-authored delay modules
+    /// and control-analysis timing are not static host latency declarations.
+    pub const fn fixed_latency_frames(self) -> u32 {
+        match self {
+            Self::StereoSpectralBand
+            | Self::StereoSpectralGate
+            | Self::StereoSpectralMorph
+            | Self::StereoSpectralHold
+            | Self::StereoSpectralShift
+            | Self::StereoSpectralDelay => crate::spectral::STFT_LATENCY_FRAMES as u32,
+            _ => 0,
+        }
+    }
     pub const fn descriptor(self) -> Descriptor {
         match self {
+            Self::StereoLatencyAlign => Descriptor {
+                name: "Stereo latency alignment",
+                inputs: 2,
+                outputs: 2,
+            },
             Self::SpectralFlux => Descriptor {
                 name: "Spectral flux detector",
                 inputs: 1,

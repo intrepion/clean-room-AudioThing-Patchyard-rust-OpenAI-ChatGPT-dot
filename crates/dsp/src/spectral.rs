@@ -1339,3 +1339,84 @@ mod flux_tests {
         assert!(!f.control(639, f64::NAN));
     }
 }
+
+pub const MAX_ALIGNMENT_FRAMES: usize = 16384;
+/// Explicit manual route alignment. Fixed capacity, no feedback, no bypass
+/// ambiguity, and configuration changes reset the ring.
+#[derive(Debug, Clone)]
+pub(crate) struct StereoLatencyAlign {
+    buffer: Box<[[f64; 2]]>,
+    cursor: usize,
+    delay: usize,
+}
+impl StereoLatencyAlign {
+    pub(crate) fn storage_bytes() -> usize {
+        std::mem::size_of::<Self>() + MAX_ALIGNMENT_FRAMES * std::mem::size_of::<[f64; 2]>()
+    }
+    pub(crate) fn new() -> Self {
+        Self {
+            buffer: vec![[0.; 2]; MAX_ALIGNMENT_FRAMES].into_boxed_slice(),
+            cursor: 0,
+            delay: 1024,
+        }
+    }
+    pub(crate) fn control(&mut self, id: u32, value: f64) -> bool {
+        if id != 641 || !(0.0..=MAX_ALIGNMENT_FRAMES as f64).contains(&value) || value.fract() != 0.
+        {
+            return false;
+        }
+        self.delay = value as usize;
+        self.buffer.fill([0.; 2]);
+        self.cursor = 0;
+        true
+    }
+    pub(crate) fn sample(&mut self, input: [f64; 2]) -> [f64; 2] {
+        let input = input.map(|x| {
+            if x.is_finite() {
+                x.clamp(-16., 16.)
+            } else {
+                0.
+            }
+        });
+        if self.delay == 0 {
+            return input;
+        }
+        let read = (self.cursor + MAX_ALIGNMENT_FRAMES - self.delay) % MAX_ALIGNMENT_FRAMES;
+        let result = self.buffer[read];
+        self.buffer[self.cursor] = input;
+        self.cursor = (self.cursor + 1) % MAX_ALIGNMENT_FRAMES;
+        result
+    }
+}
+#[cfg(test)]
+mod align_tests {
+    use super::*;
+    #[test]
+    fn explicit_alignment_matches_spectral_identity_at_all_authored_delays() {
+        let mut a = StereoLatencyAlign::new();
+        let mut spectral = StereoSpectralBand::new(48000.);
+        for i in 0..STFT_SIZE * 3 {
+            let x = if i == 0 { [0.5, -0.25] } else { [0.; 2] };
+            let y = a.sample(x);
+            let z = spectral.sample(x);
+            assert!((y[0] - z[0]).abs() < 1e-12);
+            assert!((y[1] - z[1]).abs() < 1e-12);
+        }
+        assert!(a.control(641, MAX_ALIGNMENT_FRAMES as f64));
+        for i in 0..=MAX_ALIGNMENT_FRAMES {
+            let x = if i == 0 { [0.25, -0.5] } else { [0.; 2] };
+            assert_eq!(
+                a.sample(x),
+                if i == MAX_ALIGNMENT_FRAMES {
+                    [0.25, -0.5]
+                } else {
+                    [0.; 2]
+                }
+            );
+        }
+        assert!(a.control(641, 0.));
+        assert_eq!(a.sample([0.3, -0.2]), [0.3, -0.2]);
+        assert!(!a.control(641, 1.5));
+        assert!(!a.control(641, 16385.));
+    }
+}

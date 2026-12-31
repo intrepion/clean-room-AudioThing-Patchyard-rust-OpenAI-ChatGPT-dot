@@ -1056,6 +1056,7 @@ pub extern "C" fn patch_control(id: u32, parameter: u32, value: f64) -> u32 {
             341..=343 | 346..=347 => plan.set_midi_route_control(id, parameter, value),
             344..=345 => plan.set_midi_tuning_control(id, parameter, value),
             348..=349 => plan.set_midi_output_control(id, parameter, value),
+            641 => plan.set_latency_align_control(id, parameter, value),
             639..=640 => plan.set_spectral_flux_control(id, parameter, value),
             630..=638 => plan.set_spectral_delay_control(id, parameter, value),
             628..=629 => plan.set_spectral_shift_control(id, parameter, value),
@@ -1247,6 +1248,10 @@ pub extern "C" fn patch_gain(
     })
 }
 
+#[unsafe(no_mangle)]
+pub extern "C" fn module_latency_frames(code: u32) -> u32 {
+    kind(code).map_or(0, |k| k.fixed_latency_frames())
+}
 #[unsafe(no_mangle)]
 pub extern "C" fn module_bypass_channels(code: u32) -> u32 {
     kind(code).map_or(0, |k| u32::from(k.bypass_channels()))

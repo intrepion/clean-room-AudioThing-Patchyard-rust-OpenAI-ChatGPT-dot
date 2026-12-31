@@ -51,8 +51,8 @@ use crate::sample::{
 };
 use crate::sequencer::{ArpMode, Arpeggiator, Sequence, StepOrder, euclidean_mask};
 use crate::spectral::{
-    SpectralFlux, StereoSpectralBand, StereoSpectralDelay, StereoSpectralGate, StereoSpectralHold,
-    StereoSpectralMorph, StereoSpectralShift, StereoVocoder,
+    SpectralFlux, StereoLatencyAlign, StereoSpectralBand, StereoSpectralDelay, StereoSpectralGate,
+    StereoSpectralHold, StereoSpectralMorph, StereoSpectralShift, StereoVocoder,
 };
 use crate::spring::Spring;
 use crate::transport::{Division, Transport, TransportPosition};
@@ -147,6 +147,7 @@ enum State {
     StereoSpectralShift(Box<StereoSpectralShift>),
     StereoSpectralDelay(Box<StereoSpectralDelay>),
     SpectralFlux(Box<SpectralFlux>),
+    StereoLatencyAlign(Box<StereoLatencyAlign>),
     PitchShift(PitchShift),
     FrequencyShift(Box<FrequencyShift>),
     Crusher(Crusher),
@@ -413,7 +414,13 @@ impl RenderPlan {
             .filter(|(_, kind)| *kind == ModuleKind::SpectralFlux)
             .count()
             * std::mem::size_of::<SpectralFlux>();
+        let latency_align_bytes = rack
+            .nodes()
+            .filter(|(_, kind)| *kind == ModuleKind::StereoLatencyAlign)
+            .count()
+            * StereoLatencyAlign::storage_bytes();
         let bounded_state_bytes = delay_bytes
+            + latency_align_bytes
             + spectral_flux_bytes
             + spectral_delay_bytes
             + spectral_shift_bytes
@@ -566,6 +573,9 @@ impl RenderPlan {
                         State::FrequencyShift(Box::new(FrequencyShift::new(f64::from(sample_rate))))
                     }
                     ModuleKind::PitchShift => State::PitchShift(PitchShift::new(sample_rate)),
+                    ModuleKind::StereoLatencyAlign => {
+                        State::StereoLatencyAlign(Box::new(StereoLatencyAlign::new()))
+                    }
                     ModuleKind::SpectralFlux => {
                         State::SpectralFlux(Box::new(SpectralFlux::new(f64::from(sample_rate))))
                     }
@@ -1311,6 +1321,15 @@ impl RenderPlan {
         delay.control(parameter, value, false)
     }
 
+    pub fn set_latency_align_control(&mut self, id: NodeId, parameter: u32, value: f64) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        let State::StereoLatencyAlign(s) = &mut self.steps[i].state else {
+            return false;
+        };
+        s.control(parameter, value)
+    }
     pub fn set_spectral_flux_control(&mut self, id: NodeId, parameter: u32, value: f64) -> bool {
         let Some(&i) = self.index.get(&id) else {
             return false;
@@ -3294,6 +3313,11 @@ impl RenderPlan {
                 State::MultiTap(delay) => delay.sample(input, bpm),
                 State::ReverseEcho(delay) => delay.sample(input),
                 State::WowFlutter(delay) => delay.sample(input),
+                State::StereoLatencyAlign(s) => {
+                    let [l, r] = s.sample([input, inputs[1]]);
+                    self.secondary[index] = r;
+                    l
+                }
                 State::SpectralFlux(s) => {
                     let [flux, pulse] = s.sample(input);
                     self.secondary[index] = pulse;

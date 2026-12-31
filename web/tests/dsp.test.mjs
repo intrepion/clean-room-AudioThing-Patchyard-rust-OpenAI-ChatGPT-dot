@@ -2948,3 +2948,11 @@ test('spectral flux detector produces one control pulse on positive numerical sp
  for(let i=0;i<5120;i++){dsp.patch_input_frame(.5*Math.sin(2*Math.PI*32*i/1024),0);if(dsp.patch_right()>.05)pulses++;}
  assert.equal(pulses,1);assert.equal(dsp.patch_control_live(ids.get(2),639,.2),0);
 });
+
+test('explicit latency alignment matches declared fixed spectral latency through parallel WASM routes',async()=>{
+ const {instance}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url))),dsp=instance.exports,modules=catalog(dsp),code=name=>modules.find(m=>m.name===name).code;
+ assert.equal(modules[code('Stereo spectral band')].latencyFrames,1024);
+ const model={nodes:[{id:1,code:code('Stereo audio input')},{id:2,code:code('Stereo spectral band')},{id:3,code:code('Stereo latency alignment'),controls:{641:1024}},{id:4,code:code('Stereo monitor')}],cables:[{from:1,out:0,to:2,in:0},{from:1,out:0,to:3,in:0},{from:2,out:0,to:4,in:0},{from:3,out:0,to:4,in:1}]};
+ const ids=compilePatch(dsp,model,48000);dsp.patch_level(.1);for(let i=0;i<4096;i++)dsp.patch_input_frame(0,0);for(let i=0;i<2048;i++){const l=dsp.patch_input_frame(i===0?.5:0,0);assert.ok(Math.abs(l-dsp.patch_right())<1e-7);if(i===1024)assert.ok(Math.abs(l-.05)<1e-7);}
+ assert.equal(dsp.patch_control(ids.get(3),641,16385),0);assert.equal(dsp.patch_control_live(ids.get(3),641,0),0);
+});

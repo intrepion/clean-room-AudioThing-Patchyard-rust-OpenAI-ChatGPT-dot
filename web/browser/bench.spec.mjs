@@ -2259,3 +2259,9 @@ test('spectral flux detector authors threshold holdoff and two control outputs s
  await page.getByRole('slider',{name:'Spectral flux detector rise threshold'}).fill('.15');await page.getByRole('slider',{name:'Spectral flux detector retrigger holdoff'}).fill('100');
  await page.locator('#patch-file summary').click();const downloaded=page.waitForEvent('download');await page.getByRole('button',{name:'Download patch'}).click();const file=await downloaded,stream=await file.createReadStream();let data='';for await(const c of stream)data+=c.toString();expect(JSON.parse(data).patch.nodes.some(n=>n.controls?.[639]===.15&&n.controls?.[640]===100)).toBe(true);await expect(page.locator('#status')).toHaveText('Silent');
 });
+
+test('spectral fixed latency is declared and explicit frame alignment is editable silently',async({page})=>{
+ await page.goto('./');for(const kind of ['Stereo spectral band','Stereo latency alignment']){await page.getByRole('searchbox',{name:'Search modules'}).fill(kind);await page.getByRole('button',{name:'Add '+kind,exact:true}).click();}
+ await expect(page.getByText('Fixed processing latency: 1024 frames',{exact:true})).toBeVisible();await page.getByRole('slider',{name:'Stereo latency alignment alignment delay (frames)'}).fill('1024');
+ await page.locator('#patch-file summary').click();const downloaded=page.waitForEvent('download');await page.getByRole('button',{name:'Download patch'}).click();const file=await downloaded,stream=await file.createReadStream();let data='';for await(const c of stream)data+=c.toString();expect(JSON.parse(data).patch.nodes.some(n=>n.controls?.[641]===1024)).toBe(true);await expect(page.locator('#status')).toHaveText('Silent');
+});
