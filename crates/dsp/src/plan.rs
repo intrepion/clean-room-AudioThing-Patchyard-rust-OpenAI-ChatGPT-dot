@@ -1,4 +1,5 @@
 //! Compile rack into an allocation-free, sample-clock execution plan.
+use crate::lfo::Lfo;
 use crate::noise::Noise;
 use crate::oscillator::{Oscillator, Waveform};
 use crate::rack::{ModuleKind, NodeId, Rack, RackError};
@@ -9,6 +10,7 @@ enum State {
     Oscillator(Oscillator),
     Noise(Noise),
     Constant(f64),
+    Lfo(Lfo),
     Through,
     Gain {
         current: f64,
@@ -58,6 +60,7 @@ impl RenderPlan {
                         u64::from(id.get()).wrapping_mul(0x9e3779b97f4a7c15),
                     )),
                     ModuleKind::Constant => State::Constant(0.0),
+                    ModuleKind::Lfo => State::Lfo(Lfo::default()),
                     ModuleKind::Through => State::Through,
                     ModuleKind::Gain => State::Gain {
                         current: 1.0,
@@ -138,6 +141,16 @@ impl RenderPlan {
         true
     }
 
+    pub fn set_lfo(&mut self, id: NodeId, hz: f64, depth: f64) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        let State::Lfo(lfo) = &mut self.steps[i].state else {
+            return false;
+        };
+        lfo.configure(hz, depth)
+    }
+
     pub fn set_noise_seed(&mut self, id: NodeId, seed: u64) -> bool {
         let Some(&i) = self.index.get(&id) else {
             return false;
@@ -188,6 +201,7 @@ impl RenderPlan {
                     osc.sample(self.rate, input) * amplitude
                 }
                 State::Constant(value) => *value,
+                State::Lfo(lfo) => lfo.sample(self.rate),
                 State::Noise(noise) => noise.sample(),
                 State::Through => input,
                 State::Gain {
@@ -437,6 +451,32 @@ mod tests {
         for _ in 0..128 {
             assert!((plan.sample() - reference.sample()).abs() < 1e-7);
         }
+    }
+
+    #[test]
+    fn lfo_can_modulate_amplitude_with_sample_clock() {
+        let mut rack = Rack::default();
+        let cv = rack.add(ModuleKind::Lfo).unwrap();
+        let oscillator = rack.add(ModuleKind::Sine).unwrap();
+        let out = rack.add(ModuleKind::Output).unwrap();
+        rack.connect(Cable {
+            source: Port { node: cv, index: 0 },
+            destination: Port {
+                node: oscillator,
+                index: 1,
+            },
+        })
+        .unwrap();
+        connect(&mut rack, oscillator, out);
+        let mut plan = RenderPlan::compile(&rack, 8000).unwrap();
+        assert!(plan.set_lfo(cv, 2.0, 0.5));
+        assert!(!plan.set_lfo(oscillator, 2.0, 0.5));
+        plan.set_monitor(0.2);
+        for _ in 0..2000 {
+            plan.sample();
+        }
+        assert!((0..1999).all(|_| plan.sample().abs() < 1e-6));
+        assert!((0..2000).any(|_| plan.sample().abs() > 0.08));
     }
 
     #[test]

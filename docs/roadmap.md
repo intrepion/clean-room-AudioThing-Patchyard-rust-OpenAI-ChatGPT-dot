@@ -16,7 +16,7 @@ One implementation branch, one PR only after v0.128. Each numbered item is a tes
 - [x] v0.12.0 — deterministic noise generator
 - [x] v0.13.0 — frequency control voltage
 - [x] v0.14.0 — amplitude control voltage
-- [ ] v0.15.0 — sine LFO
+- [x] v0.15.0 — sine LFO
 - [ ] v0.16.0 — tempo-synced LFO
 - [ ] v0.17.0 — ADSR envelope
 - [ ] v0.18.0 — trigger and gate

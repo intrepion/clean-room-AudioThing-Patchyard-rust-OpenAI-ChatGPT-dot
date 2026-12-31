@@ -18,6 +18,7 @@ pub enum ModuleKind {
     Pulse,
     Noise,
     Constant,
+    Lfo,
     Through,
     Gain,
     UnitDelay,
@@ -61,6 +62,11 @@ impl ModuleKind {
             },
             Self::Constant => Descriptor {
                 name: "Constant control",
+                inputs: 0,
+                outputs: 1,
+            },
+            Self::Lfo => Descriptor {
+                name: "Sine LFO",
                 inputs: 0,
                 outputs: 1,
             },
