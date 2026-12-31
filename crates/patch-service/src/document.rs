@@ -92,6 +92,11 @@ fn control(kind: ModuleKind, id: u32) -> Option<(f64, f64, bool)> {
         ) => Some((40.0, 2000.0, true)),
         (MultiTap, 120 | 122 | 124 | 126) => Some((1.0, 2000.0, true)),
         (MultiTap, 121 | 123 | 125 | 127) => Some((-1.0, 1.0, true)),
+        (MultibandLimiter, 177) => Some((20., 800., true)),
+        (MultibandLimiter, 178) => Some((1200., 3200., true)),
+        (MultibandLimiter, 179..=182) => Some((0.01, 1., false)),
+        (MultibandLimiter, 183) => Some((0., 2., false)),
+        (MultibandLimiter, 184) => Some((0., 1., false)),
         (StereoCompressor, 171) => Some((0.001, 1.0, false)),
         (StereoCompressor, 172) => Some((1.0, 20.0, false)),
         (StereoCompressor, 173 | 174) => Some((0.0, 2.0, false)),
@@ -267,7 +272,9 @@ pub fn validate(raw: &str) -> Result<Metadata, &'static str> {
             let (min, max, _) = control(kind, id).ok_or("unknown control")?;
             if id.to_string() != key
                 || !finite(value, min, max)
-                || (matches!(id, 3 | 17 | 41 | 156 | 170 | 176) && value != 0.0 && value != 1.0)
+                || (matches!(id, 3 | 17 | 41 | 156 | 170 | 176 | 184)
+                    && value != 0.0
+                    && value != 1.0)
                 || (matches!(id, 29 | 32 | 42 | 64 | 69 | 80 | 98 | 130..=134 | 155)
                     && value.fract() != 0.0)
             {

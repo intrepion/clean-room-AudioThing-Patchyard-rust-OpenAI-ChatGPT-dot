@@ -6,7 +6,8 @@ use crate::convolution::{Convolver, MAX_PLAN_IR_TAPS};
 use crate::delay::{Delay, DelayLine, MAX_DELAY_SECONDS, MultiTap, ReverseEcho};
 use crate::detector::{LevelDetector, TransientDetector};
 use crate::dynamics::{
-    Compressor, CompressorSettings, Limiter, Multiband, StereoCompressor, TransientShaper,
+    Compressor, CompressorSettings, Limiter, Multiband, MultibandLimiter, StereoCompressor,
+    TransientShaper,
 };
 use crate::envelope::SegmentEnvelope;
 use crate::filter::{
@@ -117,6 +118,7 @@ enum State {
     Compressor(Compressor),
     StereoCompressor(StereoCompressor),
     Limiter(Limiter),
+    MultibandLimiter(Box<MultibandLimiter>),
     Equalizer(Eq3),
     Reverb(Box<Reverb>),
     Spring(Box<Spring>),
@@ -202,6 +204,11 @@ impl RenderPlan {
             .filter(|(_, k)| *k == ModuleKind::Spring)
             .count()
             * Spring::storage_bytes(sample_rate);
+        let multiband_limiter_bytes = rack
+            .nodes()
+            .filter(|(_, k)| *k == ModuleKind::MultibandLimiter)
+            .count()
+            * MultibandLimiter::storage_bytes(sample_rate);
         if delay_bytes
             + limiter_bytes
             + reverb_bytes
@@ -209,6 +216,7 @@ impl RenderPlan {
             + freeze_bytes
             + frequency_shift_bytes
             + spring_bytes
+            + multiband_limiter_bytes
             > 32 * 1024 * 1024
         {
             return Err(RackError::ResourceLimit);
@@ -353,6 +361,9 @@ impl RenderPlan {
                         State::StereoCompressor(StereoCompressor::new(sample_rate))
                     }
                     ModuleKind::Compressor => State::Compressor(Compressor::new(sample_rate)),
+                    ModuleKind::MultibandLimiter => {
+                        State::MultibandLimiter(Box::new(MultibandLimiter::new(sample_rate)))
+                    }
                     ModuleKind::Limiter => State::Limiter(Limiter::new(sample_rate)),
                     ModuleKind::Equalizer => State::Equalizer(Eq3::new(sample_rate)),
                     ModuleKind::Spring => State::Spring(Box::new(Spring::new(sample_rate))),
@@ -882,6 +893,20 @@ impl RenderPlan {
         };
         compressor.control(parameter, value, false)
     }
+    pub fn set_multiband_limiter_control(
+        &mut self,
+        id: NodeId,
+        parameter: u32,
+        value: f64,
+    ) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        let State::MultibandLimiter(limiter) = &mut self.steps[i].state else {
+            return false;
+        };
+        limiter.control(parameter, value, false)
+    }
     /// Live automation ramps continuous controls for 5 ms. Initial patch setup can
     /// still use the immediate setters. Gain and mute already smooth the output.
     pub fn smooth_control(&mut self, id: NodeId, parameter: u32, value: f64) -> bool {
@@ -923,6 +948,9 @@ impl RenderPlan {
             (State::ResonatorBank(bank), 74..=79) => bank.control(parameter, value, true),
             (State::Formant(filter), 81..=82) => filter.control(parameter, value, true),
             (State::Crossover(crossover), 83) => crossover.control(value, true),
+            (State::MultibandLimiter(limiter), 177..=178) => {
+                limiter.control(parameter, value, true)
+            }
             (State::Multiband(dynamics), 84 | 85 | 92) => dynamics.control(parameter, value, true),
             (State::TransientShaper(shaper), 95..=97) => shaper.control(parameter, value, true),
             (State::Tape(tape), 100..=104) => tape.control(parameter, value, true),
@@ -1844,6 +1872,7 @@ impl RenderPlan {
                 State::RingMod(ring) => ring.sample(input, inputs[1]),
                 State::DcBlock(f) => f.sample(input),
                 State::Math(mode) => mode.sample(input, inputs[1]),
+                State::MultibandLimiter(limiter) => limiter.sample(input),
                 State::Limiter(limiter) => limiter.sample(input),
                 State::Equalizer(eq) => eq.sample(input),
                 State::Granular(granular) => granular.sample(input),

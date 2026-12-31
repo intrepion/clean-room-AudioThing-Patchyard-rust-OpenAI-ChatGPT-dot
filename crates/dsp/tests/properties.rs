@@ -337,6 +337,20 @@ fn recent_module_control_dispatch_validates_native_plan_targets_and_live_policy(
             &[(147, 7.0, true), (148, 45.0, false), (149, 0.6, true)],
         ),
         (
+            MultibandLimiter,
+            RenderPlan::set_multiband_limiter_control,
+            &[
+                (177, 100., true),
+                (178, 1500., true),
+                (179, 0.5, false),
+                (180, 0.6, false),
+                (181, 0.7, false),
+                (182, 0.8, false),
+                (183, 0.2, false),
+                (184, 1., false),
+            ],
+        ),
+        (
             StereoCompressor,
             RenderPlan::set_stereo_compressor_control,
             &[

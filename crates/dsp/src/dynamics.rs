@@ -232,8 +232,11 @@ impl Limiter {
         true
     }
     pub(crate) fn sample(&mut self, input: f64) -> f64 {
+        self.sample_peak(input, input.clamp(-16.0, 16.0).abs())
+    }
+    fn sample_peak(&mut self, input: f64, estimate: f64) -> f64 {
         let input = input.clamp(-16.0, 16.0);
-        let peak = input.abs();
+        let peak = input.abs().max(estimate.min(32.0));
         while self
             .window
             .front()
@@ -294,6 +297,137 @@ mod limiter_tests {
             assert!(l.sample(f64::from(i % 17) / 2.0).abs() <= 0.5);
         }
         assert_eq!(l.window.capacity(), capacity);
+    }
+}
+
+/// Four-point cubic interpolant, sampled at quarter frames. This is an
+/// intersample estimate, not a standards-compliant true-peak meter.
+#[derive(Debug, Clone, Default)]
+struct PeakEstimate {
+    history: [f64; 4],
+}
+impl PeakEstimate {
+    fn sample(&mut self, x: f64) -> f64 {
+        self.history.rotate_left(1);
+        self.history[3] = x;
+        let [a, b, c, d] = self.history;
+        let slope = (c - a) * 0.5;
+        let quad = a - 2.5 * b + 2.0 * c - 0.5 * d;
+        let cube = -0.5 * a + 1.5 * b - 1.5 * c + 0.5 * d;
+        let mut peak = x.abs().max(b.abs()).max(c.abs());
+        for t in [0.25, 0.5, 0.75] {
+            peak = peak.max((b + t * (slope + t * (quad + t * cube))).abs());
+        }
+        peak
+    }
+}
+#[derive(Debug, Clone)]
+pub(crate) struct MultibandLimiter {
+    low: crate::filter::Crossover,
+    high: crate::filter::Crossover,
+    limiters: [Limiter; 4],
+    estimators: [PeakEstimate; 4],
+    ceilings: [f64; 4],
+    release: f64,
+    estimate: bool,
+}
+impl MultibandLimiter {
+    pub(crate) fn storage_bytes(rate: u32) -> usize {
+        4 * Limiter::storage_bytes(rate)
+    }
+    pub(crate) fn new(rate: u32) -> Self {
+        let mut s = Self {
+            low: crate::filter::Crossover::new(f64::from(rate), 250.),
+            high: crate::filter::Crossover::new(f64::from(rate), 2000.),
+            limiters: std::array::from_fn(|_| Limiter::new(rate)),
+            estimators: std::array::from_fn(|_| PeakEstimate::default()),
+            ceilings: [1., 1., 1., 0.95],
+            release: 0.08,
+            estimate: true,
+        };
+        for (l, ceiling) in s.limiters.iter_mut().zip(s.ceilings) {
+            l.configure(ceiling, s.release);
+        }
+        s
+    }
+    pub(crate) fn control(&mut self, id: u32, value: f64, live: bool) -> bool {
+        match id {
+            177 if (20.0..=800.0).contains(&value) => self.low.control(value, live),
+            178 if (1200.0..=3200.0).contains(&value) => self.high.control(value, live),
+            179..=182 if !live && (0.01..=1.0).contains(&value) => {
+                let i = (id - 179) as usize;
+                self.ceilings[i] = value;
+                self.limiters[i].configure(value, self.release)
+            }
+            183 if !live && (0.0..=2.0).contains(&value) => {
+                self.release = value;
+                for (l, c) in self.limiters.iter_mut().zip(self.ceilings) {
+                    l.configure(c, value);
+                }
+                true
+            }
+            184 if !live && (value == 0.0 || value == 1.0) => {
+                self.estimate = value == 1.;
+                true
+            }
+            _ => false,
+        }
+    }
+    fn limited(&mut self, i: usize, x: f64) -> f64 {
+        let estimate = self.estimators[i].sample(x);
+        if self.estimate {
+            self.limiters[i].sample_peak(x, estimate)
+        } else {
+            self.limiters[i].sample(x)
+        }
+    }
+    pub(crate) fn sample(&mut self, x: f64) -> f64 {
+        let [low, rest] = self.low.sample(x, 0.);
+        let [mid, high] = self.high.sample(rest, 0.);
+        let mixed = self.limited(0, low) + self.limited(1, mid) + self.limited(2, high);
+        self.limited(3, mixed)
+    }
+}
+#[cfg(test)]
+mod multiband_limiter_tests {
+    use super::*;
+    #[test]
+    fn cubic_estimate_detects_between_sample_overshoot() {
+        let mut e = PeakEstimate::default();
+        for x in [-1., 1., 1.] {
+            e.sample(x);
+        }
+        assert_eq!(e.sample(-1.), 1.25);
+        let mut l = Limiter::new(8000);
+        assert!(l.configure(0.9, 0.));
+        let mut e = PeakEstimate::default();
+        let mut y = Vec::new();
+        for i in 0..100 {
+            let x = if i < 4 { [-1., 1., 1., -1.][i] } else { 0. };
+            y.push(l.sample_peak(x, e.sample(x)));
+        }
+        assert!((y[41] - 0.72).abs() < 1e-12);
+        assert!((y[42] - 0.72).abs() < 1e-12);
+    }
+    #[test]
+    fn multiband_recombines_at_unity_after_ten_ms_and_limits_hot_signals() {
+        let mut m = MultibandLimiter::new(8000);
+        assert!(m.control(182, 1., false));
+        assert!(m.control(183, 0., false));
+        for i in 0..400 {
+            let x = if i == 0 { 0.25 } else { 0. };
+            let expected = if i == 80 { 0.25 } else { 0. };
+            assert!((m.sample(x) - expected).abs() < 1e-7);
+        }
+        assert!(m.control(179, 0.25, false));
+        assert!(m.control(182, 0.4, false));
+        assert!(m.control(184, 0., false));
+        for i in 0..3000 {
+            let y = m.sample(if i % 7 == 0 { 16. } else { -2. });
+            assert!(y.is_finite() && y.abs() <= 0.4);
+        }
+        assert!(!m.control(184, 0.5, false));
+        assert!(!m.control(182, 0.4, true));
     }
 }
 
