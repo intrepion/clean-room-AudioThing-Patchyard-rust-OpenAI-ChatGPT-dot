@@ -18,3 +18,10 @@ export function searchModules(catalog,query){
   const q=query.trim().toLowerCase();
   return catalog.filter(m=>m.name.toLowerCase().includes(q));
 }
+export function moveModule(model,id,x,y){
+  const node=model.nodes.find(n=>n.id===id);
+  if(!node||!Number.isFinite(x)||!Number.isFinite(y))return false;
+  node.x=Math.min(8192,Math.max(0,Math.round(x)));
+  node.y=Math.min(8192,Math.max(0,Math.round(y)));
+  return true;
+}

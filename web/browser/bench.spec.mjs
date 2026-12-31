@@ -20,3 +20,14 @@ test('module catalog is searchable and edits real rack canvas',async ({page})=>{
  await page.getByRole('button',{name:'Remove Stereo network reverb 3'}).click();
  await expect(page.locator('#summary')).toHaveText('2 modules · 2 cables');
 });
+test('module selection and pointer placement preserve rack connections',async({page})=>{
+ await page.goto('/');await expect(page.locator('#status')).toHaveText('Silent');
+ const card=page.locator('.module-card[data-id="1"]');
+ const handle=page.getByRole('button',{name:'Select Sine oscillator 1'});
+ const before=await card.boundingBox();const box=await handle.boundingBox();
+ await page.mouse.move(box.x+25,box.y+8);await page.mouse.down();await page.mouse.move(box.x+125,box.y+58,{steps:5});await page.mouse.up();
+ const after=await card.boundingBox();
+ expect(Math.round(after.x-before.x)).toBe(100);expect(Math.round(after.y-before.y)).toBe(50);
+ await expect(handle).toHaveAttribute('aria-pressed','true');
+ await expect(page.locator('#summary')).toHaveText('2 modules · 2 cables');
+});
