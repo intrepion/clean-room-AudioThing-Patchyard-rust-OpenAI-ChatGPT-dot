@@ -1287,3 +1287,118 @@ mod trigger_delay_tests {
         assert!(!d.control(999, 0.));
     }
 }
+
+/// Use a completed high/low cycle for both measurements. Zero period means
+/// invalid or stale, avoiding a separate signal that could drift out of sync.
+#[derive(Debug, Clone)]
+pub(crate) struct PulseMeasurement {
+    rate: u32,
+    clock: Edge,
+    reset: Edge,
+    timeout: u32,
+    age: u32,
+    seen: bool,
+    width: u32,
+    measured: [u32; 2],
+    duty: bool,
+}
+impl PulseMeasurement {
+    pub(crate) fn new(rate: u32) -> Self {
+        Self {
+            rate,
+            clock: Edge::default(),
+            reset: Edge::default(),
+            timeout: rate * 2,
+            age: 0,
+            seen: false,
+            width: 0,
+            measured: [0; 2],
+            duty: false,
+        }
+    }
+    fn clear(&mut self) {
+        self.age = 0;
+        self.seen = false;
+        self.width = 0;
+        self.measured = [0; 2];
+    }
+    pub(crate) fn control(&mut self, id: u32, value: f64) -> bool {
+        match id {
+            519 if (0.01..=10.).contains(&value) => {
+                self.timeout = (value * f64::from(self.rate)).round() as u32;
+                self.clear();
+            }
+            520 if value == 0. || value == 1. => self.duty = value == 1.,
+            _ => return false,
+        }
+        true
+    }
+    pub(crate) fn sample(&mut self, clock: f64, reset: f64) -> [f64; 2] {
+        let was = self.clock.high();
+        let rise = self.clock.update(clock);
+        let fall = was && !self.clock.high();
+        let restart = self.reset.update(reset);
+        if self.seen {
+            self.age = self.age.saturating_add(1);
+        }
+        if restart {
+            self.clear();
+            return [0., 0.];
+        }
+        if self.seen && (self.age > self.timeout || (self.age == self.timeout && !rise)) {
+            self.clear();
+        }
+        if rise {
+            self.measured = if self.seen && self.width > 0 && self.width < self.age {
+                [self.width, self.age]
+            } else {
+                [0; 2]
+            };
+            self.seen = true;
+            self.age = 0;
+            self.width = 0;
+        } else if self.seen && fall {
+            self.width = self.age;
+        }
+        let [width, period] = self.measured;
+        if period == 0 {
+            return [0., 0.];
+        }
+        let rate = f64::from(self.rate);
+        [
+            f64::from(width) / if self.duty { f64::from(period) } else { rate },
+            f64::from(period) / rate,
+        ]
+    }
+}
+#[cfg(test)]
+mod pulse_measure_tests {
+    use super::*;
+    #[test]
+    fn width_and_period_publish_coherently_timeout_and_reset() {
+        let mut p = PulseMeasurement::new(8000);
+        assert!(p.control(519, 0.01));
+        for i in 0..20 {
+            assert_eq!(p.sample(f64::from(i < 7), 0.), [0., 0.]);
+        }
+        assert_eq!(p.sample(1., 0.), [7. / 8000., 20. / 8000.]);
+        for i in 1..10 {
+            assert_eq!(p.sample(f64::from(i < 3), 0.), [7. / 8000., 20. / 8000.]);
+        }
+        assert!(p.control(520, 1.));
+        assert_eq!(p.sample(1., 0.), [0.3, 10. / 8000.]);
+        for i in 1..80 {
+            assert_eq!(p.sample(f64::from(i < 2), 0.), [0.3, 10. / 8000.]);
+        }
+        assert_eq!(p.sample(0., 0.), [0., 0.]);
+        assert_eq!(p.sample(1., 1.), [0., 0.]);
+        assert_eq!(p.sample(1., 1.), [0., 0.]);
+        assert_eq!(p.sample(0., 0.), [0., 0.]);
+        assert_eq!(p.sample(1., 0.), [0., 0.]);
+        assert!(!p.control(519, 0.));
+        assert!(!p.control(519, 10.1));
+        assert!(!p.control(520, 0.5));
+        assert!(!p.control(999, 0.));
+        assert!(!p.control(519, f64::NAN));
+    }
+}

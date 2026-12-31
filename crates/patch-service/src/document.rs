@@ -181,6 +181,8 @@ fn control(kind: ModuleKind, id: u32) -> Option<(f64, f64, bool)> {
         (MidiMono | PolySynth, 344) => Some((-12., 12., false)),
         (MidiMono | PolySynth, 345) => Some((1., 128., false)),
         (MidiMono | PolySynth, 346 | 347) => Some((0., 127., false)),
+        (PulseMeasurement, 519) => Some((0.01, 10., false)),
+        (PulseMeasurement, 520) => Some((0., 1., false)),
         (TriggerDelay, 518) => Some((0., 2000., false)),
         (TriggerBurst, 515) => Some((1., 16., false)),
         (TriggerBurst, 516) => Some((1., 1000., false)),
@@ -583,6 +585,7 @@ pub fn validate(raw: &str) -> Result<Metadata, &'static str> {
                         | 496
                         | 499
                         | 517
+                        | 520
                 ) && value != 0.0
                     && value != 1.0)
                 || (matches!(

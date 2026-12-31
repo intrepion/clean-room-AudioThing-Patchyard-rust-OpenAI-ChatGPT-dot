@@ -419,6 +419,11 @@ fn recent_module_control_dispatch_validates_native_plan_targets_and_live_policy(
             &[(344, -0.5, false), (345, 19., false)],
         ),
         (
+            PulseMeasurement,
+            RenderPlan::set_pulse_measurement_control,
+            &[(519, 0.1, false), (520, 1., false)],
+        ),
+        (
             TriggerDelay,
             RenderPlan::set_trigger_delay_control,
             &[(518, 30., false)],

@@ -155,6 +155,7 @@ pub enum ModuleKind {
     StereoPeakRms,
     TriggerBurst,
     TriggerDelay,
+    PulseMeasurement,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -306,6 +307,7 @@ impl ModuleKind {
         Self::StereoPeakRms,
         Self::TriggerBurst,
         Self::TriggerDelay,
+        Self::PulseMeasurement,
     ];
     /// Dry bypass paths, independent of modulation/sidechain sockets. A unit
     /// feedback delay, source, sink, recorder, or channel-format converter
@@ -463,6 +465,11 @@ impl ModuleKind {
     }
     pub const fn descriptor(self) -> Descriptor {
         match self {
+            Self::PulseMeasurement => Descriptor {
+                name: "Pulse width and period",
+                inputs: 2,
+                outputs: 2,
+            },
             Self::TriggerDelay => Descriptor {
                 name: "Queued trigger delay",
                 inputs: 2,

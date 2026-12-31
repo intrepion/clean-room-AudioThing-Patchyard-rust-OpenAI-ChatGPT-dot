@@ -1714,3 +1714,18 @@ test('queued trigger delay prepare-only delay roundtrip silently',async({page})=
  await page.getByRole('button',{name:'Import patch'}).click();await expect(page.locator('#file-status')).toContainText('Patch imported');
  await expect(page.getByRole('slider',{name:'Queued trigger delay delay time'})).toHaveValue('250');await expect(page.locator('#status')).toHaveText('Silent');
 });
+
+test('pulse width period timeout and duty output mode roundtrip silently',async({page})=>{
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Silent');
+ await page.getByRole('searchbox',{name:'Search modules'}).fill('Pulse width and period');
+ await page.getByRole('button',{name:'Add Pulse width and period',exact:true}).click();
+ await page.getByRole('slider',{name:'Pulse width and period missing pulse timeout'}).fill('.5');
+ await page.getByRole('checkbox',{name:'Pulse width and period duty fraction instead of width'}).check();
+ await page.locator('#patch-file summary').click();const downloaded=page.waitForEvent('download');await page.getByRole('button',{name:'Download patch'}).click();
+ const file=await downloaded,stream=await file.createReadStream();let data='';for await(const c of stream)data+=c.toString();
+ expect(JSON.parse(data).patch.nodes.find(n=>n.code===140).controls).toMatchObject({519:.5,520:1});
+ await page.getByRole('checkbox',{name:'Pulse width and period duty fraction instead of width'}).uncheck();
+ await page.getByLabel('Choose patch file').setInputFiles({name:'pulse-measurement.json',mimeType:'application/json',buffer:Buffer.from(data)});
+ await page.getByRole('button',{name:'Import patch'}).click();await expect(page.locator('#file-status')).toContainText('Patch imported');
+ await expect(page.getByRole('checkbox',{name:'Pulse width and period duty fraction instead of width'})).toBeChecked();await expect(page.locator('#status')).toHaveText('Silent');
+});

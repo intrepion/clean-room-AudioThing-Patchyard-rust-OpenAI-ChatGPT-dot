@@ -22,6 +22,7 @@ const midiRoute=[{...slider(341,"Input channel bitmask",0,65535,1,65535),integer
 const noteRange=[{...slider(346,"Note range endpoint A",0,127,1,0),integer:true,restart:true},{...slider(347,"Note range endpoint B",0,127,1,127),integer:true,restart:true}];
 const tuningControls=[{...slider(344,"Fractional scale degree offset",-12,12,.01,0),restart:true},{...slider(345,"Equal octave divisions",1,128,1,12),integer:true,restart:true}];
 const panels={
+ "Pulse width and period":[{...slider(519,"Missing pulse timeout",.01,10,.01,2," s"),restart:true},{id:520,label:"Duty fraction instead of width",value:0,toggle:true,restart:true}],
  "Queued trigger delay":[{...slider(518,"Delay time",0,2000,1,100," ms"),restart:true}],
  "Triggered pulse burst":[{...slider(515,"Pulse count",1,16,1,4),restart:true,integer:true},{...slider(516,"Pulse spacing",1,1000,1,20," ms"),restart:true},{id:517,label:"Restart on trigger",value:1,toggle:true,restart:true}],
  "Stereo peak and RMS follower":[slider(511,"Peak attack",0,2000,1,5," ms"),slider(512,"Peak release",0,2000,1,100," ms"),slider(513,"RMS envelope",1,2000,1,50," ms"),{...slider(514,"Source (0 linked, 1 left, 2 right, 3 mid)",0,3,1,0),restart:true,integer:true}],

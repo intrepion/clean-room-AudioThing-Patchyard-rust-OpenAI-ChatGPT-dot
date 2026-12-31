@@ -1621,3 +1621,22 @@ fn queued_trigger_delay_requires_bounded_prepare_only_time() {
     base["patch"]["macros"][0]["mappings"] = json!([{"id":1,"parameter":518,"from":0,"to":100}]);
     assert!(validate(&base.to_string()).is_err());
 }
+
+#[test]
+fn pulse_measurement_timeout_and_duty_toggle_are_bounded_prepare_only() {
+    let mut base = patch("Pulse measurement");
+    base["patch"]["nodes"][0]["code"] = json!(code(ModuleKind::PulseMeasurement));
+    base["patch"]["nodes"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("hz");
+    base["patch"]["nodes"][0]["controls"] = json!({"519":0.5,"520":1});
+    assert!(validate(&base.to_string()).is_ok());
+    for (id, v) in [("519", 0.), ("519", 10.1), ("520", 0.5)] {
+        let mut invalid = base.clone();
+        invalid["patch"]["nodes"][0]["controls"][id] = json!(v);
+        assert!(validate(&invalid.to_string()).is_err(), "{id}");
+    }
+    base["patch"]["macros"][0]["mappings"] = json!([{"id":1,"parameter":519,"from":0.01,"to":10}]);
+    assert!(validate(&base.to_string()).is_err());
+}
