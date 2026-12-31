@@ -1,12 +1,11 @@
 //! Compile rack into an allocation-free, sample-clock execution plan.
+use crate::oscillator::{Oscillator, Waveform};
 use crate::rack::{ModuleKind, NodeId, Rack, RackError};
-use std::{collections::BTreeMap, f64::consts::TAU};
+use std::collections::BTreeMap;
 
 #[derive(Debug, Clone)]
 enum State {
-    Sine {
-        phase: f64,
-    },
+    Oscillator(Oscillator),
     Through,
     Gain {
         current: f64,
@@ -47,7 +46,8 @@ impl RenderPlan {
             .iter()
             .map(|&id| {
                 let state = match rack.kind(id).ok_or(RackError::UnknownNode)? {
-                    ModuleKind::Sine => State::Sine { phase: 0.0 },
+                    ModuleKind::Sine => State::Oscillator(Oscillator::new(Waveform::Sine)),
+                    ModuleKind::Saw => State::Oscillator(Oscillator::new(Waveform::Saw)),
                     ModuleKind::Through => State::Through,
                     ModuleKind::Gain => State::Gain {
                         current: 1.0,
@@ -115,11 +115,7 @@ impl RenderPlan {
         for (index, step) in self.steps.iter_mut().enumerate() {
             let input = step.sources.iter().map(|&i| self.values[i]).sum::<f64>();
             self.values[index] = match &mut step.state {
-                State::Sine { phase } => {
-                    let value = (*phase * TAU).sin();
-                    *phase = (*phase + 220.0 / self.rate).fract();
-                    value
-                }
+                State::Oscillator(osc) => osc.sample(self.rate),
                 State::Through => input,
                 State::Gain {
                     current,
@@ -162,6 +158,7 @@ impl RenderPlan {
 mod tests {
     use super::*;
     use crate::rack::{Cable, Port};
+    use std::f64::consts::TAU;
 
     fn connect(rack: &mut Rack, a: NodeId, b: NodeId) {
         rack.connect(Cable {
@@ -271,6 +268,21 @@ mod tests {
         assert_eq!(a, b);
         assert!(a.iter().all(|v| v.is_finite() && v.abs() <= 0.1));
         assert!(a.iter().any(|v| v.abs() > 0.01));
+    }
+
+    #[test]
+    fn saw_can_be_routed_to_monitor() {
+        let mut rack = Rack::default();
+        let src = rack.add(ModuleKind::Saw).unwrap();
+        let out = rack.add(ModuleKind::Output).unwrap();
+        connect(&mut rack, src, out);
+        let mut plan = RenderPlan::compile(&rack, 48000).unwrap();
+        plan.set_monitor(0.2);
+        let mut buf = [0.0; 2048];
+        plan.render(&mut buf);
+        assert!(buf.iter().any(|v| *v > 0.15));
+        assert!(buf.iter().any(|v| *v < -0.15));
+        assert!(buf.iter().all(|v| v.is_finite() && v.abs() <= 0.2));
     }
 
     #[test]

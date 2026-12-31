@@ -13,6 +13,7 @@ impl NodeId {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ModuleKind {
     Sine,
+    Saw,
     Through,
     Gain,
     UnitDelay,
@@ -31,6 +32,11 @@ impl ModuleKind {
         match self {
             Self::Sine => Descriptor {
                 name: "Sine oscillator",
+                inputs: 0,
+                outputs: 1,
+            },
+            Self::Saw => Descriptor {
+                name: "Saw oscillator",
                 inputs: 0,
                 outputs: 1,
             },
