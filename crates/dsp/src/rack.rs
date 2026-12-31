@@ -25,6 +25,7 @@ pub enum ModuleKind {
     Follower,
     SampleHold,
     Slew,
+    Attenuverter,
     Through,
     Gain,
     UnitDelay,
@@ -103,6 +104,11 @@ impl ModuleKind {
             },
             Self::Slew => Descriptor {
                 name: "Slew limiter",
+                inputs: 1,
+                outputs: 1,
+            },
+            Self::Attenuverter => Descriptor {
+                name: "Attenuverter / offset",
                 inputs: 1,
                 outputs: 1,
             },

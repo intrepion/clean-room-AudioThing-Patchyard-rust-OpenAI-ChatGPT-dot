@@ -1,5 +1,5 @@
 //! Compile rack into an allocation-free, sample-clock execution plan.
-use crate::control::{Adsr, AdsrSettings, Edge, Follower, SampleHold, Slew, Trigger};
+use crate::control::{Adsr, AdsrSettings, Affine, Edge, Follower, SampleHold, Slew, Trigger};
 use crate::lfo::Lfo;
 use crate::noise::Noise;
 use crate::oscillator::{Oscillator, Waveform};
@@ -18,6 +18,7 @@ enum State {
     Follower(Follower),
     SampleHold(SampleHold),
     Slew(Slew),
+    Affine(Affine),
     Through,
     Gain {
         current: f64,
@@ -75,6 +76,7 @@ impl RenderPlan {
                     ModuleKind::Follower => State::Follower(Follower::new(f64::from(sample_rate))),
                     ModuleKind::SampleHold => State::SampleHold(SampleHold::default()),
                     ModuleKind::Slew => State::Slew(Slew::default()),
+                    ModuleKind::Attenuverter => State::Affine(Affine::default()),
                     ModuleKind::Through => State::Through,
                     ModuleKind::Gain => State::Gain {
                         current: 1.0,
@@ -224,6 +226,16 @@ impl RenderPlan {
         slew.configure(rise, fall)
     }
 
+    pub fn set_attenuverter(&mut self, id: NodeId, scale: f64, offset: f64) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        let State::Affine(affine) = &mut self.steps[i].state else {
+            return false;
+        };
+        affine.configure(scale, offset)
+    }
+
     pub fn set_noise_seed(&mut self, id: NodeId, seed: u64) -> bool {
         let Some(&i) = self.index.get(&id) else {
             return false;
@@ -284,6 +296,7 @@ impl RenderPlan {
                 State::Follower(follower) => follower.sample(input),
                 State::SampleHold(hold) => hold.sample(input, inputs[1]),
                 State::Slew(slew) => slew.sample(input, self.rate),
+                State::Affine(affine) => affine.sample(input),
                 State::Noise(noise) => noise.sample(),
                 State::Through => input,
                 State::Gain {
@@ -715,6 +728,21 @@ mod tests {
                 plan.sample();
             }
             assert!((plan.values[plan.index[&slew]] - 0.5).abs() < 1e-10);
+        }
+    }
+
+    #[test]
+    fn attenuverter_remaps_bipolar_control() {
+        let mut rack = Rack::default();
+        let cv = rack.add(ModuleKind::Constant).unwrap();
+        let affine = rack.add(ModuleKind::Attenuverter).unwrap();
+        connect(&mut rack, cv, affine);
+        let mut plan = RenderPlan::compile(&rack, 48000).unwrap();
+        assert!(plan.set_attenuverter(affine, -0.5, 0.5));
+        for (v, want) in [(-1.0, 1.0), (0.0, 0.5), (1.0, 0.0)] {
+            plan.set_constant(cv, v);
+            plan.sample();
+            assert_eq!(plan.values[plan.index[&affine]], want);
         }
     }
 

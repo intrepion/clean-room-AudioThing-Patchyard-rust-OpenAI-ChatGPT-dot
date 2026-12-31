@@ -419,3 +419,50 @@ mod slew_tests {
         }
     }
 }
+
+#[derive(Debug, Clone)]
+pub(crate) struct Affine {
+    scale: f64,
+    offset: f64,
+}
+impl Default for Affine {
+    fn default() -> Self {
+        Self {
+            scale: 1.0,
+            offset: 0.0,
+        }
+    }
+}
+impl Affine {
+    pub(crate) fn configure(&mut self, scale: f64, offset: f64) -> bool {
+        if !scale.is_finite()
+            || !(-2.0..=2.0).contains(&scale)
+            || !offset.is_finite()
+            || !(-10.0..=10.0).contains(&offset)
+        {
+            return false;
+        }
+        self.scale = scale;
+        self.offset = offset;
+        true
+    }
+    pub(crate) fn sample(&self, input: f64) -> f64 {
+        (input * self.scale + self.offset).clamp(-16.0, 16.0)
+    }
+}
+#[cfg(test)]
+mod affine_tests {
+    use super::*;
+    #[test]
+    fn invert_offset_and_bound() {
+        let mut a = Affine::default();
+        assert_eq!(a.sample(-0.5), -0.5);
+        assert!(a.configure(-2.0, 0.5));
+        assert!(!a.configure(2.1, 0.5));
+        assert!(!a.configure(-2.0, f64::NAN));
+        assert_eq!(a.sample(0.5), -0.5);
+        assert_eq!(a.sample(100.0), -16.0);
+        assert!(a.configure(0.0, -1.0));
+        assert_eq!(a.sample(8.0), -1.0);
+    }
+}
