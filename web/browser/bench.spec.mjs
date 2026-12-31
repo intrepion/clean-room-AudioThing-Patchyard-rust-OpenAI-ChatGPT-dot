@@ -329,3 +329,14 @@ test('installed offline cache reloads the exact app, restores a draft, and runs 
  await page.getByRole('button',{name:'Stop audio'}).click();await expect(page.locator('#status')).toHaveText('Silent');
  await context.setOffline(false);
 });
+test('share link is generated locally, previews without replacing, and imports only by explicit load',async({page})=>{
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Silent');
+ await page.locator('#patch-file summary').click();await page.getByLabel('Patch name').fill('Shared test');await page.locator('#pitch').fill('880');
+ await page.getByRole('button',{name:'Generate patch link'}).click();const link=await page.getByLabel('Share URL').inputValue();
+ expect(new URL(link).hash).toMatch(/^#patch=/);
+ await page.locator('#pitch').fill('330');await expect(page.locator('#draft-status')).toHaveText('Draft saved locally.');
+ await page.goto(link);await expect(page.locator('#share-status')).toContainText('Shared patch: Shared test');
+ await expect(page.locator('#pitch')).toHaveValue('330');
+ await page.getByRole('button',{name:'Load shared patch'}).click();
+ await expect(page.locator('#pitch')).toHaveValue('880');await expect(page.locator('#status')).toHaveText('Silent');expect(new URL(page.url()).hash).toBe('');
+});

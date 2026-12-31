@@ -88,7 +88,7 @@ One implementation branch, one PR only after v0.1024. Each numbered item is a te
 - [x] v0.84.0 — favorites and recent patches
 - [x] v0.85.0 — local autosave and recovery
 - [x] v0.86.0 — offline web app cache
-- [ ] v0.87.0 — patch share/export without external service
+- [x] v0.87.0 — patch share/export without external service
 - [ ] v0.88.0 — original demonstration patch library using abstract test signals
 - [ ] v0.89.0 — oscilloscope
 - [ ] v0.90.0 — FFT spectrum

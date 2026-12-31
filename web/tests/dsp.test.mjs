@@ -299,3 +299,16 @@ test('offline shell contains a deterministic manifest of exact local app assets'
  assert.ok(paths.some(p=>p.startsWith('_astro/')&&p.endsWith('.js')));
  assert.ok(paths.every(p=>!p.includes('://')&&p!=='sw.js'));
 });
+import {shareFragment,readShare,MAX_SHARE_CHARS} from '../public/share.js';
+test('bounded local share fragment round-trips Unicode patch metadata and rejects invalid data',async()=>{
+ const bytes=await readFile(new URL('../public/generated/dsp.wasm',import.meta.url));const {instance}=await WebAssembly.instantiate(bytes);
+ const dsp=instance.exports,modules=catalog(dsp),model=newRack(modules);model.macros=newMacros();model.automation=[];
+ const validate=m=>{compilePatch(dsp,m,48000);compileAutomation(m,modules,48000);};
+ const metadata={name:'測試 rack 🎛',tags:['modulation']},hash=shareFragment(model,metadata);
+ assert.ok(/^#patch=[-A-Za-z0-9_]+$/.test(hash));
+ assert.deepEqual(readShare(hash,modules,validate),{metadata,patch:model});assert.equal(readShare('#other',modules,validate),null);
+ assert.throws(()=>readShare('#patch=!!!',modules,validate));assert.throws(()=>readShare('#patch='+'A'.repeat(MAX_SHARE_CHARS+1),modules,validate));
+ for(let i=2;i<256;i++)addModule(model,0,modules);
+ for(let i=3;i<=256;i++)model.cables.push({from:i,out:0,to:2,in:0,gain:.5});
+ assert.throws(()=>shareFragment(model,metadata),/too large/);
+});
