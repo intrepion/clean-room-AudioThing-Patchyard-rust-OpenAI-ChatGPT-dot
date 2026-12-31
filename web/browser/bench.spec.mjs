@@ -98,3 +98,30 @@ test('zoom and pan preserve logical module coordinates and fit the patch',async(
  await expect(card).toBeInViewport();await expect(page.locator('.module-card[data-id="2"]')).toBeInViewport();
  expect(await card.evaluate(e=>e.style.left)).toBe('32px');
 });
+test('keyboard patch manager and keyboard module movement',async({page})=>{
+ await page.goto('/');await expect(page.locator('#status')).toHaveText('Silent');
+ const handle=page.getByRole('button',{name:'Select Sine oscillator 1'});
+ await handle.focus();await page.keyboard.press('ArrowRight');await page.keyboard.press('Shift+ArrowDown');
+ const card=page.locator('.module-card[data-id="1"]');
+ expect(await card.evaluate(e=>[e.style.left,e.style.top])).toEqual(['42px','65px']);
+ await expect(page.locator('#notice')).toContainText('moved to 42, 65');
+ const search=page.getByRole('searchbox',{name:'Search modules'});await search.focus();await page.keyboard.type('Gain / mute');
+ await page.getByRole('button',{name:'Add Gain / mute',exact:true}).focus();await page.keyboard.press('Enter');
+ await page.locator('.patch-manager summary').focus();await page.keyboard.press('Enter');
+ const from=page.getByRole('combobox',{name:'From output',exact:true});
+ const to=page.getByRole('combobox',{name:'To input',exact:true});
+ await from.selectOption({label:'Sine oscillator 1 output 1'});
+ await to.selectOption({label:'Gain / mute 3 input 1'});
+ await page.getByRole('button',{name:'Connect sockets'}).focus();await page.keyboard.press('Enter');
+ await expect(page.locator('#notice')).toHaveText('Cable connected.');
+ await expect(page.locator('#summary')).toHaveText('3 modules · 3 cables');
+ await expect(page.getByRole('button',{name:'Connect sockets'})).toBeFocused();
+});
+test('rack remains operable in a narrow mobile viewport',async({page})=>{
+ await page.setViewportSize({width:360,height:800});await page.goto('/');await expect(page.locator('#status')).toHaveText('Silent');
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+ await page.getByRole('searchbox',{name:'Search modules'}).fill('triangle');
+ await page.getByRole('button',{name:'Add Triangle oscillator'}).click();await expect(page.locator('#summary')).toHaveText('3 modules · 2 cables');
+ await page.getByRole('button',{name:'Fit patch'}).click();
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+});
