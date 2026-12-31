@@ -400,7 +400,7 @@ mod trigger_tests {
             let width = (rate * 0.004) as usize;
             let mut expected_width = 0;
             for frame in 0..period * 40 {
-                if (frame + 1) % period == 0 && (rng.sample() + 1.0) * 0.5 < 0.37 {
+                if (frame + 1).is_multiple_of(period) && (rng.sample() + 1.0) * 0.5 < 0.37 {
                     expected_width = width;
                 }
                 let expected = f64::from(expected_width > 0);

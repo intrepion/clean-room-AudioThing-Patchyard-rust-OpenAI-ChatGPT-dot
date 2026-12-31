@@ -69,9 +69,9 @@ impl SegmentEnvelope {
             }
             33..=40 => {
                 let point = &mut self.segments[((parameter - 33) / 2) as usize];
-                if parameter % 2 == 1 && (0.0..=30.0).contains(&value) {
+                if !parameter.is_multiple_of(2) && (0.0..=30.0).contains(&value) {
                     point.seconds = value;
-                } else if parameter % 2 == 0 && (0.0..=1.0).contains(&value) {
+                } else if parameter.is_multiple_of(2) && (0.0..=1.0).contains(&value) {
                     point.target = value;
                 } else {
                     return false;
