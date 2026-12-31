@@ -2710,3 +2710,11 @@ test('pattern direction controls are independent and roundtrip without playback'
  await page.locator('#patch-file summary').click();const pending=page.waitForEvent('download');await page.getByRole('button',{name:'Download patch',exact:true}).click();const d=await pending,stream=await d.createReadStream();let raw='';for await(const c of stream)raw+=c.toString();
  const doc=JSON.parse(raw);expect(doc.patch.nodes.some(n=>n.controls?.[700]===2&&n.controls?.[701]===1)).toBe(true);await expect(page.locator('#status')).toHaveText('Silent');
 });
+
+test('pattern rest mask authors independent bank rests without modifying accent values',async({page})=>{
+ await page.goto('./');await page.getByLabel('Search modules').fill('Accent pattern sequencer');await page.getByRole('button',{name:'Add Accent pattern sequencer',exact:true}).click();await page.locator('.module-card[data-id="3"] details summary').click();
+ await page.getByRole('slider',{name:'Accent pattern sequencer a rest mask (8 steps)',exact:true}).fill('2');
+ await page.getByRole('slider',{name:'Accent pattern sequencer b rest mask (8 steps)',exact:true}).fill('128');
+ await page.locator('#patch-file summary').click();const pending=page.waitForEvent('download');await page.getByRole('button',{name:'Download patch',exact:true}).click();const d=await pending,stream=await d.createReadStream();let raw='';for await(const c of stream)raw+=c.toString();
+ expect(JSON.parse(raw).patch.nodes.some(n=>n.controls?.[702]===2&&n.controls?.[703]===128)).toBe(true);await expect(page.locator('#status')).toHaveText('Silent');
+});

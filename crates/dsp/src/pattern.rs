@@ -29,6 +29,7 @@ pub(crate) struct PatternSequencer {
     steps: [Step; STEPS],
     bank_b: [Step; STEPS],
     direction: [u8; 2],
+    rest_mask: [u8; 2],
     length_b: usize,
     chain: u8,
     repeats: [u8; 2],
@@ -65,6 +66,7 @@ impl Default for PatternSequencer {
             steps: [Step::default(); STEPS],
             bank_b: [Step::default(); STEPS],
             direction: [0; 2],
+            rest_mask: [0; 2],
             length_b: STEPS,
             chain: 0,
             repeats: [1, 1],
@@ -130,6 +132,9 @@ impl PatternSequencer {
             700 | 701 if (0.0..=3.0).contains(&value) && value.fract() == 0. => {
                 self.direction[(id - 700) as usize] = value as u8;
                 self.restart();
+            }
+            702 | 703 if (0.0..=255.0).contains(&value) && value.fract() == 0. => {
+                self.rest_mask[(id - 702) as usize] = value as u8
             }
             205 if (1.0..=8.0).contains(&value) && value.fract() == 0. => {
                 self.length = value as usize;
@@ -241,7 +246,7 @@ impl PatternSequencer {
         }
         self.pitched = true;
     }
-    fn trigger_gate(&mut self, step: Step, rate: f64) {
+    fn trigger_gate(&mut self, step: Step, rate: f64, rest: bool) {
         let pass_condition = match step.condition {
             0 => true,
             1 => self.cycle.is_multiple_of(2),
@@ -250,7 +255,8 @@ impl PatternSequencer {
             4 => self.cycle.is_multiple_of(4),
             _ => false,
         };
-        let accepted = step.accent > 0.
+        let accepted = !rest
+            && step.accent > 0.
             && pass_condition
             && (step.probability == 100
                 || (step.probability != 0
@@ -308,12 +314,9 @@ impl PatternSequencer {
                 self.trigger_pitch(step, rate);
             }
             if self.gate_count == 0 {
-                let step = self.active_step(self.traversal_index(
-                    self.next,
-                    self.active_length(),
-                    self.cycle,
-                ));
-                self.trigger_gate(step, rate);
+                let index = self.traversal_index(self.next, self.active_length(), self.cycle);
+                let step = self.active_step(index);
+                self.trigger_gate(step, rate, self.rest_mask[self.bank] & (1 << index) != 0);
             }
             self.pitch_count = (self.pitch_count + 1) % self.pitch_div;
             self.gate_count = (self.gate_count + 1) % self.gate_div;
@@ -646,5 +649,38 @@ mod shuffle_tests {
         assert_ne!(&sequence[0..8], &sequence[8..16]);
         assert!(a.control(262, 777.));
         assert_eq!((a.sample(1., 0., 8000.)[0] * 8.) as usize, sequence[0]);
+    }
+}
+
+#[cfg(test)]
+mod rest_mask_tests {
+    use super::*;
+    #[test]
+    fn authored_rest_follows_step_identity_under_reverse_and_preserves_pitch() {
+        let mut p = PatternSequencer::default();
+        for (id, v) in [
+            (205, 3.),
+            (206, 0.),
+            (207, 0.25),
+            (208, 0.5),
+            (214, 1.),
+            (215, 1.),
+            (216, 1.),
+            (700, 1.),
+            (702, 2.),
+        ] {
+            assert!(p.control(id, v));
+        }
+        for expected in [[0.5, 1.], [0.25, 0.], [0., 1.]] {
+            assert_eq!(p.sample(1., 0., 8000.), expected);
+            p.sample(0., 0., 8000.);
+        }
+        assert_eq!(p.steps[1].accent, 1.);
+        assert!(p.control(702, 0.));
+        assert_eq!(p.sample(1., 0., 8000.), [0.5, 1.]);
+        p.sample(0., 0., 8000.);
+        assert_eq!(p.sample(1., 0., 8000.), [0.25, 1.]);
+        assert!(!p.control(702, 256.));
+        assert!(!p.control(703, 1.5));
     }
 }

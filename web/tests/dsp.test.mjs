@@ -3519,3 +3519,8 @@ test('seeded WASM pattern shuffle covers each authored step once per cycle',asyn
  const run=()=>{compilePatch(dsp,model,48000);dsp.patch_level(.1);for(let j=0;j<4096;j++)dsp.patch_input_frame(0,0);const out=[];for(let i=0;i<16;i++){out.push(Math.round(dsp.patch_input_frame(1,0)*80));dsp.patch_input_frame(0,0);}return out;};
  const a=run();assert.deepEqual(a,run());for(const cycle of [a.slice(0,8),a.slice(8)])assert.deepEqual(cycle.sort((x,y)=>x-y),[0,1,2,3,4,5,6,7]);
 });
+
+test('rest mask preserves accent fields under pattern bank edits',async()=>{
+ const {editPatternBanks}=await import('../public/module-controls.js'),node={controls:{702:2,703:128,214:.5,278:1}};
+ const copy=editPatternBanks(node,'copy');assert.equal(copy[703],2);assert.equal(copy[278],.5);assert.equal(editPatternBanks(node,'swap')[702],128);assert.equal(editPatternBanks(node,'clear')[703],0);
+});
