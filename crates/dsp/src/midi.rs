@@ -18,6 +18,7 @@ pub enum MidiEvent {
     NoteOff { key: NoteId, velocity: u8 },
     PolyPressure { key: NoteId, pressure: u8 },
     ChannelPressure { channel: u8, pressure: u8 },
+    PitchBend { channel: u8, value: u16 },
 }
 impl MidiEvent {
     pub fn parse(bytes: &[u8]) -> Option<Self> {
@@ -43,6 +44,10 @@ impl MidiEvent {
                 key,
                 velocity: bytes[2],
             }),
+            0xe0 => Some(Self::PitchBend {
+                channel: key.channel,
+                value: u16::from(bytes[1]) | (u16::from(bytes[2]) << 7),
+            }),
             0xa0 => Some(Self::PolyPressure {
                 key,
                 pressure: bytes[2],
@@ -56,8 +61,18 @@ impl MidiEvent {
             Self::NoteOff { key, velocity } => key.valid() && velocity < 128,
             Self::PolyPressure { key, pressure } => key.valid() && pressure < 128,
             Self::ChannelPressure { channel, pressure } => channel < 16 && pressure < 128,
+            Self::PitchBend { channel, value } => channel < 16 && value < 16384,
         }
     }
+}
+fn bend_octaves(value: u16, range: f64) -> f64 {
+    let delta = f64::from(value) - 8192.0;
+    let normalized = if delta < 0.0 {
+        delta / 8192.0
+    } else {
+        delta / 8191.0
+    };
+    normalized * range / 12.0
 }
 /// Last-note priority, bounded held notes on a selected channel.
 #[derive(Debug, Clone)]
@@ -66,6 +81,8 @@ pub(crate) struct MidiMono {
     held: [u8; 128],
     len: usize,
     pitch: f64,
+    bend: u16,
+    bend_range: f64,
 }
 impl Default for MidiMono {
     fn default() -> Self {
@@ -74,6 +91,8 @@ impl Default for MidiMono {
             held: [0; 128],
             len: 0,
             pitch: 0.0,
+            bend: 8192,
+            bend_range: 2.0,
         }
     }
 }
@@ -85,11 +104,26 @@ impl MidiMono {
         self.channel = channel;
         self.len = 0;
         self.pitch = 0.0;
+        self.bend = 8192;
+        true
+    }
+    pub(crate) fn set_bend_range(&mut self, channel: u8, semitones: f64) -> bool {
+        if channel != self.channel || !semitones.is_finite() || !(0.0..=48.0).contains(&semitones) {
+            return false;
+        }
+        self.bend_range = semitones;
         true
     }
     pub(crate) fn event(&mut self, event: MidiEvent) -> bool {
         if !event.valid() {
             return false;
+        }
+        if let MidiEvent::PitchBend { channel, value } = event {
+            if channel != self.channel {
+                return false;
+            }
+            self.bend = value;
+            return true;
         }
         let key = match event {
             MidiEvent::NoteOn { key, .. } | MidiEvent::NoteOff { key, .. } => key,
@@ -116,7 +150,10 @@ impl MidiMono {
         true
     }
     pub(crate) fn sample(&self) -> [f64; 2] {
-        [self.pitch, f64::from(self.len > 0)]
+        [
+            self.pitch + bend_octaves(self.bend, self.bend_range),
+            f64::from(self.len > 0),
+        ]
     }
 }
 #[cfg(test)]
@@ -248,6 +285,8 @@ pub(crate) struct PolySynth {
     velocity_sensitivity: f64,
     pressure_depth: f64,
     channel_pressure: [u8; 16],
+    bend: [u16; 16],
+    bend_range: [f64; 16],
     age: u64,
 }
 impl PolySynth {
@@ -262,8 +301,17 @@ impl PolySynth {
             velocity_sensitivity: 0.0,
             pressure_depth: 0.0,
             channel_pressure: [0; 16],
+            bend: [8192; 16],
+            bend_range: [2.0; 16],
             age: 0,
         }
+    }
+    pub(crate) fn set_bend_range(&mut self, channel: u8, semitones: f64) -> bool {
+        if channel >= 16 || !semitones.is_finite() || !(0.0..=48.0).contains(&semitones) {
+            return false;
+        }
+        self.bend_range[usize::from(channel)] = semitones;
+        true
     }
     pub(crate) fn configure_expression(&mut self, velocity: f64, pressure: f64) -> bool {
         if ![velocity, pressure]
@@ -383,6 +431,10 @@ impl PolySynth {
                 self.channel_pressure[usize::from(channel)] = pressure;
                 true
             }
+            MidiEvent::PitchBend { channel, value } => {
+                self.bend[usize::from(channel)] = value;
+                true
+            }
         }
     }
     pub(crate) fn set_voice_modulation(
@@ -439,7 +491,11 @@ impl PolySynth {
                 voice.last = value;
                 sum += value;
                 let pitch = m.pitch_octaves
-                    + (voice.lfo_phase * std::f64::consts::TAU).sin() * m.vibrato_depth;
+                    + (voice.lfo_phase * std::f64::consts::TAU).sin() * m.vibrato_depth
+                    + bend_octaves(
+                        self.bend[usize::from(key.channel)],
+                        self.bend_range[usize::from(key.channel)],
+                    );
                 let frequency = if pitch == 0.0 {
                     voice.frequency
                 } else {
@@ -577,6 +633,44 @@ mod poly_tests {
         let y = p.sample();
         let sine2 = (880.0 / 48000.0 * std::f64::consts::TAU).sin();
         assert!((y - sine2 * 0.5 * (1.0 + 64.0 / 127.0)).abs() < 1e-12);
+    }
+
+    #[test]
+    fn fourteen_bit_pitch_bend_has_independent_channel_range_and_exact_endpoints() {
+        assert_eq!(
+            MidiEvent::parse(&[0xe3, 127, 127]),
+            Some(MidiEvent::PitchBend {
+                channel: 3,
+                value: 16383
+            })
+        );
+        assert_eq!(
+            MidiEvent::parse(&[0xe3, 0, 64]),
+            Some(MidiEvent::PitchBend {
+                channel: 3,
+                value: 8192
+            })
+        );
+        assert_eq!(bend_octaves(0, 12.0), -1.0);
+        assert_eq!(bend_octaves(8192, 12.0), 0.0);
+        assert_eq!(bend_octaves(16383, 12.0), 1.0);
+        let mut p = PolySynth::new(48000);
+        p.set_count(2);
+        p.event(on(0, 69));
+        p.event(on(1, 69));
+        assert!(p.set_bend_range(0, 12.0));
+        assert!(!p.set_bend_range(16, 12.0));
+        p.event(MidiEvent::parse(&[0xe0, 127, 127]).unwrap());
+        p.sample();
+        let want = 0.5
+            * ((880.0 / 48000.0 * std::f64::consts::TAU).sin()
+                + (440.0 / 48000.0 * std::f64::consts::TAU).sin());
+        assert!((p.sample() - want).abs() < 1e-12);
+        let mut mono = MidiMono::default();
+        mono.set_bend_range(0, 12.0);
+        mono.event(on(0, 69));
+        mono.event(MidiEvent::parse(&[0xe0, 0, 0]).unwrap());
+        assert_eq!(mono.sample(), [-1.0, 1.0]);
     }
 
     #[test]

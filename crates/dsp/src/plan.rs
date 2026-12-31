@@ -851,6 +851,17 @@ impl RenderPlan {
         poly.configure_expression(velocity_sensitivity, pressure_depth)
     }
 
+    pub fn set_midi_bend_range(&mut self, id: NodeId, channel: u8, semitones: f64) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        match &mut self.steps[i].state {
+            State::MidiMono(m) => m.set_bend_range(channel, semitones),
+            State::PolySynth(p) => p.set_bend_range(channel, semitones),
+            _ => false,
+        }
+    }
+
     pub fn set_noise_seed(&mut self, id: NodeId, seed: u64) -> bool {
         let Some(&i) = self.index.get(&id) else {
             return false;
