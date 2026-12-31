@@ -3,6 +3,7 @@ use crate::control::{
     Adsr, AdsrSettings, Affine, Edge, Follower, Quantizer, SampleHold, Slew, Trigger,
 };
 use crate::delay::{Delay, DelayLine, MAX_DELAY_SECONDS};
+use crate::dynamics::{Compressor, CompressorSettings};
 use crate::filter::{Filter, FilterMode};
 use crate::lfo::Lfo;
 use crate::meter::{Meter, MeterReading};
@@ -59,6 +60,7 @@ enum State {
     RingMod(RingMod),
     DcBlock(DcBlock),
     Math(MathMode),
+    Compressor(Compressor),
 }
 
 #[derive(Debug, Clone)]
@@ -152,6 +154,7 @@ impl RenderPlan {
                     ModuleKind::RingMod => State::RingMod(RingMod::default()),
                     ModuleKind::DcBlock => State::DcBlock(DcBlock::new(sample_rate)),
                     ModuleKind::Math => State::Math(MathMode::default()),
+                    ModuleKind::Compressor => State::Compressor(Compressor::new(sample_rate)),
                     ModuleKind::Mixer => State::Mixer(Mixer::default()),
                     ModuleKind::MonoSplit => State::MonoSplit,
                     ModuleKind::MonoMerge => State::MonoMerge,
@@ -503,6 +506,16 @@ impl RenderPlan {
         true
     }
 
+    pub fn set_compressor(&mut self, id: NodeId, settings: CompressorSettings) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        let State::Compressor(c) = &mut self.steps[i].state else {
+            return false;
+        };
+        c.configure(settings)
+    }
+
     pub fn set_noise_seed(&mut self, id: NodeId, seed: u64) -> bool {
         let Some(&i) = self.index.get(&id) else {
             return false;
@@ -604,6 +617,14 @@ impl RenderPlan {
                 State::RingMod(ring) => ring.sample(input, inputs[1]),
                 State::DcBlock(f) => f.sample(input),
                 State::Math(mode) => mode.sample(input, inputs[1]),
+                State::Compressor(c) => c.sample(
+                    input,
+                    if step.amplitude_connected {
+                        inputs[1]
+                    } else {
+                        input
+                    },
+                ),
                 State::Chorus(chorus) => {
                     let [l, r] = chorus.sample(input);
                     self.secondary[index] = r;
@@ -1639,6 +1660,41 @@ mod tests {
             plan.sample();
         }
         assert!(plan.values[plan.index[&dc]].abs() < 1e-12);
+    }
+
+    #[test]
+    fn compressor_has_optional_independent_sidechain() {
+        let mut rack = Rack::default();
+        let s = rack.add(ModuleKind::Constant).unwrap();
+        let side = rack.add(ModuleKind::Constant).unwrap();
+        let c = rack.add(ModuleKind::Compressor).unwrap();
+        connect(&mut rack, s, c);
+        let self_patch = rack.clone();
+        rack.connect(Cable {
+            source: Port {
+                node: side,
+                index: 0,
+            },
+            destination: Port { node: c, index: 1 },
+        })
+        .unwrap();
+        for (patch, want) in [(self_patch, 0.2), (rack, 0.1)] {
+            let mut plan = RenderPlan::compile(&patch, 48000).unwrap();
+            assert!(plan.set_compressor(
+                c,
+                CompressorSettings {
+                    threshold: 0.25,
+                    ratio: 2.0,
+                    attack: 0.0,
+                    release: 0.0,
+                    makeup: 1.0
+                }
+            ));
+            plan.set_constant(s, 0.2);
+            plan.set_constant(side, 1.0);
+            plan.sample();
+            assert_eq!(plan.values[plan.index[&c]], want);
+        }
     }
 
     #[test]

@@ -52,6 +52,7 @@ pub enum ModuleKind {
     RingMod,
     DcBlock,
     Math,
+    Compressor,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -251,6 +252,11 @@ impl ModuleKind {
             },
             Self::Math => Descriptor {
                 name: "Signal math",
+                inputs: 2,
+                outputs: 1,
+            },
+            Self::Compressor => Descriptor {
+                name: "Compressor / sidechain",
                 inputs: 2,
                 outputs: 1,
             },
