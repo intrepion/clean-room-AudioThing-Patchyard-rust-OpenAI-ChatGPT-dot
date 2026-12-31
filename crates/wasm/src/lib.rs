@@ -1769,8 +1769,12 @@ pub extern "C" fn smf_export_commit() -> usize {
         let mut s = s.borrow_mut();
         let bytes = std::mem::take(&mut s.0);
         s.1.clear();
-        let mut events = Vec::with_capacity(bytes.len() / 16);
-        for b in bytes.chunks_exact(16) {
+        let (packets, remainder) = bytes.as_chunks::<16>();
+        if !remainder.is_empty() {
+            return 0;
+        }
+        let mut events = Vec::with_capacity(packets.len());
+        for b in packets {
             let Some(time) = SmfTime::from_micros_ratio(
                 u64::from_le_bytes(b[0..8].try_into().unwrap()),
                 u16::from_le_bytes(b[8..10].try_into().unwrap()),
