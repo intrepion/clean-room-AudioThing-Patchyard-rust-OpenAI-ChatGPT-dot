@@ -5,12 +5,12 @@ const base=import.meta.env.BASE_URL;
 <html lang="en">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Signalweft · Modular rack</title><link rel="icon" href="data:,"></head>
 <body data-base={base}>
-<header><div class="brand">SIGNAL<span>WEFT</span><small> / MODULAR AUDIO</small></div><small>MODULAR AUDIO / 0.74.0</small></header>
+<header><div class="brand">SIGNAL<span>WEFT</span><small> / MODULAR AUDIO</small></div><small>MODULAR AUDIO / 0.75.0</small></header>
 <main>
 <div class="top"><div><div class="eyebrow">01 / PATCH WORKSPACE</div><h1>Modular rack</h1><p>Patch independent modules into a signal chain. Audio starts only when enabled.</p></div><div class="monitor"><label for="level">Monitor <output id="percent">25%</output></label><input id="level" type="range" min="0" max="100" value="25"><button id="toggle" disabled>Enable audio</button><span id="status" role="status">Loading engine…</span></div></div>
 <div class="workspace">
 <aside><div class="aside-top"><h2>Module library</h2><span id="module-count"></span></div><label for="search" class="sr">Search modules</label><input id="search" type="search" placeholder="Search modules…"><ul id="library"></ul></aside>
-<section class="editor" aria-label="Rack workspace"><div class="editorbar"><strong>Untitled patch</strong><label class="pair-toggle"><input id="stereo-pair" type="checkbox" checked> Link stereo pairs</label><div class="view-controls"><button id="zoom-out" aria-label="Zoom out">−</button><output id="zoom-display" aria-label="Zoom level">100%</output><button id="zoom-in" aria-label="Zoom in">+</button><button id="fit">Fit patch</button></div><span id="summary"></span></div><div id="viewport"><div id="stage"><div id="canvas" aria-label="Patch canvas" aria-describedby="keyboard-help"></div></div></div><div class="help" id="notice" role="status">Select an output socket, then an input socket to connect.</div><details class="patch-manager"><summary>Keyboard patch manager</summary><form id="manager-form"><label for="manager-source">From output</label><select id="manager-source"></select><label for="manager-dest">To input</label><select id="manager-dest"></select><button type="submit" id="manager-connect">Connect sockets</button></form><p id="keyboard-help">Select a module header and use arrow keys to move it. Hold Shift for smaller steps. Use the named socket menus or Tab and Enter to connect cables. Escape cancels a pending connection.</p></details><details class="wire-list"><summary>Patch cables</summary><ul id="cables"></ul></details></section>
+<section class="editor" aria-label="Rack workspace"><div class="editorbar"><strong>Untitled patch</strong><label class="pair-toggle"><input id="stereo-pair" type="checkbox" checked> Link stereo pairs</label><div class="view-controls"><button id="zoom-out" aria-label="Zoom out">−</button><output id="zoom-display" aria-label="Zoom level">100%</output><button id="zoom-in" aria-label="Zoom in">+</button><button id="fit">Fit patch</button></div><span id="summary"></span></div><div id="viewport"><div id="stage"><div id="canvas" aria-label="Patch canvas" aria-describedby="keyboard-help"></div></div></div><div class="help" id="notice" role="status">Select an output socket, then an input socket to connect.</div><details class="patch-manager"><summary>Keyboard patch manager</summary><form id="manager-form"><label for="manager-source">From output</label><select id="manager-source"></select><label for="manager-dest">To input</label><select id="manager-dest"></select><button type="submit" id="manager-connect">Connect sockets</button></form><p id="keyboard-help">Select a module header and use arrow keys to move it. Hold Shift for smaller steps. Use the named socket menus or Tab and Enter to connect cables. Escape cancels a pending connection.</p></details><details class="patch-manager" id="modulation"><summary>Modulation range preview</summary><p>Static probe at steady state, not a measured signal: constants use their configured value, and other sources are swept independently from −1 to +1. Select a module to inspect.</p><div id="modulation-rows" aria-live="polite"></div></details><details class="wire-list"><summary>Patch cables</summary><ul id="cables"></ul></details></section>
 </div>
 <p class="footnote">Original implementation · Local signal processing · Keep monitoring volume low.</p>
 </main>
@@ -22,6 +22,7 @@ const search=by('search') as HTMLInputElement,level=by('level') as HTMLInputElem
 const library=by('library'),canvas=by('canvas'),status=by('status'),notice=by('notice');
 const {catalog,compilePatch}=await import(/* @vite-ignore */ base+'rack-bridge.js');
 const {controlsFor,controlValue}=await import(/* @vite-ignore */ base+'module-controls.js');
+const {previews}=await import(/* @vite-ignore */ base+'modulation-preview.js');
 let module:WebAssembly.Module, model:any, modules:any[],validator:any;
 let context:AudioContext|undefined,node:AudioWorkletNode|undefined;
 let selected:number|undefined;
@@ -39,7 +40,7 @@ function refreshLibrary(){
  }));
 }
 function select(id:number){
- selected=id;
+ selected=id;refreshModulation();
  for(const card of canvas.querySelectorAll<HTMLElement>('.module-card')){
   const active=Number(card.dataset.id)===id;card.classList.toggle('selected',active);
   card.querySelector('.select-module')?.setAttribute('aria-pressed',String(active));
@@ -103,7 +104,7 @@ function refreshCableList(){
  by('cables').replaceChildren(...model.cables.map((c:any,i:number)=>{
   const a=model.nodes.find((n:any)=>n.id===c.from),b=model.nodes.find((n:any)=>n.id===c.to);
   const label=portLabel(a,'output',c.out)+' → '+portLabel(b,'input',c.in);
-  const li=el('li',label);const controls=el('div',undefined,'cable-controls');const gain=el('input') as HTMLInputElement;gain.type='range';gain.min='-2';gain.max='2';gain.step='0.05';gain.value=String(c.gain??1);gain.setAttribute('aria-label','Cable gain '+label);const readout=el('output',Number(gain.value).toFixed(2));gain.addEventListener('input',()=>{c.gain=Number(gain.value);readout.textContent=c.gain.toFixed(2);node?.port.postMessage({cable:c});drawCables();});controls.append(gain,readout);
+  const li=el('li',label);const controls=el('div',undefined,'cable-controls');const gain=el('input') as HTMLInputElement;gain.type='range';gain.min='-2';gain.max='2';gain.step='0.05';gain.value=String(c.gain??1);gain.setAttribute('aria-label','Cable gain '+label);const readout=el('output',Number(gain.value).toFixed(2));gain.addEventListener('input',()=>{c.gain=Number(gain.value);readout.textContent=c.gain.toFixed(2);node?.port.postMessage({cable:c});drawCables();refreshModulation();});controls.append(gain,readout);
   const choices=el('select') as HTMLSelectElement;choices.setAttribute('aria-label','Insert module on '+label);
   for(const m of modules.filter(m=>m.inputs>0&&m.outputs>0)){const option=el('option',m.name) as HTMLOptionElement;option.value=String(m.code);choices.append(option);}
   const insert=el('button','Insert');insert.setAttribute('aria-label','Insert into '+label);
@@ -116,6 +117,16 @@ function refreshCableList(){
   button.addEventListener('click',async()=>{await stop();disconnectCable(model,i);pending=undefined;render();notice.textContent='Cable disconnected.';});
   li.append(controls,choices,insert,button);return li;
  }));
+}
+function refreshModulation(){
+ const target=by('modulation-rows');target.replaceChildren();
+ const rows=previews(model,modules,selected,context?.sampleRate??48000);
+ if(!rows.length){target.append(el('p',selected===undefined?'Select a module.':'No pitch, amplitude, or cutoff modulation preview for this module.'));return;}
+ const fmt=(value:number)=>Number(value.toFixed(3)).toString();
+ for(const row of rows){
+  const item=el('p',undefined,'modulation-row');
+  item.append(el('strong',row.label+' · Input '+(row.port+1)),document.createTextNode(' | '+row.count+' cable(s) | CV '+fmt(row.min)+' to '+fmt(row.max)+' | '+fmt(row.low)+' to '+fmt(row.high)+' '+row.unit));target.append(item);
+ }
 }
 function refreshManager(){
  const source=by('manager-source') as HTMLSelectElement, dest=by('manager-dest') as HTMLSelectElement;
@@ -184,7 +195,7 @@ function render(){
     const value=control.toggle?Number(input.checked):Number(input.value);
     (n.controls??={})[control.id]=value;
     output.textContent=display(value);
-    node?.port.postMessage({id:n.id,control:{id:control.id,value}});
+    node?.port.postMessage({id:n.id,control:{id:control.id,value}});refreshModulation();
    });
   }
   const ports=el('div',undefined,'ports');
@@ -195,9 +206,9 @@ function render(){
  const w=Math.max(980,...model.nodes.map((n:any)=>n.x+235)),h=Math.max(580,...model.nodes.map((n:any)=>n.y+Math.max(215,(canvas.querySelector<HTMLElement>('[data-id="'+n.id+'"]')?.offsetHeight??0)+20)));
  canvas.style.width=w+'px';canvas.style.height=h+'px';applyZoom();
  by('summary').textContent=model.nodes.length+' modules · '+model.cables.length+' cables';
- drawCables();refreshCableList();refreshManager();
+ drawCables();refreshCableList();refreshManager();refreshModulation();
 }
-async function stop(){if(context){const c=context;context=undefined;node=undefined;await c.close().catch(()=>{});}status.textContent='Silent';toggle.textContent='Enable audio';}
+async function stop(){if(context){const c=context;context=undefined;node=undefined;await c.close().catch(()=>{});}status.textContent='Silent';toggle.textContent='Enable audio';refreshModulation();}
 async function start(){
  compilePatch(validator,model,48000);
  context=new AudioContext();await context.resume();
@@ -205,7 +216,7 @@ async function start(){
  const gain=Number(level.value)*0.002;
  node=new AudioWorkletNode(context,'signalweft-voice',{numberOfInputs:0,outputChannelCount:[2],processorOptions:{module,patch:model,gain}});
  await new Promise<void>((resolve,reject)=>{const timer=setTimeout(()=>reject(Error('Audio engine did not respond')),3000);node!.port.onmessage=({data})=>{if(data.ready){clearTimeout(timer);resolve();}};node!.onprocessorerror=()=>{clearTimeout(timer);reject(Error('Audio engine failed'));};});
- node.connect(context.destination);status.textContent='Monitoring';toggle.textContent='Stop audio';
+ node.connect(context.destination);status.textContent='Monitoring';refreshModulation();toggle.textContent='Stop audio';
 }
 try{
  module=await WebAssembly.compileStreaming(fetch(base+'generated/dsp.wasm'));

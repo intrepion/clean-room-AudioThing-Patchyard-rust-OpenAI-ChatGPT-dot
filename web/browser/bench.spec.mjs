@@ -107,7 +107,7 @@ test('keyboard patch manager and keyboard module movement',async({page})=>{
  await expect(page.locator('#notice')).toContainText('moved to 42, 65');
  const search=page.getByRole('searchbox',{name:'Search modules'});await search.focus();await page.keyboard.type('Gain / mute');
  await page.getByRole('button',{name:'Add Gain / mute',exact:true}).focus();await page.keyboard.press('Enter');
- await page.locator('.patch-manager summary').focus();await page.keyboard.press('Enter');
+ await page.getByText('Keyboard patch manager',{exact:true}).focus();await page.keyboard.press('Enter');
  const from=page.getByRole('combobox',{name:'From output',exact:true});
  const to=page.getByRole('combobox',{name:'To input',exact:true});
  await from.selectOption({label:'Sine oscillator 1 output 1'});
@@ -167,4 +167,20 @@ test('module controls edit gain and mute, preserving them across rack redraw',as
  await expect(page.getByRole('slider',{name:'Low-pass filter cutoff'})).toHaveValue('1000');
  await page.getByRole('slider',{name:'Low-pass filter resonance'}).fill('4');
  await expect(page.getByRole('slider',{name:'Low-pass filter resonance'})).toHaveValue('4');
+});
+test('modulation preview updates from actual cable edits and controls',async({page})=>{
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Silent');
+ await page.getByRole('button',{name:'Select Sine oscillator 1'}).click();
+ await page.locator('#modulation summary').click();
+ await expect(page.locator('#modulation-rows')).toContainText('220 to 220 Hz');
+ await page.getByRole('searchbox',{name:'Search modules'}).fill('Constant control');
+ await page.getByRole('button',{name:'Add Constant control',exact:true}).click();
+ await page.getByRole('slider',{name:'Constant control value'}).fill('1');
+ await page.getByRole('button',{name:'Constant control 3 output 1'}).click();
+ await page.getByRole('button',{name:'Sine oscillator 1 input 1',exact:true}).click();
+ await page.getByRole('button',{name:'Select Sine oscillator 1'}).click();
+ await expect(page.locator('#modulation-rows')).toContainText('440 to 440 Hz');
+ await page.locator('.wire-list summary').click();
+ await page.getByRole('slider',{name:'Cable gain Constant control 3 output 1 → Sine oscillator 1 input 1'}).fill('-1');
+ await expect(page.locator('#modulation-rows')).toContainText('110 to 110 Hz');
 });

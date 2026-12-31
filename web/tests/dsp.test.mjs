@@ -126,3 +126,20 @@ test('live DC control ramps for exactly five milliseconds at every rate',async()
   assert.ok(Math.abs(dsp.patch_left()-.05)<1e-7);
  }
 });
+import {inputRange,previews} from '../public/modulation-preview.js';
+test('static modulation probe distinguishes constants, polarity, summed sources, and unpatched amplitude',async()=>{
+ const bytes=await readFile(new URL('../public/generated/dsp.wasm',import.meta.url));const {instance}=await WebAssembly.instantiate(bytes);
+ const modules=catalog(instance.exports),code=name=>modules.find(m=>m.name===name).code;
+ const model=newRack(modules);
+ assert.deepEqual(previews(model,modules,1).map(r=>[r.low,r.high]),[[220,220],[1,1]]);
+ model.nodes.push({id:3,code:code('Constant control'),controls:{4:2}},{id:4,code:code('Sine LFO')});
+ model.cables.push({from:3,out:0,to:1,in:0,gain:-.5},{from:4,out:0,to:1,in:0,gain:.5},{from:4,out:0,to:1,in:1,gain:-.5});
+ assert.deepEqual(inputRange(model,modules,1,0),{min:-1.5,max:-.5,count:2});
+ const [p,a]=previews(model,modules,1);
+ assert.ok(Math.abs(p.low-220*2**-1.5)<1e-10);assert.ok(Math.abs(p.high-220*2**-.5)<1e-10);
+ assert.deepEqual([a.low,a.high],[0,.5]);
+ model.nodes.push({id:5,code:code('Low-pass filter'),controls:{6:3500}});
+ model.cables.push({from:3,out:0,to:5,in:1,gain:2});
+ assert.equal(previews(model,modules,5,8000)[0].high,3600);
+ assert.deepEqual(previews(model,modules,999),[]);
+});

@@ -76,7 +76,7 @@ One implementation branch, one PR only after v0.1024. Each numbered item is a te
 - [x] v0.72.0 — keyboard and screen-reader rack editor
 - [x] v0.73.0 — original module control panels
 - [x] v0.74.0 — parameter smoothing
-- [ ] v0.75.0 — modulation range preview
+- [x] v0.75.0 — modulation range preview
 - [ ] v0.76.0 — macro mapping
 - [ ] v0.77.0 — macro control automation
 - [ ] v0.78.0 — patch snapshots
