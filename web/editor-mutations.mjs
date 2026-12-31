@@ -6,6 +6,9 @@ import {join} from 'node:path';
 import {spawnSync} from 'node:child_process';
 const dir=mkdtempSync(join(tmpdir(),'signalweft-editor-mutants-'));
 const cases=[
+ ['sample-markers.js','!sameSampleReference(doc.source,ref)','false','source marker files are bounded','marker source identity'],
+ ['sample-markers.js','m.end>frames','false','source marker files are bounded','marker source frame range'],
+ ['sample-markers.js','!sets.has(id)&&sets.size>=64','false','source marker validation covers','marker session capacity'],
  ['strict-json.js','if(keys.has(key))throw Error','if(false)throw Error','strict JSON scanner','duplicate keys'],
  ['draft.js','rawSlots.some((raw,i)=>raw!==state.rawSlots[i])','false','stale separate draft writers','stale draft protection'],
  ['transfer-review.js','local.attachmentGeneration!==review.attachmentGeneration','false','portable transfer review rejects','attachment identity'],

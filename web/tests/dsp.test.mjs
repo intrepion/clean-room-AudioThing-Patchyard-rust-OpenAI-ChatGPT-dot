@@ -2809,3 +2809,29 @@ test('explicit edited AIFF export roundtrips canonical WAV precision and source 
  }
  assert.deepEqual(bytes,original);assert.throws(()=>preview.exportAiff(0,2,false,0,0,false,0,false,0,44100,32),/supports/);
 });
+
+test('source marker files are bounded, fingerprint-scoped and strict JSON without media',async()=>{
+ const {encodeSampleMarkers,decodeSampleMarkers,appendMarker,createMarkerSession}=await import('../public/sample-markers.js');
+ const ref={sha256:'a'.repeat(64),bytes:48},other={sha256:'b'.repeat(64),bytes:48},markers=appendMarker([],8,'Middle',2,5),more=appendMarker(markers,8,'Head',0,2);
+ assert.deepEqual(more.map(x=>x.label),['Head','Middle']);const text=encodeSampleMarkers(ref,8,more);
+ assert.deepEqual(decodeSampleMarkers(text,ref,8),more);assert.throws(()=>decodeSampleMarkers(text,other,8),/mismatch/);
+ assert.throws(()=>decodeSampleMarkers(text,ref,9),/mismatch/);assert.throws(()=>appendMarker(more,8,'Head',4,6),/duplicate/);assert.throws(()=>appendMarker(more,8,'Bad',5,9),/Invalid/);
+ const session=createMarkerSession();session.set(ref,8,more);const clone=session.get(ref);clone[0].label='Changed';assert.equal(session.get(ref)[0].label,'Head');assert.deepEqual(session.get(other),[]);
+ assert.throws(()=>decodeSampleMarkers(text.replace('"version": 1','"version": 1,"version": 1'),ref,8),/duplicate/i);
+});
+
+test('source marker validation covers exact shapes, Unicode, ordering, and bounded session capacity',async()=>{
+ const {encodeSampleMarkers,decodeSampleMarkers,appendMarker,createMarkerSession,MAX_MARKER_BYTES,MAX_SAMPLE_MARKERS}=await import('../public/sample-markers.js');
+ const ref={sha256:'a'.repeat(64),bytes:48},m={label:'A',start:0,end:2},encode=(frames,markers)=>encodeSampleMarkers(ref,frames,markers);
+ for(const frames of [0,262145,1.5,NaN])assert.throws(()=>encode(frames,[m]),/Invalid marker set/);
+ for(const markers of [null,Array(MAX_SAMPLE_MARKERS+1).fill(m),[null],[{...m,unexpected:1}],[Object.assign(Object.create(null),m)],[{...m,label:1}],[{...m,label:' A '}],[{...m,label:''}],[{...m,label:'x'.repeat(65)}],[{...m,label:'\u202e'}],[{...m,label:'\ud800'}],[{...m,start:-1}],[{...m,start:0.5}],[{...m,end:1.5}],[{...m,end:0}],[{...m,end:3}]])assert.throws(()=>encode(2,markers),/Invalid/);
+ const valid=[{label:'Z',start:0,end:2},{label:'B',start:0,end:1},{label:'A',start:0,end:1},{label:'E',start:1,end:2}];
+ const doc=JSON.parse(encode(2,valid));assert.deepEqual(doc.markers.map(x=>x.label),['A','B','Z','E']);assert.equal(appendMarker([],2,'  marker  ',0,1)[0].label,'marker');
+ assert.throws(()=>encodeSampleMarkers({},2,[m]),/fingerprint/);
+ for(const bad of [null,'x'.repeat(MAX_MARKER_BYTES+1),'é'.repeat(MAX_MARKER_BYTES)])assert.throws(()=>decodeSampleMarkers(bad,ref,2),/limit/);
+ for(const update of [{schema:'other'},{version:2},{source:{}},{extra:1},{markers:[{...m,end:3}]}])assert.throws(()=>decodeSampleMarkers(JSON.stringify({...doc,...update}),ref,2),/mismatch|Invalid/);
+ assert.throws(()=>decodeSampleMarkers(JSON.stringify(doc),{},2),/mismatch/);
+ const session=createMarkerSession(),refs=Array.from({length:65},(_,i)=>({sha256:i.toString(16).padStart(64,'0'),bytes:48}));
+ for(const r of refs.slice(0,64))session.set(r,2,[m]);assert.throws(()=>session.set(refs[64],2,[m]),/full/);assert.deepEqual(session.set(refs[0],2,[]),[]);assert.deepEqual(session.get(refs[0]),[]);
+ const returned=session.set(refs[64],2,[m]);returned[0].end=1;assert.equal(session.get(refs[64])[0].end,2);assert.throws(()=>session.get({}),/fingerprint/);
+});

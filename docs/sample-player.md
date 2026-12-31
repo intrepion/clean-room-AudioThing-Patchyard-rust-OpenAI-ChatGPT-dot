@@ -51,3 +51,7 @@ Explicit edited copies default to stereo PCM16 for compatibility, but the Edited
 The optional float32 copy encoding avoids integer quantization of the decoded f32 samples. It writes an IEEE float WAV with an 18-byte format chunk, zero extension, and exact fact frame count; normalization targets 1.0, and samples remain finite and bounded. The 2 MiB byte limit includes the larger float header and stereo stride; an oversized candidate is rejected before attachment.
 
 Download edited AIFF explicitly exports the current edit preview as stereo uncompressed PCM16 or PCM24, with exact big-endian samples and the source/output rate encoded in the ten-byte extended field. It does not replace the attached WAV; float32 is intentionally not supported by this AIFF subset. The downloaded copy can be imported again through Local AIFF conversion.
+
+Source region markers label exact half-open frame ranges on the selected WAV. Up to 32 per source and 64 source sets remain in the session; saving an edited copy does not silently transfer the original's markers. Explicit marker JSON contains only the source hash/byte count, frame count, authored labels and ranges. A mismatched source is rejected, and original media never enters that file.
+
+The marker component has its own full-line and 96% branch coverage gate, with source identity, frame range, and session capacity mutations.

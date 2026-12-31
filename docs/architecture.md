@@ -375,3 +375,5 @@ The fixed 2,048-sample spectrum supports periodic Hann, rectangular, Hamming, an
 - Explicit IEEE float32 sample copy export preserves decoded f32 precision, writes an interoperable exact fact chunk, and validates finite normalized output and total byte limits. Integer export defaults and exact byte layout remain unchanged.
 
 - Explicit AIFF export accepts only the canonical locally rendered stereo PCM16/24 WAV layout, validates its complete bounded data, and converts to the standard big-endian AIFF representation with exact rate and frame count. Existing attachment and private-bundle invariants are unchanged.
+
+- The source marker editor uses a separate bounded local document with exact source identity, strict JSON, deterministic ordering, and half-open frame ranges. This deliberately avoids modifying the shared patch schema or serializing original audio. Explicit import/export preserves markers independently of private media bundles.
