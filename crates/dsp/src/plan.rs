@@ -8,7 +8,7 @@ use crate::filter::{Eq3, Filter, FilterMode};
 use crate::granular::Granular;
 use crate::lfo::Lfo;
 use crate::meter::{Meter, MeterReading};
-use crate::midi::{MidiEvent, MidiMono};
+use crate::midi::{MidiEvent, MidiMono, PolySynth};
 use crate::mixer::Mixer;
 use crate::modulation::{CHORUS_SECONDS, Chorus, FLANGER_SECONDS, Flanger, Phaser, RingMod};
 use crate::noise::Noise;
@@ -76,6 +76,7 @@ enum State {
     PitchSequence(Box<Sequence>),
     Arpeggiator(Arpeggiator),
     MidiMono(MidiMono),
+    PolySynth(Box<PolySynth>),
 }
 
 #[derive(Debug, Clone)]
@@ -195,6 +196,9 @@ impl RenderPlan {
                     ModuleKind::PitchSequence => State::PitchSequence(Box::default()),
                     ModuleKind::Arpeggiator => State::Arpeggiator(Arpeggiator::default()),
                     ModuleKind::MidiMono => State::MidiMono(MidiMono::default()),
+                    ModuleKind::PolySynth => {
+                        State::PolySynth(Box::new(PolySynth::new(sample_rate)))
+                    }
                     ModuleKind::Mixer => State::Mixer(Mixer::default()),
                     ModuleKind::MonoSplit => State::MonoSplit,
                     ModuleKind::MonoMerge => State::MonoMerge,
@@ -778,10 +782,27 @@ impl RenderPlan {
         let Some(&i) = self.index.get(&id) else {
             return false;
         };
-        let State::MidiMono(midi) = &mut self.steps[i].state else {
+        match &mut self.steps[i].state {
+            State::MidiMono(midi) => midi.event(event),
+            State::PolySynth(poly) => poly.event(event),
+            _ => false,
+        }
+    }
+    pub fn set_poly_voices(&mut self, id: NodeId, count: usize) -> bool {
+        let Some(&i) = self.index.get(&id) else {
             return false;
         };
-        midi.event(event)
+        let State::PolySynth(poly) = &mut self.steps[i].state else {
+            return false;
+        };
+        poly.set_count(count)
+    }
+    pub fn active_voices(&self, id: NodeId) -> Option<usize> {
+        let &i = self.index.get(&id)?;
+        let State::PolySynth(poly) = &self.steps[i].state else {
+            return None;
+        };
+        Some(poly.active())
     }
 
     pub fn set_noise_seed(&mut self, id: NodeId, seed: u64) -> bool {
@@ -843,6 +864,7 @@ impl RenderPlan {
                 }
                 State::Constant(value) => *value,
                 State::Lfo(lfo) => lfo.sample(self.rate, bpm),
+                State::PolySynth(poly) => poly.sample(),
                 State::MidiMono(midi) => {
                     let [pitch, gate] = midi.sample();
                     self.secondary[index] = gate;
@@ -2315,6 +2337,31 @@ mod tests {
         assert!((0..1000).any(|_| plan.sample().abs() > 0.1));
         assert!(plan.midi_event(midi, MidiEvent::parse(&[0x80, 69, 0]).unwrap()));
         assert!((0..100).all(|_| plan.sample() == 0.0));
+    }
+
+    #[test]
+    fn polyphonic_graph_replays_polyphonic_signal_partitioned() {
+        let mut rack = Rack::default();
+        let poly = rack.add(ModuleKind::PolySynth).unwrap();
+        let out = rack.add(ModuleKind::Output).unwrap();
+        connect(&mut rack, poly, out);
+        let mut plan = RenderPlan::compile(&rack, 48000).unwrap();
+        assert!(plan.set_poly_voices(poly, 2));
+        plan.set_monitor(0.2);
+        assert!(plan.midi_event(poly, MidiEvent::parse(&[0x90, 69, 100]).unwrap()));
+        assert!(plan.midi_event(poly, MidiEvent::parse(&[0x91, 81, 100]).unwrap()));
+        assert_eq!(plan.active_voices(poly), Some(2));
+        let mut twin = plan.clone();
+        let mut a = [0.0; 1024];
+        let mut b = [0.0; 1024];
+        plan.render(&mut a);
+        for block in b.chunks_mut(77) {
+            twin.render(block);
+        }
+        assert_eq!(a, b);
+        assert!(a.iter().any(|v| v.abs() > 0.15));
+        plan.midi_event(poly, MidiEvent::parse(&[0x80, 69, 0]).unwrap());
+        assert_eq!(plan.active_voices(poly), Some(1));
     }
 
     #[test]

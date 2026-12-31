@@ -63,6 +63,7 @@ pub enum ModuleKind {
     PitchSequence,
     Arpeggiator,
     MidiMono,
+    PolySynth,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -319,6 +320,11 @@ impl ModuleKind {
                 name: "MIDI note / gate",
                 inputs: 0,
                 outputs: 2,
+            },
+            Self::PolySynth => Descriptor {
+                name: "Polyphonic voice bank",
+                inputs: 0,
+                outputs: 1,
             },
             Self::StereoOutput => Descriptor {
                 name: "Stereo monitor",

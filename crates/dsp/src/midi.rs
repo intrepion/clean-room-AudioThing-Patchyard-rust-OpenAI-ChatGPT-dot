@@ -173,3 +173,125 @@ mod tests {
         assert_eq!(m.sample(), [0.0, 1.0]);
     }
 }
+
+pub const MAX_VOICES: usize = 16;
+#[derive(Debug, Clone, Copy, Default)]
+struct PolyVoice {
+    key: Option<NoteId>,
+    phase: f64,
+    frequency: f64,
+}
+#[derive(Debug, Clone)]
+pub(crate) struct PolySynth {
+    voices: [PolyVoice; MAX_VOICES],
+    limit: usize,
+    rate: f64,
+}
+impl PolySynth {
+    pub(crate) fn new(rate: u32) -> Self {
+        Self {
+            voices: [PolyVoice::default(); MAX_VOICES],
+            limit: 8,
+            rate: f64::from(rate),
+        }
+    }
+    pub(crate) fn set_count(&mut self, count: usize) -> bool {
+        if !(1..=MAX_VOICES).contains(&count) || self.active() != 0 {
+            return false;
+        }
+        self.limit = count;
+        true
+    }
+    pub(crate) fn active(&self) -> usize {
+        self.voices[..self.limit]
+            .iter()
+            .filter(|v| v.key.is_some())
+            .count()
+    }
+    pub(crate) fn event(&mut self, event: MidiEvent) -> bool {
+        if !event.valid() {
+            return false;
+        }
+        match event {
+            MidiEvent::NoteOn { key, .. } => {
+                let existing = self.voices[..self.limit]
+                    .iter()
+                    .position(|v| v.key == Some(key));
+                let free = self.voices[..self.limit]
+                    .iter()
+                    .position(|v| v.key.is_none());
+                let Some(i) = existing.or(free) else {
+                    return false;
+                };
+                self.voices[i] = PolyVoice {
+                    key: Some(key),
+                    phase: 0.0,
+                    frequency: 440.0 * key.octave_cv().exp2(),
+                };
+                true
+            }
+            MidiEvent::NoteOff { key, .. } => {
+                let Some(voice) = self.voices[..self.limit]
+                    .iter_mut()
+                    .find(|v| v.key == Some(key))
+                else {
+                    return false;
+                };
+                *voice = PolyVoice::default();
+                true
+            }
+        }
+    }
+    pub(crate) fn sample(&mut self) -> f64 {
+        let mut sum = 0.0;
+        for voice in &mut self.voices[..self.limit] {
+            if voice.key.is_some() {
+                sum += (voice.phase * std::f64::consts::TAU).sin();
+                voice.phase = (voice.phase + (voice.frequency / self.rate).min(0.45)).fract();
+            }
+        }
+        sum / self.limit as f64
+    }
+}
+#[cfg(test)]
+mod poly_tests {
+    use super::*;
+    fn on(channel: u8, note: u8) -> MidiEvent {
+        MidiEvent::NoteOn {
+            key: NoteId { channel, note },
+            velocity: 100,
+        }
+    }
+    fn off(channel: u8, note: u8) -> MidiEvent {
+        MidiEvent::NoteOff {
+            key: NoteId { channel, note },
+            velocity: 0,
+        }
+    }
+    #[test]
+    fn allocation_and_independent_note_release() {
+        let mut p = PolySynth::new(48000);
+        assert!(p.set_count(2));
+        assert!(p.event(on(0, 69)));
+        assert!(p.event(on(1, 81)));
+        assert_eq!(p.active(), 2);
+        assert!(!p.event(on(2, 69)));
+        assert!(!p.set_count(4));
+        assert_eq!(p.sample(), 0.0);
+        let expected = ((440.0 / 48000.0 * std::f64::consts::TAU).sin()
+            + (880.0 / 48000.0 * std::f64::consts::TAU).sin())
+            * 0.5;
+        assert!((p.sample() - expected).abs() < 1e-12);
+        assert!(p.event(off(1, 81)));
+        assert_eq!(p.active(), 1);
+        assert!(!p.event(off(1, 81)));
+        assert!(p.event(on(1, 69)));
+        assert_eq!(p.active(), 2);
+        assert!(p.event(on(1, 69)));
+        assert_eq!(p.active(), 2);
+        assert!(p.event(off(0, 69)));
+        assert!(p.event(off(1, 69)));
+        assert_eq!(p.sample(), 0.0);
+        assert!(p.set_count(16));
+    }
+}
