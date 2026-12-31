@@ -53,6 +53,7 @@ pub(crate) struct PatternSequencer {
     random: u64,
     pitch_length: usize,
     pitch_next: usize,
+    pitch_cycle: u64,
     pitch_div: u8,
     gate_div: u8,
     pitch_count: u8,
@@ -88,6 +89,7 @@ impl Default for PatternSequencer {
             random: 0,
             pitch_length: 0,
             pitch_next: 0,
+            pitch_cycle: 0,
             pitch_div: 1,
             gate_div: 1,
             pitch_count: 0,
@@ -125,7 +127,7 @@ impl PatternSequencer {
             return Self::edit_step(&mut self.bank_b, id - 64, value);
         }
         match id {
-            700 | 701 if (0.0..=2.0).contains(&value) && value.fract() == 0. => {
+            700 | 701 if (0.0..=3.0).contains(&value) && value.fract() == 0. => {
                 self.direction[(id - 700) as usize] = value as u8;
                 self.restart();
             }
@@ -179,10 +181,23 @@ impl PatternSequencer {
             length
         }
     }
-    fn traversal_index(&self, ordinal: usize, length: usize) -> usize {
+    fn traversal_index(&self, ordinal: usize, length: usize, cycle: u64) -> usize {
         match self.direction[self.bank] {
             1 => length - 1 - ordinal,
             2 if ordinal >= length => 2 * (length - 1) - ordinal,
+            3 => {
+                // Stateless per-cycle Fisher-Yates over at most eight steps.
+                // It does not consume the probability lane's PRNG.
+                let mut order = std::array::from_fn::<_, STEPS, _>(|i| i);
+                let mut state = self.seed
+                    ^ cycle.wrapping_mul(0x9e3779b97f4a7c15)
+                    ^ (self.bank as u64).wrapping_mul(0xbf58476d1ce4e5b9);
+                for i in (1..length).rev() {
+                    let j = bounded(&mut state, i + 1);
+                    order.swap(i, j);
+                }
+                order[ordinal]
+            }
             _ => ordinal,
         }
     }
@@ -199,6 +214,7 @@ impl PatternSequencer {
         self.cycles_left = self.repeats[self.bank];
         self.switch_pending = false;
         self.pitch_next = 0;
+        self.pitch_cycle = 0;
         self.pitch_count = 0;
         self.gate_count = 0;
         self.pitch = 0.;
@@ -272,6 +288,7 @@ impl PatternSequencer {
                 self.cycles_left = self.repeats[self.bank];
                 self.switch_pending = false;
                 self.pitch_next = 0;
+                self.pitch_cycle = self.cycle;
             }
             if self.pitch_count == 0 {
                 let length = if self.pitch_length == 0 {
@@ -279,12 +296,23 @@ impl PatternSequencer {
                 } else {
                     self.pitch_length
                 };
-                let step = self.active_step(self.traversal_index(self.pitch_next, length));
+                let step = self.active_step(self.traversal_index(
+                    self.pitch_next,
+                    length,
+                    self.pitch_cycle,
+                ));
                 self.pitch_next = (self.pitch_next + 1) % self.traversal_length(length);
+                if self.pitch_next == 0 {
+                    self.pitch_cycle = self.pitch_cycle.wrapping_add(1);
+                }
                 self.trigger_pitch(step, rate);
             }
             if self.gate_count == 0 {
-                let step = self.active_step(self.traversal_index(self.next, self.active_length()));
+                let step = self.active_step(self.traversal_index(
+                    self.next,
+                    self.active_length(),
+                    self.cycle,
+                ));
                 self.trigger_gate(step, rate);
             }
             self.pitch_count = (self.pitch_count + 1) % self.pitch_div;
@@ -578,7 +606,45 @@ mod direction_tests {
         assert_eq!(p.sample(1., 0., 8000.), [-0.25, 1.]);
         p.sample(0., 0., 8000.);
         assert_eq!(p.sample(1., 0., 8000.), [-0.5, 1.]);
-        assert!(!p.control(700, 3.));
+        assert!(!p.control(700, 4.));
         assert!(!p.control(701, 1.5));
+    }
+}
+
+#[cfg(test)]
+mod shuffle_tests {
+    use super::*;
+    #[test]
+    fn shuffle_is_seeded_without_replacement_and_independent_of_probability() {
+        let mut a = PatternSequencer::default();
+        assert!(a.control(700, 3.));
+        assert!(a.control(205, 8.));
+        assert!(a.control(262, 777.));
+        for i in 0..8 {
+            assert!(a.control(206 + i, i as f64 / 8.));
+            assert!(a.control(214 + i, 1.));
+        }
+        let mut b = a.clone();
+        for i in 0..8 {
+            assert!(b.control(246 + i, 40.));
+        }
+        let mut sequence = Vec::new();
+        for _ in 0..4 {
+            let start = sequence.len();
+            for _ in 0..8 {
+                let x = a.sample(1., 0., 8000.);
+                let y = b.sample(1., 0., 8000.);
+                assert_eq!(x[0], y[0]);
+                sequence.push((x[0] * 8.) as usize);
+                a.sample(0., 0., 8000.);
+                b.sample(0., 0., 8000.);
+            }
+            let mut order = sequence[start..].to_vec();
+            order.sort_unstable();
+            assert_eq!(order, (0..8).collect::<Vec<_>>());
+        }
+        assert_ne!(&sequence[0..8], &sequence[8..16]);
+        assert!(a.control(262, 777.));
+        assert_eq!((a.sample(1., 0., 8000.)[0] * 8.) as usize, sequence[0]);
     }
 }

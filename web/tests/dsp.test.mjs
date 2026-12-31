@@ -3511,3 +3511,11 @@ test('actual WASM pattern ping-pong preserves exact directed gate and pitch orde
  for(const expected of [0,.025,.05,.025,0,.025]){let l=dsp.patch_input_frame(1,0);assert.ok(Math.abs(l-expected)<1e-6);assert.ok(Math.abs(dsp.patch_right()-.1)<1e-6);dsp.patch_input_frame(0,0);}
  assert.equal(dsp.patch_control(ids.get(2),700,1.5),0);
 });
+
+test('seeded WASM pattern shuffle covers each authored step once per cycle',async()=>{
+ const {instance}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url))),dsp=instance.exports,code=name=>catalog(dsp).find(m=>m.name===name).code;
+ const controls={205:8,262:777,700:3};for(let i=0;i<8;i++){controls[206+i]=i/8;controls[214+i]=1;}
+ const model={nodes:[{id:1,code:code('Stereo audio input')},{id:2,code:code('Accent pattern sequencer'),controls},{id:3,code:code('Stereo monitor')}],cables:[{from:1,out:0,to:2,in:0},{from:2,out:0,to:3,in:0},{from:2,out:1,to:3,in:1}]};
+ const run=()=>{compilePatch(dsp,model,48000);dsp.patch_level(.1);for(let j=0;j<4096;j++)dsp.patch_input_frame(0,0);const out=[];for(let i=0;i<16;i++){out.push(Math.round(dsp.patch_input_frame(1,0)*80));dsp.patch_input_frame(0,0);}return out;};
+ const a=run();assert.deepEqual(a,run());for(const cycle of [a.slice(0,8),a.slice(8)])assert.deepEqual(cycle.sort((x,y)=>x-y),[0,1,2,3,4,5,6,7]);
+});
