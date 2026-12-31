@@ -56,7 +56,7 @@ export function validSampleReference(ref){
  return Boolean(ref&&Object.getPrototypeOf(ref)===Object.prototype&&Object.keys(ref).length===2
  &&typeof ref.sha256==='string'&&/^[0-9a-f]{64}$/.test(ref.sha256)&&Number.isInteger(ref.bytes)&&ref.bytes>=12&&ref.bytes<=MAX_WAV_BYTES);
 }
-export function acceptsSampleKind(name){return ['WAV sample player','Polyphonic WAV sampler','WAV impulse convolver'].includes(name);}
+export function acceptsSampleKind(name){return ['WAV sample player','Polyphonic WAV sampler','WAV impulse convolver','Wavetable oscillator'].includes(name);}
 export async function verifySampleReferences(patch,assets){
  const items=Array.isArray(assets)?assets:assets?[assets]:[];
  for(const node of patch.nodes){

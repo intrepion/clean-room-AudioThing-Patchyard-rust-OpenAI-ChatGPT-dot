@@ -2,9 +2,12 @@
 //! imported recordings. Initialization occurs only during plan compilation.
 use std::{f64::consts::TAU, sync::OnceLock};
 
-const LENGTH: usize = 512;
+pub(crate) const LENGTH: usize = 512;
+pub(crate) const MAX_USER_CYCLES: usize = 4;
+pub(crate) const MAX_PLAN_USER_CYCLES: usize = 16;
 const LEVELS: usize = 7;
 pub(crate) type Bank = [[f32; LENGTH]; LEVELS];
+pub(crate) const BANK_BYTES: usize = std::mem::size_of::<Bank>();
 static TABLES: OnceLock<Bank> = OnceLock::new();
 
 pub(crate) fn tables() -> &'static Bank {
@@ -67,10 +70,128 @@ pub(crate) fn morph(bank: &Bank, phase: f64, step: f64, amount: f64) -> f64 {
     rich + amount * (interpolate(&bank[0], phase) - rich)
 }
 
+/// Prepare a bounded bank from explicitly supplied complete PCM cycles.
+/// The WAV rate is not playback rate: each 512-frame segment is one cycle.
+/// A shared gain across mip levels avoids clipping Fourier truncation peaks.
+pub(crate) fn from_sample(buffer: &crate::sample::SampleBuffer) -> Option<std::sync::Arc<[Bank]>> {
+    let frames = buffer.frames();
+    if frames == 0 || !frames.is_multiple_of(LENGTH) || frames / LENGTH > MAX_USER_CYCLES {
+        return None;
+    }
+    let mut banks = Vec::with_capacity(frames / LENGTH);
+    for start in (0..frames).step_by(LENGTH) {
+        let cycle: [f64; LENGTH] = std::array::from_fn(|i| {
+            let [l, r] = buffer.frame(start + i).expect("validated frame range");
+            (f64::from(l) + f64::from(r)) * 0.5
+        });
+        let dc = cycle.iter().sum::<f64>() / LENGTH as f64;
+        let mut coefficient = [(0., 0.); 65];
+        for (n, pair) in coefficient.iter_mut().enumerate().skip(1) {
+            let (re, im) = cycle.iter().enumerate().fold((0., 0.), |(re, im), (i, x)| {
+                let (s, c) = (TAU * (n * i) as f64 / LENGTH as f64).sin_cos();
+                (re + x * c, im + x * s)
+            });
+            *pair = (2. * re / LENGTH as f64, 2. * im / LENGTH as f64);
+        }
+        let mut bank = [[0_f32; LENGTH]; LEVELS];
+        let mut peak = 1_f64;
+        for i in 0..LENGTH {
+            let mut value = dc;
+            for (level, table) in bank.iter_mut().enumerate() {
+                let first = if level == 0 {
+                    1
+                } else {
+                    (1 << (level - 1)) + 1
+                };
+                for (n, &(re, im)) in coefficient
+                    .iter()
+                    .enumerate()
+                    .take((1 << level) + 1)
+                    .skip(first)
+                {
+                    let (s, c) = (TAU * (n * i) as f64 / LENGTH as f64).sin_cos();
+                    value += re * c + im * s;
+                }
+                peak = peak.max(value.abs());
+                table[i] = value as f32;
+            }
+        }
+        for value in bank.iter_mut().flatten() {
+            *value = (f64::from(*value) / peak).clamp(-1., 1.) as f32;
+        }
+        banks.push(bank);
+    }
+    Some(banks.into())
+}
+pub(crate) fn user_morph(banks: &[Bank], phase: f64, step: f64, amount: f64) -> f64 {
+    let position = amount.clamp(0., 1.) * (banks.len() - 1) as f64;
+    let i = position.floor() as usize;
+    let a = sample(&banks[i], phase, step);
+    if i == banks.len() - 1 {
+        return a;
+    }
+    a + (sample(&banks[i + 1], phase, step) - a) * position.fract()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    fn wav(frames: usize, mut value: impl FnMut(usize) -> i16) -> crate::sample::SampleBuffer {
+        let bytes = (frames * 2) as u32;
+        let mut out = b"RIFF".to_vec();
+        out.extend((36 + bytes).to_le_bytes());
+        out.extend(b"WAVEfmt ");
+        out.extend(16_u32.to_le_bytes());
+        out.extend(1_u16.to_le_bytes());
+        out.extend(1_u16.to_le_bytes());
+        out.extend(48000_u32.to_le_bytes());
+        out.extend(96000_u32.to_le_bytes());
+        out.extend(2_u16.to_le_bytes());
+        out.extend(16_u16.to_le_bytes());
+        out.extend(b"data");
+        out.extend(bytes.to_le_bytes());
+        for i in 0..frames {
+            out.extend(value(i).to_le_bytes());
+        }
+        crate::sample::SampleBuffer::from_wav(&out).unwrap()
+    }
+    #[test]
+    fn imported_bank_morphs_same_phase_and_removes_out_of_band_harmonics() {
+        let b = wav(1024, |i| {
+            let phase = TAU * (i % LENGTH) as f64 / LENGTH as f64;
+            let x = if i < LENGTH {
+                0.5 * phase.sin() + 0.25 * (phase * 16.).sin()
+            } else {
+                0.5 * phase.cos()
+            };
+            (32768. * x).round() as i16
+        });
+        let bank = from_sample(&b).unwrap();
+        assert_eq!(bank.len(), 2);
+        for i in 0..LENGTH {
+            let phase = i as f64 / LENGTH as f64;
+            let a = TAU * phase;
+            assert!(
+                (user_morph(&bank, phase, 0., 0.) - (0.5 * a.sin() + 0.25 * (16. * a).sin())).abs()
+                    < 3e-5
+            );
+            assert!((user_morph(&bank, phase, 0.45, 0.) - 0.5 * a.sin()).abs() < 3e-5);
+            assert!((user_morph(&bank, phase, 0.45, 1.) - 0.5 * a.cos()).abs() < 3e-5);
+            assert!(
+                (user_morph(&bank, phase, 0.45, 0.5) - 0.25 * (a.sin() + a.cos())).abs() < 3e-5
+            );
+        }
+        for frames in [1, 511, 513, 512 * 5] {
+            assert!(from_sample(&wav(frames, |_| 0)).is_none());
+        }
+        let constant = from_sample(&wav(512, |_| 8192)).unwrap();
+        assert!((user_morph(&constant, 0.999, 0.45, 1.) - 0.25).abs() < 1e-7);
+        let square = from_sample(&wav(512, |i| if i < 256 { 32767 } else { -32768 })).unwrap();
+        for i in 0..LENGTH {
+            assert!(user_morph(&square, i as f64 / LENGTH as f64, 0., 0.).abs() <= 1.);
+        }
+    }
     #[test]
     fn shared_bank_matches_original_analytic_samples_and_wraps() {
         let bank = tables();

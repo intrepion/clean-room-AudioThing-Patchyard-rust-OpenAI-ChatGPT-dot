@@ -462,7 +462,10 @@ pub fn validate(raw: &str) -> Result<Metadata, &'static str> {
         if let Some(asset) = &n.asset
             && (!matches!(
                 kind,
-                ModuleKind::SamplePlayer | ModuleKind::PolySample | ModuleKind::Convolver
+                ModuleKind::SamplePlayer
+                    | ModuleKind::PolySample
+                    | ModuleKind::Convolver
+                    | ModuleKind::Wavetable
             ) || asset.sha256.len() != 64
                 || !asset
                     .sha256

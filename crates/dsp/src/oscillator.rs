@@ -126,6 +126,7 @@ pub(crate) struct Oscillator {
     unison: Option<Box<UnisonState>>,
     aux: f64,
     tables: Option<&'static crate::wavetable::Bank>,
+    user_tables: Option<std::sync::Arc<[crate::wavetable::Bank]>>,
 }
 
 impl Oscillator {
@@ -148,6 +149,7 @@ impl Oscillator {
             unison: (waveform == Waveform::Unison).then(|| Box::new(UnisonState::default())),
             aux: 0.0,
             tables: (waveform == Waveform::Wavetable).then(crate::wavetable::tables),
+            user_tables: None,
         }
     }
 
@@ -181,6 +183,22 @@ impl Oscillator {
             return false;
         }
         self.width.target(width, rate);
+        true
+    }
+    pub(crate) fn is_wavetable(&self) -> bool {
+        self.waveform == Waveform::Wavetable
+    }
+    pub(crate) fn user_table_cycles(&self) -> usize {
+        self.user_tables.as_ref().map_or(0, |b| b.len())
+    }
+    pub(crate) fn load_user_table(&mut self, buffer: &crate::sample::SampleBuffer) -> bool {
+        if !self.is_wavetable() {
+            return false;
+        }
+        let Some(banks) = crate::wavetable::from_sample(buffer) else {
+            return false;
+        };
+        self.user_tables = Some(banks);
         true
     }
     pub(crate) fn set_morph(&mut self, value: f64, rate: Option<f64>) -> bool {
@@ -375,12 +393,19 @@ impl Oscillator {
                 .as_mut()
                 .expect("compiled voice bank")
                 .sample(self.phase, step),
-            Waveform::Wavetable => crate::wavetable::morph(
-                self.tables.expect("compiled table"),
-                self.phase,
-                step,
-                self.morph.tick(),
-            ),
+            Waveform::Wavetable => {
+                let amount = self.morph.tick();
+                if let Some(banks) = &self.user_tables {
+                    crate::wavetable::user_morph(banks, self.phase, step, amount)
+                } else {
+                    crate::wavetable::morph(
+                        self.tables.expect("compiled table"),
+                        self.phase,
+                        step,
+                        amount,
+                    )
+                }
+            }
             Waveform::Saw | Waveform::HardSync => {
                 2.0 * self.phase - 1.0 - correction(self.phase, step)
             }

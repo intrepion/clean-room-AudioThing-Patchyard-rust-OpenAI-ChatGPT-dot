@@ -1254,3 +1254,43 @@ fn fm_offset_and_reset_controls_only_apply_to_frequency_modulation() {
     assert!(!plan.set_fm_offset(fm, f64::NAN));
     assert!(!plan.smooth_control(fm, 422, 20001.));
 }
+
+#[test]
+fn imported_wavetable_bank_budget_is_atomic_and_shared() {
+    use ModuleKind::*;
+    let mut rack = Rack::default();
+    let ids: Vec<_> = (0..5).map(|_| rack.add(Wavetable).unwrap()).collect();
+    let sine = rack.add(Sine).unwrap();
+    let _ = rack.add(StereoOutput).unwrap();
+    let mut plan = RenderPlan::compile(&rack, 48000).unwrap();
+    let make = |frames: usize| {
+        let bytes = (frames * 2) as u32;
+        let mut data = b"RIFF".to_vec();
+        data.extend((36 + bytes).to_le_bytes());
+        data.extend(b"WAVEfmt ");
+        data.extend(16_u32.to_le_bytes());
+        data.extend(1_u16.to_le_bytes());
+        data.extend(1_u16.to_le_bytes());
+        data.extend(48000_u32.to_le_bytes());
+        data.extend(96000_u32.to_le_bytes());
+        data.extend(2_u16.to_le_bytes());
+        data.extend(16_u16.to_le_bytes());
+        data.extend(b"data");
+        data.extend(bytes.to_le_bytes());
+        data.resize(44 + bytes as usize, 0);
+        signalweft_dsp::sample::SampleBuffer::from_wav(&data).unwrap()
+    };
+    for id in &ids[..4] {
+        assert!(plan.set_sample_buffer(*id, make(2048)));
+    }
+    let before = plan.graph_budget();
+    assert_eq!(before.sample_frames, 8192);
+    assert_eq!(before.bounded_state_bytes, 16 * 7 * 512 * 4);
+    assert!(!plan.set_sample_buffer(ids[4], make(512)));
+    assert!(!plan.set_sample_buffer(ids[0], make(513)));
+    assert!(!plan.set_sample_buffer(sine, make(512)));
+    assert_eq!(plan.graph_budget(), before);
+    assert!(plan.set_sample_buffer(ids[0], make(512)));
+    assert!(plan.set_sample_buffer(ids[4], make(1536)));
+    assert_eq!(plan.graph_budget(), before);
+}

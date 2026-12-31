@@ -2134,3 +2134,24 @@ test('through-zero FM signed offset freezes and reverses with independent reset 
  dsp.patch_input_frame(0,0);assert.ok(Math.abs(dsp.patch_input_frame(0,1)-.1)<1e-7);
  assert.equal(dsp.patch_control_live(id,422,0),1);assert.equal(dsp.patch_control(id,422,20001),0);
 });
+
+test('user-selected wavetable cycles interpolate within a bounded spectral bank and reject malformed replacements',async()=>{
+ const {instance}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url))),dsp=instance.exports;
+ const modules=catalog(dsp),code=name=>modules.find(m=>m.name===name).code,wt=code('Wavetable oscillator');
+ const patch={nodes:[{id:1,code:wt,controls:{0:1000,12:.5}},{id:2,code:code('Stereo monitor')}],cables:[{from:1,out:0,to:2,in:0}]};
+ const ids=compilePatch(dsp,patch,48000);
+ const wav=frames=>{
+  const bytes=new Uint8Array(44+frames*2),v=new DataView(bytes.buffer);
+  for(const [at,s] of [[0,'RIFF'],[8,'WAVE'],[12,'fmt '],[36,'data']])for(let i=0;i<4;i++)bytes[at+i]=s.charCodeAt(i);
+  v.setUint32(4,bytes.length-8,true);v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,48000,true);v.setUint32(28,96000,true);v.setUint16(32,2,true);v.setUint16(34,16,true);v.setUint32(40,frames*2,true);
+  for(let i=0;i<frames;i++){const phi=2*Math.PI*(i%512)/512;v.setInt16(44+2*i,Math.round(16384*(i<512?Math.sin(phi):Math.cos(phi))),true);}return bytes;
+ };
+ attachSample(dsp,ids,{id:1,bytes:wav(1024)});assert.equal(dsp.patch_budget_metric(6),1024);
+ const bytesBefore=dsp.patch_budget_metric(4);assert.equal(bytesBefore,2*7*512*4);
+ assert.throws(()=>attachSample(dsp,ids,{id:1,bytes:wav(513)}),/Invalid or oversized/);
+ assert.equal(dsp.patch_budget_metric(4),bytesBefore);
+ dsp.patch_level(.1);for(let i=0;i<48000;i++)dsp.patch_left();
+ for(let i=0;i<48;i++){const phi=i*2*Math.PI/48;assert.ok(Math.abs(dsp.patch_left()-.025*(Math.sin(phi)+Math.cos(phi)))<3e-6);}
+ assert.equal(dsp.patch_control(ids.get(1),12,1),1);
+ for(let i=0;i<48;i++)assert.ok(Math.abs(dsp.patch_left()-.05*Math.cos(2*Math.PI*i/48))<3e-6);
+});

@@ -1122,3 +1122,16 @@ fn fm_signed_offset_and_fourth_reset_socket_validate_without_relaxing_other_node
     base["patch"]["nodes"][0]["code"] = json!(code(ModuleKind::Sine));
     assert!(validate(&base.to_string()).is_err());
 }
+
+#[test]
+fn wavetable_accepts_only_existing_bounded_asset_reference_schema() {
+    let mut base = patch("Bank");
+    base["patch"]["nodes"][0]["code"] = json!(code(ModuleKind::Wavetable));
+    base["patch"]["nodes"][0]["asset"] = json!({"sha256":"a".repeat(64),"bytes":2092});
+    assert!(validate(&base.to_string()).is_ok());
+    base["patch"]["nodes"][0]["asset"]["bytes"] = json!(2 * 1024 * 1024 + 1);
+    assert!(validate(&base.to_string()).is_err());
+    base["patch"]["nodes"][0]["asset"]["bytes"] = json!(2092);
+    base["patch"]["nodes"][0]["code"] = json!(code(ModuleKind::Sine));
+    assert!(validate(&base.to_string()).is_err());
+}

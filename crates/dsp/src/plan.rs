@@ -708,11 +708,42 @@ impl RenderPlan {
             .filter_map(|(i, step)| match &step.state {
                 State::SamplePlayer(p) if i != index => Some(p.frames()),
                 State::PolySample(p) if i != index => Some(p.frames()),
+                State::Oscillator(o) if i != index => {
+                    Some(o.user_table_cycles() * crate::wavetable::LENGTH)
+                }
                 _ => None,
             })
             .sum();
         if other + buffer.frames() > MAX_SAMPLE_FRAMES {
             return false;
+        }
+        if let State::Oscillator(o) = &self.steps[index].state {
+            if !o.is_wavetable() || !buffer.frames().is_multiple_of(crate::wavetable::LENGTH) {
+                return false;
+            }
+            let other_cycles = self
+                .steps
+                .iter()
+                .enumerate()
+                .filter_map(|(i, s)| match &s.state {
+                    State::Oscillator(o) if i != index => Some(o.user_table_cycles()),
+                    _ => None,
+                })
+                .sum::<usize>();
+            let cycles = buffer.frames() / crate::wavetable::LENGTH;
+            let total = other_cycles + cycles;
+            if cycles == 0
+                || cycles > crate::wavetable::MAX_USER_CYCLES
+                || total > crate::wavetable::MAX_PLAN_USER_CYCLES
+                || self.bounded_state_bytes + total * crate::wavetable::BANK_BYTES
+                    > MAX_BOUNDED_STATE_BYTES
+            {
+                return false;
+            }
+            let State::Oscillator(o) = &mut self.steps[index].state else {
+                unreachable!()
+            };
+            return o.load_user_table(&buffer);
         }
         match &mut self.steps[index].state {
             State::SamplePlayer(player) => {
@@ -2708,6 +2739,11 @@ impl RenderPlan {
                 State::SamplePlayer(p) => budget.sample_frames += p.frames(),
                 State::PolySample(p) => budget.sample_frames += p.frames(),
                 State::Convolver(c) => budget.ir_taps += c.taps(),
+                State::Oscillator(o) => {
+                    let cycles = o.user_table_cycles();
+                    budget.sample_frames += cycles * crate::wavetable::LENGTH;
+                    budget.bounded_state_bytes += cycles * crate::wavetable::BANK_BYTES;
+                }
                 _ => {}
             }
         }

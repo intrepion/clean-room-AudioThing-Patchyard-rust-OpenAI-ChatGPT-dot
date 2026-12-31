@@ -1370,3 +1370,20 @@ test('FM signed offset and independent reset phase survive patch roundtrip',asyn
  await page.getByRole('button',{name:'Import patch'}).click();await expect(page.locator('#file-status')).toContainText('Patch imported');
  await expect(page.getByRole('slider',{name:'Frequency modulation oscillator signed Hz offset'})).toHaveValue('-1000');await expect(page.locator('#status')).toHaveText('Silent');
 });
+
+test('wavetable frame bank import validates cycle count and restores through the private bundle',async({page})=>{
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Silent');
+ await page.getByRole('searchbox',{name:'Search modules'}).fill('Wavetable oscillator');
+ await page.getByRole('button',{name:'Add Wavetable oscillator',exact:true}).click();
+ await page.locator('#sample-player summary').click();
+ await expect(page.locator('#sample-status')).toContainText('512-frame PCM16 WAV cycles');
+ const wav=frames=>{const bytes=Buffer.alloc(44+frames*2);bytes.write('RIFF');bytes.writeUInt32LE(bytes.length-8,4);bytes.write('WAVEfmt ',8);bytes.writeUInt32LE(16,16);bytes.writeUInt16LE(1,20);bytes.writeUInt16LE(1,22);bytes.writeUInt32LE(48000,24);bytes.writeUInt32LE(96000,28);bytes.writeUInt16LE(2,32);bytes.writeUInt16LE(16,34);bytes.write('data',36);bytes.writeUInt32LE(frames*2,40);for(let i=0;i<frames;i++)bytes.writeInt16LE(Math.round(16384*Math.sin(2*Math.PI*(i%512)/512)),44+i*2);return bytes;};
+ const attach=async(frames)=>{await page.getByLabel('Choose PCM16 WAV').setInputFiles({name:'local-cycle.wav',mimeType:'audio/wav',buffer:wav(frames)});await page.getByRole('button',{name:'Attach sample'}).click();};
+ await attach(513);await expect(page.locator('#sample-status')).toContainText('Invalid or oversized');
+ await attach(1024);await expect(page.locator('#sample-status')).toContainText('Attached local-cycle.wav');
+ await page.locator('#patch-file summary').click();const downloaded=page.waitForEvent('download');await page.getByRole('button',{name:'Export patch and attached WAVs',exact:true}).click();
+ const file=await downloaded,stream=await file.createReadStream();let data='';for await(const c of stream)data+=c.toString();expect(JSON.parse(data).media).toHaveLength(1);expect(data).not.toContain('local-cycle');
+ await page.reload();await expect(page.locator('#status')).toHaveText('Silent');await page.locator('#patch-file summary').click();
+ await page.getByLabel('Choose patch bundle',{exact:true}).setInputFiles({name:'wavetable-bundle.json',mimeType:'application/json',buffer:Buffer.from(data)});await page.getByRole('button',{name:'Restore bundle',exact:true}).click();
+ await expect(page.locator('#bundle-status')).toContainText('1 verified WAVs');await page.locator('#sample-player summary').click();await expect(page.locator('#sample-status')).toContainText('Attached Bundled WAV');await expect(page.locator('#status')).toHaveText('Silent');
+});

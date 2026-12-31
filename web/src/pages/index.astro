@@ -5,7 +5,7 @@ const base=import.meta.env.BASE_URL;
 <html lang="en">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Signalweft · Modular rack</title><link rel="icon" href={base+"icon.svg"}><link rel="manifest" href={base+"manifest.webmanifest"}></head>
 <body data-base={base}>
-<header><div class="brand">SIGNAL<span>WEFT</span><small> / MODULAR AUDIO</small></div><small>MODULAR AUDIO / 0.268.0</small></header>
+<header><div class="brand">SIGNAL<span>WEFT</span><small> / MODULAR AUDIO</small></div><small>MODULAR AUDIO / 0.269.0</small></header>
 <main>
 <div class="top"><div><div class="eyebrow">01 / PATCH WORKSPACE</div><h1>Modular rack</h1><p>Patch independent modules into a signal chain. Audio starts only when enabled.</p></div><div class="monitor"><label for="level">Monitor <output id="percent">25%</output></label><input id="level" type="range" min="0" max="100" value="25"><button id="toggle" disabled>Enable audio</button><span id="status" role="status">Loading engine…</span><label class="pair-toggle"><input id="live-graph-swap" type="checkbox"> Crossfade supported graph edits</label><small id="graph-swap-status" role="status">Graph edits stop monitoring by default.</small></div></div>
 <div class="workspace">
@@ -667,7 +667,7 @@ function refreshDemos(){
 }
 function discardSample(){captureAbort?.abort();sessionAssets.clear();sampleAsset=undefined;sampleGeneration++;}
 const isSampler=(name:string)=>name==='WAV sample player'||name==='Polyphonic WAV sampler';
-const acceptsWav=(name:string)=>isSampler(name)||name==='WAV impulse convolver';
+const acceptsWav=(name:string)=>isSampler(name)||name==='WAV impulse convolver'||name==='Wavetable oscillator';
 function refreshSample(){
  for(const [id,asset] of sessionAssets){
   if(!model.nodes.some((n:any)=>n.id===id&&meta(n.code).name===asset.kind&&(!n.asset||sameSampleReference(n.asset,asset.reference))))sessionAssets.delete(id);
@@ -679,7 +679,7 @@ function refreshSample(){
  sampleAsset=sessionAssets.get(Number(field.value));
  (by('sample-import') as HTMLButtonElement).disabled=!nodes.length;
  (by('sample-clear') as HTMLButtonElement).disabled=!sampleAsset;
- by('sample-status').textContent=sampleAsset?'Attached '+sampleAsset.name+' to module '+sampleAsset.id+'. Session only.':'No sample attached.';
+ by('sample-status').textContent=sampleAsset?'Attached '+sampleAsset.name+' to module '+sampleAsset.id+'. Session only.':nodes.some((n:any)=>String(n.id)===field.value&&meta(n.code).name==='Wavetable oscillator')?'No sample attached. Use 1–4 complete 512-frame PCM16 WAV cycles; stereo is averaged, WAV rate is ignored.':'No sample attached.';
  const expected=model.nodes.filter((n:any)=>n.asset),missing=expected.filter((n:any)=>!sameSampleReference(n.asset,sessionAssets.get(n.id)?.reference));
  (by('sample-pin') as HTMLButtonElement).disabled=!sampleAsset;
  (by('sample-forget') as HTMLButtonElement).disabled=!model.nodes.some((n:any)=>n.id===Number(field.value)&&n.asset);
@@ -951,7 +951,7 @@ function refreshMidiInspector(){
 by('midi-output-preview').addEventListener('click',()=>{
  const list=by('midi-output-list');list.replaceChildren();
  try{
-  if(model.nodes.some((n:any)=>['Stereo audio input','WAV sample player','Polyphonic WAV sampler','WAV impulse convolver','Graph buffer recorder'].includes(meta(n.code).name))||model.automation?.length)throw Error('Packet preview requires a graph without device input, sampled media, recording, or automation.');
+  if(sessionAssets.size||model.nodes.some((n:any)=>n.asset||['Stereo audio input','WAV sample player','Polyphonic WAV sampler','WAV impulse convolver','Graph buffer recorder'].includes(meta(n.code).name))||model.automation?.length)throw Error('Packet preview requires a graph without device input, sampled media, recording, or automation.');
   const dsp=new WebAssembly.Instance(module).exports,ids=compilePatch(dsp,model,8000),id=ids.get(Number((by('midi-output-target') as HTMLSelectElement).value));
   let count=0;
   for(let frame=0;frame<8000&&count<128;frame++){
