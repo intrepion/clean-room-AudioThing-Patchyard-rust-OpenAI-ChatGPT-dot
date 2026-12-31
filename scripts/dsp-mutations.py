@@ -42,6 +42,7 @@ mutants=[
  ("plan.rs","is_some_and(|e| e.id != id)","is_some_and(|e| e.id == id)","targeted recovery schedule isolation"),
  ("plan.rs","if step.bypass_channels == 2 {","if step.bypass_channels == 1 {","independent stereo dry bypass"),
  ("waveform.rs","(max_period - min_period) <= period * 0.1","(max_period - min_period) >= period * 0.1","waveform cycle stability"),
+ ("calibration.rs","self.hz.min(rate * 0.45)","self.hz","calibration Nyquist clamp"),
  ("waveform.rs","covariance += l * r;","covariance += l * l;","stereo correlation polarity"),
  ("spectrum.rs","* multiplier / self.coherent_sum","* multiplier / FFT_SIZE as f64","coherent spectral gain"),
 ]

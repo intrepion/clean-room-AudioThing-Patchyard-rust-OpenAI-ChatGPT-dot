@@ -157,6 +157,10 @@ fn control(kind: ModuleKind, id: u32) -> Option<(f64, f64, bool)> {
         (MidiMono | PolySynth, 344) => Some((-12., 12., false)),
         (MidiMono | PolySynth, 345) => Some((1., 128., false)),
         (MidiMono | PolySynth, 346 | 347) => Some((0., 127., false)),
+        (Calibration, 350) => Some((0., 1., false)),
+        (Calibration, 351) => Some((20., 20000., false)),
+        (Calibration, 352) => Some((0., 1., false)),
+        (Calibration, 353) => Some((0., 3., false)),
         (MidiOutput, 348) => Some((0., 15., false)),
         (MidiOutput, 349) => Some((1., 127., false)),
         (MidiCc, 337) => Some((0., 15., false)),
@@ -399,12 +403,14 @@ pub fn validate(raw: &str) -> Result<Metadata, &'static str> {
             let (min, max, _) = control(kind, id).ok_or("unknown control")?;
             if id.to_string() != key
                 || !finite(value, min, max)
-                || (matches!(id, 3 | 17 | 41 | 156 | 170 | 176 | 184 | 194 | 198 | 336)
-                    && value != 0.0
+                || (matches!(
+                    id,
+                    3 | 17 | 41 | 156 | 170 | 176 | 184 | 194 | 198 | 336 | 350
+                ) && value != 0.0
                     && value != 1.0)
                 || (matches!(
                     id,
-                    29 | 32 | 42 | 64 | 69 | 80 | 98 | 130..=134 | 155 | 199 | 200 | 202 | 205 | 238..=269 | 302..=334 | 337 | 338 | 341..=343 | 345..=349
+                    29 | 32 | 42 | 64 | 69 | 80 | 98 | 130..=134 | 155 | 199 | 200 | 202 | 205 | 238..=269 | 302..=334 | 337 | 338 | 341..=343 | 345..=349 | 353
                 ) && value.fract() != 0.0)
             {
                 return Err("invalid control");

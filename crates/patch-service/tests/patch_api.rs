@@ -683,3 +683,21 @@ fn macro_response_curves_and_inversion_are_strict_optional_fields() {
         assert!(validate(&bad.to_string()).is_err());
     }
 }
+
+#[test]
+fn calibration_controls_are_bounded_and_not_macro_targets() {
+    let mut p = patch("Calibration probe");
+    let n = &mut p["patch"]["nodes"][0];
+    n.as_object_mut().unwrap().remove("hz");
+    n["code"] = json!(code(ModuleKind::Calibration));
+    n["controls"] = json!({"350":1,"351":20000,"352":0.1,"353":3});
+    p["patch"]["cables"][1]["out"] = json!(1);
+    assert!(validate(&p.to_string()).is_ok());
+    for (id, invalid) in [("350", 0.5), ("351", 20001.), ("352", 1.1), ("353", 2.5)] {
+        let mut bad = p.clone();
+        bad["patch"]["nodes"][0]["controls"][id] = json!(invalid);
+        assert!(validate(&bad.to_string()).is_err(), "{id}");
+    }
+    p["patch"]["macros"][0]["mappings"] = json!([{"id":1,"parameter":352,"from":0,"to":1}]);
+    assert!(validate(&p.to_string()).is_err());
+}

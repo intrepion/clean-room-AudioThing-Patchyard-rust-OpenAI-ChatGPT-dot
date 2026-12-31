@@ -1114,3 +1114,20 @@ test('meter history is explicit, retains bounded aggregate windows, and resets w
  await expect(page.locator('#meter-history-status')).toContainText(/History cleared|1\/60 windows/);
  await page.getByRole('button',{name:'Stop audio'}).click();await expect(page.locator('#meter-history-status')).toHaveText('Silent');
 });
+
+test('calibration tone module stays disabled until authored and yields inverted stereo measurement',async({page})=>{
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Silent');
+ await page.getByRole('searchbox',{name:'Search modules'}).fill('Stereo calibration probe');await page.getByRole('button',{name:'Add Stereo calibration probe',exact:true}).click();
+ await page.getByRole('button',{name:'Remove Sine oscillator 1',exact:true}).click();
+ const toggle=page.getByRole('checkbox',{name:'Stereo calibration probe enable calibration tone',exact:true});
+ await expect(toggle).not.toBeChecked();
+ await page.getByRole('button',{name:'Stereo calibration probe 3 output 1',exact:true}).click();
+ await page.getByRole('button',{name:'Stereo monitor 2 input 1',exact:true}).click();
+ await page.locator('#measure summary').click();await page.getByLabel('Stereo phase correlation',{exact:true}).check();
+ await page.getByRole('button',{name:'Enable audio'}).click();await expect(page.locator('#correlation-status')).toContainText('Unavailable');
+ await page.getByRole('button',{name:'Stop audio'}).click();await toggle.check();
+ await page.getByRole('slider',{name:'Stereo calibration probe channel mode (0 l, 1 r, 2 aligned, 3 inverted)',exact:true}).fill('3');
+ await page.getByRole('button',{name:'Enable audio'}).click();await expect(page.locator('#correlation-status')).toHaveText('-1.000');
+ await expect(page.locator('#meter-status')).toContainText('peak 0.100');
+ await page.getByRole('button',{name:'Stop audio'}).click();
+});

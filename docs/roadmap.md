@@ -238,7 +238,7 @@ The first 128 milestones remain an internal checkpoint. Use documented capabilit
 - [x] v0.229.0 — spectrum peak hold and spectral window selection
 - [x] v0.230.0 — phase correlation meter
 - [x] v0.231.0 — meter history and clipping diagnostics
-- [ ] v0.232.0 — calibration signal generator and measurement readout
+- [x] v0.232.0 — calibration signal generator and measurement readout
 - [ ] v0.233.0 — explicit native stereo input and device permission UX
 - [ ] v0.234.0 — native audio buffer size negotiation
 - [ ] v0.235.0 — native sample rate change and hotplug recovery

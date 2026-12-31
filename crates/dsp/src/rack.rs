@@ -123,6 +123,7 @@ pub enum ModuleKind {
     MidiClock,
     MidiCc,
     MidiOutput,
+    Calibration,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -242,6 +243,7 @@ impl ModuleKind {
         Self::MidiClock,
         Self::MidiCc,
         Self::MidiOutput,
+        Self::Calibration,
     ];
     /// Dry bypass paths, independent of modulation/sidechain sockets. A unit
     /// feedback delay, source, sink, recorder, or channel-format converter
@@ -342,10 +344,16 @@ impl ModuleKind {
                 | Self::Rotary
                 | Self::SamplePlayer
                 | Self::PolySample
+                | Self::Calibration
         )
     }
     pub const fn descriptor(self) -> Descriptor {
         match self {
+            Self::Calibration => Descriptor {
+                name: "Stereo calibration probe",
+                inputs: 0,
+                outputs: 2,
+            },
             Self::MidiOutput => Descriptor {
                 name: "MIDI packet output",
                 inputs: 2,

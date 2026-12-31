@@ -1864,3 +1864,15 @@ test('meter history retains bounded aggregate windows, isolates input and output
  assert.equal(history.push({...sample(),peak:[1]}),false);assert.equal(history.readings().length,3);
  history.clear();assert.deepEqual(history.readings(),[]);assert.ok(history.push(sample(.5)));assert.equal(history.readings().length,1);
 });
+
+test('calibration probe is silent until enabled and routes an original analytic test sine independently',async()=>{
+ const {instance}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url))),dsp=instance.exports;
+ const modules=catalog(dsp),code=name=>modules.find(m=>m.name===name).code;
+ assert.equal(code('Stereo calibration probe'),108);
+ const patch={nodes:[{id:1,code:108,controls:{351:1000,352:.25,353:3}},{id:2,code:code('Stereo monitor')}],cables:[{from:1,out:0,to:2,in:0},{from:1,out:1,to:2,in:1}]};
+ compilePatch(dsp,patch,48000);dsp.patch_level(.1);for(let i=0;i<100;i++){assert.equal(dsp.patch_left(),0);assert.equal(dsp.patch_right(),0);}
+ patch.nodes[0].controls[350]=1;const ids=compilePatch(dsp,patch,48000);dsp.patch_level(.1);
+ let peak=0;for(let i=0;i<4800;i++){const l=dsp.patch_left(),r=dsp.patch_right();assert.ok(Math.abs(l+r)<1e-9);peak=Math.max(peak,Math.abs(l));}
+ assert.ok(Math.abs(peak-.025)<1e-7);assert.equal(dsp.patch_control_live(ids.get(1),350,0),0);
+ assert.equal(dsp.patch_control(ids.get(1),353,1.5),0);
+});

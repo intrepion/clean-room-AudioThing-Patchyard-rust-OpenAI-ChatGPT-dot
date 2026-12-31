@@ -143,6 +143,7 @@ enum State {
     MidiClock(MidiClock),
     MidiCc(MidiCc),
     MidiOutput(Box<crate::midi_output::MidiOutput>),
+    Calibration(crate::calibration::Calibration),
     PolySynth(Box<PolySynth>),
 }
 
@@ -451,6 +452,7 @@ impl RenderPlan {
                     ModuleKind::PitchSequence => State::PitchSequence(Box::default()),
                     ModuleKind::Arpeggiator => State::Arpeggiator(Arpeggiator::default()),
                     ModuleKind::MidiOutput => State::MidiOutput(Box::default()),
+                    ModuleKind::Calibration => State::Calibration(Default::default()),
                     ModuleKind::MidiCc => State::MidiCc(MidiCc::default()),
                     ModuleKind::MidiClock => State::MidiClock(MidiClock::default()),
                     ModuleKind::MidiMono => State::MidiMono(Box::default()),
@@ -1820,6 +1822,15 @@ impl RenderPlan {
             self.midi_count -= consumed;
         }
     }
+    pub fn set_calibration_control(&mut self, id: NodeId, parameter: u32, value: f64) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        let State::Calibration(p) = &mut self.steps[i].state else {
+            return false;
+        };
+        p.control(parameter, value)
+    }
     pub fn set_midi_output_control(&mut self, id: NodeId, parameter: u32, value: f64) -> bool {
         let Some(&i) = self.index.get(&id) else {
             return false;
@@ -2158,6 +2169,11 @@ impl RenderPlan {
                 State::Constant(value) => value.tick(),
                 State::Lfo(lfo) => lfo.sample(self.rate, bpm),
                 State::PolySynth(poly) => poly.sample(),
+                State::Calibration(p) => {
+                    let [l, r] = p.sample(self.rate);
+                    self.secondary[index] = r;
+                    l
+                }
                 State::MidiOutput(out) => {
                     out.sample(frame, input, inputs[1]);
                     0.

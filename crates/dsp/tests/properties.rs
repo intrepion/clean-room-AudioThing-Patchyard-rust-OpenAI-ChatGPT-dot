@@ -368,6 +368,16 @@ fn recent_module_control_dispatch_validates_native_plan_targets_and_live_policy(
             &[(344, -0.5, false), (345, 19., false)],
         ),
         (
+            Calibration,
+            RenderPlan::set_calibration_control,
+            &[
+                (350, 1., false),
+                (351, 440., false),
+                (352, 0.2, false),
+                (353, 3., false),
+            ],
+        ),
+        (
             MidiOutput,
             RenderPlan::set_midi_output_control,
             &[(348, 2., false), (349, 80., false)],
