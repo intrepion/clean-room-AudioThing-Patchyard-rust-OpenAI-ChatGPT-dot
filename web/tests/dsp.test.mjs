@@ -397,3 +397,20 @@ test('explicit input frame supplies bounded independent channels, and missing in
  assert.equal(dsp.patch_left(),0);assert.equal(dsp.patch_right(),0);
  assert.equal(modules[code('Stereo audio input')].stereoOut,true);
 });
+import {renderWav,pcm16,wavHeader} from '../public/bounce.js';
+test('offline WAV bounce is exact PCM, bounded, deterministic, cancellable, and rejects device input',async()=>{
+ const bytes=await readFile(new URL('../public/generated/dsp.wasm',import.meta.url)),module=await WebAssembly.compile(bytes);
+ const dsp=new WebAssembly.Instance(module).exports,modules=catalog(dsp),patch=newRack(modules);
+ const rate=48000,frames=777,gain=.1,seconds=frames/rate;
+ const wav=await renderWav(module,patch,{seconds,rate,gain});
+ assert.equal(wav.length,44+4*frames);assert.equal(new TextDecoder().decode(wav.subarray(0,4)),'RIFF');
+ const view=new DataView(wav.buffer);assert.equal(view.getUint32(24,true),rate);assert.equal(view.getUint16(22,true),2);assert.equal(view.getUint32(40,true),frames*4);
+ compilePatch(dsp,patch,rate);dsp.patch_level(gain);
+ for(let i=0;i<frames;i++){assert.equal(view.getInt16(44+i*4,true),pcm16(dsp.patch_left()));assert.equal(view.getInt16(46+i*4,true),pcm16(dsp.patch_right()));}
+ assert.deepEqual(await renderWav(module,patch,{seconds,rate,gain}),wav);
+ const controller=new AbortController();controller.abort();await assert.rejects(()=>renderWav(module,patch,{signal:controller.signal}),/cancelled/);
+ await assert.rejects(()=>renderWav(module,patch,{seconds:31}),/invalid/);
+ assert.throws(()=>wavHeader(0,rate));assert.equal(pcm16(-1),-32768);assert.equal(pcm16(1),32767);
+ addModule(patch,modules.find(m=>m.name==='Stereo audio input').code,modules);
+ await assert.rejects(()=>renderWav(module,patch,{seconds,rate,gain}),/Remove device input/);
+});

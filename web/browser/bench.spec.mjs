@@ -457,3 +457,12 @@ test('synthetic device-input lease mutes monitor and releases the stream on stop
  expect(await page.evaluate(()=>window.__synthetic.stream.getTracks()[0].readyState)).toBe('ended');
  await page.evaluate(()=>window.__synthetic.context.close());
 });
+test('offline render downloads a genuine stereo PCM WAV while monitor remains silent',async({page})=>{
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Silent');await page.locator('#bounce summary').click();
+ await page.getByLabel('Duration (seconds)').fill('.02');const download=page.waitForEvent('download');
+ await page.getByRole('button',{name:'Render WAV'}).click();const file=await download;
+ expect(file.suggestedFilename()).toBe('Untitled-patch.wav');
+ const stream=await file.createReadStream();const chunks=[];for await(const chunk of stream)chunks.push(chunk);const data=Buffer.concat(chunks);
+ expect(data.toString('ascii',0,4)).toBe('RIFF');expect(data.readUInt32LE(24)).toBe(48000);expect(data.readUInt16LE(22)).toBe(2);expect(data.length).toBe(44+960*4);
+ expect(data.subarray(44).some(x=>x!==0)).toBe(true);await expect(page.locator('#status')).toHaveText('Silent');
+});
