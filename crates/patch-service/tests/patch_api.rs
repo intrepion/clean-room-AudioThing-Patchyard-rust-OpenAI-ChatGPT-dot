@@ -1161,3 +1161,31 @@ fn continuous_analytic_morph_supports_bounded_live_mapping() {
         assert!(validate(&invalid.to_string()).is_err(), "{id}");
     }
 }
+
+#[test]
+fn ducking_delay_controls_bound_time_feedback_and_external_sidechain() {
+    let mut base = patch("Ducking delay");
+    base["patch"]["nodes"][0]["code"] = json!(code(ModuleKind::DuckingStereoDelay));
+    base["patch"]["nodes"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("hz");
+    base["patch"]["nodes"][0]["controls"] = json!({"428":250,"429":375,"430":0.4,"431":0.2,"432":0.5,"433":-24,"434":18,"435":0.01,"436":0.2,"437":1});
+    assert!(validate(&base.to_string()).is_ok());
+    for (id, v) in [
+        ("428", 0.),
+        ("429", 2001.),
+        ("430", 1.),
+        ("431", 1.),
+        ("432", 1.1),
+        ("433", -81.),
+        ("434", 61.),
+        ("435", -1.),
+        ("436", 3.),
+        ("437", 0.5),
+    ] {
+        let mut invalid = base.clone();
+        invalid["patch"]["nodes"][0]["controls"][id] = json!(v);
+        assert!(validate(&invalid.to_string()).is_err(), "{id}");
+    }
+}

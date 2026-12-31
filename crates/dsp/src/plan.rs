@@ -5,8 +5,8 @@ use crate::control::{
 };
 use crate::convolution::{Convolver, MAX_PLAN_IR_TAPS};
 use crate::delay::{
-    Delay, DelayLine, DrivenWaveguide, MAX_DELAY_SECONDS, MultiTap, PluckedString, ReverseEcho,
-    STRING_SECONDS, StereoDiffusion,
+    Delay, DelayLine, DrivenWaveguide, DuckingStereoDelay, MAX_DELAY_SECONDS, MultiTap,
+    PluckedString, ReverseEcho, STRING_SECONDS, StereoDiffusion,
 };
 use crate::detector::{LevelDetector, SubharmonicDivider, TransientDetector};
 use crate::dynamics::{
@@ -140,6 +140,7 @@ enum State {
     SubharmonicDivider(SubharmonicDivider),
     QuadratureOscillator(QuadratureOscillator),
     AnalyticMorph(AnalyticMorph),
+    DuckingStereoDelay(Box<DuckingStereoDelay>),
     Limiter(Limiter),
     MultibandLimiter(Box<MultibandLimiter>),
     NoiseGate(NoiseGate),
@@ -241,7 +242,9 @@ impl RenderPlan {
                     DelayLine::capacity(sample_rate, MAX_DELAY_SECONDS)
                 }
                 ModuleKind::ReverseEcho => 2 * DelayLine::capacity(sample_rate, MAX_DELAY_SECONDS),
-                ModuleKind::StereoDelay => 2 * DelayLine::capacity(sample_rate, MAX_DELAY_SECONDS),
+                ModuleKind::StereoDelay | ModuleKind::DuckingStereoDelay => {
+                    2 * DelayLine::capacity(sample_rate, MAX_DELAY_SECONDS)
+                }
                 ModuleKind::Chorus => DelayLine::capacity(sample_rate, CHORUS_SECONDS),
                 ModuleKind::Flanger => DelayLine::capacity(sample_rate, FLANGER_SECONDS),
                 ModuleKind::PitchShift => 2 * DelayLine::capacity(sample_rate, PITCH_SECONDS),
@@ -455,6 +458,9 @@ impl RenderPlan {
                     ModuleKind::RingMod => State::RingMod(RingMod::default()),
                     ModuleKind::DcBlock => State::DcBlock(DcBlock::new(sample_rate)),
                     ModuleKind::Math => State::Math(MathMode::default()),
+                    ModuleKind::DuckingStereoDelay => {
+                        State::DuckingStereoDelay(Box::new(DuckingStereoDelay::new(sample_rate)))
+                    }
                     ModuleKind::AnalyticMorph => {
                         State::AnalyticMorph(AnalyticMorph::new(sample_rate))
                     }
@@ -1118,6 +1124,20 @@ impl RenderPlan {
             return false;
         };
         spring.control(parameter, value, false)
+    }
+    pub fn set_ducking_stereo_delay_control(
+        &mut self,
+        id: NodeId,
+        parameter: u32,
+        value: f64,
+    ) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        let State::DuckingStereoDelay(d) = &mut self.steps[i].state else {
+            return false;
+        };
+        d.control(parameter, value)
     }
     pub fn set_analytic_morph_control(&mut self, id: NodeId, parameter: u32, value: f64) -> bool {
         let Some(&i) = self.index.get(&id) else {
@@ -2576,6 +2596,11 @@ impl RenderPlan {
                 }
                 State::Reverb(reverb) => {
                     let [l, r] = reverb.sample([input, inputs[1]]);
+                    self.secondary[index] = r;
+                    l
+                }
+                State::DuckingStereoDelay(d) => {
+                    let [l, r] = d.sample([input, inputs[1]], inputs[2]);
                     self.secondary[index] = r;
                     l
                 }

@@ -2163,3 +2163,13 @@ test('continuous analytic morph matches phase-coherent adjacent endpoints and ac
  for(let i=0;i<4096;i++){const [l,m,r]=dsps.map(dsp=>dsp.patch_left());assert.ok(Math.abs(m-(l+r)*.5)<1e-7);}
  assert.equal(dsps[1].patch_control_live(ids[1].get(1),424,3),1);assert.equal(dsps[1].patch_control(ids[1].get(1),424,3.1),0);
 });
+
+test('ducking delay attenuates only wet output and restores existing feedback after external sidechain falls',async()=>{
+ const {instance}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url))),dsp=instance.exports;
+ const modules=catalog(dsp),code=name=>modules.find(m=>m.name===name).code;assert.equal(code('Ducking stereo delay'),120);
+ const patch={nodes:[{id:1,code:code('Stereo audio input')},{id:2,code:120,controls:{428:1,429:2,430:.5,431:0,432:1,433:-20,434:20,435:0,436:0,437:1}},{id:3,code:code('Stereo monitor')}],cables:[{from:1,out:0,to:2,in:0},{from:1,out:1,to:2,in:2},{from:2,out:0,to:3,in:0},{from:2,out:1,to:3,in:1}]};
+ const ids=compilePatch(dsp,patch,48000);dsp.patch_level(.1);for(let i=0;i<8192;i++)dsp.patch_input_frame(0,0);
+ const id=ids.get(2);
+ for(let i=0;i<=144;i++){const l=dsp.patch_input_frame(i===0?1:0,i===48?1:0),want=i===48?.01:i>0&&i%48===0?.1*.5**(i/48-1):0;assert.ok(Math.abs(l-want)<1e-7);assert.equal(dsp.patch_right(),0);}
+ assert.equal(dsp.patch_control(id,437,.5),0);assert.equal(dsp.patch_control_live(id,434,0),0);
+});

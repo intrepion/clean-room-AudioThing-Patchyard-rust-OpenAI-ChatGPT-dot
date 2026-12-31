@@ -135,6 +135,7 @@ pub enum ModuleKind {
     SubharmonicDivider,
     QuadratureOscillator,
     AnalyticMorph,
+    DuckingStereoDelay,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -266,6 +267,7 @@ impl ModuleKind {
         Self::SubharmonicDivider,
         Self::QuadratureOscillator,
         Self::AnalyticMorph,
+        Self::DuckingStereoDelay,
     ];
     /// Dry bypass paths, independent of modulation/sidechain sockets. A unit
     /// feedback delay, source, sink, recorder, or channel-format converter
@@ -316,6 +318,7 @@ impl ModuleKind {
             | Self::SubharmonicDivider
             | Self::NoiseGate => 1,
             Self::StereoDelay
+            | Self::DuckingStereoDelay
             | Self::Reverb
             | Self::StereoWidth
             | Self::StereoMatrix
@@ -339,6 +342,7 @@ impl ModuleKind {
             self,
             Self::StereoOutput
                 | Self::StereoDelay
+                | Self::DuckingStereoDelay
                 | Self::Reverb
                 | Self::Spring
                 | Self::StereoCompressor
@@ -362,6 +366,7 @@ impl ModuleKind {
         matches!(
             self,
             Self::StereoDelay
+                | Self::DuckingStereoDelay
                 | Self::Reverb
                 | Self::Spring
                 | Self::StereoCompressor
@@ -390,6 +395,11 @@ impl ModuleKind {
     }
     pub const fn descriptor(self) -> Descriptor {
         match self {
+            Self::DuckingStereoDelay => Descriptor {
+                name: "Ducking stereo delay",
+                inputs: 3,
+                outputs: 2,
+            },
             Self::AnalyticMorph => Descriptor {
                 name: "Continuous waveform morph",
                 inputs: 3,

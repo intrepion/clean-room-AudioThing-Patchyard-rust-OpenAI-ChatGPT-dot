@@ -512,6 +512,178 @@ impl Delay {
     }
 }
 
+/// Stereo delay with independent times and a linked wet-only ducking envelope.
+/// Unattenuated echoes feed back, so ducking never erases the delay history.
+#[derive(Debug, Clone)]
+pub(crate) struct DuckingStereoDelay {
+    delays: [Delay; 2],
+    rate: f64,
+    feedback: f64,
+    damping: f64,
+    mix: f64,
+    threshold: f64,
+    depth: f64,
+    attack: f64,
+    release: f64,
+    duck_db: f64,
+    external: bool,
+}
+impl DuckingStereoDelay {
+    fn coefficient(seconds: f64, rate: f64) -> f64 {
+        if seconds == 0. {
+            1.
+        } else {
+            -(-1. / (seconds * rate)).exp_m1()
+        }
+    }
+    pub(crate) fn new(rate: u32) -> Self {
+        let mut delays = [Delay::new(rate), Delay::new(rate)];
+        let _ = delays[0].configure(0.25, 1.);
+        let _ = delays[1].configure(0.375, 1.);
+        for d in &mut delays {
+            let _ = d.set_feedback(0.35, 0.2);
+        }
+        let rate = f64::from(rate);
+        Self {
+            delays,
+            rate,
+            feedback: 0.35,
+            damping: 0.2,
+            mix: 0.5,
+            threshold: 10_f64.powf(-24. / 20.),
+            depth: 18.,
+            attack: Self::coefficient(0.01, rate),
+            release: Self::coefficient(0.2, rate),
+            duck_db: 0.,
+            external: false,
+        }
+    }
+    pub(crate) fn control(&mut self, id: u32, value: f64) -> bool {
+        match id {
+            428 | 429 if (1. ..=2000.).contains(&value) => {
+                return self.delays[(id - 428) as usize].configure(value / 1000., 1.);
+            }
+            430 if (-0.95..=0.95).contains(&value) => {
+                self.feedback = value;
+                for d in &mut self.delays {
+                    let _ = d.set_feedback(self.feedback, self.damping);
+                }
+            }
+            431 if (0. ..=0.99).contains(&value) => {
+                self.damping = value;
+                for d in &mut self.delays {
+                    let _ = d.set_feedback(self.feedback, self.damping);
+                }
+            }
+            432 if (0. ..=1.).contains(&value) => self.mix = value,
+            433 if (-80. ..=0.).contains(&value) => self.threshold = 10_f64.powf(value / 20.),
+            434 if (0. ..=60.).contains(&value) => self.depth = value,
+            435 if (0. ..=2.).contains(&value) => self.attack = Self::coefficient(value, self.rate),
+            436 if (0. ..=2.).contains(&value) => {
+                self.release = Self::coefficient(value, self.rate)
+            }
+            437 if value == 0. || value == 1. => self.external = value == 1.,
+            _ => return false,
+        }
+        true
+    }
+    pub(crate) fn sample(&mut self, input: [f64; 2], sidechain: f64) -> [f64; 2] {
+        let dry = input.map(|v| v.clamp(-16., 16.));
+        let peak = if self.external {
+            sidechain.abs()
+        } else {
+            dry[0].abs().max(dry[1].abs())
+        };
+        let target = ((peak - self.threshold) / self.threshold).clamp(0., 1.) * self.depth;
+        let alpha = if target > self.duck_db {
+            self.attack
+        } else {
+            self.release
+        };
+        self.duck_db = (self.duck_db + (target - self.duck_db) * alpha).clamp(0., self.depth);
+        let gain = 10_f64.powf(-self.duck_db / 20.);
+        std::array::from_fn(|i| {
+            (dry[i] * (1. - self.mix) + self.delays[i].sample(dry[i]) * self.mix * gain)
+                .clamp(-16., 16.)
+        })
+    }
+}
+#[cfg(test)]
+mod ducking_tests {
+    use super::*;
+    #[test]
+    fn ducking_changes_only_wet_echo_and_preserves_feedback_history() {
+        let mut d = DuckingStereoDelay::new(8000);
+        for (id, v) in [
+            (428, 1.),
+            (429, 2.),
+            (430, 0.5),
+            (431, 0.),
+            (432, 1.),
+            (433, -20.),
+            (434, 20.),
+            (435, 0.),
+            (436, 0.),
+            (437, 1.),
+        ] {
+            assert!(d.control(id, v));
+        }
+        for i in 0..33 {
+            let dry = if i == 0 { [1., -0.5] } else { [0., 0.] };
+            let got = d.sample(dry, if i == 8 { 1. } else { 0. });
+            let left = if i == 8 {
+                0.1
+            } else if i > 0 && i % 8 == 0 {
+                0.5_f64.powi(i / 8 - 1)
+            } else {
+                0.
+            };
+            let right = if i > 0 && i % 16 == 0 {
+                -0.5 * 0.5_f64.powi(i / 16 - 1)
+            } else {
+                0.
+            };
+            assert!((got[0] - left).abs() < 1e-12 && (got[1] - right).abs() < 1e-12);
+        }
+        assert!(d.control(432, 0.));
+        assert_eq!(d.sample([0.2, -0.1], 1.), [0.2, -0.1]);
+    }
+    #[test]
+    fn attack_release_are_rate_scaled_and_internal_detector_is_linked() {
+        for rate in [8000, 48000, 96000, 384000] {
+            let mut d = DuckingStereoDelay::new(rate);
+            for (id, v) in [(433, -20.), (434, 20.), (435, 0.01), (436, 0.02)] {
+                assert!(d.control(id, v));
+            }
+            for _ in 0..rate / 100 {
+                d.sample([0., 1.], 0.);
+            }
+            let rise = 20. * (1. - (-1_f64).exp());
+            assert!((d.duck_db - rise).abs() < 1e-10);
+            for _ in 0..rate / 50 {
+                d.sample([0., 0.], 1.);
+            }
+            assert!((d.duck_db - rise * (-1_f64).exp()).abs() < 1e-10);
+            for (id, v) in [
+                (428, 0.),
+                (429, 2001.),
+                (430, 1.),
+                (431, 1.),
+                (432, -0.1),
+                (433, -81.),
+                (434, 61.),
+                (435, 3.),
+                (436, -1.),
+                (437, 0.5),
+                (999, 1.),
+            ] {
+                assert!(!d.control(id, v));
+                assert!(!d.control(id, f64::NAN));
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

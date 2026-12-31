@@ -419,6 +419,22 @@ fn recent_module_control_dispatch_validates_native_plan_targets_and_live_policy(
             &[(344, -0.5, false), (345, 19., false)],
         ),
         (
+            DuckingStereoDelay,
+            RenderPlan::set_ducking_stereo_delay_control,
+            &[
+                (428, 100., false),
+                (429, 130., false),
+                (430, 0.4, false),
+                (431, 0.3, false),
+                (432, 0.6, false),
+                (433, -30., false),
+                (434, 24., false),
+                (435, 0.02, false),
+                (436, 0.15, false),
+                (437, 1., false),
+            ],
+        ),
+        (
             AnalyticMorph,
             RenderPlan::set_analytic_morph_control,
             &[

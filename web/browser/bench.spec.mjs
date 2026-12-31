@@ -1402,3 +1402,19 @@ test('continuous waveform morph authored shape and phase roundtrip without playb
  await page.getByRole('button',{name:'Import patch'}).click();await expect(page.locator('#file-status')).toContainText('Patch imported');
  await expect(page.getByRole('slider',{name:'Continuous waveform morph shape (0 sine, 1 triangle, 2 saw, 3 pulse)'})).toHaveValue('1.75');await expect(page.locator('#status')).toHaveText('Silent');
 });
+
+test('ducking stereo delay authors independent times and external sidechain without playback',async({page})=>{
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Silent');
+ await page.getByRole('searchbox',{name:'Search modules'}).fill('Ducking stereo delay');
+ await page.getByRole('button',{name:'Add Ducking stereo delay',exact:true}).click();
+ await page.getByRole('slider',{name:'Ducking stereo delay left delay'}).fill('180');
+ await page.getByRole('slider',{name:'Ducking stereo delay right delay'}).fill('270');
+ await page.getByRole('checkbox',{name:'Ducking stereo delay external sidechain (input 3)'}).check();
+ await page.locator('#patch-file summary').click();const downloaded=page.waitForEvent('download');await page.getByRole('button',{name:'Download patch'}).click();
+ const file=await downloaded,stream=await file.createReadStream();let data='';for await(const c of stream)data+=c.toString();
+ expect(JSON.parse(data).patch.nodes.find(n=>n.code===120).controls).toMatchObject({428:180,429:270,437:1});
+ await page.getByRole('checkbox',{name:'Ducking stereo delay external sidechain (input 3)'}).uncheck();
+ await page.getByLabel('Choose patch file').setInputFiles({name:'duck-delay.json',mimeType:'application/json',buffer:Buffer.from(data)});
+ await page.getByRole('button',{name:'Import patch'}).click();await expect(page.locator('#file-status')).toContainText('Patch imported');
+ await expect(page.getByRole('checkbox',{name:'Ducking stereo delay external sidechain (input 3)'})).toBeChecked();await expect(page.locator('#status')).toHaveText('Silent');
+});

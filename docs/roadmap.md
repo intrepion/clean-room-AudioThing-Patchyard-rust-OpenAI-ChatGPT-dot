@@ -281,7 +281,7 @@ The first 128 milestones remain an internal checkpoint. Use documented capabilit
 - [x] v0.268.0 — through-zero linear frequency modulation and negative phase-step regression
 - [x] v0.269.0 — bounded original/user-authored wavetable frame import and interpolation
 - [x] v0.270.0 — continuous analytic oscillator waveform morph with phase consistency
-- [ ] v0.271.0 — stereo delay ducking with external or internal detector
+- [x] v0.271.0 — stereo delay ducking with external or internal detector
 - [ ] v0.272.0 — cross-feedback stereo delay with freeze and bounded diffusion
 
 
