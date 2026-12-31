@@ -237,3 +237,15 @@ test('snapshot capture compares current rack and removes a named variation',asyn
  await page.getByLabel('Snapshot name').fill('ORIGINAL');await page.getByRole('button',{name:'Capture snapshot'}).click();await expect(page.locator('#snapshot-list li')).toHaveCount(1);
  await page.getByRole('button',{name:'Delete snapshot Original'}).click();await expect(page.locator('#snapshot-list li')).toHaveCount(0);
 });
+test('recall restores controls and connections while leaving monitoring silent',async({page})=>{
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Silent');
+ await page.locator('#snapshots summary').click();await page.getByLabel('Snapshot name').fill('Before');await page.getByRole('button',{name:'Capture snapshot'}).click();
+ await page.locator('#pitch').fill('880');
+ await page.getByRole('searchbox',{name:'Search modules'}).fill('Gain / mute');await page.getByRole('button',{name:'Add Gain / mute',exact:true}).click();
+ await page.getByRole('button',{name:'Enable audio'}).click();await expect(page.locator('#status')).toHaveText('Monitoring');
+ await page.getByRole('button',{name:'Recall snapshot Before'}).click();
+ await expect(page.locator('#status')).toHaveText('Silent');await expect(page.locator('#summary')).toHaveText('2 modules · 2 cables');
+ await expect(page.locator('#pitch')).toHaveValue('220');
+ await expect(page.locator('#snapshot-list')).toContainText('Matches current patch.');
+ await expect(page.getByRole('button',{name:'Recall snapshot Before'})).toBeFocused();
+});

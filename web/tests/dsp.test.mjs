@@ -190,3 +190,17 @@ test('named session snapshots are immutable, independent, and bounded',async()=>
  assert.equal(captureSnapshot(snapshots,model,'Over limit'),false);
  assert.equal(deleteSnapshot(snapshots,16),false);assert.ok(deleteSnapshot(snapshots,0));assert.equal(snapshots.length,15);
 });
+import {recallSnapshot} from '../public/snapshots.js';
+test('snapshot recall is transactional and produces a validated detached patch',async()=>{
+ const bytes=await readFile(new URL('../public/generated/dsp.wasm',import.meta.url));const {instance}=await WebAssembly.instantiate(bytes);
+ const dsp=instance.exports,modules=catalog(dsp),model=newRack(modules);model.macros=newMacros();model.automation=[];
+ addMapping(model,modules,0,{id:1,parameter:0,from:220,to:440});
+ addPoint(model,{slot:0,seconds:.5,value:1});
+ const snapshots=[];captureSnapshot(snapshots,model,'Seed');const original=structuredClone(model);
+ model.nodes[0].hz=880;model.cables.pop();
+ const changed=structuredClone(model);
+ assert.equal(recallSnapshot(snapshots[0],()=>{throw Error('reject');}),null);assert.deepEqual(model,changed);
+ const recalled=recallSnapshot(snapshots[0],patch=>{compilePatch(dsp,patch,48000);compileAutomation(patch,modules,48000);});
+ assert.deepEqual(recalled,original);
+ recalled.nodes[0].hz=777;assert.equal(snapshots[0].patch.nodes[0].hz,220);
+});

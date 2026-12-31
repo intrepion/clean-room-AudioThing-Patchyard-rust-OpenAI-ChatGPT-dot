@@ -25,3 +25,11 @@ export function snapshotDifference(snapshot,model){
   changed:changed+added,connectionsChanged:!equivalent(previous.cables,model.cables),
   macrosChanged:!equivalent(previous.macros,model.macros),automationChanged:!equivalent(previous.automation,model.automation??[])};
 }
+// Prepare a detached candidate; commit it only after graph and automation validation.
+export function recallSnapshot(snapshot,validate){
+ try{
+  const candidate=copyPatch(snapshot.patch);
+  validate(candidate);
+  return candidate;
+ }catch{return null;}
+}

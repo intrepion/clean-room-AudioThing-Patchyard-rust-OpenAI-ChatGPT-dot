@@ -80,7 +80,7 @@ One implementation branch, one PR only after v0.1024. Each numbered item is a te
 - [x] v0.76.0 — macro mapping
 - [x] v0.77.0 — macro control automation
 - [x] v0.78.0 — patch snapshots
-- [ ] v0.79.0 — snapshot recall
+- [x] v0.79.0 — snapshot recall
 - [ ] v0.80.0 — undo and redo
 - [ ] v0.81.0 — versioned patch serialization
 - [ ] v0.82.0 — atomic file import validation
