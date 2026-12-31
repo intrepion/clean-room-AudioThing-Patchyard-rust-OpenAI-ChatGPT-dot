@@ -396,3 +396,13 @@ test('original measurement generators are patchable with next-playback sweep set
  await page.getByRole('searchbox',{name:'Search modules'}).fill('Test impulse');await page.getByRole('button',{name:'Add Test impulse'}).click();
  await expect(page.locator('#summary')).toHaveText('4 modules · 3 cables');
 });
+test('pre-monitor stats expose overload separately from the bounded output',async({page})=>{
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Silent');
+ await page.locator('.wire-list summary').click();
+ await page.getByRole('slider',{name:'Cable gain Sine oscillator 1 output 1 → Stereo monitor 2 input 1',exact:true}).fill('2');
+ await page.locator('#measure summary').click();
+ await page.getByRole('button',{name:'Enable audio'}).click();await expect(page.locator('#status')).toHaveText('Monitoring');
+ await expect.poll(async()=>Number((await page.locator('#meter-status').textContent())?.match(/L peak [\d.]+ RMS [\d.]+ clips (\d+)/)?.[1]??0)).toBeGreaterThan(0);
+ await expect(page.locator('#meter-status')).toHaveText(/R.*clips 0/);
+ await page.getByRole('button',{name:'Stop audio'}).click();await expect(page.locator('#meter-status')).toHaveText('Silent');
+});

@@ -53,6 +53,7 @@ struct Patch {
     plan: Option<RenderPlan>,
     rate: u32,
     right: f32,
+    meter: signalweft_dsp::meter::MeterReading,
 }
 thread_local! {static PATCH:RefCell<Patch>=RefCell::new(Patch::default());}
 fn kind(code: u32) -> Option<ModuleKind> {
@@ -332,4 +333,33 @@ pub extern "C" fn spectrum_peak_bin() -> f64 {
 #[unsafe(no_mangle)]
 pub extern "C" fn spectrum_peak_amplitude() -> f64 {
     ANALYZER.with(|a| a.borrow().peak.map_or(0.0, |p| p.amplitude))
+}
+
+/// Snapshot and reset the engine's pre-monitor measurement, independently of output volume.
+#[unsafe(no_mangle)]
+pub extern "C" fn patch_take_meter() -> f64 {
+    PATCH.with(|p| {
+        let mut p = p.borrow_mut();
+        p.meter = p
+            .plan
+            .as_mut()
+            .map_or(Default::default(), RenderPlan::take_meter);
+        p.meter.frames as f64
+    })
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn patch_meter(channel: u32, kind: u32) -> f64 {
+    if channel > 1 {
+        return 0.0;
+    }
+    PATCH.with(|p| {
+        let p = p.borrow();
+        let i = channel as usize;
+        match kind {
+            0 => p.meter.peak[i],
+            1 => p.meter.rms[i],
+            2 => p.meter.clipped[i] as f64,
+            _ => 0.0,
+        }
+    })
 }

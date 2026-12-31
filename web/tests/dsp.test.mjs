@@ -375,3 +375,14 @@ test('shared WASM impulse and sweep generators emit once, respect duration, and 
   assert.ok(peak>.08&&peak<=.1);assert.equal(dsp.patch_left(),0);assert.equal(dsp.patch_control_live(ids.get(1),8,200),0);
  }
 });
+test('actual WASM pre-monitor meter reports independent RMS and clipping even with monitor silent',async()=>{
+ const bytes=await readFile(new URL('../public/generated/dsp.wasm',import.meta.url));const {instance}=await WebAssembly.instantiate(bytes);
+ const dsp=instance.exports,modules=catalog(dsp),code=name=>modules.find(m=>m.name===name).code;
+ const model={nodes:[{id:1,code:code('Constant control'),controls:{4:2}},{id:2,code:code('Stereo monitor')}],cables:[{from:1,out:0,to:2,in:0},{from:1,out:0,to:2,in:1,gain:.25}]};
+ compilePatch(dsp,model,48000);
+ for(let i=0;i<128;i++){assert.equal(dsp.patch_left(),0);assert.equal(dsp.patch_right(),0);}
+ assert.equal(dsp.patch_take_meter(),128);
+ assert.equal(dsp.patch_meter(0,0),2);assert.equal(dsp.patch_meter(0,1),2);assert.equal(dsp.patch_meter(0,2),128);
+ assert.equal(dsp.patch_meter(1,0),.5);assert.equal(dsp.patch_meter(1,1),.5);assert.equal(dsp.patch_meter(1,2),0);
+ assert.equal(dsp.patch_take_meter(),0);assert.equal(dsp.patch_meter(0,2),0);
+});
