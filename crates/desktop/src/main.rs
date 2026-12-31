@@ -1,4 +1,5 @@
 #![forbid(unsafe_code)]
+mod audio;
 use signalweft_dsp::{
     plan::RenderPlan,
     rack::{Cable, ModuleKind, Port, Rack},
@@ -171,6 +172,7 @@ impl Graphics {
 struct App {
     graphics: Option<Graphics>,
     error: Option<String>,
+    audio: Option<audio::AudioOutput>,
 }
 impl ApplicationHandler for App {
     fn resumed(&mut self, loop_: &ActiveEventLoop) {
@@ -181,7 +183,7 @@ impl ApplicationHandler for App {
             let window = Arc::new(
                 loop_.create_window(
                     Window::default_attributes()
-                        .with_title("Signalweft • Modular rack • audio off")
+                        .with_title("Signalweft • audio off • Space to enable")
                         .with_inner_size(LogicalSize::new(1000, 650)),
                 )?,
             );
@@ -213,6 +215,33 @@ impl ApplicationHandler for App {
             {
                 loop_.exit()
             }
+            WindowEvent::KeyboardInput { event, .. }
+                if event.state == ElementState::Pressed
+                    && !event.repeat
+                    && event.logical_key == Key::Named(NamedKey::Space) =>
+            {
+                if self.audio.is_some() {
+                    self.audio = None;
+                    g.window
+                        .set_title("Signalweft • audio off • Space to enable");
+                } else {
+                    match audio::AudioOutput::start(&starter_rack()) {
+                        Ok(output) => {
+                            self.audio = Some(output);
+                            g.window.set_title("Signalweft • audio on • Space to stop");
+                        }
+                        Err(error) => {
+                            g.window
+                                .set_title(&format!("Signalweft • audio unavailable: {error}"));
+                        }
+                    }
+                }
+            }
+            WindowEvent::Focused(false) => {
+                self.audio = None;
+                g.window
+                    .set_title("Signalweft • audio off • Space to enable");
+            }
             WindowEvent::Resized(size) => g.resize(size),
             WindowEvent::RedrawRequested => {
                 if let Err(e) = g.redraw() {
@@ -221,6 +250,15 @@ impl ApplicationHandler for App {
                 }
             }
             _ => {}
+        }
+    }
+    fn about_to_wait(&mut self, _loop_: &ActiveEventLoop) {
+        if self.audio.as_ref().is_some_and(audio::AudioOutput::failed) {
+            self.audio = None;
+            if let Some(g) = self.graphics.as_ref() {
+                g.window
+                    .set_title("Signalweft • audio stopped after device error");
+            }
         }
     }
 }
