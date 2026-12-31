@@ -462,6 +462,71 @@ The first 128 milestones remain an internal checkpoint. Use documented capabilit
 - [x] v0.447.0 — measured uninstrumented dense timestamped event/tuning/sustain workload, exact deterministic replay and bounded capacity, fix observed tail bottleneck only
 - [x] v0.448.0 — integrated previous-offline upgrade, portable authored timeline/scale, MIDI note-state recovery, deterministic exact numerical replay, and full cross-layout acceptance
 
+- [ ] v0.449.0 — Extract the already-tested strict Rust patch document validator into a small shared format crate with only DSP + existing serde/serde_json; retain patch-service re-export and byte/schema behavior. Verify lockfile and no server runtime dependency in native clients.
+- [ ] v0.450.0 — Expose typed validated topology (stable authored node IDs, module codes, coordinates, signed cables and labels) and explicit unsupported feature inventory; never ignore an unsupported field.
+- [ ] v0.451.0 — Build an authored-ID to fresh native NodeId map and validate detached Rack conversion, cap and duplicate checks, including feedback, exact signed gain, and no file/asset loading.
+- [ ] v0.452.0 — Export current native topology to the canonical v1 document, including portable stable IDs, metadata, and default empty macro/automation collections; independent web/Rust decode fixture, exact topology roundtrip.
+- [ ] v0.453.0 — Native stopped-only CLI --inspect-patch explicit local file path, bounded read, no audio/device/window startup; report unsupported features and graph budgets.
+- [ ] v0.454.0 — Native CLI --verify-patch explicit file and reference rate, compile detached validated graph and compare deterministic numerical output/resource receipt; reject unsupported state without silently dropping it.
+- [ ] v0.455.0 — Native editor --open-patch explicit local path, preserve positions and topology up to 16-node current cap; no automatic playback or device access; malformed/oversize leaves default state and diagnostic.
+- [ ] v0.456.0 — Explicit native save to selected output path, non-overwriting by default, same-directory atomic creation, no paths embedded in document; verify extracted Linux binary and transport equality.
+- [ ] v0.457.0 — Shared Rust dispatch for existing stable finite control IDs, factor directly out of WASM without changing known semantics; test old/new exact output and control validity.
+- [ ] v0.458.0 — Move supported oscillator/general scalar authored controls into shared portable native plan preparation; reject unknown/unimplemented controls with exact label, no silent defaulting.
+- [ ] v0.459.0 — Shared stopped-only native tuning preparation for original Scala/reference/sparse mapping controls; exact numerical parity with WASM and patch service; no external scale data.
+- [ ] v0.460.0 — Shared exact transport and MIDI timeline compilation into native plan preparation, including same-tick order and rational rounding; only caller-provided authored data and isolated synthetic tests.
+- [ ] v0.461.0 — Shared native graph bypass and signed cable semantics in load/save, test stopped restoration and no output until explicit monitor.
+- [ ] v0.462.0 — Native macro/automation support for the already-existing portable mappings where exact shared semantics can be verified; conservative unsupported inventory for anything else.
+- [ ] v0.463.0 — Native patch roundtrip of supported controls, exact timing and reference; explicit rejection of session attachments needing external bytes; no accidental loss of metadata.
+- [ ] v0.464.0 — Native cross-platform type checks, private Linux ARM64 exact --inspect/--verify/--open/export headless acceptance with legacy and current patch fixtures; measure resulting binary size versus exact pre-format baseline.
+- [ ] v0.465.0 — Native editor selected-module numeric parameter panel or keyboard-accessible adjustment of supported bounded controls; no third-party UI framework, playback stopped for restart-only edits.
+- [ ] v0.466.0 — Explicit selected control increment/decrement, default reset, and precise textual feedback, preserve stable selection and reject invalid range.
+- [ ] v0.467.0 — Native detached graph/control history with bounded snapshots and exact undo, no audio automatically resumed.
+- [ ] v0.468.0 — Redo, redo invalidation on new edit, selection/cable-gesture restoration, and identity-safe history limit.
+- [ ] v0.469.0 — Native authored patch dirty state and explicit save/reload on caller-selected paths; refuse overwriting changed disk bytes, offer a fresh output path.
+- [ ] v0.470.0 — Native catalog search/filter and viewport navigation large-rack visibility within measured resource limits; preserve keyboard and full port reach.
+- [ ] v0.471.0 — Native layout preview for supported topology, bounded movement and undo, no change until explicit application; compare renderer snapshots.
+- [ ] v0.472.0 — Native numeric MIDI/transport status preview while stopped, with lane/count/known duration and no physical device enumeration by default.
+- [ ] v0.473.0 — Mobile shared bridge exposes validated patch topology/current numeric controls via bounded local payload, no networking or audio activation.
+- [ ] v0.474.0 — Mobile bridge exact authored patch import/serialization and unsupported-feature report; atomic replacement and old simple state migration.
+- [ ] v0.475.0 — Swift host-side tests for explicit offline file selection/review path and portable draft, with no claim of device testing.
+- [ ] v0.476.0 — Kotlin host-side tests for explicit offline file selection/review path and portable draft, no claim of actual device testing.
+- [ ] v0.477.0 — Mobile native preview can show authored topology and selected controls without WebView; route/interrupt safety remains explicit stop.
+- [ ] v0.478.0 — CLAP first-party state/parameter compatibility with shared format: independent ABI test for existing fixed effect, no claim of arbitrary graph hosting.
+- [ ] v0.479.0 — First-party route prepare bounded supported offline graph for synthetic input (if existing fixed-effect contract permits safe separate opt-in path); retain fixed CLAP effect and refuse external plugin code.
+- [ ] v0.480.0 — Native/mobile/plugin integration checkpoint, exact local controlled probes, no physical hardware/developer-signing claim, cross-target compile checks where available.
+- [ ] v0.481.0 — Reproducible Linux ARM64 desktop package with complete dependency inventory/notice and exact archive extraction, --verify-render/--verify-patch.
+- [ ] v0.482.0 — Cross-build Linux x64 if toolchain/checks already available; otherwise explicit target CI verification and no untested release asset.
+- [ ] v0.483.0 — Reproducible Linux CLAP archive + independent pinned validator for supported architecture, exact extracted artifact and C host smoke.
+- [ ] v0.484.0 — Native packaging machine-readable manifest: included files, architecture, SHA256, build commit, target/feature flags, and runtime requirements.
+- [ ] v0.485.0 — Independent verifier rejects wrong archive paths, duplicate entries, unexpected files, stale manifest, and digest mismatch, using generated synthetic artifacts.
+- [ ] v0.486.0 — Web static bundle size budget with exact root/Pages deployment layout, immutable content-hashed assets, no external media.
+- [ ] v0.487.0 — Reproducible web/offline cold-start and warm-start workload on localhost, browser resource/request budgets; non-destructive cache policy.
+- [ ] v0.488.0 — Native startup/idle CPU/RSS and headless frame-time benchmark, no unrelated process sampling or physical audio.
+- [ ] v0.489.0 — CLAP binary and render resource measurements in uninstrumented release mode; compare against exact prior baseline.
+- [ ] v0.490.0 — Whole-project Rust dependency inventory and license review for supported distributable artifacts, direct/indirect distinction and justified exceptions.
+- [ ] v0.491.0 — Native package notices and provenance at exact tree; no protected samples, recordings, or trademark-confusing branding.
+- [ ] v0.492.0 — Accessibility browser keyboard, touch layout, focus order, contrast, reduced motion and no automatic audio; fix observed regressions.
+- [ ] v0.493.0 — Native input keyboard navigation and visible text/readability regression across small/large viewport sizes; offscreen exact tests, no physical hardware claim.
+- [ ] v0.494.0 — App recovery tests for stale draft, invalid schema/version, unavailable attachment, quota and interrupted save; preserve last good document.
+- [ ] v0.495.0 — Service bounded document and storage regression including exact rational MIDI/tuning fields, role and local-only default; no remote exposure or new cloud resources.
+- [ ] v0.496.0 — Internal integration and exact prior offline upgrade from v0.480; verify release package prototypes and all checks without publishing.
+- [ ] v0.497.0 — Audit user-facing module catalog descriptors, controls, ports, and documentation against actual implemented engine; fix mismatches.
+- [ ] v0.498.0 — Audit unsupported features, platform limitations, opt-in audio/device behavior and permissions in README/help; distinguish builds from actual device tests.
+- [ ] v0.499.0 — Original numerical diagnostic fixture library and documented test-only workflows; no copyrighted compositions or external sample fetching.
+- [ ] v0.500.0 — Real end-to-end browser authoring, render receipt, export/import, sparse maps, MIDI events, and undo, with synthetic data and no audio recordings.
+- [ ] v0.501.0 — Same-origin sibling-app coexistence in disposable test profile, verify separate cache scopes and drafts without touching user browser storage.
+- [ ] v0.502.0 — Standalone network-offline acceptance for exact root and Pages outputs, service worker migration from previous verified artifact.
+- [ ] v0.503.0 — Uninstrumented release workload suite for CPU, frame time, memory, binary size, and dependency counts; record honest comparisons, no unsupported GPU/device claims.
+- [ ] v0.504.0 — Full Rust line/branch coverage and per-component editor gates; close observed practical regressions without weakening thresholds.
+- [ ] v0.505.0 — Full DSP/editor semantic mutation suite; fix surviving or unbuildable mutants with independently meaningful tests.
+- [ ] v0.506.0 — Full Rust workspace/CLAP lint and tests, Node/browser root and Pages, audits, exact source/lock/provenance.
+- [ ] v0.507.0 — Release notes prepared from verified milestone history; list supported deliverables and exclusions, explicit no claim of parity or third-party plugin hosting.
+- [ ] v0.508.0 — Verify actual exact-tree Linux desktop and CLAP package contents, hashes, headless launch, and architecture; no publish.
+- [ ] v0.509.0 — Verify exact-tree web build assets, Pages configuration, root/Pages live-candidate equivalence using localhost; no publish.
+- [ ] v0.510.0 — Confirm CI workflows and documented optional cross-target jobs, release gates and non-rebase merge plan; exact branch/commit and artifact receipts.
+- [ ] v0.511.0 — Final clean-tree candidate review, source/secret marker scan, full test receipt integrity, and release/deployment readiness; avoid claiming unverified platforms.
+- [ ] v0.512.0 — Final immutable v0.512 candidate with all previous milestones verified; only then create first real PR, require passing exact PR-head CI, regular merge, verify Pages and approved supported release assets, and stop updates/work on completion. No early PR, release, or deploy.
+
 ## Consolidated development through v0.512
 
 The first 256 detailed milestones are a tested implementation foundation, not a PR or release boundary. The owner moved the first PR target to v0.512 on December 31 at 7:55 AM PST. Continue assigning concrete, non-overlapping, independently testable milestones as each phase approaches, informed by actual gaps and measurements. Do not inflate versions with version-only or duplicated tasks. Report unsupported or unverified native platforms explicitly and defer optional features rather than weakening acceptance checks.
