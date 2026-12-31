@@ -786,7 +786,7 @@ impl RenderPlan {
             (State::Convolver(c), 111) => c.control(value, Some(self.rate)),
             (State::Cabinet(cabinet), 112..=116) => cabinet.control(parameter, value, true),
             (State::Rotary(rotary), 117..=119) => rotary.control(parameter, value, true),
-            (State::MultiTap(delay), 120..=128) => delay.control(parameter, value, true),
+            (State::MultiTap(delay), 120..=129) => delay.control(parameter, value, true),
             (State::Constant(r), 4) if (-10.0..=10.0).contains(&value) => {
                 r.target(value, self.rate);
                 true
@@ -1659,7 +1659,7 @@ impl RenderPlan {
                 State::Shaper(shaper) => shaper.sample(input),
                 State::Tape(tape) => tape.sample(input),
                 State::Amp(amp) => amp.sample(input),
-                State::MultiTap(delay) => delay.sample(input),
+                State::MultiTap(delay) => delay.sample(input, bpm),
                 State::Rotary(rotary) => {
                     let [l, r] = rotary.sample(input);
                     self.secondary[index] = r;

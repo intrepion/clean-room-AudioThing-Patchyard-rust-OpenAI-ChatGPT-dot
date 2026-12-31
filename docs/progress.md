@@ -2,6 +2,6 @@
 
 Target: v0.1024.0. Branch: dev/v0.128. No PR before all 1024 milestones are implemented and verified. Work on Omarchy, serial builds, bounded disk. No cloud resources, system installs, or publication without authorization.
 
-Current: v0.169.0 — multi-tap delay with independent tap levels. Multi-tap delay module 90: four independent 1–2000 ms fractional taps and signed levels, common mix, 5 ms ramps. Shared two-second line counted in 32 MiB plan budget; sum preserves overlapping polarity, exact impulse and fractional-delay tests, dry endpoint. 203 DSP and 73 WASM Node tests plus native control/budget coverage.
+Current: v0.170.0 — tempo-synced delay subdivisions. Multi-tap tempo sync adds patch BPM 129, free/patch/transport mode 130, eleven per-tap beat-division choices 131–134. Exact divisions from authored or shared transport BPM, 5 ms retarget on changes, 2s capacity clamp, integer restart-only mode/subdivisions. 204 DSP, 74 WASM Node tests.
 
-Next: v0.170.0 — tempo-synced delay subdivisions.
+Next: v0.171.0 — reverse-buffer echo.

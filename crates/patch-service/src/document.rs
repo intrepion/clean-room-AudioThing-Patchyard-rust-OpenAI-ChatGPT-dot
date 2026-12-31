@@ -92,6 +92,9 @@ fn control(kind: ModuleKind, id: u32) -> Option<(f64, f64, bool)> {
         ) => Some((40.0, 2000.0, true)),
         (MultiTap, 120 | 122 | 124 | 126) => Some((1.0, 2000.0, true)),
         (MultiTap, 121 | 123 | 125 | 127) => Some((-1.0, 1.0, true)),
+        (MultiTap, 129) => Some((20.0, 300.0, true)),
+        (MultiTap, 130) => Some((0.0, 2.0, false)),
+        (MultiTap, 131..=134) => Some((0.0, 10.0, false)),
         (MultiTap, 128) => Some((0.0, 1.0, true)),
         (Rotary, 117) => Some((0.1, 12.0, true)),
         (Rotary, 118..=119) => Some((0.0, 1.0, true)),
@@ -226,7 +229,8 @@ pub fn validate(raw: &str) -> Result<Metadata, &'static str> {
             if id.to_string() != key
                 || !finite(value, min, max)
                 || (matches!(id, 3 | 17 | 41) && value != 0.0 && value != 1.0)
-                || (matches!(id, 29 | 32 | 42 | 64 | 69 | 80 | 98) && value.fract() != 0.0)
+                || (matches!(id, 29 | 32 | 42 | 64 | 69 | 80 | 98 | 130..=134)
+                    && value.fract() != 0.0)
             {
                 return Err("invalid control");
             }

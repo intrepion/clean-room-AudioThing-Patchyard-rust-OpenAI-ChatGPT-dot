@@ -152,6 +152,11 @@ pub(crate) struct MultiTap {
     times: [crate::ramp::Ramp; 4],
     levels: [crate::ramp::Ramp; 4],
     mix: crate::ramp::Ramp,
+    sync_mode: u8,
+    local_bpm: f64,
+    divisions: [usize; 4],
+    synced_times: [crate::ramp::Ramp; 4],
+    last_bpm: Option<f64>,
 }
 impl MultiTap {
     pub(crate) fn new(rate: u32) -> Self {
@@ -162,6 +167,11 @@ impl MultiTap {
             times: [125., 250., 375., 500.].map(Ramp::new),
             levels: [0.5, 0.35, 0.25, 0.15].map(Ramp::new),
             mix: Ramp::new(1.0),
+            sync_mode: 0,
+            local_bpm: 120.0,
+            divisions: [2, 4, 5, 6],
+            synced_times: [125., 250., 375., 500.].map(Ramp::new),
+            last_bpm: None,
         }
     }
     pub(crate) fn control(&mut self, id: u32, value: f64, live: bool) -> bool {
@@ -173,6 +183,21 @@ impl MultiTap {
                 &mut self.levels[((id - 120) / 2) as usize]
             }
             128 if (0.0..=1.0).contains(&value) => &mut self.mix,
+            129 if (20.0..=300.0).contains(&value) => {
+                self.local_bpm = value;
+                return true;
+            }
+            130 if !live && (0.0..=2.0).contains(&value) && value.fract() == 0.0 => {
+                self.sync_mode = value as u8;
+                self.last_bpm = None;
+                return true;
+            }
+            131..=134 if !live && (0.0..=10.0).contains(&value) && value.fract() == 0.0 => {
+                self.divisions[(id - 131) as usize] = value as usize;
+                self.last_bpm = None;
+                return true;
+            }
+
             _ => return false,
         };
         if live {
@@ -182,14 +207,50 @@ impl MultiTap {
         }
         true
     }
-    pub(crate) fn sample(&mut self, input: f64) -> f64 {
+    pub(crate) fn sample(&mut self, input: f64, transport_bpm: f64) -> f64 {
+        const BEATS: [f64; 11] = [
+            0.125,
+            1.0 / 6.0,
+            0.25,
+            1.0 / 3.0,
+            0.5,
+            0.75,
+            1.0,
+            1.5,
+            2.0,
+            3.0,
+            4.0,
+        ];
+        if self.sync_mode != 0 {
+            let bpm = if self.sync_mode == 1 {
+                self.local_bpm
+            } else {
+                transport_bpm.clamp(20.0, 300.0)
+            };
+            if self.last_bpm != Some(bpm) {
+                for (i, time) in self.synced_times.iter_mut().enumerate() {
+                    let ms = (60000.0 * BEATS[self.divisions[i]] / bpm).clamp(1.0, 2000.0);
+                    if self.last_bpm.is_some() {
+                        time.target(ms, self.rate);
+                    } else {
+                        time.set_now(ms);
+                    }
+                }
+                self.last_bpm = Some(bpm);
+            }
+        }
+
         let dry = if input.is_finite() {
             input.clamp(-16.0, 16.0)
         } else {
             0.0
         };
-        let wet = self
-            .times
+        let times = if self.sync_mode == 0 {
+            &mut self.times
+        } else {
+            &mut self.synced_times
+        };
+        let wet = times
             .iter_mut()
             .zip(&mut self.levels)
             .map(|(time, gain)| self.line.read(time.tick() * self.rate / 1000.0) * gain.tick())
@@ -202,6 +263,54 @@ impl MultiTap {
 #[cfg(test)]
 mod multi_tap_tests {
     use super::*;
+    #[test]
+    fn tempo_sync_uses_exact_subdivision_and_glides_on_bpm_changes() {
+        for (mode, bpm, transport, expected) in [(1.0, 120.0, 90.0, 2000), (2.0, 120.0, 60.0, 4000)]
+        {
+            let mut d = MultiTap::new(8000);
+            for (id, v) in [
+                (129, bpm),
+                (130, mode),
+                (131, 4.0),
+                (121, 1.0),
+                (123, 0.0),
+                (125, 0.0),
+                (127, 0.0),
+            ] {
+                assert!(d.control(id, v, false));
+            }
+            for i in 0..expected + 2 {
+                assert_eq!(
+                    d.sample(if i == 0 { 1.0 } else { 0.0 }, transport),
+                    f64::from(i == expected)
+                );
+            }
+            let old = d.synced_times[0].current();
+            if mode == 1.0 {
+                assert!(d.control(129, 240.0, true));
+            }
+            d.sample(0.0, 120.0);
+            assert!((d.synced_times[0].current() - old).abs() > 0.0);
+            for _ in 1..40 {
+                d.sample(0.0, 120.0);
+            }
+            assert_eq!(
+                d.synced_times[0].current(),
+                if mode == 1.0 { 125.0 } else { 250.0 }
+            );
+        }
+        let mut d = MultiTap::new(8000);
+        assert!(
+            d.control(130, 1.0, false)
+                && d.control(129, 20.0, false)
+                && d.control(131, 10.0, false)
+        );
+        d.sample(0.0, 120.0);
+        assert_eq!(d.synced_times[0].current(), 2000.0);
+        assert!(!d.control(130, 0.0, true));
+        assert!(!d.control(131, 2.0, true));
+    }
+
     #[test]
     fn multi_tap_signed_impulses_overlap_and_fractional_times_are_exact() {
         let mut d = MultiTap::new(8000);
@@ -224,7 +333,7 @@ mod multi_tap_tests {
                 24 | 25 => 0.25,
                 _ => 0.0,
             };
-            assert_eq!(d.sample(if i == 0 { 1.0 } else { 0.0 }), expected);
+            assert_eq!(d.sample(if i == 0 { 1.0 } else { 0.0 }, 120.0), expected);
         }
         for (id, bad) in [
             (119, 1.0),
@@ -234,6 +343,8 @@ mod multi_tap_tests {
             (123, -1.1),
             (128, f64::NAN),
             (129, 0.0),
+            (130, 1.5),
+            (131, 11.0),
         ] {
             assert!(!d.control(id, bad, false));
         }
@@ -241,10 +352,10 @@ mod multi_tap_tests {
         assert!(d.control(121, -1.0, true));
         assert!(d.control(128, 0.0, true));
         for _ in 0..40 {
-            d.sample(0.25);
+            d.sample(0.25, 120.0);
         }
         assert_eq!(d.times[0].current(), 1000.0);
         assert_eq!(d.levels[0].current(), -1.0);
-        assert_eq!(d.sample(0.125), 0.125);
+        assert_eq!(d.sample(0.125, 120.0), 0.125);
     }
 }
