@@ -1123,6 +1123,7 @@ pub extern "C" fn patch_control(id: u32, parameter: u32, value: f64) -> u32 {
             720..=723 => plan.set_clock_division_control(id, parameter, value),
             724 => plan.set_bar_control(id, parameter, value),
             725..=730 => plan.set_euclidean_gate_control(id, parameter, value),
+            731 => plan.set_mono_priority(id, value),
             581 | 592..=596 | 200..=204 => plan.set_poly_sample_control(id, parameter, value),
             580 | 582..=585 | 194..=199 => plan.set_sample_player_control(id, parameter, value),
             191..=193 => plan.set_stereo_balance_control(id, parameter, value),

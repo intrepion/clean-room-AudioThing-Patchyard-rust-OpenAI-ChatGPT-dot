@@ -2924,6 +2924,15 @@ impl RenderPlan {
         }
     }
 
+    pub fn set_mono_priority(&mut self, id: NodeId, value: f64) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        let State::MidiMono(m) = &mut self.steps[i].state else {
+            return false;
+        };
+        m.set_priority(value)
+    }
     pub fn set_midi_channel(&mut self, id: NodeId, channel: u8) -> bool {
         let Some(&i) = self.index.get(&id) else {
             return false;

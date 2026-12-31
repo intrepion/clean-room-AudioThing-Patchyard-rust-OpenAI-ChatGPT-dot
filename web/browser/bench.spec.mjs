@@ -2776,3 +2776,9 @@ test('patch import stays disabled until the engine is ready',async({page})=>{
  await expect(page.locator('#status')).toHaveText('Silent');
  await expect(page.getByRole('button',{name:'Import patch',exact:true})).toBeEnabled();
 });
+
+test('mono note priority is an explicit restart-only authored setting',async({page})=>{
+ await page.goto('./');await page.getByLabel('Search modules').fill('MIDI note / gate');await page.getByRole('button',{name:'Add MIDI note / gate',exact:true}).click();
+ await page.getByRole('slider',{name:'MIDI note / gate note priority (0 last, 1 low, 2 high)',exact:true}).fill('2');
+ await page.locator('#patch-file summary').click();const pending=page.waitForEvent('download');await page.getByRole('button',{name:'Download patch',exact:true}).click();const stream=await (await pending).createReadStream();let raw='';for await(const c of stream)raw+=c.toString();expect(JSON.parse(raw).patch.nodes.some(n=>n.controls?.[731]===2)).toBe(true);await expect(page.locator('#status')).toHaveText('Silent');
+});

@@ -517,6 +517,7 @@ impl RpnBend {
 #[derive(Debug, Clone)]
 pub(crate) struct MidiMono {
     channel: u8,
+    priority: u8,
     held: [u8; 128],
     physical: [bool; 128],
     sustain: bool,
@@ -534,6 +535,7 @@ impl Default for MidiMono {
     fn default() -> Self {
         Self {
             channel: 0,
+            priority: 0,
             held: [0; 128],
             physical: [false; 128],
             sustain: false,
@@ -588,13 +590,24 @@ impl MidiMono {
     }
     fn refresh_tuning(&mut self) {
         if self.len > 0 {
+            let note = match self.priority {
+                1 => *self.held[..self.len].iter().min().unwrap(),
+                2 => *self.held[..self.len].iter().max().unwrap(),
+                _ => self.held[self.len - 1],
+            };
             self.pitch = self
                 .tuning
-                .fractional_cv(
-                    (f64::from(self.held[self.len - 1]) + self.degree_offset).clamp(0., 127.),
-                )
-                .unwrap_or(0.0);
+                .fractional_cv((f64::from(note) + self.degree_offset).clamp(0., 127.))
+                .unwrap_or(0.);
         }
+    }
+    pub(crate) fn set_priority(&mut self, value: f64) -> bool {
+        if !(0.0..=2.).contains(&value) || value.fract() != 0. {
+            return false;
+        }
+        self.priority = value as u8;
+        self.refresh_tuning();
+        true
     }
     pub(crate) fn set_channel(&mut self, channel: u8) -> bool {
         if channel >= 16 {
@@ -729,14 +742,7 @@ impl MidiMono {
             self.held[self.len] = key.note;
             self.len += 1;
         }
-        if self.len > 0 {
-            self.pitch = self
-                .tuning
-                .fractional_cv(
-                    (f64::from(self.held[self.len - 1]) + self.degree_offset).clamp(0., 127.),
-                )
-                .unwrap_or(0.0);
-        }
+        self.refresh_tuning();
         true
     }
     pub(crate) fn sample(&self) -> [f64; 2] {
@@ -1907,5 +1913,38 @@ mod rpn_bend_tests {
         assert!(!p.event(cc(1, 6, 2)));
         p.recover();
         assert!(!p.event(cc(1, 38, 0)));
+    }
+}
+
+#[cfg(test)]
+mod mono_priority_tests {
+    use super::*;
+    #[test]
+    fn mono_priority_switches_between_last_low_high_and_returns_after_release() {
+        let mut m = MidiMono::default();
+        let on = |note| MidiEvent::NoteOn {
+            key: NoteId { channel: 0, note },
+            velocity: 100,
+        };
+        let off = |note| MidiEvent::NoteOff {
+            key: NoteId { channel: 0, note },
+            velocity: 0,
+        };
+        for note in [81, 57, 69] {
+            assert!(m.event(on(note)));
+        }
+        assert_eq!(m.sample(), [0., 1.]);
+        assert!(m.set_priority(1.));
+        assert_eq!(m.sample(), [-1., 1.]);
+        assert!(m.set_priority(2.));
+        assert_eq!(m.sample(), [1., 1.]);
+        assert!(m.event(off(81)));
+        assert_eq!(m.sample(), [0., 1.]);
+        assert!(m.set_priority(1.));
+        assert_eq!(m.sample(), [-1., 1.]);
+        assert!(m.event(off(57)));
+        assert_eq!(m.sample(), [0., 1.]);
+        assert!(!m.set_priority(3.));
+        assert!(!m.set_priority(1.5));
     }
 }
