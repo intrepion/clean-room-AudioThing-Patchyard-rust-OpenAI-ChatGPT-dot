@@ -1,0 +1,28 @@
+# Signalweft patch format, version 1
+
+A UTF-8 JSON document of at most 512 KiB. The root object contains exactly
+`schema: "signalweft.patch"`, `version: 1`, `metadata`, and `patch`.
+
+Metadata contains a nonempty name (up to 80 characters) and up to twelve
+lowercase, trimmed tags (up to 32 characters each). No external asset paths,
+code, permissions, recordings, or device configuration are represented.
+
+The patch contains `next` (a monotonic module-ID counter), `nodes`, `cables`,
+`macros`, and `automation`. Node IDs are positive integers below `next`.
+There may be at most 256 nodes and 1,024 cables. A node has `id`, `code`
+(stable append-only Rust module catalog index), integer `x` and `y` between
+0 and 8192, optional legacy oscillator `hz`, and optional `controls` keyed by
+stable numeric control ID. Cable fields are `from`, `out`, `to`, `in`, and
+optional signed `gain` in [-2,2] (default 1); ports are zero-indexed.
+
+The four macros contain `value` in [0,1] and up to 64 unique target mappings
+each (`id`, `parameter`, `from`, `to`). Each continuous parameter has at most
+one macro owner. The optional audio behavior is represented by at most 128
+automation points (`slot`, `seconds` 0–600, `value` 0–1).  A point's macro and
+time pair is unique. Playback timing is derived from the actual sample rate.
+
+The importer rejects unknown fields, unsupported versions, malformed values,
+invalid parameter and port references, duplicate IDs, cables, and mappings,
+and graphs rejected by the Rust compiler. The candidate is fully validated
+before replacing the editor state. Successful import stops playback; failed
+import does not change the current patch or audio state.

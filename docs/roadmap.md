@@ -83,7 +83,7 @@ One implementation branch, one PR only after v0.1024. Each numbered item is a te
 - [x] v0.79.0 — snapshot recall
 - [x] v0.80.0 — undo and redo
 - [x] v0.81.0 — versioned patch serialization
-- [ ] v0.82.0 — atomic file import validation
+- [x] v0.82.0 — atomic file import validation
 - [ ] v0.83.0 — preset search and tags
 - [ ] v0.84.0 — favorites and recent patches
 - [ ] v0.85.0 — local autosave and recovery

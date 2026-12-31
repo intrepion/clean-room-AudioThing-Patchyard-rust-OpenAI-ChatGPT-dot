@@ -274,3 +274,18 @@ test('export downloads real versioned local patch file without audio state',asyn
  expect(doc.metadata).toEqual({name:'My test patch',tags:['cv','utility']});
  expect(doc.patch.nodes[0].controls[0]).toBe(440);expect(doc).not.toHaveProperty('monitor');
 });
+test('local patch import rejects invalid graph without changing live rack and accepts exact download',async({page})=>{
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Silent');
+ await page.locator('#pitch').fill('550');await page.locator('#patch-file summary').click();
+ const downloaded=page.waitForEvent('download');await page.getByRole('button',{name:'Download patch'}).click();
+ const file=await downloaded,stream=await file.createReadStream();let data='';for await(const c of stream)data+=c.toString();
+ await page.locator('#pitch').fill('330');
+ await page.getByRole('button',{name:'Enable audio'}).click();await expect(page.locator('#status')).toHaveText('Monitoring');
+ const bad=JSON.parse(data);bad.patch.cables.push({from:1,out:0,to:1,in:0});
+ await page.getByLabel('Choose patch file').setInputFiles({name:'bad.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(bad))});
+ await page.getByRole('button',{name:'Import patch'}).click();
+ await expect(page.locator('#file-status')).toContainText('Import rejected');await expect(page.locator('#pitch')).toHaveValue('330');await expect(page.locator('#status')).toHaveText('Monitoring');
+ await page.getByLabel('Choose patch file').setInputFiles({name:'valid.json',mimeType:'application/json',buffer:Buffer.from(data)});
+ await page.getByRole('button',{name:'Import patch'}).click();
+ await expect(page.locator('#file-status')).toContainText('Patch imported');await expect(page.locator('#pitch')).toHaveValue('550');await expect(page.locator('#status')).toHaveText('Silent');
+});

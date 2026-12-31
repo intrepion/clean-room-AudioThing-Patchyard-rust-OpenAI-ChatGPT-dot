@@ -232,3 +232,22 @@ test('versioned patch exports deterministic portable data without audio state',a
  assert.equal(patchFilename('../ weird/name'),'weird-name.signalweft.json');
  assert.throws(()=>patchMetadata(''),/patch name/);assert.throws(()=>patchMetadata('A',['x'.repeat(33)]),/tags/);
 });
+import {decodePatch,MAX_PATCH_BYTES} from '../public/patch-file.js';
+test('strict patch import round-trips and rejects malformed, oversized, cyclic, or incompatible candidates',async()=>{
+ const bytes=await readFile(new URL('../public/generated/dsp.wasm',import.meta.url));const {instance}=await WebAssembly.instantiate(bytes);
+ const dsp=instance.exports,modules=catalog(dsp),model=newRack(modules);model.macros=newMacros();model.automation=[];
+ addMapping(model,modules,0,{id:1,parameter:0,from:220,to:440});addPoint(model,{slot:0,seconds:1,value:.5});
+ const validate=m=>{compilePatch(dsp,m,48000);compileAutomation(m,modules,48000);};
+ const metadata=patchMetadata('Test',['cv']),json=encodePatch(model,metadata);
+ assert.deepEqual(decodePatch(json,modules,validate),{metadata,patch:model});
+ const rejection=mutate=>{const d=JSON.parse(json);mutate(d);assert.throws(()=>decodePatch(JSON.stringify(d),modules,validate));};
+ rejection(d=>d.version=2);rejection(d=>d.patch.nodes[1].id=1);rejection(d=>d.patch.nodes[0].code=999);
+ rejection(d=>d.patch.nodes[0].controls={3:1});rejection(d=>d.patch.nodes[0].x=-1);rejection(d=>d.patch.cables[0].gain=3);
+ rejection(d=>d.patch.cables.push(d.patch.cables[0]));rejection(d=>d.patch.cables.push({from:1,out:0,to:1,in:0}));
+ rejection(d=>d.patch.macros[1].mappings.push(d.patch.macros[0].mappings[0]));rejection(d=>d.patch.automation.push(d.patch.automation[0]));
+ rejection(d=>d.patch.nodes[0].secret='unexpected');
+ assert.throws(()=>decodePatch(' '.repeat(MAX_PATCH_BYTES+1),modules,validate),/size limit/);
+ for(let i=2;i<256;i++)assert.ok(addModule(model,0,modules));
+ assert.equal(model.nodes.length,256);assert.ok(model.nodes.every(n=>n.x<=8192&&n.y<=8192));
+ assert.doesNotThrow(()=>decodePatch(encodePatch(model,metadata),modules,validate));
+});

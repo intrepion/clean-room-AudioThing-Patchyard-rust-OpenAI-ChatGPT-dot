@@ -3,9 +3,9 @@ export function newRack(catalog){
   return {next:3,nodes:[{id:1,code:sine.code,x:32,y:64,hz:220},{id:2,code:out.code,x:280,y:64}],cables:[{from:1,out:0,to:2,in:0},{from:1,out:0,to:2,in:1}]};
 }
 export function addModule(model,code,catalog){
-  if(!catalog.some(m=>m.code===code)||model.nodes.length>=256)return false;
+  if(!catalog.some(m=>m.code===code)||model.nodes.length>=256||model.next>=1_000_000_000)return false;
   const index=model.nodes.length;
-  model.nodes.push({id:model.next++,code,x:32+(index%4)*248,y:64+Math.floor(index/4)*300});
+  model.nodes.push({id:model.next++,code,x:32+(Math.floor(index/108)*4+index%4)*248,y:64+(Math.floor(index/4)%27)*300});
   return true;
 }
 export function removeModule(model,id){

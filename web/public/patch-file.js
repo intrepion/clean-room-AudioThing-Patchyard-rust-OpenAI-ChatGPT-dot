@@ -18,3 +18,56 @@ export function patchFilename(name){
  const safe=name.normalize('NFKD').replace(/[^a-zA-Z0-9_-]+/g,'-').replace(/^-+|-+$/g,'').slice(0,60);
  return (safe||'signalweft-patch')+'.signalweft.json';
 }
+
+import {controlsFor} from './module-controls.js';
+import {newMacros,addMapping} from './macros.js';
+import {addPoint} from './automation.js';
+const integer=(v,min,max)=>Number.isInteger(v)&&v>=min&&v<=max;
+const finite=(v,min,max)=>Number.isFinite(v)&&v>=min&&v<=max;
+const object=(o,allowed,required=allowed)=>o!==null&&typeof o==='object'&&!Array.isArray(o)&&Object.getPrototypeOf(o)===Object.prototype&&Object.keys(o).every(k=>allowed.includes(k))&&required.every(k=>Object.hasOwn(o,k));
+const requireShape=(condition,message)=>{if(!condition)throw Error(message);};
+// Validate before constructing the candidate. No dynamic keys other than known numeric control IDs.
+export function decodePatch(text,modules,validate){
+ requireShape(typeof text==='string'&&text.length<=MAX_PATCH_BYTES&&new TextEncoder().encode(text).length<=MAX_PATCH_BYTES,'Patch file exceeds size limit');
+ const doc=JSON.parse(text);
+ requireShape(object(doc,['schema','version','metadata','patch'])&&doc.schema===SCHEMA&&doc.version===VERSION,'Unsupported patch schema or version');
+ requireShape(object(doc.metadata,['name','tags'])&&typeof doc.metadata.name==='string'&&Array.isArray(doc.metadata.tags)&&doc.metadata.tags.length<=12&&doc.metadata.tags.every(t=>typeof t==='string'),'Invalid patch metadata');
+ const metadata=patchMetadata(doc.metadata.name,doc.metadata.tags),p=doc.patch;
+ requireShape(object(p,['next','nodes','cables','macros','automation'])&&integer(p.next,1,1_000_000_000)&&Array.isArray(p.nodes)&&p.nodes.length<=256&&Array.isArray(p.cables)&&p.cables.length<=1024,'Invalid rack size or structure');
+ const patch={next:p.next,nodes:[],cables:[],macros:newMacros(),automation:[]};
+ const ids=new Map();
+ for(const n of p.nodes){
+  requireShape(object(n,['id','code','x','y','hz','controls'],['id','code','x','y'])&&integer(n.id,1,p.next-1)&&!ids.has(n.id)&&integer(n.code,0,modules.length-1)&&modules[n.code]?.code===n.code&&integer(n.x,0,8192)&&integer(n.y,0,8192),'Invalid or duplicate module');
+  const panel=controlsFor(modules[n.code].name),node={id:n.id,code:n.code,x:n.x,y:n.y};
+  if(Object.hasOwn(n,'hz')){
+   requireShape(panel.some(c=>c.id===0)&&finite(n.hz,40,2000),'Invalid oscillator frequency');node.hz=n.hz;
+  }
+  if(Object.hasOwn(n,'controls')){
+   requireShape(n.controls!==null&&typeof n.controls==='object'&&!Array.isArray(n.controls)&&Object.getPrototypeOf(n.controls)===Object.prototype,'Invalid control object');
+   node.controls={};
+   for(const [key,value] of Object.entries(n.controls)){
+    const control=panel.find(c=>String(c.id)===key);
+    requireShape(control&&(control.toggle?(value===0||value===1):finite(value,control.min,control.max)),'Invalid module control');
+    node.controls[key]=value;
+   }
+  }
+  ids.set(node.id,node);patch.nodes.push(node);
+ }
+ const edges=new Set();
+ for(const c of p.cables){
+  requireShape(object(c,['from','out','to','in','gain'],['from','out','to','in'])&&ids.has(c.from)&&ids.has(c.to)&&integer(c.out,0,modules[ids.get(c.from).code].outputs-1)&&integer(c.in,0,modules[ids.get(c.to).code].inputs-1)&&(!Object.hasOwn(c,'gain')||finite(c.gain,-2,2)),'Invalid cable');
+  const key=[c.from,c.out,c.to,c.in].join(':');requireShape(!edges.has(key),'Duplicate cable');edges.add(key);
+  patch.cables.push({...c});
+ }
+ requireShape(Array.isArray(p.macros)&&p.macros.length===4,'Invalid macro bank');
+ for(let slot=0;slot<4;slot++){
+  const macro=p.macros[slot];
+  requireShape(object(macro,['value','mappings'])&&finite(macro.value,0,1)&&Array.isArray(macro.mappings)&&macro.mappings.length<=64,'Invalid macro');
+  patch.macros[slot].value=macro.value;
+  for(const m of macro.mappings)requireShape(object(m,['id','parameter','from','to'])&&addMapping(patch,modules,slot,m),'Invalid or duplicate macro mapping');
+ }
+ requireShape(Array.isArray(p.automation)&&p.automation.length<=128,'Invalid automation');
+ for(const point of p.automation)requireShape(object(point,['slot','seconds','value'])&&addPoint(patch,point),'Invalid or duplicate automation point');
+ validate(patch);
+ return {metadata,patch};
+}
