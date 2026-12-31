@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 mod audio;
+mod midi;
 use signalweft_dsp::{
     plan::RenderPlan,
     rack::{Cable, ModuleKind, Port, Rack},
@@ -177,12 +178,15 @@ struct App {
     audio: Option<audio::AudioOutput>,
     proxy: EventLoopProxy<UserEvent>,
     audio_generation: u64,
+    midi: Option<midi::MidiLease>,
+    midi_port: Option<usize>,
 }
 impl ApplicationHandler<UserEvent> for App {
     fn user_event(&mut self, _loop_: &ActiveEventLoop, event: UserEvent) {
         match event {
             UserEvent::AudioFailed(generation) if generation == self.audio_generation => {
                 self.audio = None;
+                self.midi = None;
                 if let Some(g) = self.graphics.as_ref() {
                     g.window
                         .set_title("Signalweft • device lost • Space to retry");
@@ -199,7 +203,7 @@ impl ApplicationHandler<UserEvent> for App {
             let window = Arc::new(
                 loop_.create_window(
                     Window::default_attributes()
-                        .with_title("Signalweft • audio off • Space to enable")
+                        .with_title("Signalweft • Space: audio • M: MIDI")
                         .with_inner_size(LogicalSize::new(1000, 650)),
                 )?,
             );
@@ -239,8 +243,8 @@ impl ApplicationHandler<UserEvent> for App {
                 if self.audio.is_some() {
                     self.audio_generation = self.audio_generation.wrapping_add(1);
                     self.audio = None;
-                    g.window
-                        .set_title("Signalweft • audio off • Space to enable");
+                    self.midi = None;
+                    g.window.set_title("Signalweft • Space: audio • M: MIDI");
                 } else {
                     self.audio_generation = self.audio_generation.wrapping_add(1);
                     let generation = self.audio_generation;
@@ -265,8 +269,65 @@ impl ApplicationHandler<UserEvent> for App {
             WindowEvent::Focused(false) => {
                 self.audio_generation = self.audio_generation.wrapping_add(1);
                 self.audio = None;
-                g.window
-                    .set_title("Signalweft • audio off • Space to enable");
+                self.midi = None;
+                g.window.set_title("Signalweft • Space: audio • M: MIDI");
+            }
+            WindowEvent::KeyboardInput { event, .. }
+                if event.state == ElementState::Pressed
+                    && !event.repeat
+                    && event.logical_key == Key::Character("m".into()) =>
+            {
+                self.audio_generation = self.audio_generation.wrapping_add(1);
+                let was_midi = self.midi.is_some();
+                self.audio = None;
+                self.midi = None;
+                if was_midi {
+                    g.window.set_title("Signalweft • MIDI off • M to enable");
+                } else {
+                    let generation = self.audio_generation;
+                    let proxy = self.proxy.clone();
+                    let result = (|| -> Result<_> {
+                        let (lease, reader) = midi::MidiLease::open(self.midi_port)?;
+                        let mut rack = Rack::default();
+                        let target = rack
+                            .add(ModuleKind::PolySynth)
+                            .map_err(|e| format!("{e:?}"))?;
+                        let out = rack
+                            .add(ModuleKind::StereoOutput)
+                            .map_err(|e| format!("{e:?}"))?;
+                        for index in 0..2 {
+                            rack.connect(Cable {
+                                source: Port {
+                                    node: target,
+                                    index: 0,
+                                },
+                                destination: Port { node: out, index },
+                            })
+                            .map_err(|e| format!("{e:?}"))?;
+                        }
+                        let audio = audio::AudioOutput::start_routed(
+                            &rack,
+                            Some((reader, target)),
+                            move || {
+                                let _ = proxy.send_event(UserEvent::AudioFailed(generation));
+                            },
+                        )?;
+                        Ok((lease, audio))
+                    })();
+                    match result {
+                        Ok((lease, audio)) => {
+                            g.window.set_title(&format!(
+                                "Signalweft • MIDI {} • M to stop",
+                                lease.name
+                            ));
+                            self.midi = Some(lease);
+                            self.audio = Some(audio);
+                        }
+                        Err(error) => g
+                            .window
+                            .set_title(&format!("Signalweft • MIDI unavailable: {error}")),
+                    }
+                }
             }
             WindowEvent::Resized(size) => g.resize(size),
             WindowEvent::RedrawRequested => {
@@ -278,14 +339,22 @@ impl ApplicationHandler<UserEvent> for App {
             _ => {}
         }
     }
-    fn about_to_wait(&mut self, _loop_: &ActiveEventLoop) {
+    fn about_to_wait(&mut self, loop_: &ActiveEventLoop) {
         if self.audio.as_ref().is_some_and(audio::AudioOutput::failed) {
             self.audio = None;
+            self.midi = None;
             if let Some(g) = self.graphics.as_ref() {
                 g.window
                     .set_title("Signalweft • audio stopped after device error");
             }
         }
+        loop_.set_control_flow(if self.midi.is_some() {
+            ControlFlow::WaitUntil(
+                std::time::Instant::now() + std::time::Duration::from_millis(250),
+            )
+        } else {
+            ControlFlow::Wait
+        });
     }
 }
 async fn verify_render() -> Result<()> {
@@ -385,6 +454,22 @@ fn main() -> Result<()> {
     if std::env::args().any(|arg| arg == "--verify-render") {
         return pollster::block_on(verify_render());
     }
+    if std::env::args().any(|arg| arg == "--list-midi") {
+        for (index, name) in midi::MidiLease::list()?.into_iter().enumerate() {
+            println!("{index}: {name}");
+        }
+        return Ok(());
+    }
+    let args: Vec<_> = std::env::args().collect();
+    let midi_port = args
+        .iter()
+        .position(|s| s == "--midi-port")
+        .map(|index| {
+            args.get(index + 1)
+                .ok_or("Missing MIDI index")
+                .and_then(|v| v.parse::<usize>().map_err(|_| "Invalid MIDI index"))
+        })
+        .transpose()?;
     let loop_ = EventLoop::<UserEvent>::with_user_event().build()?;
     loop_.set_control_flow(ControlFlow::Wait);
     let mut app = App {
@@ -393,6 +478,8 @@ fn main() -> Result<()> {
         audio: None,
         proxy: loop_.create_proxy(),
         audio_generation: 0,
+        midi: None,
+        midi_port,
     };
     loop_.run_app(&mut app)?;
     if let Some(error) = app.error {

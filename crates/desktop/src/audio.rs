@@ -1,10 +1,14 @@
 //! Output-only device adapter. Never opens a device until explicitly requested.
+use crate::midi::MidiReader;
 use cpal::{
     FromSample, Sample, SampleFormat, SizedSample, Stream, StreamConfig, SupportedStreamConfig,
     SupportedStreamConfigRange,
     traits::{DeviceTrait, HostTrait, StreamTrait},
 };
-use signalweft_dsp::{plan::RenderPlan, rack::Rack};
+use signalweft_dsp::{
+    plan::RenderPlan,
+    rack::{NodeId, Rack},
+};
 use std::sync::{
     Arc,
     atomic::{AtomicBool, Ordering},
@@ -16,7 +20,14 @@ pub struct AudioOutput {
     pub description: String,
 }
 impl AudioOutput {
-    pub fn start(rack: &Rack, notify: impl Fn() + Send + 'static) -> Result<Self> {
+    pub fn start(rack: &Rack, notify: impl Fn() + Send + Sync + 'static) -> Result<Self> {
+        Self::start_routed(rack, None, notify)
+    }
+    pub fn start_routed(
+        rack: &Rack,
+        midi: Option<(MidiReader, NodeId)>,
+        notify: impl Fn() + Send + Sync + 'static,
+    ) -> Result<Self> {
         let device = cpal::default_host()
             .default_output_device()
             .ok_or("No default audio output")?;
@@ -47,17 +58,19 @@ impl AudioOutput {
         plan.set_monitor(0.05);
         let failed = Arc::new(AtomicBool::new(false));
         let stream = match format {
-            SampleFormat::F32 => build::<f32>(&device, config, plan, failed.clone(), notify),
-            SampleFormat::F64 => build::<f64>(&device, config, plan, failed.clone(), notify),
-            SampleFormat::I8 => build::<i8>(&device, config, plan, failed.clone(), notify),
-            SampleFormat::I16 => build::<i16>(&device, config, plan, failed.clone(), notify),
-            SampleFormat::I24 => build::<cpal::I24>(&device, config, plan, failed.clone(), notify),
-            SampleFormat::I32 => build::<i32>(&device, config, plan, failed.clone(), notify),
-            SampleFormat::I64 => build::<i64>(&device, config, plan, failed.clone(), notify),
-            SampleFormat::U8 => build::<u8>(&device, config, plan, failed.clone(), notify),
-            SampleFormat::U16 => build::<u16>(&device, config, plan, failed.clone(), notify),
-            SampleFormat::U32 => build::<u32>(&device, config, plan, failed.clone(), notify),
-            SampleFormat::U64 => build::<u64>(&device, config, plan, failed.clone(), notify),
+            SampleFormat::F32 => build::<f32>(&device, config, plan, failed.clone(), midi, notify),
+            SampleFormat::F64 => build::<f64>(&device, config, plan, failed.clone(), midi, notify),
+            SampleFormat::I8 => build::<i8>(&device, config, plan, failed.clone(), midi, notify),
+            SampleFormat::I16 => build::<i16>(&device, config, plan, failed.clone(), midi, notify),
+            SampleFormat::I24 => {
+                build::<cpal::I24>(&device, config, plan, failed.clone(), midi, notify)
+            }
+            SampleFormat::I32 => build::<i32>(&device, config, plan, failed.clone(), midi, notify),
+            SampleFormat::I64 => build::<i64>(&device, config, plan, failed.clone(), midi, notify),
+            SampleFormat::U8 => build::<u8>(&device, config, plan, failed.clone(), midi, notify),
+            SampleFormat::U16 => build::<u16>(&device, config, plan, failed.clone(), midi, notify),
+            SampleFormat::U32 => build::<u32>(&device, config, plan, failed.clone(), midi, notify),
+            SampleFormat::U64 => build::<u64>(&device, config, plan, failed.clone(), midi, notify),
             _ => return Err(format!("Unsupported output format {format:?}").into()),
         }?;
         stream.play()?;
@@ -127,7 +140,8 @@ fn build<T: SizedSample + FromSample<f32>>(
     config: StreamConfig,
     mut plan: RenderPlan,
     failed: Arc<AtomicBool>,
-    notify: impl Fn() + Send + 'static,
+    mut midi: Option<(MidiReader, NodeId)>,
+    notify: impl Fn() + Send + Sync + 'static,
 ) -> std::result::Result<Stream, cpal::Error> {
     let channels = config.channels as usize;
     let error_flag = failed.clone();
@@ -136,6 +150,13 @@ fn build<T: SizedSample + FromSample<f32>>(
         move |data: &mut [T], _| {
             if failed.load(Ordering::Relaxed) {
                 data.fill(T::from_sample(0.0));
+                return;
+            }
+            if let Some((reader, target)) = &mut midi
+                && !reader.drain(&mut plan, *target)
+            {
+                data.fill(T::from_sample(0.0));
+                failed.store(true, Ordering::Relaxed);
                 return;
             }
             write_frames(data, channels, || plan.sample_stereo());

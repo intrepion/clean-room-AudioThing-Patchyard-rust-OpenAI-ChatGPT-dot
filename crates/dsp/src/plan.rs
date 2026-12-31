@@ -839,6 +839,22 @@ impl RenderPlan {
             _ => false,
         }
     }
+    /// Immediate channel-specific MIDI silence for external all-notes-off/panic.
+    pub fn silence_midi_channel(&mut self, id: NodeId, channel: u8) -> bool {
+        if channel >= 16 {
+            return false;
+        }
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        match &mut self.steps[i].state {
+            State::MidiMono(m) => m.silence_channel(channel),
+            State::PolySynth(p) => p.silence_channel(channel),
+            _ => return false,
+        }
+        true
+    }
+
     pub fn set_poly_voices(&mut self, id: NodeId, count: usize) -> bool {
         let Some(&i) = self.index.get(&id) else {
             return false;

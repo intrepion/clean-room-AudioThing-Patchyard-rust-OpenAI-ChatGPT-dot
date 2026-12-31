@@ -106,6 +106,12 @@ impl Default for MidiMono {
     }
 }
 impl MidiMono {
+    pub(crate) fn silence_channel(&mut self, channel: u8) {
+        if self.channel == channel {
+            self.len = 0;
+            self.pitch = 0.0;
+        }
+    }
     pub(crate) fn set_tuning(&mut self, tuning: Tuning) {
         self.tuning = tuning;
         if self.len > 0 {
@@ -368,6 +374,13 @@ impl PolySynth {
             timbre: [0; 16],
             tuning: Tuning::default(),
             age: 0,
+        }
+    }
+    pub(crate) fn silence_channel(&mut self, channel: u8) {
+        for voice in &mut self.voices[..self.limit] {
+            if voice.key.is_some_and(|key| key.channel == channel) {
+                *voice = PolyVoice::default();
+            }
         }
     }
     pub(crate) fn set_tuning(&mut self, tuning: Tuning) {

@@ -12,3 +12,4 @@ wgpu = { version = "=31.0.1", default-features = false, features = ["std", "wgsl
 pollster = "=1.0.3"
 
 cpal = { version = "=0.18.2", default-features = false }
+midir = { version = "=0.11.2", default-features = false }
