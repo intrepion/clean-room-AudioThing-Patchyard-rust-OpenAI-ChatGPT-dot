@@ -151,3 +151,14 @@ then `python3 scripts/measure-release.py --wide` for three serial runs.
 | 96 kHz | 364.250–371.626 µs | 401.167–405.084 µs | 427.584–442.834 µs | 457.834 µs | 1,333.333 µs |
 
 Three 500-block runs per rate, 128 frames/block, checksum `4b370ac211822e00` for the final steady-state block. Wall 0.394–0.410 s, process CPU 0.385–0.400 s, and peak RSS 14,032–14,544 KiB per two-rate run. Worst p99 occupied 14.7% and 33.2% of the nominal block interval respectively; this uninstrumented release fixture runs flat-out without audio devices and is not a device latency or underrun guarantee.
+
+### Resonator and stereo effects chain (v0.264.0, Omarchy ARM64)
+
+Build `cargo build --locked --release -p signalweft-dsp --example resonator_bench` and run `target/release/examples/resonator_bench`. Ten-node synthetic chain: numeric stereo input, plucked-string, driven-waveguide and modal resonators, linked expander, de-esser, dynamic EQ, diffusion, harmonic exciter, and output. Explicit abstract impulses/pressure pulses, no music or devices; 512 warmup blocks and 1,000 measured 128-frame blocks per rate. One uninstrumented serial confirmation:
+
+| Rate | p50 | p95 | p99 | Maximum | Bounded buffers | Final checksum |
+|---|---:|---:|---:|---:|---:|---|
+| 48 kHz | 79.917 µs | 103.458 µs | 104.708 µs | 105.541 µs | 37,188 B | 647d59b1bd058f8b |
+| 96 kHz | 70.542 µs | 93.000 µs | 95.374 µs | 96.791 µs | 74,284 B | 2adb8ec444412eef |
+
+The exciter uses fourfold nonlinear oversampling at 48 kHz and twofold at 96 kHz. The p99 represents 3.93% and 7.15% of the respective nominal block intervals. Logical delay storage is not total RSS, and these are not hardware latency guarantees.
