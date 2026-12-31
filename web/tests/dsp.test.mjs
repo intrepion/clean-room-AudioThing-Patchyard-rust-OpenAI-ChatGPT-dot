@@ -2547,3 +2547,15 @@ test('32-bit integer PCM WAV preserves tiny signed source values and handles ext
  assert.deepEqual(sample.preview(2,3).channels,[[[-.5,-.5]],[[.5,.5]]]);assert.deepEqual(bytes,original);
  v.setUint16(32,4,true);assert.throws(()=>openSamplePreview(module,bytes),/Invalid/);
 });
+
+test('8-bit unsigned PCM uses exact 128 midpoint, mono duplication, and odd padding',async()=>{
+ const module=await WebAssembly.compile(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url)));
+ const {openSamplePreview}=await import('../public/sample-file.js');
+ const bytes=new Uint8Array(50),v=new DataView(bytes.buffer);
+ for(const [at,s] of [[0,'RIFF'],[8,'WAVE'],[12,'fmt '],[36,'data']])for(let i=0;i<4;i++)bytes[at+i]=s.charCodeAt(i);
+ v.setUint32(4,bytes.length-8,true);v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,8000,true);v.setUint32(28,8000,true);v.setUint16(32,1,true);v.setUint16(34,8,true);v.setUint32(40,5,true);bytes.set([0,127,128,129,255],44);
+ const sample=openSamplePreview(module,bytes);assert.equal(sample.frames,5);assert.equal(sample.rate,8000);
+ const values=[-1,-1/128,0,1/128,127/128].map(x=>[x,x]);assert.deepEqual(sample.preview(0,5,false,5).channels,[values,values]);
+ const copy=sample.edit(0,5),out=new DataView(copy.buffer);assert.equal(out.getUint16(34,true),16);assert.equal(out.getInt16(44,true),-32768);assert.equal(out.getInt16(52,true),0);assert.equal(out.getInt16(60,true),32512);
+ v.setUint32(4,41,true);assert.throws(()=>openSamplePreview(module,bytes.slice(0,49)),/Invalid/);
+});

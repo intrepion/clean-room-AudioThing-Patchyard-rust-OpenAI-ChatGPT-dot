@@ -1958,3 +1958,12 @@ test('local 32-bit integer PCM WAV attaches without changing monitoring',async({
  await page.getByLabel('Choose PCM WAV').setInputFiles({name:'numeric-32.wav',mimeType:'audio/wav',buffer:bytes});await page.getByRole('button',{name:'Attach sample'}).click();
  await expect(page.locator('#sample-status')).toContainText('Attached numeric-32.wav');await expect(page.getByLabel('Trim end frame (exclusive)')).toHaveValue('3');await expect(page.locator('#status')).toHaveText('Silent');
 });
+
+test('local unsigned 8-bit PCM WAV attaches and previews without monitoring',async({page})=>{
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Silent');
+ await page.getByRole('button',{name:'Remove Sine oscillator 1'}).click();await page.getByRole('searchbox',{name:'Search modules'}).fill('WAV sample');await page.getByRole('button',{name:'Add WAV sample player',exact:true}).click();
+ await page.locator('#sample-player summary').click();
+ const bytes=Buffer.alloc(50);bytes.write('RIFF');bytes.writeUInt32LE(42,4);bytes.write('WAVEfmt ',8);bytes.writeUInt32LE(16,16);bytes.writeUInt16LE(1,20);bytes.writeUInt16LE(1,22);bytes.writeUInt32LE(8000,24);bytes.writeUInt32LE(8000,28);bytes.writeUInt16LE(1,32);bytes.writeUInt16LE(8,34);bytes.write('data',36);bytes.writeUInt32LE(5,40);Buffer.from([0,127,128,129,255]).copy(bytes,44);
+ await page.getByLabel('Choose PCM WAV').setInputFiles({name:'numeric-8.wav',mimeType:'audio/wav',buffer:bytes});await page.getByRole('button',{name:'Attach sample'}).click();
+ await expect(page.locator('#sample-status')).toContainText('Attached numeric-8.wav');await expect(page.getByLabel('Trim end frame (exclusive)')).toHaveValue('5');await expect(page.locator('#status')).toHaveText('Silent');
+});

@@ -29,6 +29,7 @@ fn u32_at(data: &[u8], at: usize) -> Option<u32> {
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum SampleEncoding {
+    Pcm8,
     Pcm16,
     Pcm24,
     Pcm32,
@@ -36,6 +37,7 @@ enum SampleEncoding {
 impl SampleEncoding {
     fn bytes(self) -> usize {
         match self {
+            Self::Pcm8 => 1,
             Self::Pcm16 => 2,
             Self::Pcm24 => 3,
             Self::Pcm32 => 4,
@@ -43,6 +45,7 @@ impl SampleEncoding {
     }
     fn decode(self, bytes: &[u8]) -> f32 {
         match self {
+            Self::Pcm8 => (f32::from(bytes[0]) - 128.) / 128.,
             Self::Pcm16 => f32::from(i16::from_le_bytes([bytes[0], bytes[1]])) / 32768.,
             Self::Pcm32 => {
                 i32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]) as f32 / 2147483648.
@@ -85,6 +88,7 @@ impl SampleBuffer {
                     return Err(WaveError::Format);
                 }
                 let encoding = match u16_at(chunk, 14) {
+                    Some(8) => SampleEncoding::Pcm8,
                     Some(16) => SampleEncoding::Pcm16,
                     Some(24) => SampleEncoding::Pcm24,
                     Some(32) => SampleEncoding::Pcm32,
@@ -952,6 +956,67 @@ mod pcm32_tests {
         assert_eq!(
             SampleBuffer::from_wav(&wave32(2, 48000, &vec![0; MAX_SAMPLE_FRAMES * 2])).unwrap_err(),
             WaveError::Size
+        );
+    }
+}
+
+#[cfg(test)]
+mod pcm8_tests {
+    use super::*;
+    fn wave8(channels: u16, rate: u32, samples: &[u8]) -> Vec<u8> {
+        let size = samples.len() as u32;
+        let mut out = Vec::new();
+        out.extend(b"RIFF");
+        out.extend((36 + size + size % 2).to_le_bytes());
+        out.extend(b"WAVEfmt ");
+        out.extend(16u32.to_le_bytes());
+        out.extend(1u16.to_le_bytes());
+        out.extend(channels.to_le_bytes());
+        out.extend(rate.to_le_bytes());
+        out.extend((rate * u32::from(channels)).to_le_bytes());
+        out.extend(channels.to_le_bytes());
+        out.extend(8u16.to_le_bytes());
+        out.extend(b"data");
+        out.extend(size.to_le_bytes());
+        out.extend(samples);
+        if !size.is_multiple_of(2) {
+            out.push(0);
+        }
+        out
+    }
+    #[test]
+    fn unsigned_pcm8_exact_midpoint_mono_stereo_and_padding() {
+        let data = wave8(1, 8000, &[0, 127, 128, 129, 255]);
+        let b = SampleBuffer::from_wav(&data).unwrap();
+        assert_eq!(b.frames(), 5);
+        for (i, v) in [-1., -1. / 128., 0., 1. / 128., 127. / 128.]
+            .into_iter()
+            .enumerate()
+        {
+            assert_eq!(b.frame(i), Some([v, v]));
+        }
+        let stereo =
+            SampleBuffer::from_wav(&wave8(2, 48000, &[0, 255, 128, 128, 64, 192])).unwrap();
+        assert_eq!(stereo.frame(0), Some([-1., 127. / 128.]));
+        assert_eq!(stereo.frame(1), Some([0., 0.]));
+        assert_eq!(stereo.frame(2), Some([-0.5, 0.5]));
+        let mut no_pad = data[..data.len() - 1].to_vec();
+        let size = (no_pad.len() - 8) as u32;
+        no_pad[4..8].copy_from_slice(&size.to_le_bytes());
+        assert_eq!(
+            SampleBuffer::from_wav(&no_pad).unwrap_err(),
+            WaveError::Format
+        );
+        let mut bad = data.clone();
+        bad[32] = 2;
+        assert_eq!(SampleBuffer::from_wav(&bad).unwrap_err(), WaveError::Format);
+        assert_eq!(
+            SampleBuffer::from_wav(&wave8(2, 48000, &[128])).unwrap_err(),
+            WaveError::Format
+        );
+        assert_eq!(
+            SampleBuffer::from_wav(&wave8(1, 8000, &[])).unwrap_err(),
+            WaveError::Empty
         );
     }
 }
