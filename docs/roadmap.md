@@ -11,7 +11,7 @@ One implementation branch, one PR only after v0.128. Each numbered item is a tes
 - [x] v0.7.0 — gain and mute nodes
 - [x] v0.8.0 — explicit delay feedback cycle
 - [x] v0.9.0 — saw oscillator
-- [ ] v0.10.0 — triangle oscillator
+- [x] v0.10.0 — triangle oscillator
 - [ ] v0.11.0 — pulse oscillator and width
 - [ ] v0.12.0 — deterministic noise generator
 - [ ] v0.13.0 — frequency control voltage

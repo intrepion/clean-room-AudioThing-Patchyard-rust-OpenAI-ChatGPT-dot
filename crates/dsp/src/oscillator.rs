@@ -5,6 +5,7 @@ use std::f64::consts::TAU;
 pub(crate) enum Waveform {
     Sine,
     Saw,
+    Triangle,
 }
 
 #[derive(Debug, Clone)]
@@ -28,6 +29,7 @@ impl Oscillator {
         let value = match self.waveform {
             Waveform::Sine => (self.phase * TAU).sin(),
             // A polynomial band-limited step suppresses the discontinuity at the wrap.
+            Waveform::Triangle => 1.0 - 4.0 * (self.phase - 0.5).abs(),
             Waveform::Saw => 2.0 * self.phase - 1.0 - correction(self.phase, step),
         };
         self.phase = (self.phase + step).fract();
@@ -53,6 +55,16 @@ fn correction(phase: f64, step: f64) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn triangle_has_symmetric_linear_segments() {
+        let mut osc = Oscillator::new(Waveform::Triangle);
+        osc.frequency = 1000.0;
+        let expected = [-1.0, -0.5, 0.0, 0.5, 1.0, 0.5, 0.0, -0.5, -1.0];
+        for e in expected {
+            assert!((osc.sample(8000.0) - e).abs() < 1e-12);
+        }
+    }
+
     #[test]
     fn saw_step_shape_and_wrap_are_corrected() {
         let mut oscillator = Oscillator::new(Waveform::Saw);

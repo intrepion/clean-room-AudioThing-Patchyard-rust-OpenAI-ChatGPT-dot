@@ -48,6 +48,7 @@ impl RenderPlan {
                 let state = match rack.kind(id).ok_or(RackError::UnknownNode)? {
                     ModuleKind::Sine => State::Oscillator(Oscillator::new(Waveform::Sine)),
                     ModuleKind::Saw => State::Oscillator(Oscillator::new(Waveform::Saw)),
+                    ModuleKind::Triangle => State::Oscillator(Oscillator::new(Waveform::Triangle)),
                     ModuleKind::Through => State::Through,
                     ModuleKind::Gain => State::Gain {
                         current: 1.0,

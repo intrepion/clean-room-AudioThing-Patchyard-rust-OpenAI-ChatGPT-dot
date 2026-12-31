@@ -14,6 +14,7 @@ impl NodeId {
 pub enum ModuleKind {
     Sine,
     Saw,
+    Triangle,
     Through,
     Gain,
     UnitDelay,
@@ -37,6 +38,11 @@ impl ModuleKind {
             },
             Self::Saw => Descriptor {
                 name: "Saw oscillator",
+                inputs: 0,
+                outputs: 1,
+            },
+            Self::Triangle => Descriptor {
+                name: "Triangle oscillator",
                 inputs: 0,
                 outputs: 1,
             },
