@@ -2,6 +2,7 @@
 use crate::control::{
     Adsr, AdsrSettings, Affine, Edge, Follower, Quantizer, SampleHold, Slew, Trigger,
 };
+use crate::delay::{Delay, DelayLine, MAX_DELAY_SECONDS};
 use crate::filter::{Filter, FilterMode};
 use crate::lfo::Lfo;
 use crate::meter::{Meter, MeterReading};
@@ -45,6 +46,7 @@ enum State {
     MonoMerge,
     MidSideEncode,
     MidSideDecode,
+    Delay(Delay),
 }
 
 #[derive(Debug, Clone)]
@@ -71,6 +73,16 @@ impl RenderPlan {
     pub fn compile(rack: &Rack, sample_rate: u32) -> Result<Self, RackError> {
         if !(8_000..=384_000).contains(&sample_rate) {
             return Err(RackError::InvalidSampleRate);
+        }
+        let delay_count = rack
+            .nodes()
+            .filter(|(_, kind)| *kind == ModuleKind::Delay)
+            .count();
+        let delay_bytes = delay_count
+            * DelayLine::capacity(sample_rate, MAX_DELAY_SECONDS)
+            * std::mem::size_of::<f32>();
+        if delay_bytes > 32 * 1024 * 1024 {
+            return Err(RackError::ResourceLimit);
         }
         let order = rack.order()?;
         let index: BTreeMap<NodeId, usize> =
@@ -120,6 +132,7 @@ impl RenderPlan {
                     ModuleKind::MonoMerge => State::MonoMerge,
                     ModuleKind::MidSideEncode => State::MidSideEncode,
                     ModuleKind::MidSideDecode => State::MidSideDecode,
+                    ModuleKind::Delay => State::Delay(Delay::new(sample_rate)),
                 };
                 let sources = rack
                     .cables()
@@ -333,6 +346,16 @@ impl RenderPlan {
         mixer.configure(channel, level, pan)
     }
 
+    pub fn set_delay(&mut self, id: NodeId, seconds: f64, mix: f64) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        let State::Delay(delay) = &mut self.steps[i].state else {
+            return false;
+        };
+        delay.configure(seconds, mix)
+    }
+
     pub fn set_noise_seed(&mut self, id: NodeId, seed: u64) -> bool {
         let Some(&i) = self.index.get(&id) else {
             return false;
@@ -427,6 +450,7 @@ impl RenderPlan {
                     self.secondary[index] = r;
                     l
                 }
+                State::Delay(delay) => delay.sample(input),
                 State::MonoSplit => {
                     self.secondary[index] = input;
                     input
@@ -1209,6 +1233,31 @@ mod tests {
         plan.render_stereo(&mut frames);
         assert!(frames.iter().flatten().all(|v| v.abs() <= 0.2));
         assert_eq!(plan.take_meter().clipped, [1024, 0]);
+    }
+
+    #[test]
+    fn graph_delay_interpolates_impulse_and_rejects_excess_memory() {
+        let mut rack = Rack::default();
+        let src = rack.add(ModuleKind::Constant).unwrap();
+        let d = rack.add(ModuleKind::Delay).unwrap();
+        connect(&mut rack, src, d);
+        let mut plan = RenderPlan::compile(&rack, 8000).unwrap();
+        assert!(plan.set_delay(d, 2.5 / 8000.0, 1.0));
+        plan.set_constant(src, 1.0);
+        plan.sample();
+        assert_eq!(plan.values[plan.index[&d]], 0.0);
+        plan.set_constant(src, 0.0);
+        for want in [0.0, 0.5, 0.5, 0.0] {
+            plan.sample();
+            assert_eq!(plan.values[plan.index[&d]], want);
+        }
+        for _ in 0..32 {
+            rack.add(ModuleKind::Delay).unwrap();
+        }
+        assert!(matches!(
+            RenderPlan::compile(&rack, 384000),
+            Err(RackError::ResourceLimit)
+        ));
     }
 
     #[test]

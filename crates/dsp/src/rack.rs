@@ -41,6 +41,7 @@ pub enum ModuleKind {
     MonoMerge,
     MidSideEncode,
     MidSideDecode,
+    Delay,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -188,6 +189,11 @@ impl ModuleKind {
                 inputs: 2,
                 outputs: 2,
             },
+            Self::Delay => Descriptor {
+                name: "Fractional delay",
+                inputs: 1,
+                outputs: 1,
+            },
             Self::StereoOutput => Descriptor {
                 name: "Stereo monitor",
                 inputs: 2,
@@ -211,6 +217,7 @@ pub enum RackError {
     UnknownCable,
     Cycle,
     InvalidSampleRate,
+    ResourceLimit,
 }
 
 pub const MAX_NODES: usize = 256;
