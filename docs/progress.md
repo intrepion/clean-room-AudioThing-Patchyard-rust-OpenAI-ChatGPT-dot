@@ -2,6 +2,6 @@
 
 Target: v0.1024.0. Branch: dev/v0.128. No PR before all 1024 milestones are implemented and verified. Work on Omarchy, serial builds, bounded disk. No cloud resources, system installs, or publication without authorization.
 
-Current: v0.117.0 — opt-in host routing. Explicit opt-in first-party host routing with silent default, separate instances, transactional replacement, preallocated DSP, revocation, and external candidate refusal verified. CI includes optional CLAP lint/test and pinned C ABI check; real DAW/device compatibility still pending.
+Current: v0.118.0 — optional Axum/ConnectRPC patch service. Optional Axum and official ConnectRPC local patch service verified with typed version-one patch validation, bounds, bearer auth, atomic revision conflict, metadata list, in-process protocol tests, and independent actual loopback rehearsal. No cloud resources or user patch files accessed.
 
-Next: v0.118.0 — optional Axum/ConnectRPC patch service.
+Next: v0.119.0 — SQLite storage and versioned patch sync.

@@ -1,0 +1,204 @@
+//! Bounded version-one patch document checks; matches the web format.
+//! No rendering, audio device, or external file access occurs during validation.
+use serde::{Deserialize, Deserializer};
+use signalweft_dsp::rack::{Cable, ModuleKind, Port, Rack};
+use std::collections::{BTreeMap, BTreeSet};
+
+pub const MAX_PATCH_BYTES: usize = 512 * 1024;
+fn present<'de, D: Deserializer<'de>, T: Deserialize<'de>>(d: D) -> Result<Option<T>, D::Error> {
+    T::deserialize(d).map(Some)
+}
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Metadata {
+    pub name: String,
+    pub tags: Vec<String>,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Document {
+    schema: String,
+    version: u32,
+    metadata: Metadata,
+    patch: Patch,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Patch {
+    next: u32,
+    nodes: Vec<Node>,
+    cables: Vec<Edge>,
+    macros: Vec<Macro>,
+    automation: Vec<Point>,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Node {
+    id: u32,
+    code: usize,
+    x: u32,
+    y: u32,
+    #[serde(default, deserialize_with = "present")]
+    hz: Option<f64>,
+    #[serde(default, deserialize_with = "present")]
+    controls: Option<BTreeMap<String, f64>>,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Edge {
+    from: u32,
+    out: u8,
+    to: u32,
+    #[serde(rename = "in")]
+    input: u8,
+    #[serde(default, deserialize_with = "present")]
+    gain: Option<f64>,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Macro {
+    value: f64,
+    mappings: Vec<Mapping>,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Mapping {
+    id: u32,
+    parameter: u32,
+    from: f64,
+    to: f64,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Point {
+    slot: usize,
+    seconds: f64,
+    value: f64,
+}
+
+fn finite(v: f64, min: f64, max: f64) -> bool {
+    v.is_finite() && (min..=max).contains(&v)
+}
+fn text_valid(s: &str, max: usize) -> bool {
+    !s.trim().is_empty() && s.encode_utf16().count() <= max && !s.chars().any(|c| c <= '\u{1f}')
+}
+fn control(kind: ModuleKind, id: u32) -> Option<(f64, f64, bool)> {
+    use ModuleKind::*;
+    match (kind, id) {
+        (Sine | Saw | Triangle | Pulse, 0) => Some((40.0, 2000.0, true)),
+        (Pulse, 1) => Some((0.01, 0.99, true)),
+        (Gain, 2) | (Vca, 5) => Some((0.0, 2.0, true)),
+        (Gain, 3) => Some((0.0, 1.0, false)),
+        (Constant, 4) => Some((-10.0, 10.0, true)),
+        (LowPass | HighPass | BandPass, 6) => Some((5.0, 3500.0, true)),
+        (LowPass | HighPass | BandPass, 7) => Some((0.5, 12.0, true)),
+        (LinearSweep, 8 | 9) => Some((1.0, 3500.0, false)),
+        (LinearSweep, 10) => Some((0.02, 10.0, false)),
+        _ => None,
+    }
+}
+pub fn validate(raw: &str) -> Result<Metadata, &'static str> {
+    if raw.len() > MAX_PATCH_BYTES {
+        return Err("patch exceeds size limit");
+    }
+    let doc: Document = serde_json::from_str(raw).map_err(|_| "invalid patch JSON")?;
+    if doc.schema != "signalweft.patch" || doc.version != 1 {
+        return Err("unsupported patch schema");
+    }
+    let mut metadata = doc.metadata;
+    metadata.name = metadata.name.trim().into();
+    if !text_valid(&metadata.name, 80) || metadata.tags.len() > 12 {
+        return Err("invalid metadata");
+    }
+    let mut seen = BTreeSet::new();
+    metadata.tags = metadata
+        .tags
+        .into_iter()
+        .map(|t| t.trim().to_lowercase())
+        .filter(|t| !t.is_empty() && seen.insert(t.clone()))
+        .collect();
+    if metadata.tags.iter().any(|t| !text_valid(t, 32)) {
+        return Err("invalid tags");
+    }
+    let p = doc.patch;
+    if !(1..=1_000_000_000).contains(&p.next)
+        || p.nodes.len() > 256
+        || p.cables.len() > 1024
+        || p.macros.len() != 4
+        || p.automation.len() > 128
+    {
+        return Err("invalid rack limits");
+    }
+    let mut rack = Rack::default();
+    let mut nodes = BTreeMap::new();
+    for n in p.nodes {
+        let kind = *ModuleKind::ALL.get(n.code).ok_or("unknown module")?;
+        if n.id == 0 || n.id >= p.next || n.x > 8192 || n.y > 8192 || nodes.contains_key(&n.id) {
+            return Err("invalid module");
+        }
+        if n.hz
+            .is_some_and(|v| control(kind, 0).is_none() || !finite(v, 40.0, 2000.0))
+        {
+            return Err("invalid frequency");
+        }
+        for (key, value) in n.controls.unwrap_or_default() {
+            let id = key.parse::<u32>().map_err(|_| "invalid control")?;
+            let (min, max, _) = control(kind, id).ok_or("unknown control")?;
+            if id.to_string() != key
+                || !finite(value, min, max)
+                || (id == 3 && value != 0.0 && value != 1.0)
+            {
+                return Err("invalid control");
+            }
+        }
+        let id = rack.add(kind).map_err(|_| "rack full")?;
+        nodes.insert(n.id, (id, kind));
+    }
+    for edge in p.cables {
+        let from = nodes.get(&edge.from).ok_or("unknown source")?.0;
+        let to = nodes.get(&edge.to).ok_or("unknown destination")?.0;
+        let cable = Cable {
+            source: Port {
+                node: from,
+                index: edge.out,
+            },
+            destination: Port {
+                node: to,
+                index: edge.input,
+            },
+        };
+        rack.connect(cable).map_err(|_| "invalid cable")?;
+        rack.set_cable_gain(cable, edge.gain.unwrap_or(1.0))
+            .map_err(|_| "invalid cable gain")?;
+    }
+    let mut mappings = BTreeSet::new();
+    for bank in p.macros {
+        if !finite(bank.value, 0.0, 1.0) || bank.mappings.len() > 64 {
+            return Err("invalid macro");
+        }
+        for m in bank.mappings {
+            let kind = nodes.get(&m.id).ok_or("unknown macro module")?.1;
+            let (lo, hi, automatable) =
+                control(kind, m.parameter).ok_or("unknown macro control")?;
+            if !automatable
+                || !finite(m.from, lo, hi)
+                || !finite(m.to, lo, hi)
+                || !mappings.insert((m.id, m.parameter))
+            {
+                return Err("invalid macro mapping");
+            }
+        }
+    }
+    let mut points = Vec::new();
+    for point in p.automation {
+        if point.slot >= 4
+            || !finite(point.seconds, 0.0, 600.0)
+            || !finite(point.value, 0.0, 1.0)
+            || points.contains(&(point.slot, point.seconds))
+        {
+            return Err("invalid automation");
+        }
+        points.push((point.slot, point.seconds));
+    }
+    Ok(metadata)
+}

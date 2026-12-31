@@ -1,0 +1,22 @@
+# Optional local patch service
+
+Signalweft runs entirely offline by default. The separate Rust Axum 0.8.9 and official ConnectRPC 0.10.0 service is opt-in, loopback-only, and never part of an audio callback. It does not transmit or record audio, provision resources, or require a service to use the rack.
+
+The service accepts the browser's version-one patch document, with a 512 KiB payload limit, checked metadata, typed graph topology and controls, four macro banks, and bounded automation. It does not compile or play a submitted graph. A 64-hex-character caller-provided bearer credential is required for every patch method; there is no anonymous read, CORS policy, public bind option, or browser credential persistence. HTTP request sizes and document counts are bounded. The current service is intended only for a trusted local machine, not Internet deployment.
+
+The official [ConnectRPC Rust build integration](https://github.com/connectrpc/connect-rust) generates Rust from the checked-in protobuf descriptor; routine builds don't need protoc installed. To regenerate from the authoritative schema with an existing compiler:
+
+```sh
+cd crates/patch-service
+protoc -I proto --include_imports --include_source_info --descriptor_set_out=proto/patch.pb proto/patch.proto
+```
+
+Initially the service uses an in-memory store and compares the caller's expected revision atomically before writing. Creation uses revision 0; stale writes return an aborted/409 result without overwriting the newer patch. Listing returns metadata only. All tests use synthetic patch data and ephemeral credentials.
+
+```sh
+cargo test --locked -p signalweft-patch-service
+cargo build --locked -p signalweft-patch-service
+python3 scripts/check-patch-service.py
+```
+
+The last command runs a private local listener and closes only its own process. Starting the service manually requires setting `SIGNALWEFT_PATCH_TOKEN` to a private 64-hex-character value and supplying `--serve-local` to the executable. No external service or production deployment is configured.

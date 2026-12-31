@@ -119,7 +119,7 @@ One implementation branch, one PR only after v0.1024. Each numbered item is a te
 - [x] v0.115.0 — host transport and automation
 - [x] v0.116.0 — safe plugin discovery without automatic execution
 - [x] v0.117.0 — opt-in host routing
-- [ ] v0.118.0 — optional Axum/ConnectRPC patch service
+- [x] v0.118.0 — optional Axum/ConnectRPC patch service
 - [ ] v0.119.0 — SQLite storage and versioned patch sync
 - [ ] v0.120.0 — local-first conflict resolution and permissions
 - [ ] v0.121.0 — additional DSP utility/effect refinement based on gaps
