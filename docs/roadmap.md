@@ -62,7 +62,7 @@ One implementation branch, one PR only after v0.1024. Each numbered item is a te
 - [x] v0.58.0 — voice allocation
 - [x] v0.59.0 — polyphonic per-voice modulation
 - [x] v0.60.0 — voice stealing and release
-- [ ] v0.61.0 — velocity and aftertouch
+- [x] v0.61.0 — velocity and aftertouch
 - [ ] v0.62.0 — pitch bend
 - [ ] v0.63.0 — MPE mapping
 - [ ] v0.64.0 — Scala tuning import

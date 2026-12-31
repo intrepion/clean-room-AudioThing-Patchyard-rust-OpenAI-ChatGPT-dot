@@ -16,9 +16,17 @@ impl NoteId {
 pub enum MidiEvent {
     NoteOn { key: NoteId, velocity: u8 },
     NoteOff { key: NoteId, velocity: u8 },
+    PolyPressure { key: NoteId, pressure: u8 },
+    ChannelPressure { channel: u8, pressure: u8 },
 }
 impl MidiEvent {
     pub fn parse(bytes: &[u8]) -> Option<Self> {
+        if bytes.len() == 2 && bytes[0] & 0xf0 == 0xd0 && bytes[1] < 128 {
+            return Some(Self::ChannelPressure {
+                channel: bytes[0] & 15,
+                pressure: bytes[1],
+            });
+        }
         if bytes.len() != 3 || bytes[1] >= 128 || bytes[2] >= 128 {
             return None;
         }
@@ -35,6 +43,10 @@ impl MidiEvent {
                 key,
                 velocity: bytes[2],
             }),
+            0xa0 => Some(Self::PolyPressure {
+                key,
+                pressure: bytes[2],
+            }),
             _ => None,
         }
     }
@@ -42,6 +54,8 @@ impl MidiEvent {
         match self {
             Self::NoteOn { key, velocity } => key.valid() && (1..128).contains(&velocity),
             Self::NoteOff { key, velocity } => key.valid() && velocity < 128,
+            Self::PolyPressure { key, pressure } => key.valid() && pressure < 128,
+            Self::ChannelPressure { channel, pressure } => channel < 16 && pressure < 128,
         }
     }
 }
@@ -79,6 +93,7 @@ impl MidiMono {
         }
         let key = match event {
             MidiEvent::NoteOn { key, .. } | MidiEvent::NoteOff { key, .. } => key,
+            _ => return false,
         };
         if key.channel != self.channel {
             return false;
@@ -211,6 +226,8 @@ struct PolyVoice {
     frequency: f64,
     modulation: VoiceModulation,
     lfo_phase: f64,
+    velocity: u8,
+    pressure: u8,
     held: bool,
     age: u64,
     envelope: f64,
@@ -228,6 +245,9 @@ pub(crate) struct PolySynth {
     attack: u32,
     release: u32,
     steal: bool,
+    velocity_sensitivity: f64,
+    pressure_depth: f64,
+    channel_pressure: [u8; 16],
     age: u64,
 }
 impl PolySynth {
@@ -239,8 +259,22 @@ impl PolySynth {
             attack: 0,
             release: 0,
             steal: false,
+            velocity_sensitivity: 0.0,
+            pressure_depth: 0.0,
+            channel_pressure: [0; 16],
             age: 0,
         }
+    }
+    pub(crate) fn configure_expression(&mut self, velocity: f64, pressure: f64) -> bool {
+        if ![velocity, pressure]
+            .into_iter()
+            .all(|v| v.is_finite() && (0.0..=1.0).contains(&v))
+        {
+            return false;
+        }
+        self.velocity_sensitivity = velocity;
+        self.pressure_depth = pressure;
+        true
     }
     pub(crate) fn configure_behavior(&mut self, attack: f64, release: f64, steal: bool) -> bool {
         if ![attack, release]
@@ -272,7 +306,7 @@ impl PolySynth {
             return false;
         }
         match event {
-            MidiEvent::NoteOn { key, .. } => {
+            MidiEvent::NoteOn { key, velocity } => {
                 let existing = self.voices[..self.limit]
                     .iter()
                     .position(|v| v.key == Some(key));
@@ -304,6 +338,8 @@ impl PolySynth {
                     frequency: 440.0 * key.octave_cv().exp2(),
                     modulation: VoiceModulation::default(),
                     lfo_phase: 0.0,
+                    velocity,
+                    pressure: 0,
                     held: true,
                     age: self.age,
                     envelope: if self.attack == 0 { 1.0 } else { 0.0 },
@@ -333,6 +369,20 @@ impl PolySynth {
                 }
                 true
             }
+            MidiEvent::PolyPressure { key, pressure } => {
+                let Some(voice) = self.voices[..self.limit]
+                    .iter_mut()
+                    .find(|v| v.key == Some(key))
+                else {
+                    return false;
+                };
+                voice.pressure = pressure;
+                true
+            }
+            MidiEvent::ChannelPressure { channel, pressure } => {
+                self.channel_pressure[usize::from(channel)] = pressure;
+                true
+            }
         }
     }
     pub(crate) fn set_voice_modulation(
@@ -355,7 +405,7 @@ impl PolySynth {
     pub(crate) fn sample(&mut self) -> f64 {
         let mut sum = 0.0;
         for voice in &mut self.voices[..self.limit] {
-            if voice.key.is_some() {
+            if let Some(key) = voice.key {
                 let m = voice.modulation;
                 if voice.held {
                     voice.envelope = if self.attack == 0 {
@@ -374,8 +424,18 @@ impl PolySynth {
                 } else {
                     0.0
                 };
-                let value =
-                    (voice.phase * std::f64::consts::TAU).sin() * m.level * voice.envelope + tail;
+                let velocity =
+                    1.0 - self.velocity_sensitivity * (1.0 - f64::from(voice.velocity) / 127.0);
+                let pressure = voice
+                    .pressure
+                    .max(self.channel_pressure[usize::from(key.channel)]);
+                let aftertouch = 1.0 - self.pressure_depth * (1.0 - f64::from(pressure) / 127.0);
+                let value = (voice.phase * std::f64::consts::TAU).sin()
+                    * m.level
+                    * voice.envelope
+                    * velocity
+                    * aftertouch
+                    + tail;
                 voice.last = value;
                 sum += value;
                 let pitch = m.pitch_octaves
@@ -495,6 +555,28 @@ mod poly_tests {
         }
         assert_eq!(p.active(), 0);
         assert_eq!(p.sample(), 0.0);
+    }
+
+    #[test]
+    fn expression_is_independent_by_note_and_channel() {
+        let mut p = PolySynth::new(48000);
+        p.set_count(2);
+        assert!(p.configure_expression(1.0, 1.0));
+        assert!(!p.configure_expression(1.1, 0.0));
+        p.event(MidiEvent::parse(&[0x90, 69, 64]).unwrap());
+        p.event(MidiEvent::parse(&[0x91, 69, 127]).unwrap());
+        assert!(p.event(MidiEvent::parse(&[0xa0, 69, 127]).unwrap()));
+        assert!(p.event(MidiEvent::parse(&[0xd1, 0]).unwrap()));
+        assert!(MidiEvent::parse(&[0xd1, 128]).is_none());
+        assert!(MidiEvent::parse(&[0xa0, 128, 1]).is_none());
+        p.sample();
+        let y = p.sample();
+        let sine = (440.0 / 48000.0 * std::f64::consts::TAU).sin();
+        assert!((y - sine * 0.5 * 64.0 / 127.0).abs() < 1e-12);
+        assert!(p.event(MidiEvent::parse(&[0xd1, 127]).unwrap()));
+        let y = p.sample();
+        let sine2 = (880.0 / 48000.0 * std::f64::consts::TAU).sin();
+        assert!((y - sine2 * 0.5 * (1.0 + 64.0 / 127.0)).abs() < 1e-12);
     }
 
     #[test]

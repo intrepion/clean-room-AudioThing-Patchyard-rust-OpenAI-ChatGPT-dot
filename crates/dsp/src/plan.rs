@@ -836,6 +836,21 @@ impl RenderPlan {
         poly.configure_behavior(attack, release, steal)
     }
 
+    pub fn set_poly_expression(
+        &mut self,
+        id: NodeId,
+        velocity_sensitivity: f64,
+        pressure_depth: f64,
+    ) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        let State::PolySynth(poly) = &mut self.steps[i].state else {
+            return false;
+        };
+        poly.configure_expression(velocity_sensitivity, pressure_depth)
+    }
+
     pub fn set_noise_seed(&mut self, id: NodeId, seed: u64) -> bool {
         let Some(&i) = self.index.get(&id) else {
             return false;
