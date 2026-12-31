@@ -1,6 +1,6 @@
 import {test, expect} from '@playwright/test';
 test('test oscillator starts silent and can start and stop', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('./');
   await expect(page.getByRole('heading', {name:'Modular rack'})).toBeVisible();
   await expect(page.locator('#status')).toHaveText('Silent');
   await page.locator('#pitch').fill('440');
@@ -11,7 +11,7 @@ test('test oscillator starts silent and can start and stop', async ({ page }) =>
   await expect(page.locator('#status')).toHaveText('Silent');
 });
 test('module catalog is searchable and edits real rack canvas',async ({page})=>{
- await page.goto('/');
+ await page.goto('./');
  await expect(page.locator('#status')).toHaveText('Silent');
  await page.getByRole('searchbox',{name:'Search modules'}).fill('reverb');
  await page.getByRole('button',{name:'Add Stereo network reverb',exact:true}).click();
@@ -21,7 +21,7 @@ test('module catalog is searchable and edits real rack canvas',async ({page})=>{
  await expect(page.locator('#summary')).toHaveText('2 modules · 2 cables');
 });
 test('module selection and pointer placement preserve rack connections',async({page})=>{
- await page.goto('/');await expect(page.locator('#status')).toHaveText('Silent');
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Silent');
  const card=page.locator('.module-card[data-id="1"]');
  const handle=page.getByRole('button',{name:'Select Sine oscillator 1'});
  const before=await card.boundingBox();const box=await handle.boundingBox();
@@ -32,7 +32,7 @@ test('module selection and pointer placement preserve rack connections',async({p
  await expect(page.locator('#summary')).toHaveText('2 modules · 2 cables');
 });
 test('click sockets to create and remove visible cables; reject invalid duplicate',async({page})=>{
- await page.goto('/');await expect(page.locator('#status')).toHaveText('Silent');
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Silent');
  await page.getByRole('searchbox',{name:'Search modules'}).fill('Gain / mute');
  await page.getByRole('button',{name:'Add Gain / mute',exact:true}).click();
  await page.getByRole('button',{name:'Sine oscillator 1 output 1',exact:true}).click();
@@ -48,7 +48,7 @@ test('click sockets to create and remove visible cables; reject invalid duplicat
  await expect(page.locator('.wires path')).toHaveCount(2);
 });
 test('cable gain and polarity controls persist across rack re-render',async({page})=>{
- await page.goto('/');await expect(page.locator('#status')).toHaveText('Silent');
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Silent');
  await page.locator('.wire-list summary').click();
  const control=page.getByRole('slider',{name:'Cable gain Sine oscillator 1 output 1 → Stereo monitor 2 input 2',exact:true});
  await control.fill('-0.5');await expect(control).toHaveValue('-0.5');
@@ -60,7 +60,7 @@ test('cable gain and polarity controls persist across rack re-render',async({pag
  await page.getByRole('button',{name:'Stop audio'}).click();
 });
 test('insert a processor in a cable atomically',async({page})=>{
- await page.goto('/');await expect(page.locator('#status')).toHaveText('Silent');await page.locator('.wire-list summary').click();
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Silent');await page.locator('.wire-list summary').click();
  const label='Sine oscillator 1 output 1 → Stereo monitor 2 input 1';
  await page.getByRole('combobox',{name:'Insert module on '+label,exact:true}).selectOption({label:'Gain / mute'});
  await page.getByRole('button',{name:'Insert into '+label,exact:true}).click();
@@ -71,7 +71,7 @@ test('insert a processor in a cable atomically',async({page})=>{
  await expect(page.locator('.wires path[data-cable="1-0-2-0"]')).toHaveCount(0);
 });
 test('link stereo left/right pair together or separately',async({page})=>{
- await page.goto('/');await expect(page.locator('#status')).toHaveText('Silent');
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Silent');
  await page.getByRole('searchbox',{name:'Search modules'}).fill('Stereo delay');
  await page.getByRole('button',{name:'Add Stereo delay',exact:true}).click();
  await page.getByRole('button',{name:'Stereo delay 3 output 1'}).click();await page.getByRole('button',{name:'Stereo monitor 2 input 1'}).click();
@@ -84,7 +84,7 @@ test('link stereo left/right pair together or separately',async({page})=>{
  await expect(page.locator('.wires path[data-cable="4-1-2-1"]')).toHaveCount(0);
 });
 test('zoom and pan preserve logical module coordinates and fit the patch',async({page})=>{
- await page.goto('/');await expect(page.locator('#status')).toHaveText('Silent');
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Silent');
  const card=page.locator('.module-card[data-id="1"]');
  const before=await card.boundingBox();
  await page.getByRole('button',{name:'Zoom in',exact:true}).click();await expect(page.locator('#zoom-display')).toHaveText('125%');
@@ -99,7 +99,7 @@ test('zoom and pan preserve logical module coordinates and fit the patch',async(
  expect(await card.evaluate(e=>e.style.left)).toBe('32px');
 });
 test('keyboard patch manager and keyboard module movement',async({page})=>{
- await page.goto('/');await expect(page.locator('#status')).toHaveText('Silent');
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Silent');
  const handle=page.getByRole('button',{name:'Select Sine oscillator 1'});
  await handle.focus();await page.keyboard.press('ArrowRight');await page.keyboard.press('Shift+ArrowDown');
  const card=page.locator('.module-card[data-id="1"]');
@@ -118,10 +118,34 @@ test('keyboard patch manager and keyboard module movement',async({page})=>{
  await expect(page.getByRole('button',{name:'Connect sockets'})).toBeFocused();
 });
 test('rack remains operable in a narrow mobile viewport',async({page})=>{
- await page.setViewportSize({width:360,height:800});await page.goto('/');await expect(page.locator('#status')).toHaveText('Silent');
+ await page.setViewportSize({width:360,height:800});await page.goto('./');await expect(page.locator('#status')).toHaveText('Silent');
  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
  await page.getByRole('searchbox',{name:'Search modules'}).fill('triangle');
  await page.getByRole('button',{name:'Add Triangle oscillator'}).click();await expect(page.locator('#summary')).toHaveText('3 modules · 2 cables');
  await page.getByRole('button',{name:'Fit patch'}).click();
  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+});
+test('offline AudioWorklet renders exact bounded stereo and feedback at both rates',async({page})=>{
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Silent');
+ const results=await page.evaluate(async()=>{
+  const base=document.body.dataset.base;
+  const {catalog,compilePatch}=await import(base+'rack-bridge.js');
+  const module=await WebAssembly.compileStreaming(fetch(base+'generated/dsp.wasm'));
+  const summary=[];
+  for(const rate of [44100,48000]){
+   const reference=new WebAssembly.Instance(module).exports;
+   const c=catalog(reference),code=name=>c.find(m=>m.name===name).code;
+   const patch={nodes:[{id:1,code:code('Sine oscillator'),hz:440},{id:2,code:code('One-sample feedback delay')},{id:3,code:code('Stereo monitor')}],cables:[{from:1,out:0,to:2,in:0},{from:2,out:0,to:2,in:0,gain:.5},{from:2,out:0,to:3,in:0},{from:1,out:0,to:3,in:1}]};
+   compilePatch(reference,patch,rate);reference.patch_level(.1);
+   const offline=new OfflineAudioContext(2,777,rate);await offline.audioWorklet.addModule(base+'worklet.js');
+   const node=new AudioWorkletNode(offline,'signalweft-voice',{numberOfInputs:0,outputChannelCount:[2],processorOptions:{module,patch,gain:.1}});
+   node.connect(offline.destination);
+   const rendered=await offline.startRendering(),l=rendered.getChannelData(0),r=rendered.getChannelData(1);
+   let maxError=0,peak=0;
+   for(let i=0;i<777;i++){maxError=Math.max(maxError,Math.abs(l[i]-reference.patch_left()),Math.abs(r[i]-reference.patch_right()));peak=Math.max(peak,Math.abs(l[i]),Math.abs(r[i]));}
+   summary.push({rate,maxError,peak,length:l.length});
+  }
+  return summary;
+ });
+ for(const result of results){expect(result.length).toBe(777);expect(result.maxError).toBe(0);expect(result.peak).toBeGreaterThan(.05);expect(result.peak).toBeLessThanOrEqual(.1);}
 });
