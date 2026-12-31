@@ -15,7 +15,7 @@ use crate::nonlinear::{Crusher, ShapeMode, Shaper};
 use crate::oscillator::{Oscillator, Waveform};
 use crate::rack::{ModuleKind, NodeId, Rack, RackError};
 use crate::reverb::Reverb;
-use crate::sequencer::{Sequence, StepOrder};
+use crate::sequencer::{Sequence, StepOrder, euclidean_mask};
 use crate::transport::{Division, Transport, TransportPosition};
 use crate::utility::{DcBlock, MathMode};
 use std::collections::BTreeMap;
@@ -687,6 +687,23 @@ impl RenderPlan {
             }
             _ => false,
         }
+    }
+
+    pub fn set_euclidean(
+        &mut self,
+        id: NodeId,
+        steps: usize,
+        pulses: usize,
+        rotation: usize,
+        width: f64,
+    ) -> bool {
+        let Some(mask) = euclidean_mask(steps, pulses, rotation) else {
+            return false;
+        };
+        if !self.set_gate_pattern(id, steps, mask, width) {
+            return false;
+        }
+        self.set_step_order(id, StepOrder::Forward, 0)
     }
 
     pub fn set_noise_seed(&mut self, id: NodeId, seed: u64) -> bool {
@@ -2120,6 +2137,24 @@ mod tests {
         assert_eq!(a, b);
         assert!(a.iter().any(|v| *v > 0.05));
         assert!(a.contains(&0.0));
+    }
+
+    #[test]
+    fn euclidean_clocked_graph_has_exact_pulse_count() {
+        let mut rack = Rack::default();
+        let clock = rack.add(ModuleKind::ClockDivision).unwrap();
+        let seq = rack.add(ModuleKind::StepGate).unwrap();
+        connect(&mut rack, clock, seq);
+        let mut plan = RenderPlan::compile(&rack, 8000).unwrap();
+        plan.set_clock_division(clock, 4, 1);
+        assert!(plan.set_euclidean(seq, 8, 3, 2, 0.000125));
+        plan.play_transport(true);
+        let mut pulses = 0;
+        for _ in 0..8000 {
+            plan.sample();
+            pulses += plan.values[plan.index[&seq]] as usize;
+        }
+        assert_eq!(pulses, 3);
     }
 
     #[test]

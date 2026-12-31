@@ -205,3 +205,54 @@ mod tests {
         assert!(s.configure(64, u64::MAX, 0.001));
     }
 }
+
+/// Evenly distribute a requested number of pulses around a cyclic step grid.
+/// Rotation is modulo the number of steps. No preset patterns are embedded.
+pub fn euclidean_mask(steps: usize, pulses: usize, rotation: usize) -> Option<u64> {
+    if !(1..=MAX_STEPS).contains(&steps) || pulses > steps {
+        return None;
+    }
+    let mut mask = 0;
+    let rotation = rotation % steps;
+    for i in 0..steps {
+        if (i * pulses) % steps < pulses {
+            mask |= 1u64 << ((i + rotation) % steps);
+        }
+    }
+    Some(mask)
+}
+#[cfg(test)]
+mod euclidean_tests {
+    use super::*;
+    #[test]
+    fn every_valid_pair_distributes_exact_count_and_even_cyclic_spacing() {
+        for steps in 1..=64 {
+            for pulses in 0..=steps {
+                let mask = euclidean_mask(steps, pulses, 0).unwrap();
+                assert_eq!(mask.count_ones() as usize, pulses);
+                let positions = (0..steps)
+                    .filter(|&i| mask & (1 << i) != 0)
+                    .collect::<Vec<_>>();
+                if pulses > 0 {
+                    let gaps = (0..pulses)
+                        .map(|i| {
+                            if i + 1 < pulses {
+                                positions[i + 1] - positions[i]
+                            } else {
+                                steps + positions[0] - positions[i]
+                            }
+                        })
+                        .collect::<Vec<_>>();
+                    assert!(gaps.iter().max().unwrap() - gaps.iter().min().unwrap() <= 1);
+                }
+                let rotated = euclidean_mask(steps, pulses, 1).unwrap();
+                assert_eq!(rotated.count_ones(), mask.count_ones());
+                for i in 0..steps {
+                    assert_eq!((mask >> i) & 1, (rotated >> ((i + 1) % steps)) & 1);
+                }
+            }
+        }
+        assert_eq!(euclidean_mask(0, 0, 0), None);
+        assert_eq!(euclidean_mask(64, 65, 0), None);
+    }
+}
