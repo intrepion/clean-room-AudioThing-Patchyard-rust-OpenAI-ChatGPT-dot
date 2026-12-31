@@ -574,3 +574,22 @@ test('additive partial count is bounded, deterministic, and ramps to the fundame
  for(let i=0;i<240;i++){a.patch_left();b.patch_left();}
  for(let i=0;i<512;i++)assert.ok(Math.abs(a.patch_left()-b.patch_left())<1e-7);
 });
+
+test('oversampling quality is opt-in, restart-only, rate-adaptive, and DC-normalized',async()=>{
+ const module=await WebAssembly.compile(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url)));
+ const a=new WebAssembly.Instance(module).exports,b=new WebAssembly.Instance(module).exports;
+ const modules=catalog(a),code=name=>modules.find(m=>m.name===name).code;
+ assert.ok(controlsFor('Soft waveshaper').every(c=>c.restart));
+ for(const rate of [48000,96000,192000]){
+  const model={nodes:[{id:1,code:code('Stereo audio input')},{id:2,code:code('Soft waveshaper'),controls:{17:1,18:4,19:.5}},{id:3,code:code('Stereo monitor')}],cables:[{from:1,out:0,to:2,in:0},{from:2,out:0,to:3,in:0}]};
+  const ids=compilePatch(a,model,rate);
+  model.nodes[1].controls[17]=0;compilePatch(b,model,rate);
+  a.patch_level(.1);b.patch_level(.1);
+  assert.equal(a.patch_control_live(ids.get(2),17,0),0);
+  assert.equal(a.patch_control(ids.get(2),17,.5),0);
+  let differs=false;
+  for(let i=0;i<2048;i++){const x=a.patch_input_frame(.25,0),y=b.patch_input_frame(.25,0);if(Math.abs(x-y)>1e-6)differs=true;}
+  assert.equal(differs,rate<=96000);
+  assert.ok(Math.abs(a.patch_input_frame(.25,0)-b.patch_input_frame(.25,0))<1e-7);
+ }
+});

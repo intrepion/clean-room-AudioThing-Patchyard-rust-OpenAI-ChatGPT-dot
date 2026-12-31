@@ -166,6 +166,8 @@ fn wrong_kind_and_unknown_node_controls_leave_the_plan_unchanged() {
         assert!(!plan.set_flanger(id, 1.0, 0.5, 0.1, 0.5));
         assert!(!plan.set_phaser(id, 1.0, 0.5, 0.5));
         assert!(!plan.set_shaper(id, 1.0, 0.5));
+        assert!(!plan.set_shaper_control(id, 17, 1.0));
+        assert!(!plan.smooth_control(id, 17, 1.0));
         assert!(!plan.set_crusher(id, 8, 1, 0.5));
         assert!(!plan.set_ring_mod(id, 0.5, false));
         assert!(!plan.set_dc_cutoff(id, 10.0));

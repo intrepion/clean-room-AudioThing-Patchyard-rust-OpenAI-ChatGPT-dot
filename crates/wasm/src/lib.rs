@@ -268,6 +268,7 @@ pub extern "C" fn patch_control(id: u32, parameter: u32, value: f64) -> u32 {
             13 => plan.set_fm_depth(id, value),
             14..=15 => plan.set_phase_control(id, parameter, value),
             16 => plan.set_partials(id, value),
+            17..=19 => plan.set_shaper_control(id, parameter, value),
             _ => false,
         })
     })

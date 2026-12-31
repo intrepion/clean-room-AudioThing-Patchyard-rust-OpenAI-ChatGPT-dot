@@ -684,6 +684,18 @@ impl RenderPlan {
         phaser.configure(speed, depth, mix)
     }
 
+    /// Restart-only nonlinear quality/drive/mix controls; allocation is confined
+    /// to patch preparation, and never called from smooth_control.
+    pub fn set_shaper_control(&mut self, id: NodeId, parameter: u32, value: f64) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        let State::Shaper(shaper) = &mut self.steps[i].state else {
+            return false;
+        };
+        shaper.control(parameter, value, self.rate)
+    }
+
     pub fn set_shaper(&mut self, id: NodeId, drive: f64, mix: f64) -> bool {
         let Some(&i) = self.index.get(&id) else {
             return false;

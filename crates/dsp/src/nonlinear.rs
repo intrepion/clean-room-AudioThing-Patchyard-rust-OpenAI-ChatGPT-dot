@@ -9,6 +9,7 @@ pub(crate) struct Shaper {
     mode: ShapeMode,
     drive: f64,
     mix: f64,
+    oversampling: Option<Box<Oversampling>>,
 }
 impl Shaper {
     pub(crate) fn new(mode: ShapeMode) -> Self {
@@ -16,6 +17,7 @@ impl Shaper {
             mode,
             drive: 1.0,
             mix: 1.0,
+            oversampling: None,
         }
     }
     pub(crate) fn configure(&mut self, drive: f64, mix: f64) -> bool {
@@ -30,20 +32,193 @@ impl Shaper {
         self.mix = mix;
         true
     }
-    pub(crate) fn sample(&self, input: f64) -> f64 {
+    pub(crate) fn control(&mut self, parameter: u32, value: f64, rate: f64) -> bool {
+        match parameter {
+            17 if value == 0.0 || value == 1.0 => {
+                self.oversampling = if value == 1.0 {
+                    Oversampling::new(rate).map(Box::new)
+                } else {
+                    None
+                };
+                true
+            }
+            18 => self.configure(value, self.mix),
+            19 => self.configure(self.drive, value),
+            _ => false,
+        }
+    }
+
+    pub(crate) fn sample(&mut self, input: f64) -> f64 {
         let dry = input.clamp(-16.0, 16.0);
-        let x = dry * self.drive;
-        let wet = match self.mode {
-            ShapeMode::Soft => x.tanh(),
-            // Reflect a linear signal at alternating +/-1 limits, including negative input.
-            ShapeMode::Fold => 1.0 - ((x + 1.0).rem_euclid(4.0) - 2.0).abs(),
-        };
-        dry * (1.0 - self.mix) + wet * self.mix
+        let mode = self.mode;
+        let drive = self.drive;
+        let mix = self.mix;
+        let curve = |dry| shape(mode, drive, mix, dry);
+        if let Some(upsampler) = &mut self.oversampling {
+            upsampler.sample(dry, curve)
+        } else {
+            curve(dry)
+        }
     }
 }
+
+fn shape(mode: ShapeMode, drive: f64, mix: f64, dry: f64) -> f64 {
+    let x = dry * drive;
+    let wet = match mode {
+        ShapeMode::Soft => x.tanh(),
+        // Reflect a linear signal at alternating +/-1 limits, including negative input.
+        ShapeMode::Fold => 1.0 - ((x + 1.0).rem_euclid(4.0) - 2.0).abs(),
+    };
+    dry * (1.0 - mix) + wet * mix
+}
+// Linear interpolation on the input, four/two nonlinear evaluations, and
+// symmetric windowed-sinc decimation. Fixed-size storage, no render allocation.
+// 8 base frames of FIR group delay; input interpolation adds a fractional delay.
+#[derive(Debug, Clone)]
+struct Oversampling {
+    factor: usize,
+    length: usize,
+    coefficients: [f64; 65],
+    history: [f64; 65],
+    next: usize,
+    previous: f64,
+}
+
+impl Oversampling {
+    fn new(rate: f64) -> Option<Self> {
+        let factor = if rate <= 48000.0 {
+            4
+        } else if rate <= 96000.0 {
+            2
+        } else {
+            return None;
+        };
+        let length = 16 * factor + 1;
+        let middle = (length - 1) as f64 / 2.0;
+        let cutoff = 0.43 / factor as f64;
+        let mut coefficients = [0.0; 65];
+        for (i, coefficient) in coefficients[..length].iter_mut().enumerate() {
+            let distance = i as f64 - middle;
+            let sinc = if distance == 0.0 {
+                2.0 * cutoff
+            } else {
+                (std::f64::consts::TAU * cutoff * distance).sin()
+                    / (std::f64::consts::PI * distance)
+            };
+            let window = 0.5 + 0.5 * (std::f64::consts::PI * distance / middle).cos();
+            *coefficient = sinc * window;
+        }
+        let total: f64 = coefficients.iter().sum();
+        for coefficient in &mut coefficients[..length] {
+            *coefficient /= total;
+        }
+        Some(Self {
+            factor,
+            length,
+            coefficients,
+            history: [0.0; 65],
+            next: 0,
+            previous: 0.0,
+        })
+    }
+
+    fn sample(&mut self, input: f64, curve: impl Fn(f64) -> f64) -> f64 {
+        for i in 1..=self.factor {
+            let x = self.previous + (input - self.previous) * i as f64 / self.factor as f64;
+            self.history[self.next] = curve(x);
+            self.next = (self.next + 1) % self.length;
+        }
+        self.previous = input;
+        let mut index = self.next;
+        let mut y = 0.0;
+        for &coefficient in &self.coefficients[..self.length] {
+            index = if index == 0 {
+                self.length - 1
+            } else {
+                index - 1
+            };
+            y += coefficient * self.history[index];
+        }
+        y.clamp(-16.0, 16.0)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn oversampling_quality_adapts_rate_and_preserves_dc() {
+        for (rate, factor) in [
+            (8000.0, 4),
+            (48000.0, 4),
+            (96000.0, 2),
+            (192000.0, 1),
+            (384000.0, 1),
+        ] {
+            let mut s = Shaper::new(ShapeMode::Soft);
+            assert!(s.control(17, 1.0, rate));
+            assert_eq!(s.oversampling.as_ref().map_or(1, |o| o.factor), factor);
+            assert!(s.control(18, 4.0, rate));
+            assert!(s.control(19, 0.5, rate));
+            for (id, bad) in [
+                (17, 0.5),
+                (18, 0.0),
+                (18, 21.0),
+                (19, -0.1),
+                (19, f64::NAN),
+                (20, 0.0),
+            ] {
+                assert!(!s.control(id, bad, rate));
+            }
+            for _ in 0..128 {
+                s.sample(0.25);
+            }
+            assert!((s.sample(0.25) - shape(ShapeMode::Soft, 4.0, 0.5, 0.25)).abs() < 1e-12);
+            assert!(s.control(17, 0.0, rate));
+            assert!(s.oversampling.is_none());
+        }
+    }
+
+    #[test]
+    fn oversampling_reduces_folded_harmonics_of_bin_centred_saturation() {
+        const N: usize = 4096;
+        const BIN: usize = 701;
+        let residual = |samples: &[f64]| {
+            let (re, im) = samples
+                .iter()
+                .enumerate()
+                .fold((0.0, 0.0), |(re, im), (i, x)| {
+                    let (sin, cos) =
+                        (std::f64::consts::TAU * BIN as f64 * i as f64 / N as f64).sin_cos();
+                    (re + x * cos, im + x * sin)
+                });
+            let fundamental = 2.0 * (re * re + im * im) / (N * N) as f64;
+            let total = samples.iter().map(|x| x * x).sum::<f64>() / N as f64;
+            (fundamental, total - fundamental)
+        };
+        for rate in [44100.0, 96000.0] {
+            let mut raw = Shaper::new(ShapeMode::Soft);
+            raw.configure(4.0, 1.0);
+            let mut filtered = raw.clone();
+            assert!(filtered.control(17, 1.0, rate));
+            let mut x = Vec::new();
+            let mut y = Vec::new();
+            for i in 0..(N * 2) {
+                let signal = (std::f64::consts::TAU * BIN as f64 * i as f64 / N as f64).sin();
+                let a = raw.sample(signal);
+                let b = filtered.sample(signal);
+                if i >= N {
+                    x.push(a);
+                    y.push(b);
+                }
+            }
+            let (a, alias_a) = residual(&x);
+            let (b, alias_b) = residual(&y);
+            assert!(alias_b < alias_a * 0.2, "{rate}: {alias_a} -> {alias_b}");
+            assert!(b > 0.7 * a, "{rate}: {a} -> {b}");
+        }
+    }
+
     #[test]
     fn saturator_and_folder_are_bounded_odd_curves() {
         let mut fold = Shaper::new(ShapeMode::Fold);

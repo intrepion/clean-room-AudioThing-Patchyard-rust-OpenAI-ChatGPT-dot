@@ -364,3 +364,19 @@ fn new_oscillator_controls_and_macro_ranges_are_validated() {
         assert!(validate(&p.to_string()).is_err());
     }
 }
+
+#[test]
+fn oversampling_quality_is_boolean_and_restart_only() {
+    for kind in [ModuleKind::Waveshape, ModuleKind::Wavefold] {
+        let mut p = patch("Oversampling");
+        p["patch"]["nodes"][0]["code"] = json!(code(kind));
+        p["patch"]["nodes"][0].as_object_mut().unwrap().remove("hz");
+        p["patch"]["nodes"][0]["controls"] = json!({"17":1,"18":4,"19":0.5});
+        assert!(validate(&p.to_string()).is_ok());
+        p["patch"]["nodes"][0]["controls"]["17"] = json!(0.5);
+        assert!(validate(&p.to_string()).is_err());
+        p["patch"]["nodes"][0]["controls"]["17"] = json!(0);
+        p["patch"]["macros"][0]["mappings"] = json!([{"id":1,"parameter":17,"from":0,"to":1}]);
+        assert!(validate(&p.to_string()).is_err());
+    }
+}

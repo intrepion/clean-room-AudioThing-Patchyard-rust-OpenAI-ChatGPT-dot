@@ -3,7 +3,10 @@ const slider=(id,label,min,max,step,value,unit='')=>({id,label,min,max,step,valu
 const frequency=slider(0,'Frequency',40,2000,1,220,' Hz');
 const cutoff=slider(6,'Cutoff',5,3500,1,1000,' Hz');
 const resonance=slider(7,'Resonance',.5,12,.01,Math.SQRT1_2);
+const shaper=[{id:17,label:"Oversample (auto)",value:0,toggle:true,restart:true},{...slider(18,"Drive",.1,20,.1,1,"×"),restart:true},{...slider(19,"Mix",0,1,.01,1),restart:true}];
 const panels={
+ "Soft waveshaper":shaper,
+ "Wavefolder":shaper,
  'Sine oscillator':[frequency],
  'Additive oscillator':[frequency,slider(16,'Partials',1,16,.1,8)],
  'Hard sync oscillator':[frequency],
