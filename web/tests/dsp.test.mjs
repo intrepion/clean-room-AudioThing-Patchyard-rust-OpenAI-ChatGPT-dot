@@ -101,3 +101,28 @@ test('module control panels use actual bounded DSP controls and preserve setting
    assert.equal(dsp.patch_control(ids.get(1),c.id,c.toggle?0:c.max),1,m.name);
  }
 });
+test('live DC control ramps for exactly five milliseconds at every rate',async()=>{
+ const bytes=await readFile(new URL('../public/generated/dsp.wasm',import.meta.url));
+ const module=await WebAssembly.compile(bytes);
+ for(const rate of [8000,44100,48000,384000]){
+  const dsp=new WebAssembly.Instance(module).exports,modules=catalog(dsp),code=name=>modules.find(m=>m.name===name).code;
+  const patch={nodes:[{id:1,code:code('Constant control')},{id:2,code:code('Stereo monitor')}],cables:[{from:1,out:0,to:2,in:0}]};
+  const ids=compilePatch(dsp,patch,rate);
+  dsp.patch_level(.1);
+  for(let i=0;i<rate/5;i++)dsp.patch_left();
+  assert.equal(dsp.patch_control_live(ids.get(1),4,1),1);
+  const frames=Math.round(rate*.005);
+  for(let i=1;i<=frames;i++){
+   if(i===3)assert.equal(dsp.patch_control_live(ids.get(1),4,NaN),0);
+   assert.ok(Math.abs(dsp.patch_left()-.1*i/frames)<1e-7);
+  }
+  assert.ok(Math.abs(dsp.patch_left()-.1)<1e-7);
+  assert.equal(dsp.patch_control_live(ids.get(1),7,1),0);
+  assert.equal(dsp.patch_control_live(0,4,0),0);
+  assert.equal(dsp.patch_control_live(ids.get(1),4,0),1);
+  assert.ok(dsp.patch_left()>.09);
+  assert.equal(dsp.patch_control_live(ids.get(1),4,.5),1);
+  for(let i=0;i<frames;i++)dsp.patch_left();
+  assert.ok(Math.abs(dsp.patch_left()-.05)<1e-7);
+ }
+});

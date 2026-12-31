@@ -1,4 +1,5 @@
 //! Topology-preserving digital state-variable filter, derived from trapezoidal integration.
+use crate::ramp::Ramp;
 use std::f64::consts::{FRAC_1_SQRT_2, PI};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -12,9 +13,9 @@ pub(crate) enum FilterMode {
 pub(crate) struct Filter {
     rate: f64,
     mode: FilterMode,
-    cutoff: f64,
+    cutoff: Ramp,
     effective_cutoff: f64,
-    q: f64,
+    q: Ramp,
     a1: f64,
     a2: f64,
     a3: f64,
@@ -27,9 +28,9 @@ impl Filter {
         let mut s = Self {
             rate,
             mode,
-            cutoff: 1000.0,
+            cutoff: Ramp::new(1000.0),
             effective_cutoff: 1000.0,
-            q: FRAC_1_SQRT_2,
+            q: Ramp::new(FRAC_1_SQRT_2),
             a1: 0.0,
             a2: 0.0,
             a3: 0.0,
@@ -41,7 +42,7 @@ impl Filter {
     }
     fn coefficients(&mut self) {
         let g = (PI * self.effective_cutoff / self.rate).tan();
-        let k = 1.0 / self.q;
+        let k = 1.0 / self.q.current();
         self.a1 = 1.0 / (1.0 + g * (g + k));
         self.a2 = g * self.a1;
         self.a3 = g * self.a2;
@@ -50,7 +51,7 @@ impl Filter {
         if !hz.is_finite() || !(5.0..=0.45 * self.rate).contains(&hz) {
             return false;
         }
-        self.cutoff = hz;
+        self.cutoff.set_now(hz);
         self.effective_cutoff = hz;
         self.coefficients();
         true
@@ -59,18 +60,35 @@ impl Filter {
         if !q.is_finite() || !(0.5..=12.0).contains(&q) {
             return false;
         }
-        self.q = q;
+        self.q.set_now(q);
         self.coefficients();
         true
     }
 
+    pub(crate) fn smooth_cutoff(&mut self, hz: f64) -> bool {
+        if !hz.is_finite() || !(5.0..=0.45 * self.rate).contains(&hz) {
+            return false;
+        }
+        self.cutoff.target(hz, self.rate);
+        true
+    }
+    pub(crate) fn smooth_resonance(&mut self, q: f64) -> bool {
+        if !q.is_finite() || !(0.5..=12.0).contains(&q) {
+            return false;
+        }
+        self.q.target(q, self.rate);
+        true
+    }
     pub(crate) fn sample(&mut self, input: f64, cv: f64) -> f64 {
+        let previous_q = self.q.current();
+        let q = self.q.tick();
+        let cutoff = self.cutoff.tick();
         let effective = if cv == 0.0 {
-            self.cutoff
+            cutoff
         } else {
-            (self.cutoff * cv.clamp(-10.0, 10.0).exp2()).clamp(5.0, self.rate * 0.45)
+            (cutoff * cv.clamp(-10.0, 10.0).exp2()).clamp(5.0, self.rate * 0.45)
         };
-        if effective != self.effective_cutoff {
+        if effective != self.effective_cutoff || previous_q != q {
             self.effective_cutoff = effective;
             self.coefficients();
         }
@@ -82,7 +100,7 @@ impl Filter {
         self.s2 = (2.0 * v2 - self.s2).clamp(-64.0, 64.0);
         match self.mode {
             FilterMode::Low => v2,
-            FilterMode::High => input - v1 / self.q - v2,
+            FilterMode::High => input - v1 / q - v2,
             FilterMode::Band => v1,
         }
         .clamp(-16.0, 16.0)

@@ -15,6 +15,7 @@ use crate::noise::Noise;
 use crate::nonlinear::{Crusher, ShapeMode, Shaper};
 use crate::oscillator::{Oscillator, Waveform};
 use crate::rack::{Cable, ModuleKind, NodeId, Rack, RackError};
+use crate::ramp::Ramp;
 use crate::reverb::Reverb;
 use crate::sequencer::{ArpMode, Arpeggiator, Sequence, StepOrder, euclidean_mask};
 use crate::transport::{Division, Transport, TransportPosition};
@@ -26,7 +27,7 @@ use std::collections::BTreeMap;
 enum State {
     Oscillator(Oscillator),
     Noise(Noise),
-    Constant(f64),
+    Constant(Ramp),
     Lfo(Lfo),
     Adsr(Adsr),
     Gate(Edge),
@@ -37,7 +38,7 @@ enum State {
     Affine(Affine),
     Quantizer(Quantizer),
     Vca {
-        level: f64,
+        level: Ramp,
     },
     Filter(Filter),
     Through,
@@ -148,7 +149,7 @@ impl RenderPlan {
                     ModuleKind::Noise => State::Noise(Noise::new(
                         u64::from(id.get()).wrapping_mul(0x9e3779b97f4a7c15),
                     )),
-                    ModuleKind::Constant => State::Constant(0.0),
+                    ModuleKind::Constant => State::Constant(Ramp::new(0.0)),
                     ModuleKind::Lfo => State::Lfo(Lfo::default()),
                     ModuleKind::Adsr => State::Adsr(Adsr::default()),
                     ModuleKind::Gate => State::Gate(Edge::default()),
@@ -158,7 +159,9 @@ impl RenderPlan {
                     ModuleKind::Slew => State::Slew(Slew::default()),
                     ModuleKind::Attenuverter => State::Affine(Affine::default()),
                     ModuleKind::Quantizer => State::Quantizer(Quantizer::default()),
-                    ModuleKind::Vca => State::Vca { level: 1.0 },
+                    ModuleKind::Vca => State::Vca {
+                        level: Ramp::new(1.0),
+                    },
                     ModuleKind::LowPass => {
                         State::Filter(Filter::new(f64::from(sample_rate), FilterMode::Low))
                     }
@@ -287,8 +290,37 @@ impl RenderPlan {
         let State::Constant(constant) = &mut self.steps[i].state else {
             return false;
         };
-        *constant = value;
+        constant.set_now(value);
         true
+    }
+
+    /// Live automation ramps continuous controls for 5 ms. Initial patch setup can
+    /// still use the immediate setters. Gain and mute already smooth the output.
+    pub fn smooth_control(&mut self, id: NodeId, parameter: u32, value: f64) -> bool {
+        if parameter == 2 {
+            return self.set_gain(id, value);
+        }
+        if parameter == 3 {
+            return (value == 0.0 || value == 1.0) && self.set_muted(id, value == 1.0);
+        }
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        match (&mut self.steps[i].state, parameter) {
+            (State::Oscillator(o), 0) => o.smooth_frequency(value, self.rate),
+            (State::Oscillator(o), 1) => o.smooth_width(value, self.rate),
+            (State::Constant(r), 4) if (-10.0..=10.0).contains(&value) => {
+                r.target(value, self.rate);
+                true
+            }
+            (State::Vca { level }, 5) if (0.0..=2.0).contains(&value) => {
+                level.target(value, self.rate);
+                true
+            }
+            (State::Filter(f), 6) => f.smooth_cutoff(value),
+            (State::Filter(f), 7) => f.smooth_resonance(value),
+            _ => false,
+        }
     }
 
     pub fn set_tempo(&mut self, bpm: f64) -> bool {
@@ -394,7 +426,7 @@ impl RenderPlan {
         let State::Vca { level } = &mut self.steps[i].state else {
             return false;
         };
-        *level = value;
+        level.set_now(value);
         true
     }
 
@@ -974,7 +1006,7 @@ impl RenderPlan {
                     };
                     osc.sample(self.rate, input) * amplitude
                 }
-                State::Constant(value) => *value,
+                State::Constant(value) => value.tick(),
                 State::Lfo(lfo) => lfo.sample(self.rate, bpm),
                 State::PolySynth(poly) => poly.sample(),
                 State::MidiMono(midi) => {
@@ -1023,7 +1055,7 @@ impl RenderPlan {
                     } else {
                         1.0
                     };
-                    (input * cv * *level).clamp(-16.0, 16.0)
+                    (input * cv * level.tick()).clamp(-16.0, 16.0)
                 }
                 State::Noise(noise) => noise.sample(),
                 State::Filter(filter) => filter.sample(input, inputs[1]),

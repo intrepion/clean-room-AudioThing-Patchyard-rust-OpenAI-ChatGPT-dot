@@ -17,6 +17,7 @@ mod nonlinear;
 mod oscillator;
 pub mod plan;
 pub mod rack;
+mod ramp;
 mod reverb;
 pub mod sequencer;
 pub mod transport;

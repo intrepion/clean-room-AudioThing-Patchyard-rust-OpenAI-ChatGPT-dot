@@ -8,8 +8,8 @@ class SignalVoice extends AudioWorkletProcessor {
     this.port.onmessage=({data})=>{
       if(data.gain!==undefined)this.dsp.patch_level(data.gain);
       if(data.cable){const c=data.cable;this.dsp.patch_gain(this.ids.get(c.from)||0,c.out,this.ids.get(c.to)||0,c.in,c.gain);}
-      if(data.id!==undefined&&data.hz!==undefined)this.dsp.patch_frequency(this.ids.get(data.id)||0,data.hz);
-      if(data.control)this.dsp.patch_control(this.ids.get(data.id)||0,data.control.id,data.control.value);
+      if(data.id!==undefined&&data.hz!==undefined)this.dsp.patch_control_live(this.ids.get(data.id)||0,0,data.hz);
+      if(data.control)this.dsp.patch_control_live(this.ids.get(data.id)||0,data.control.id,data.control.value);
     };
     this.port.postMessage({ready:true});
   }

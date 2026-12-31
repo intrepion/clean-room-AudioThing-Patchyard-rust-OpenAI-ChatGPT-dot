@@ -178,6 +178,20 @@ pub extern "C" fn patch_control(id: u32, parameter: u32, value: f64) -> u32 {
     })
 }
 #[unsafe(no_mangle)]
+pub extern "C" fn patch_control_live(id: u32, parameter: u32, value: f64) -> u32 {
+    let Some(id) = NodeId::from_raw(id) else {
+        return 0;
+    };
+    PATCH.with(|p| {
+        u32::from(
+            p.borrow_mut()
+                .plan
+                .as_mut()
+                .is_some_and(|plan| plan.smooth_control(id, parameter, value)),
+        )
+    })
+}
+#[unsafe(no_mangle)]
 pub extern "C" fn patch_level(gain: f64) -> u32 {
     PATCH.with(|p| {
         u32::from(

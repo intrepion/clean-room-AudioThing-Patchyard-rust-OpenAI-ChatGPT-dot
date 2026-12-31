@@ -1,4 +1,5 @@
 //! Oscillators share phase and sample-rate state. No allocation on render.
+use crate::ramp::Ramp;
 use std::f64::consts::TAU;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -13,8 +14,8 @@ pub(crate) enum Waveform {
 pub(crate) struct Oscillator {
     waveform: Waveform,
     phase: f64,
-    frequency: f64,
-    width: f64,
+    frequency: Ramp,
+    width: Ramp,
 }
 
 impl Oscillator {
@@ -22,8 +23,8 @@ impl Oscillator {
         Self {
             waveform,
             phase: 0.0,
-            frequency: 220.0,
-            width: 0.5,
+            frequency: Ramp::new(220.0),
+            width: Ramp::new(0.5),
         }
     }
 
@@ -32,7 +33,7 @@ impl Oscillator {
         {
             return false;
         }
-        self.width = width;
+        self.width.set_now(width);
         true
     }
 
@@ -40,24 +41,41 @@ impl Oscillator {
         if !hz.is_finite() || !(0.0..=rate * 0.45).contains(&hz) {
             return false;
         }
-        self.frequency = hz;
+        self.frequency.set_now(hz);
         true
     }
 
+    pub(crate) fn smooth_frequency(&mut self, hz: f64, rate: f64) -> bool {
+        if !hz.is_finite() || !(0.0..=rate * 0.45).contains(&hz) {
+            return false;
+        }
+        self.frequency.target(hz, rate);
+        true
+    }
+    pub(crate) fn smooth_width(&mut self, width: f64, rate: f64) -> bool {
+        if self.waveform != Waveform::Pulse || !width.is_finite() || !(0.01..=0.99).contains(&width)
+        {
+            return false;
+        }
+        self.width.target(width, rate);
+        true
+    }
     pub(crate) fn sample(&mut self, rate: f64, pitch_cv: f64) -> f64 {
+        let frequency = self.frequency.tick();
+        let width = self.width.tick();
         let hz = if pitch_cv == 0.0 {
-            self.frequency
+            frequency
         } else {
-            self.frequency * pitch_cv.clamp(-10.0, 10.0).exp2()
+            frequency * pitch_cv.clamp(-10.0, 10.0).exp2()
         };
         let step = (hz / rate).min(0.45);
         let value = match self.waveform {
             Waveform::Sine => (self.phase * TAU).sin(),
             // A polynomial band-limited step suppresses the discontinuity at the wrap.
             Waveform::Pulse => {
-                let high = if self.phase < self.width { 1.0 } else { -1.0 };
+                let high = if self.phase < width { 1.0 } else { -1.0 };
                 (high + correction(self.phase, step)
-                    - correction((self.phase + 1.0 - self.width).fract(), step))
+                    - correction((self.phase + 1.0 - width).fract(), step))
                 .clamp(-1.0, 1.0)
             }
             Waveform::Triangle => 1.0 - 4.0 * (self.phase - 0.5).abs(),
@@ -89,7 +107,7 @@ mod tests {
     #[test]
     fn pulse_width_controls_duty_cycle_and_rejects_invalid_values() {
         let mut osc = Oscillator::new(Waveform::Pulse);
-        osc.frequency = 100.0;
+        osc.frequency.set_now(100.0);
         assert!(osc.set_width(0.25));
         for x in [0.0, 1.0, f64::NAN, f64::INFINITY] {
             assert!(!osc.set_width(x));
@@ -102,7 +120,7 @@ mod tests {
     #[test]
     fn triangle_has_symmetric_linear_segments() {
         let mut osc = Oscillator::new(Waveform::Triangle);
-        osc.frequency = 1000.0;
+        osc.frequency.set_now(1000.0);
         let expected = [-1.0, -0.5, 0.0, 0.5, 1.0, 0.5, 0.0, -0.5, -1.0];
         for e in expected {
             assert!((osc.sample(8000.0, 0.0) - e).abs() < 1e-12);
@@ -112,7 +130,7 @@ mod tests {
     #[test]
     fn saw_step_shape_and_wrap_are_corrected() {
         let mut oscillator = Oscillator::new(Waveform::Saw);
-        oscillator.frequency = 800.0;
+        oscillator.frequency.set_now(800.0);
         let mut actual: [f64; 11] = [0.0; 11];
         for x in &mut actual {
             *x = oscillator.sample(8000.0, 0.0);
