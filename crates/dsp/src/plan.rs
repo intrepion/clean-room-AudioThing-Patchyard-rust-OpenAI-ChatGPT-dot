@@ -376,6 +376,26 @@ impl RenderPlan {
             .is_some_and(|delay| delay.configure(seconds, mix))
     }
 
+    /// Select channel zero for a mono delay, or zero/one for a stereo delay.
+    pub fn set_delay_feedback(
+        &mut self,
+        id: NodeId,
+        channel: usize,
+        feedback: f64,
+        damping: f64,
+    ) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        match &mut self.steps[i].state {
+            State::Delay(delay) if channel == 0 => delay.set_feedback(feedback, damping),
+            State::StereoDelay(delays) => delays
+                .get_mut(channel)
+                .is_some_and(|d| d.set_feedback(feedback, damping)),
+            _ => false,
+        }
+    }
+
     pub fn set_noise_seed(&mut self, id: NodeId, seed: u64) -> bool {
         let Some(&i) = self.index.get(&id) else {
             return false;
@@ -1317,6 +1337,25 @@ mod tests {
             RenderPlan::compile(&rack, 384000),
             Err(RackError::ResourceLimit)
         ));
+    }
+
+    #[test]
+    fn feedback_delay_repeats_in_graph_with_negative_feedback() {
+        let mut rack = Rack::default();
+        let source = rack.add(ModuleKind::Constant).unwrap();
+        let delay = rack.add(ModuleKind::Delay).unwrap();
+        connect(&mut rack, source, delay);
+        let mut plan = RenderPlan::compile(&rack, 8000).unwrap();
+        plan.set_delay(delay, 1.0 / 8000.0, 1.0);
+        assert!(plan.set_delay_feedback(delay, 0, -0.5, 0.0));
+        assert!(!plan.set_delay_feedback(delay, 1, 0.5, 0.0));
+        plan.set_constant(source, 1.0);
+        plan.sample();
+        plan.set_constant(source, 0.0);
+        for want in [1.0, -0.5, 0.25, -0.125] {
+            plan.sample();
+            assert_eq!(plan.values[plan.index[&delay]], want);
+        }
     }
 
     #[test]
