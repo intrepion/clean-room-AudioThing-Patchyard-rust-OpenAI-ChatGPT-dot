@@ -346,3 +346,9 @@ test('actual shared WASM FFT uses Hann amplitude normalization and exact stereo 
  assert.ok(bins[0][117]<1e-6);assert.ok(Math.abs(dbfs(bins[0][31])+6.0206)<.001);
  assert.equal(reader.analyze([a,b]),bins);
 });
+import {spectrogramColor} from '../public/scope.js';
+test('spectrogram palette is bounded, dark at silence, and brighter for louder bins',()=>{
+ const dark=spectrogramColor(-180),mid=spectrogramColor(-45),bright=spectrogramColor(0);
+ assert.deepEqual(dark,spectrogramColor(-90));assert.deepEqual(bright,spectrogramColor(12));
+ assert.ok(mid[1]>dark[1]&&bright[0]>mid[0]);assert.ok([...dark,...mid,...bright].every(v=>v>=0&&v<=255));
+});

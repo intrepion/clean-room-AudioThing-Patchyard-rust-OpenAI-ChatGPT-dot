@@ -92,7 +92,7 @@ One implementation branch, one PR only after v0.1024. Each numbered item is a te
 - [x] v0.88.0 — original demonstration patch library using abstract test signals
 - [x] v0.89.0 — oscilloscope
 - [x] v0.90.0 — FFT spectrum
-- [ ] v0.91.0 — spectrogram
+- [x] v0.91.0 — spectrogram
 - [ ] v0.92.0 — spectral peak readout
 - [ ] v0.93.0 — frequency and signal generators
 - [ ] v0.94.0 — measurement statistics

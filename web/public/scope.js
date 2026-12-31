@@ -64,3 +64,29 @@ export function drawSpectrum(canvas,bins,rate){
   ctx.stroke();
  }
 }
+// One rolling pixel column at a time; no retained raw audio or spectrum frames.
+export function spectrogramColor(db){
+ const t=Math.max(0,Math.min(1,(db+90)/90));
+ return t<.5?[Math.round(16+28*t),Math.round(27+200*t),Math.round(32+130*t)]
+  :[Math.round(30+448*(t-.5)),Math.round(127+240*(t-.5)),Math.round(97+130*(t-.5))];
+}
+export function createSpectrogram(canvas){
+ const ctx=canvas.getContext('2d'),w=canvas.width,h=canvas.height;
+ const column=ctx.createImageData(1,h);
+ const palette=Array.from({length:91},(_,i)=>spectrogramColor(i-90));
+ let frames=0;
+ function clear(){ctx.fillStyle='#111b20';ctx.fillRect(0,0,w,h);frames=0;}
+ clear();
+ return {clear,get frames(){return frames;},push(bins,rate){
+  ctx.drawImage(canvas,1,0,w-1,h,0,0,w-1,h);
+  const nyquist=rate/2,ratio=nyquist/20;
+  for(let y=0;y<h;y++){
+   const a=Math.max(1,Math.floor(20*ratio**((h-1-y)/h)/nyquist*(bins.length-1)));
+   const b=Math.min(bins.length-1,Math.max(a,Math.floor(20*ratio**((h-y)/h)/nyquist*(bins.length-1))));
+   let peak=0;for(let k=a;k<=b;k++)peak=Math.max(peak,bins[k]);
+   const color=palette[Math.round(Math.max(-90,Math.min(0,dbfs(peak)))+90)];
+   column.data[y*4]=color[0];column.data[y*4+1]=color[1];column.data[y*4+2]=color[2];column.data[y*4+3]=255;
+  }
+  ctx.putImageData(column,w-1,0);frames=Math.min(frames+1,w);
+ }};
+}

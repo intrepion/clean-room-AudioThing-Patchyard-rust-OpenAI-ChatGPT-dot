@@ -368,3 +368,14 @@ test('live spectrum runs shared WASM FFT on the actual stereo monitor',async({pa
  await expect(page.locator('#spectrum-status')).toContainText('FFT 2048');
  await page.getByRole('button',{name:'Stop audio'}).click();await expect(page.locator('#spectrum-status')).toHaveText('Silent');
 });
+test('spectrogram rolls actual FFT frames, switches channels, and clears image on stop',async({page})=>{
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Silent');
+ await page.locator('#measure summary').click();await page.getByLabel('Rolling spectrogram').check();
+ await page.getByRole('button',{name:'Enable audio'}).click();await expect(page.locator('#status')).toHaveText('Monitoring');
+ await expect.poll(async()=>Number((await page.locator('#spectrogram-status').textContent())?.match(/^(\d+)/)?.[1]??0)).toBeGreaterThan(3);
+ const image=await page.locator('#spectrogram').evaluate(c=>{const a=c.getContext('2d').getImageData(c.width-4,0,4,c.height).data;for(let i=0;i<a.length;i+=4)if(a[i+1]>90)return true;return false;});
+ expect(image).toBe(true);
+ await page.getByLabel('Spectrogram channel').selectOption('1');await expect(page.locator('#spectrogram-status')).toContainText('Right');
+ await page.getByRole('button',{name:'Stop audio'}).click();await expect(page.locator('#spectrogram-status')).toHaveText('Silent');
+ expect(await page.locator('#spectrogram').evaluate(c=>c.getContext('2d').getImageData(c.width-1,20,1,1).data[1])).toBe(27);
+});
