@@ -1744,3 +1744,19 @@ test('CV addressed selector hysteresis and transition smoothing roundtrip silent
  await page.getByRole('button',{name:'Import patch'}).click();await expect(page.locator('#file-status')).toContainText('Patch imported');
  await expect(page.getByRole('checkbox',{name:'CV-addressed signal selector smooth transitions'})).not.toBeChecked();await expect(page.locator('#status')).toHaveText('Silent');
 });
+
+test('clocked sequential switch direction and initial lane roundtrip silently',async({page})=>{
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Silent');
+ await page.getByRole('searchbox',{name:'Search modules'}).fill('Clocked sequential switch');
+ await page.getByRole('button',{name:'Add Clocked sequential switch',exact:true}).click();
+ await page.getByRole('checkbox',{name:'Clocked sequential switch reverse direction'}).check();
+ await page.getByRole('checkbox',{name:'Clocked sequential switch smooth transitions'}).uncheck();
+ await page.getByRole('slider',{name:'Clocked sequential switch initial lane (0 A, 1 B, 2 C)'}).fill('2');
+ await page.locator('#patch-file summary').click();const downloaded=page.waitForEvent('download');await page.getByRole('button',{name:'Download patch'}).click();
+ const file=await downloaded,stream=await file.createReadStream();let data='';for await(const c of stream)data+=c.toString();
+ expect(JSON.parse(data).patch.nodes.find(n=>n.code===142).controls).toMatchObject({523:1,524:0,525:2});
+ await page.getByRole('checkbox',{name:'Clocked sequential switch reverse direction'}).uncheck();
+ await page.getByLabel('Choose patch file').setInputFiles({name:'sequential-switch.json',mimeType:'application/json',buffer:Buffer.from(data)});
+ await page.getByRole('button',{name:'Import patch'}).click();await expect(page.locator('#file-status')).toContainText('Patch imported');
+ await expect(page.getByRole('checkbox',{name:'Clocked sequential switch reverse direction'})).toBeChecked();await expect(page.locator('#status')).toHaveText('Silent');
+});

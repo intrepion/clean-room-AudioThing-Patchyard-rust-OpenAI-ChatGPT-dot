@@ -1659,3 +1659,22 @@ fn voltage_selector_address_hysteresis_and_smoothing_validate() {
     base["patch"]["macros"][0]["mappings"] = json!([{"id":1,"parameter":521,"from":0,"to":0.1}]);
     assert!(validate(&base.to_string()).is_ok());
 }
+
+#[test]
+fn sequential_switch_validates_direction_smoothing_initial_lane() {
+    let mut base = patch("Sequential switch");
+    base["patch"]["nodes"][0]["code"] = json!(code(ModuleKind::SequentialSwitch));
+    base["patch"]["nodes"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("hz");
+    base["patch"]["nodes"][0]["controls"] = json!({"523":1,"524":0,"525":2});
+    assert!(validate(&base.to_string()).is_ok());
+    for (id, v) in [("523", 0.5), ("524", -1.), ("525", 1.5), ("525", 3.)] {
+        let mut invalid = base.clone();
+        invalid["patch"]["nodes"][0]["controls"][id] = json!(v);
+        assert!(validate(&invalid.to_string()).is_err(), "{id}");
+    }
+    base["patch"]["macros"][0]["mappings"] = json!([{"id":1,"parameter":525,"from":0,"to":2}]);
+    assert!(validate(&base.to_string()).is_err());
+}

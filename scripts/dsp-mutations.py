@@ -8,6 +8,7 @@ import os
 
 root=Path(__file__).resolve().parent.parent/"crates/dsp"
 mutants=[
+ ("control.rs","self.blend.selected + if self.reverse { 2 } else { 1 }","self.blend.selected + if self.reverse { 1 } else { 2 }","sequential switch direction and wrap"),
  ("control.rs","x >= (index + 1) as f64 / 3. + self.hysteresis","x >= (index + 1) as f64 / 3. - self.hysteresis","CV selector entry hysteresis"),
  ("control.rs","self.width < self.age","self.width > self.age","pulse measurement complete-cycle validity"),
  ("control.rs","self.deadlines[self.head] <= self.frame","self.deadlines[self.head] < self.frame","queued trigger exact deadline"),

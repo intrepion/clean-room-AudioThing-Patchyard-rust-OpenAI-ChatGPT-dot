@@ -2397,3 +2397,13 @@ test('CV address selector routes three lanes with independent hysteresis and ind
  }
  assert.equal(dsp.patch_control_live(ids.get(2),521,.01),1);assert.equal(dsp.patch_control_live(ids.get(2),522,1),0);
 });
+
+test('clocked sequential switch reverse order wrap and held gate',async()=>{
+ const {instance}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url))),dsp=instance.exports;
+ const modules=catalog(dsp),code=name=>modules.find(m=>m.name===name).code;assert.equal(code('Clocked sequential switch'),142);
+ const patch={nodes:[{id:1,code:code('Stereo audio input')},{id:2,code:142,controls:{523:1,524:0,525:2}},{id:3,code:code('Stereo monitor')}],cables:[{from:1,out:0,to:2,in:0},{from:1,out:0,to:2,in:1,gain:-1},{from:1,out:0,to:2,in:2,gain:.5},{from:1,out:1,to:2,in:3},{from:2,out:0,to:3,in:0},{from:2,out:1,to:3,in:1}]};
+ const ids=compilePatch(dsp,patch,48000);dsp.patch_level(.1);for(let i=0;i<8192;i++)dsp.patch_input_frame(0,0);
+ const check=(clock,value,index)=>{assert.ok(Math.abs(dsp.patch_input_frame(.4,clock)-value)<1e-7);assert.ok(Math.abs(dsp.patch_right()-index)<1e-7);};
+ check(0,.02,.1);for(const [value,index] of [[-.04,.05],[.04,0],[.02,.1],[-.04,.05]]){check(1,value,index);check(.5,value,index);check(.39,value,index);}
+ assert.equal(dsp.patch_control_live(ids.get(2),525,0),0);
+});

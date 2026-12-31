@@ -1543,3 +1543,81 @@ mod voltage_selector_tests {
         assert!(!s.control(521, f64::NAN, true));
     }
 }
+
+/// Independent three-lane switch with edge-clocked forward or reverse wrap.
+/// Preparation can choose a deterministic initial lane.
+#[derive(Debug, Clone)]
+pub(crate) struct SequentialSwitch {
+    blend: ThreeWayBlend,
+    clock: Edge,
+    reverse: bool,
+    smooth: bool,
+}
+impl SequentialSwitch {
+    pub(crate) fn new(rate: u32) -> Self {
+        Self {
+            blend: ThreeWayBlend::new(rate),
+            clock: Edge::default(),
+            reverse: false,
+            smooth: true,
+        }
+    }
+    pub(crate) fn control(&mut self, id: u32, value: f64) -> bool {
+        match id {
+            523 if value == 0. || value == 1. => self.reverse = value == 1.,
+            524 if value == 0. || value == 1. => {
+                self.smooth = value == 1.;
+                if !self.smooth {
+                    self.blend.select(self.blend.selected, false);
+                }
+            }
+            525 if (0. ..=2.).contains(&value) && value.fract() == 0. => {
+                self.blend.select(value as usize, false)
+            }
+            _ => return false,
+        }
+        true
+    }
+    pub(crate) fn sample(&mut self, [a, b, c, clock]: [f64; 4]) -> [f64; 2] {
+        if self.clock.update(clock) {
+            let next = (self.blend.selected + if self.reverse { 2 } else { 1 }) % 3;
+            self.blend.select(next, self.smooth);
+        }
+        self.blend.sample([a, b, c])
+    }
+}
+#[cfg(test)]
+mod sequential_switch_tests {
+    use super::*;
+    #[test]
+    fn separate_directions_initial_lane_held_gate_and_bounded_gain_transition() {
+        for reverse in [false, true] {
+            let mut s = SequentialSwitch::new(8000);
+            assert!(s.control(523, f64::from(reverse)));
+            assert!(s.control(524, 0.));
+            assert!(s.control(525, 1.));
+            let mut index = 1;
+            assert_eq!(s.sample([1., 2., 3., 0.]), [2., 0.5]);
+            for _ in 0..8 {
+                index = (index + if reverse { 2 } else { 1 }) % 3;
+                let want = [f64::from(index + 1), f64::from(index) * 0.5];
+                assert_eq!(s.sample([1., 2., 3., 0.6]), want);
+                assert_eq!(s.sample([1., 2., 3., 0.5]), want);
+                assert_eq!(s.sample([1., 2., 3., 0.4]), want);
+            }
+            assert!(s.control(525, 0.));
+            assert!(s.control(524, 1.));
+            assert!(s.control(523, 0.));
+            for i in 1..=40 {
+                let [y, idx] = s.sample([1., 2., 3., 1.]);
+                assert!((y - (1. + f64::from(i) / 40.)).abs() < 1e-12);
+                assert_eq!(idx, 0.5);
+            }
+            assert_eq!(s.sample([1., 2., 3., 1.]), [2., 0.5]);
+            for (id, v) in [(523, 0.5), (524, -1.), (525, 1.5), (525, 3.), (999, 0.)] {
+                assert!(!s.control(id, v));
+                assert!(!s.control(id, f64::NAN));
+            }
+        }
+    }
+}

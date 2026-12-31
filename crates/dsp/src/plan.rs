@@ -2,8 +2,8 @@
 use crate::cellular::Cellular;
 use crate::control::{
     Adsr, AdsrSettings, Affine, AsymmetricSlew, BipolarLogic, ClockMultiplier, DualSampleHold,
-    Edge, Follower, PulseMeasurement, Quantizer, SampleHold, Slew, Trigger, TriggerBurst,
-    TriggerDelay, VoltageSelector,
+    Edge, Follower, PulseMeasurement, Quantizer, SampleHold, SequentialSwitch, Slew, Trigger,
+    TriggerBurst, TriggerDelay, VoltageSelector,
 };
 use crate::convolution::{Convolver, MAX_PLAN_IR_TAPS};
 use crate::delay::{
@@ -170,6 +170,7 @@ enum State {
     TriggerDelay(TriggerDelay),
     PulseMeasurement(PulseMeasurement),
     VoltageSelector(VoltageSelector),
+    SequentialSwitch(SequentialSwitch),
     Limiter(Limiter),
     MultibandLimiter(Box<MultibandLimiter>),
     NoiseGate(NoiseGate),
@@ -494,6 +495,9 @@ impl RenderPlan {
                     ModuleKind::RingMod => State::RingMod(RingMod::default()),
                     ModuleKind::DcBlock => State::DcBlock(DcBlock::new(sample_rate)),
                     ModuleKind::Math => State::Math(MathMode::default()),
+                    ModuleKind::SequentialSwitch => {
+                        State::SequentialSwitch(SequentialSwitch::new(sample_rate))
+                    }
                     ModuleKind::VoltageSelector => {
                         State::VoltageSelector(VoltageSelector::new(sample_rate))
                     }
@@ -1213,6 +1217,20 @@ impl RenderPlan {
             return false;
         };
         spring.control(parameter, value, false)
+    }
+    pub fn set_sequential_switch_control(
+        &mut self,
+        id: NodeId,
+        parameter: u32,
+        value: f64,
+    ) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        let State::SequentialSwitch(c) = &mut self.steps[i].state else {
+            return false;
+        };
+        c.control(parameter, value)
     }
     pub fn set_voltage_selector_control(&mut self, id: NodeId, parameter: u32, value: f64) -> bool {
         let Some(&i) = self.index.get(&id) else {
@@ -2926,6 +2944,11 @@ impl RenderPlan {
                     let [l, r] = reverb.sample([input, inputs[1]]);
                     self.secondary[index] = r;
                     l
+                }
+                State::SequentialSwitch(c) => {
+                    let [signal, address] = c.sample(inputs);
+                    self.secondary[index] = address;
+                    signal
                 }
                 State::VoltageSelector(c) => {
                     let [signal, address] = c.sample(inputs);

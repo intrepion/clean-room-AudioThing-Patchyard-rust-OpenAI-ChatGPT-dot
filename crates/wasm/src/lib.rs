@@ -645,6 +645,7 @@ pub extern "C" fn patch_control(id: u32, parameter: u32, value: f64) -> u32 {
             341..=343 | 346..=347 => plan.set_midi_route_control(id, parameter, value),
             344..=345 => plan.set_midi_tuning_control(id, parameter, value),
             348..=349 => plan.set_midi_output_control(id, parameter, value),
+            523..=525 => plan.set_sequential_switch_control(id, parameter, value),
             521..=522 => plan.set_voltage_selector_control(id, parameter, value),
             519..=520 => plan.set_pulse_measurement_control(id, parameter, value),
             518 => plan.set_trigger_delay_control(id, parameter, value),

@@ -22,6 +22,7 @@ const midiRoute=[{...slider(341,"Input channel bitmask",0,65535,1,65535),integer
 const noteRange=[{...slider(346,"Note range endpoint A",0,127,1,0),integer:true,restart:true},{...slider(347,"Note range endpoint B",0,127,1,127),integer:true,restart:true}];
 const tuningControls=[{...slider(344,"Fractional scale degree offset",-12,12,.01,0),restart:true},{...slider(345,"Equal octave divisions",1,128,1,12),integer:true,restart:true}];
 const panels={
+ "Clocked sequential switch":[{id:523,label:"Reverse direction",value:0,toggle:true,restart:true},{id:524,label:"Smooth transitions",value:1,toggle:true,restart:true},{...slider(525,"Initial lane (0 A, 1 B, 2 C)",0,2,1,0),restart:true,integer:true}],
  "CV-addressed signal selector":[slider(521,"Address hysteresis",0,.1,.005,.025),{id:522,label:"Smooth transitions",value:1,toggle:true,restart:true}],
  "Pulse width and period":[{...slider(519,"Missing pulse timeout",.01,10,.01,2," s"),restart:true},{id:520,label:"Duty fraction instead of width",value:0,toggle:true,restart:true}],
  "Queued trigger delay":[{...slider(518,"Delay time",0,2000,1,100," ms"),restart:true}],

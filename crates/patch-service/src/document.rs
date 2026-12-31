@@ -181,6 +181,8 @@ fn control(kind: ModuleKind, id: u32) -> Option<(f64, f64, bool)> {
         (MidiMono | PolySynth, 344) => Some((-12., 12., false)),
         (MidiMono | PolySynth, 345) => Some((1., 128., false)),
         (MidiMono | PolySynth, 346 | 347) => Some((0., 127., false)),
+        (SequentialSwitch, 523 | 524) => Some((0., 1., false)),
+        (SequentialSwitch, 525) => Some((0., 2., false)),
         (VoltageSelector, 521) => Some((0., 0.1, true)),
         (VoltageSelector, 522) => Some((0., 1., false)),
         (PulseMeasurement, 519) => Some((0.01, 10., false)),
@@ -589,11 +591,13 @@ pub fn validate(raw: &str) -> Result<Metadata, &'static str> {
                         | 517
                         | 520
                         | 522
+                        | 523
+                        | 524
                 ) && value != 0.0
                     && value != 1.0)
                 || (matches!(
                     id,
-                    29 | 32 | 42 | 64 | 69 | 80 | 98 | 130..=134 | 155 | 199 | 200 | 202 | 205 | 238..=269 | 302..=334 | 337 | 338 | 341..=343 | 345..=349 | 353 | 376 | 382 | 409 | 410 | 413 | 415 | 455 | 456 | 502..=505 | 506..=507 | 508 | 514 | 515
+                    29 | 32 | 42 | 64 | 69 | 80 | 98 | 130..=134 | 155 | 199 | 200 | 202 | 205 | 238..=269 | 302..=334 | 337 | 338 | 341..=343 | 345..=349 | 353 | 376 | 382 | 409 | 410 | 413 | 415 | 455 | 456 | 502..=505 | 506..=507 | 508 | 514 | 515 | 525
                 ) && value.fract() != 0.0)
             {
                 return Err("invalid control");

@@ -299,3 +299,5 @@ The fixed 2,048-sample spectrum supports periodic Hann, rectangular, Hamming, an
 - **140, Pulse width and period:** input 1 Schmitt edges produce a coherent previous-cycle pair only after an entire high/low cycle. First output is high time in seconds or a duty fraction, second output is period seconds. Both become zero when invalid, reset, or expired after the bounded timeout. Reset on input 2 suppresses simultaneous clock acquisition.
 
 - **141, CV-addressed signal selector:** inputs 1–3 are signal lanes and input 4 selects a normalized address over three bands. Live symmetric hysteresis protects both boundaries, and optional 5 ms gain-vector transitions retarget from current weights without an abrupt jump. Output 2 reports selected lane immediately as 0, 0.5, or 1. No stereo auto-pairing.
+
+- **142, Clocked sequential switch:** inputs 1–3 are lanes and input 4 is a Schmitt clock. Its rising edges move forward or backward with exact three-lane wrap; the chosen initial lane is available before the first pulse. Optional 5 ms transitions reuse the CV selector's gain-vector smoothing, and the normalized selected-index CV changes immediately.
