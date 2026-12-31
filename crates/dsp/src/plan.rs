@@ -370,7 +370,7 @@ impl RenderPlan {
                     (input * cv * *level).clamp(-16.0, 16.0)
                 }
                 State::Noise(noise) => noise.sample(),
-                State::Filter(filter) => filter.sample(input),
+                State::Filter(filter) => filter.sample(input, inputs[1]),
                 State::Through => input,
                 State::Gain {
                     current,
@@ -904,6 +904,39 @@ mod tests {
                 plan.sample();
             }
             assert!(plan.values[plan.index[&filter]].abs() < 1e-10);
+        }
+    }
+
+    #[test]
+    fn patch_cutoff_cv_is_independent_of_audio_input() {
+        let mut rack = Rack::default();
+        let source = rack.add(ModuleKind::Sine).unwrap();
+        let cv = rack.add(ModuleKind::Constant).unwrap();
+        let filter = rack.add(ModuleKind::LowPass).unwrap();
+        connect(&mut rack, source, filter);
+        rack.connect(Cable {
+            source: Port { node: cv, index: 0 },
+            destination: Port {
+                node: filter,
+                index: 1,
+            },
+        })
+        .unwrap();
+        let mut plan = RenderPlan::compile(&rack, 48000).unwrap();
+        let mut reference = plan.clone();
+        plan.set_frequency(source, 1000.0);
+        reference.set_frequency(source, 1000.0);
+        assert!(plan.set_filter_resonance(filter, 0.8));
+        assert!(reference.set_filter_resonance(filter, 0.8));
+        plan.set_constant(cv, 1.0);
+        reference.set_filter_cutoff(filter, 2000.0);
+        for _ in 0..1000 {
+            plan.sample();
+            reference.sample();
+            assert_eq!(
+                plan.values[plan.index[&filter]],
+                reference.values[reference.index[&filter]]
+            );
         }
     }
 

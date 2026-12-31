@@ -13,6 +13,7 @@ pub(crate) struct Filter {
     rate: f64,
     mode: FilterMode,
     cutoff: f64,
+    effective_cutoff: f64,
     q: f64,
     a1: f64,
     a2: f64,
@@ -27,6 +28,7 @@ impl Filter {
             rate,
             mode,
             cutoff: 1000.0,
+            effective_cutoff: 1000.0,
             q: FRAC_1_SQRT_2,
             a1: 0.0,
             a2: 0.0,
@@ -38,7 +40,7 @@ impl Filter {
         s
     }
     fn coefficients(&mut self) {
-        let g = (PI * self.cutoff / self.rate).tan();
+        let g = (PI * self.effective_cutoff / self.rate).tan();
         let k = 1.0 / self.q;
         self.a1 = 1.0 / (1.0 + g * (g + k));
         self.a2 = g * self.a1;
@@ -49,6 +51,7 @@ impl Filter {
             return false;
         }
         self.cutoff = hz;
+        self.effective_cutoff = hz;
         self.coefficients();
         true
     }
@@ -61,7 +64,16 @@ impl Filter {
         true
     }
 
-    pub(crate) fn sample(&mut self, input: f64) -> f64 {
+    pub(crate) fn sample(&mut self, input: f64, cv: f64) -> f64 {
+        let effective = if cv == 0.0 {
+            self.cutoff
+        } else {
+            (self.cutoff * cv.clamp(-10.0, 10.0).exp2()).clamp(5.0, self.rate * 0.45)
+        };
+        if effective != self.effective_cutoff {
+            self.effective_cutoff = effective;
+            self.coefficients();
+        }
         let input = input.clamp(-16.0, 16.0);
         let v3 = input - self.s2;
         let v1 = self.a1 * self.s1 + self.a2 * v3;
@@ -84,7 +96,7 @@ mod tests {
         let mut f = Filter::new(48000.0, mode);
         let mut energy = 0.0;
         for i in 0..48000 {
-            let v = f.sample((2.0 * PI * hz * f64::from(i) / 48000.0).sin());
+            let v = f.sample((2.0 * PI * hz * f64::from(i) / 48000.0).sin(), 0.0);
             if i >= 24000 {
                 energy += v * v;
             }
@@ -115,7 +127,7 @@ mod tests {
         assert!(!f.set_resonance(f64::NAN));
         let mut energy = 0.0;
         for i in 0..48000 {
-            let x = f.sample((2.0 * PI * 1000.0 * f64::from(i) / 48000.0).sin());
+            let x = f.sample((2.0 * PI * 1000.0 * f64::from(i) / 48000.0).sin(), 0.0);
             if i >= 24000 {
                 energy += x * x;
             }
@@ -127,10 +139,33 @@ mod tests {
                 for i in 0..2000 {
                     assert!(f.set_cutoff(if i % 2 == 0 { 5.0 } else { rate * 0.45 }));
                     assert!(f.set_resonance(if i % 3 == 0 { 0.5 } else { 12.0 }));
-                    let output = f.sample(if i % 2 == 0 { 100.0 } else { -100.0 });
+                    let output = f.sample(if i % 2 == 0 { 100.0 } else { -100.0 }, 0.0);
                     assert!(output.is_finite() && output.abs() <= 16.0);
                 }
             }
+        }
+    }
+
+    #[test]
+    fn cutoff_cv_matches_doubled_frequency_and_returns_to_base() {
+        let mut dynamic = Filter::new(48000.0, FilterMode::Low);
+        let mut static_filter = dynamic.clone();
+        assert!(static_filter.set_cutoff(2000.0));
+        for i in 0..1024 {
+            let x = (i as f64 * 0.31).sin();
+            assert_eq!(dynamic.sample(x, 1.0), static_filter.sample(x, 0.0));
+        }
+        assert!(static_filter.set_cutoff(1000.0));
+        for i in 0..1024 {
+            let x = (i as f64 * 0.31).sin();
+            assert_eq!(dynamic.sample(x, 0.0), static_filter.sample(x, 0.0));
+        }
+        for i in 0..1000 {
+            assert!(
+                dynamic
+                    .sample(1.0, if i % 2 == 0 { 100.0 } else { -100.0 })
+                    .is_finite()
+            );
         }
     }
 
@@ -141,12 +176,12 @@ mod tests {
         assert!(!f.set_cutoff(f64::NAN));
         assert!(!f.set_cutoff(24000.0));
         for _ in 0..10000 {
-            f.sample(0.5);
+            f.sample(0.5, 0.0);
         }
-        assert!((f.sample(0.5) - 0.5).abs() < 1e-12);
+        assert!((f.sample(0.5, 0.0) - 0.5).abs() < 1e-12);
         for _ in 0..10000 {
-            f.sample(0.0);
+            f.sample(0.0, 0.0);
         }
-        assert!(f.sample(0.0).abs() < 1e-12);
+        assert!(f.sample(0.0, 0.0).abs() < 1e-12);
     }
 }

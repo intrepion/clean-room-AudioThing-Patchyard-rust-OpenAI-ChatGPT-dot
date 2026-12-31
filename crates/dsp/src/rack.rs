@@ -129,17 +129,17 @@ impl ModuleKind {
             },
             Self::LowPass => Descriptor {
                 name: "Low-pass filter",
-                inputs: 1,
+                inputs: 2,
                 outputs: 1,
             },
             Self::HighPass => Descriptor {
                 name: "High-pass filter",
-                inputs: 1,
+                inputs: 2,
                 outputs: 1,
             },
             Self::BandPass => Descriptor {
                 name: "Band-pass filter",
-                inputs: 1,
+                inputs: 2,
                 outputs: 1,
             },
             Self::Through => Descriptor {
