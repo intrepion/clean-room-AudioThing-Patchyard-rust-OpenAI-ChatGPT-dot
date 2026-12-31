@@ -576,3 +576,161 @@ mod morph_tests {
         assert!(m.control(616, 0., true));
     }
 }
+
+const VOCODER_BANDS: usize = 16;
+/// A fixed log-spaced resonator bank: mono modulator envelopes multiply
+/// independent stereo carrier bands. No external speech or recordings needed.
+#[derive(Debug, Clone)]
+pub(crate) struct StereoVocoder {
+    rate: f64,
+    count: usize,
+    low: f64,
+    high: f64,
+    q: f64,
+    attack: f64,
+    release: f64,
+    norm: f64,
+    mix: crate::ramp::Ramp,
+    modulator: [crate::filter::Filter; VOCODER_BANDS],
+    carrier: [[crate::filter::Filter; VOCODER_BANDS]; 2],
+    env: [f64; VOCODER_BANDS],
+}
+impl StereoVocoder {
+    pub(crate) fn new(rate: f64) -> Self {
+        use crate::filter::{Filter, FilterMode};
+        let mut s = Self {
+            rate,
+            count: 8,
+            low: 80.,
+            high: 8000.,
+            q: 4.,
+            attack: (-1000. / (rate * 10.)).exp(),
+            release: (-1000. / (rate * 100.)).exp(),
+            norm: 1.,
+            mix: crate::ramp::Ramp::new(1.),
+            modulator: std::array::from_fn(|_| Filter::new(rate, FilterMode::Resonator)),
+            carrier: std::array::from_fn(|_| {
+                std::array::from_fn(|_| Filter::new(rate, FilterMode::Resonator))
+            }),
+            env: [0.; VOCODER_BANDS],
+        };
+        s.update();
+        s
+    }
+    fn update(&mut self) {
+        use crate::filter::{Filter, FilterMode};
+        let low = self.low.min(self.high).min(0.45 * self.rate);
+        let high = self.low.max(self.high).min(0.45 * self.rate);
+        self.norm = 1. / (self.count as f64).sqrt();
+        self.env.fill(0.);
+        for i in 0..self.count {
+            let hz = low * (high / low).powf(i as f64 / (self.count - 1) as f64);
+            let mut f = Filter::new(self.rate, FilterMode::Resonator);
+            f.set_cutoff(hz);
+            f.set_resonance(self.q);
+            self.modulator[i] = f.clone();
+            self.carrier[0][i] = f.clone();
+            self.carrier[1][i] = f;
+        }
+    }
+    pub(crate) fn control(&mut self, id: u32, value: f64, live: bool) -> bool {
+        match id {
+            617 if !live && (value == 0. || value == 1.) => {
+                self.count = if value == 1. { 16 } else { 8 }
+            }
+            618 if !live && (80.0..=16000.).contains(&value) => self.low = value,
+            619 if !live && (80.0..=16000.).contains(&value) => self.high = value,
+            620 if !live && (0.5..=12.).contains(&value) => self.q = value,
+            621 | 622 if !live && (0.0..=2000.).contains(&value) => {
+                let c = if value == 0. {
+                    0.
+                } else {
+                    (-1000. / (self.rate * value)).exp()
+                };
+                if id == 621 {
+                    self.attack = c;
+                } else {
+                    self.release = c;
+                }
+                return true;
+            }
+            623 if (0.0..=1.).contains(&value) => {
+                if live {
+                    self.mix.target(value, self.rate);
+                } else {
+                    self.mix.set_now(value);
+                }
+                return true;
+            }
+            _ => return false,
+        }
+        self.update();
+        true
+    }
+    pub(crate) fn sample(&mut self, input: [f64; 2], modulator: f64) -> [f64; 2] {
+        let clean = |x: f64| {
+            if x.is_finite() {
+                x.clamp(-16., 16.)
+            } else {
+                0.
+            }
+        };
+        let input = input.map(clean);
+        let m = clean(modulator);
+        let mix = self.mix.tick();
+        let mut sum = [0.; 2];
+        for i in 0..self.count {
+            let x = self.modulator[i].sample(m, 0.).abs().min(1.);
+            let e = self.env[i];
+            let c = if x > e { self.attack } else { self.release };
+            self.env[i] = (x + (e - x) * c).clamp(0., 1.);
+            for ch in 0..2 {
+                sum[ch] += self.carrier[ch][i].sample(input[ch], 0.) * self.env[i];
+            }
+        }
+        std::array::from_fn(|c| (input[c] * (1. - mix) + sum[c] * self.norm * mix).clamp(-16., 16.))
+    }
+}
+#[cfg(test)]
+mod vocoder_tests {
+    use super::*;
+    #[test]
+    fn vocoder_modulator_envelope_controls_stereo_carrier_and_releases() {
+        let mut v = StereoVocoder::new(48000.);
+        assert!(v.control(617, 1., false));
+        assert!(v.control(618, 500., false));
+        assert!(v.control(619, 4000., false));
+        assert!(v.control(620, 6., false));
+        assert!(v.control(621, 0., false));
+        assert!(v.control(622, 10., false));
+        let tone = |i: usize| (std::f64::consts::TAU * 500. * i as f64 / 48000.).sin();
+        for i in 0..2048 {
+            let x = tone(i);
+            assert_eq!(v.sample([x, -x], 0.), [0.; 2]);
+        }
+        let mut energy = 0.;
+        for i in 2048..8192 {
+            let x = tone(i);
+            let y = v.sample([x, -x], x);
+            assert!((y[0] + y[1]).abs() < 1e-12);
+            if i > 4096 {
+                energy += y[0] * y[0];
+            }
+        }
+        assert!(energy > 10.);
+        let mut last = 0.;
+        for i in 8192..24000 {
+            let x = tone(i);
+            let y = v.sample([x, -x], 0.);
+            if i > 23000 {
+                last += y[0] * y[0];
+            }
+        }
+        assert!(last < energy * 1e-6);
+        assert!(v.control(623, 0., false));
+        assert_eq!(v.sample([0.5, -0.25], 1.), [0.5, -0.25]);
+        assert!(!v.control(617, 0.5, false));
+        assert!(!v.control(620, 13., false));
+        assert!(!v.control(618, 100., true));
+    }
+}

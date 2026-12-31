@@ -2231,3 +2231,8 @@ test('stereo spectral magnitude morph authors blend and B phase independently wi
  await page.getByRole('slider',{name:'Stereo spectral magnitude morph magnitude morph a to b'}).fill('.75');await page.getByRole('checkbox',{name:'Stereo spectral magnitude morph use b phase reference'}).check();
  await page.locator('#patch-file summary').click();const downloaded=page.waitForEvent('download');await page.getByRole('button',{name:'Download patch'}).click();const file=await downloaded,stream=await file.createReadStream();let data='';for await(const c of stream)data+=c.toString();expect(JSON.parse(data).patch.nodes.some(n=>n.controls?.[614]===.75&&n.controls?.[615]===1)).toBe(true);await expect(page.locator('#status')).toHaveText('Silent');
 });
+
+test('stereo envelope vocoder authors band range and count without monitoring',async({page})=>{
+ await page.goto('./');await page.getByRole('searchbox',{name:'Search modules'}).fill('Stereo envelope vocoder');await page.getByRole('button',{name:'Add Stereo envelope vocoder',exact:true}).click();await page.getByRole('checkbox',{name:'Stereo envelope vocoder use 16 bands'}).check();await page.getByRole('slider',{name:'Stereo envelope vocoder lowest band'}).fill('500');
+ await page.locator('#patch-file summary').click();const downloaded=page.waitForEvent('download');await page.getByRole('button',{name:'Download patch'}).click();const file=await downloaded,stream=await file.createReadStream();let data='';for await(const c of stream)data+=c.toString();expect(JSON.parse(data).patch.nodes.some(n=>n.controls?.[617]===1&&n.controls?.[618]===500)).toBe(true);await expect(page.locator('#status')).toHaveText('Silent');
+});

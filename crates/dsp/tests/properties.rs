@@ -467,6 +467,19 @@ fn recent_module_control_dispatch_validates_native_plan_targets_and_live_policy(
             ],
         ),
         (
+            StereoVocoder,
+            RenderPlan::set_vocoder_control,
+            &[
+                (617, 1., false),
+                (618, 100., false),
+                (619, 5000., false),
+                (620, 2., false),
+                (621, 10., false),
+                (622, 100., false),
+                (623, 0.5, true),
+            ],
+        ),
+        (
             StereoSpectralMorph,
             RenderPlan::set_spectral_morph_control,
             &[(614, 0.5, true), (615, 1., false), (616, 0.7, true)],

@@ -2909,3 +2909,11 @@ test('spectral magnitude morph selects B magnitude with A phase using independen
  const model={nodes:[{id:1,code:code('Stereo audio input')},{id:2,code:code('Stereo spectral magnitude morph'),controls:{614:1,615:0}},{id:3,code:code('Stereo monitor')},{id:4,code:code('Constant control'),controls:{4:-.25}},{id:5,code:code('Constant control'),controls:{4:.25}}],cables:[{from:1,out:0,to:2,in:0},{from:1,out:1,to:2,in:1},{from:4,out:0,to:2,in:2},{from:5,out:0,to:2,in:3},{from:2,out:0,to:3,in:0},{from:2,out:1,to:3,in:1}]};
  const ids=compilePatch(dsp,model,48000);dsp.patch_level(.1);for(let i=0;i<8192;i++)dsp.patch_input_frame(.5,-.5);assert.ok(Math.abs(dsp.patch_input_frame(.5,-.5)-.025)<1e-7);assert.ok(Math.abs(dsp.patch_right()+.025)<1e-7);assert.equal(dsp.patch_control_live(ids.get(2),615,1),0);
 });
+
+test('stereo envelope vocoder retains stereo carrier under shared modulator envelope',async()=>{
+ const {instance}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url))),dsp=instance.exports,code=name=>catalog(dsp).find(m=>m.name===name).code;
+ const model={nodes:[{id:1,code:code('Stereo audio input')},{id:2,code:code('Stereo envelope vocoder'),controls:{617:1,618:500,619:4000,621:0,622:10}},{id:3,code:code('Stereo monitor')},{id:4,code:code('Sine oscillator'),hz:500}],cables:[{from:1,out:0,to:2,in:0},{from:1,out:1,to:2,in:1},{from:4,out:0,to:2,in:2},{from:2,out:0,to:3,in:0},{from:2,out:1,to:3,in:1}]};
+ const ids=compilePatch(dsp,model,48000);dsp.patch_level(.1);let energy=0;
+ for(let i=0;i<8192;i++){const x=Math.sin(2*Math.PI*500*i/48000),l=dsp.patch_input_frame(x,-x),r=dsp.patch_right();assert.ok(Math.abs(l+r)<1e-6);if(i>4096)energy+=l*l;}
+ assert.ok(energy>0.01);assert.equal(dsp.patch_control_live(ids.get(2),617,0),0);assert.equal(dsp.patch_control_live(ids.get(2),623,0),1);
+});

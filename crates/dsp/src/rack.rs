@@ -174,6 +174,7 @@ pub enum ModuleKind {
     StereoSpectralBand,
     StereoSpectralGate,
     StereoSpectralMorph,
+    StereoVocoder,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -344,6 +345,7 @@ impl ModuleKind {
         Self::StereoSpectralBand,
         Self::StereoSpectralGate,
         Self::StereoSpectralMorph,
+        Self::StereoVocoder,
     ];
     /// Dry bypass paths, independent of modulation/sidechain sockets. A unit
     /// feedback delay, source, sink, recorder, or channel-format converter
@@ -415,6 +417,7 @@ impl ModuleKind {
             | Self::StereoDcRemoval
             | Self::FrequencyWidth
             | Self::StereoAgc
+            | Self::StereoVocoder
             | Self::Reverb
             | Self::StereoWidth
             | Self::StereoMatrix
@@ -460,6 +463,7 @@ impl ModuleKind {
                 | Self::StereoSpectralBand
                 | Self::StereoSpectralGate
                 | Self::StereoSpectralMorph
+                | Self::StereoVocoder
                 | Self::StereoPeakRms
                 | Self::Reverb
                 | Self::Spring
@@ -506,6 +510,7 @@ impl ModuleKind {
                 | Self::StereoSpectralBand
                 | Self::StereoSpectralGate
                 | Self::StereoSpectralMorph
+                | Self::StereoVocoder
                 | Self::Reverb
                 | Self::Spring
                 | Self::StereoCompressor
@@ -536,6 +541,11 @@ impl ModuleKind {
     }
     pub const fn descriptor(self) -> Descriptor {
         match self {
+            Self::StereoVocoder => Descriptor {
+                name: "Stereo envelope vocoder",
+                inputs: 3,
+                outputs: 2,
+            },
             Self::StereoSpectralMorph => Descriptor {
                 name: "Stereo spectral magnitude morph",
                 inputs: 4,

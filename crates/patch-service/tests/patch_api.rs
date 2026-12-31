@@ -2110,3 +2110,18 @@ fn spectral_morph_discrete_phase_reference_and_continuous_mix_validate() {
     base["patch"]["nodes"][0]["controls"] = json!({"615":0.5});
     assert!(validate(&base.to_string()).is_err());
 }
+
+#[test]
+fn vocoder_validates_bands_ranges_and_discrete_count() {
+    let mut base = patch("Vocoder");
+    base["patch"]["nodes"][0]["code"] = json!(code(ModuleKind::StereoVocoder));
+    base["patch"]["nodes"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("hz");
+    base["patch"]["nodes"][0]["controls"] =
+        json!({"617":1,"618":100,"619":5000,"620":4,"621":10,"622":100,"623":0.5});
+    assert!(validate(&base.to_string()).is_ok());
+    base["patch"]["nodes"][0]["controls"] = json!({"617":0.5});
+    assert!(validate(&base.to_string()).is_err());
+}

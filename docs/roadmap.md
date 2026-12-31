@@ -351,7 +351,7 @@ The first 128 milestones remain an internal checkpoint. Use documented capabilit
 - [x] v0.338.0 — frequency-domain stereo band isolation with authored pass/reject range and latency-aligned wet mix
 - [x] v0.339.0 — bin-adaptive spectral gate with independently bounded threshold, gain floor, and smoothing
 - [x] v0.340.0 — two-signal spectral magnitude morph retaining the selected phase reference
-- [ ] v0.341.0 — multi-band envelope vocoder with independent carrier and modulator routing
+- [x] v0.341.0 — multi-band envelope vocoder with independent carrier and modulator routing
 - [ ] v0.342.0 — selective frequency-range spectral hold with live low/high boundary controls
 - [ ] v0.343.0 — bounded spectral frequency remapping with measured phase continuity and explicit quality limits
 - [ ] v0.344.0 — frequency-selective spectral delay with capped history and per-band feedback
