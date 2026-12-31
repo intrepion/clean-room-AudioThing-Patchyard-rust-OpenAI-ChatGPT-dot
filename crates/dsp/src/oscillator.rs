@@ -6,6 +6,7 @@ pub(crate) enum Waveform {
     Sine,
     Saw,
     Triangle,
+    Pulse,
 }
 
 #[derive(Debug, Clone)]
@@ -13,6 +14,7 @@ pub(crate) struct Oscillator {
     waveform: Waveform,
     phase: f64,
     frequency: f64,
+    width: f64,
 }
 
 impl Oscillator {
@@ -21,7 +23,17 @@ impl Oscillator {
             waveform,
             phase: 0.0,
             frequency: 220.0,
+            width: 0.5,
         }
+    }
+
+    pub(crate) fn set_width(&mut self, width: f64) -> bool {
+        if self.waveform != Waveform::Pulse || !width.is_finite() || !(0.01..=0.99).contains(&width)
+        {
+            return false;
+        }
+        self.width = width;
+        true
     }
 
     pub(crate) fn sample(&mut self, rate: f64) -> f64 {
@@ -29,6 +41,12 @@ impl Oscillator {
         let value = match self.waveform {
             Waveform::Sine => (self.phase * TAU).sin(),
             // A polynomial band-limited step suppresses the discontinuity at the wrap.
+            Waveform::Pulse => {
+                let high = if self.phase < self.width { 1.0 } else { -1.0 };
+                (high + correction(self.phase, step)
+                    - correction((self.phase + 1.0 - self.width).fract(), step))
+                .clamp(-1.0, 1.0)
+            }
             Waveform::Triangle => 1.0 - 4.0 * (self.phase - 0.5).abs(),
             Waveform::Saw => 2.0 * self.phase - 1.0 - correction(self.phase, step),
         };
@@ -55,6 +73,19 @@ fn correction(phase: f64, step: f64) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn pulse_width_controls_duty_cycle_and_rejects_invalid_values() {
+        let mut osc = Oscillator::new(Waveform::Pulse);
+        osc.frequency = 100.0;
+        assert!(osc.set_width(0.25));
+        for x in [0.0, 1.0, f64::NAN, f64::INFINITY] {
+            assert!(!osc.set_width(x));
+        }
+        let sum = (0..80).map(|_| osc.sample(8000.0)).sum::<f64>();
+        assert!((sum / 80.0 + 0.5).abs() < 1e-10);
+        assert!(!Oscillator::new(Waveform::Sine).set_width(0.25));
+    }
+
     #[test]
     fn triangle_has_symmetric_linear_segments() {
         let mut osc = Oscillator::new(Waveform::Triangle);

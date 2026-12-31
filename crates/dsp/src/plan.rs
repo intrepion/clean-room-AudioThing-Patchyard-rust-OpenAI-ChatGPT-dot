@@ -49,6 +49,7 @@ impl RenderPlan {
                     ModuleKind::Sine => State::Oscillator(Oscillator::new(Waveform::Sine)),
                     ModuleKind::Saw => State::Oscillator(Oscillator::new(Waveform::Saw)),
                     ModuleKind::Triangle => State::Oscillator(Oscillator::new(Waveform::Triangle)),
+                    ModuleKind::Pulse => State::Oscillator(Oscillator::new(Waveform::Pulse)),
                     ModuleKind::Through => State::Through,
                     ModuleKind::Gain => State::Gain {
                         current: 1.0,
@@ -98,6 +99,16 @@ impl RenderPlan {
         };
         *target = value;
         true
+    }
+
+    pub fn set_pulse_width(&mut self, id: NodeId, width: f64) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        let State::Oscillator(osc) = &mut self.steps[i].state else {
+            return false;
+        };
+        osc.set_width(width)
     }
 
     pub fn set_muted(&mut self, id: NodeId, value: bool) -> bool {
