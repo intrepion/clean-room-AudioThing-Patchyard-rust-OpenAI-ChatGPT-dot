@@ -2464,3 +2464,16 @@ test('optional snap movement affects keyboard group translation with fine overri
  await page.getByRole('button',{name:'Undo',exact:true}).click();expect(await positions()).toEqual(before);
  await expect(page.locator('#status')).toHaveText('Silent');
 });
+
+test('signal flow layout preview is explicit and refuses stale selection before applying',async({page})=>{
+ await page.goto('./');await page.locator('#group summary').click();
+ const list=page.getByLabel('Modules to duplicate');await list.selectOption(['1','2']);
+ const positions=()=>page.locator('.module-card[data-id]').evaluateAll(cards=>cards.map(c=>[c.style.left,c.style.top]));
+ const before=await positions(),preview=page.getByRole('button',{name:'Preview signal-flow layout',exact:true});
+ const apply=page.getByRole('button',{name:'Apply layout',exact:true}),cancel=page.getByRole('button',{name:'Cancel layout',exact:true});
+ await preview.click();await expect(page.getByRole('region',{name:'Signal-flow layout preview'})).toBeVisible();expect(await positions()).toEqual(before);
+ await cancel.click();await expect(apply).not.toBeVisible();expect(await positions()).toEqual(before);
+ await preview.click();await list.selectOption(['1']);await apply.click();await expect(page.locator('#group-status')).toContainText('Preview again');expect(await positions()).toEqual(before);
+ await list.selectOption(['1','2']);await preview.click();await apply.click();await expect(page.locator('#group-status')).toContainText('Applied 2');await expect(page.locator('#summary')).toHaveText('2 modules · 2 cables');
+ await page.getByRole('button',{name:'Undo',exact:true}).click();expect(await positions()).toEqual(before);await expect(page.locator('#status')).toHaveText('Silent');
+});
