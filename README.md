@@ -7,10 +7,10 @@ Development is on a single milestone branch through v0.1024. The initial public-
 ## Development
 
 - Rust 1.100.1, Node 26.15.1, Astro 7.5.5.
-- `cargo test --locked --workspace` runs DSP and ABI tests.
+- `cargo test --locked --workspace` runs DSP, ABI, and native editor tests.
 - In `web/`, run `npm ci && npm run build && npm test`; serve with `npx astro preview --host 127.0.0.1`.
 - Run `npx playwright test` after installing the Playwright Chromium browser.
 
-The browser now uses the shared Rust graph engine and searchable module library. The starter patch is a generic sine test signal; audio starts only on explicit input. Interactive cabling, richer parameter panels, native audio devices, and DAW integration are still under development.
+The browser now uses the shared Rust graph engine and searchable module library. The starter patch is a generic sine test signal; audio starts only on explicit input. The browser includes visual cabling, module controls, automation, local presets, offline operation, and measurement probes. The native desktop includes an initial raw-wgpu rack editor, opt-in audio/MIDI, and meter visualization. See [native desktop guide](docs/desktop.md) for controls, limitations, and private packaging. DAW integration is still under development.
 
 [Architecture](docs/architecture.md) · [1024-milestone roadmap](docs/roadmap.md)

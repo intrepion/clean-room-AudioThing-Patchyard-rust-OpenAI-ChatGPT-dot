@@ -1,0 +1,42 @@
+# Native desktop preview
+
+This private development candidate is not a public release.
+
+The desktop executable uses Rust, winit, raw wgpu, CPAL, and midir. All
+drawn rack controls and labels use the original GPU editor. The first
+viewport is limited to 16 modules. Native editing is not yet at feature parity
+with the browser (for example, native patch file persistence is not implemented).
+
+## Controls
+
+- Space explicitly enables/stops the output audio stream. Focus loss stops
+  audio; device errors stop the stream and require a conscious retry.
+- M enables/stops MIDI only with a polyphonic voice bank in the current rack.
+  Use `--list-midi` to enumerate ports intentionally, and `--midi-port INDEX`
+  to select one when multiple ports exist. No device is opened by default.
+- Brackets select a module in the catalog; A adds it. Click catalog rows to
+  select them, click or Tab to select modules, drag or use arrows to move.
+- Click an output then an input, or use C between selected modules to connect
+  the first ports. Backspace disconnects the selected module's incoming cable;
+  Delete removes the module. Structural edits stop audio.
+- Escape closes. The GPU meter depicts pre-monitor peak, RMS, and clipping.
+
+## Private Linux package
+
+Build with `cargo build --locked --release -p signalweft-desktop`.
+Run `scripts/package-linux.sh` from the repository to build and verify a
+host-architecture private archive under `target/private-packages/`.
+The script requires GNU tar, gzip, sha256sum, readelf, and ldd.
+
+The archive includes the stripped binary, MIT license, this guide, a runtime
+library list, and file hashes. The exact extracted executable is checked
+with `--verify-render`, which renders the edited rack and clipping indicator
+to an offscreen GPU texture and reads back its pixels; it opens no audio or
+MIDI devices. Use `WGPU_BACKEND=gl` on a system whose Vulkan adapter is
+unavailable.
+
+Linux requires the system's graphics/display libraries, ALSA runtime, and
+a working GPU driver. It is not a statically linked universal package.
+Other architectures/OSes, actual audio/MIDI hardware, window interaction,
+and third-party redistribution notices require separate verification before
+a public release.
