@@ -830,7 +830,7 @@ mod pcm24_tests {
         for v in samples {
             out.extend(&v.to_le_bytes()[..3]);
         }
-        if size % 2 != 0 {
+        if !size.is_multiple_of(2) {
             out.push(0);
         }
         out
