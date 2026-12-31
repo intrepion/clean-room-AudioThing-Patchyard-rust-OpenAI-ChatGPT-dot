@@ -128,7 +128,7 @@ One implementation branch, one PR only after v0.1024. Each numbered item is a te
 - [x] v0.124.0 — accessible cross-platform controls audit
 - [x] v0.125.0 — DSP property and mutation coverage hardening
 - [x] v0.126.0 — release-build real-time and package benchmarks
-- [ ] v0.127.0 — integration rehearsal across supported entry points
+- [x] v0.127.0 — integration rehearsal across supported entry points
 - [ ] v0.128.0 — v0.128 internal integration acceptance, performance and documentation (no PR)
 
 ## Expanded scope: v0.129–v0.256
