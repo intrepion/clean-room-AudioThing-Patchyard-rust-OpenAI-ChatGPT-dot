@@ -229,7 +229,7 @@ The first 128 milestones remain an internal checkpoint. Use documented capabilit
 - [x] v0.220.0 — macro response curves and inversion
 - [x] v0.221.0 — macro mapping collision feedback
 - [x] v0.222.0 — automation lanes and selection
-- [ ] v0.223.0 — keyboard accessibility for patch and automation editing
+- [x] v0.223.0 — keyboard accessibility for patch and automation editing
 - [ ] v0.224.0 — rack export to self-contained original patch bundle
 - [ ] v0.225.0 — real-time processor sample and block metrics without audio logging
 - [ ] v0.226.0 — CPU and memory budget reporting for large graphs

@@ -195,3 +195,7 @@ The mapping editor reports whether a target is unassigned, owned by the selected
 ## Automation lanes (v0.222)
 
 Four visible macro lanes place point markers according to their authored time and normalized value. Selection is identified by lane and time rather than list position, and the selection form can edit a point's lane, timestamp, or value, or remove it. Duplicate time/lane pairs and invalid values reject atomically; sorted sample-frame compilation remains unchanged. Explicit edits are undoable, and automation applies on next playback. The parallel list remains an accessible alternative when visual points overlap.
+
+## Keyboard rack and automation navigation (v0.223)
+
+Alt+arrow focuses the nearest visible rack card in the requested direction; Ctrl/Command+A selects all modules while focus is on a rack header/socket, ordinary arrows translate a selection, and Escape cancels a pending cable or clears selected modules. Automation markers and equivalent list controls support arrow-key time/value nudges, Shift for finer increments, Delete/Backspace for explicit point removal, and focus restoration to the edited, next, or add-point control. Text fields keep native editing behavior. All cursor-driven data changes use existing validation and undo transactions.

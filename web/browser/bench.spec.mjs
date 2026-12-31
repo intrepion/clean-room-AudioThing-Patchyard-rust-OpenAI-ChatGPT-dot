@@ -1025,3 +1025,17 @@ test('automation lanes select, edit, move, delete, and reverse points by stable 
  await page.getByRole('button',{name:'Undo',exact:true}).click();await expect(page.locator('#automation-points')).toContainText('Macro 1 at 0.25 s → 50%');
  await marker.click();await page.getByRole('button',{name:'Delete selected point',exact:true}).click();await expect(page.locator('#automation-points li')).toHaveCount(0);
 });
+
+test('keyboard rack navigation, select-all, and automation point nudging retain focus and undo',async({page})=>{
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Silent');
+ const a=page.getByRole('button',{name:'Select Sine oscillator 1',exact:true}),b=page.getByRole('button',{name:'Select Stereo monitor 2',exact:true});
+ await a.focus();await page.keyboard.press('Alt+ArrowRight');await expect(b).toBeFocused();
+ await page.keyboard.press('Control+a');await expect(a).toHaveAttribute('aria-pressed','true');await expect(b).toHaveAttribute('aria-pressed','true');
+ await page.keyboard.press('ArrowDown');expect(await page.locator('.module-card').evaluateAll(cards=>cards.map(c=>parseInt(c.style.top)))).toEqual([74,74]);
+ await page.keyboard.press('Escape');await expect(a).toHaveAttribute('aria-pressed','false');
+ await page.locator('#macros summary').click();await page.getByLabel('Time (seconds)',{exact:true}).fill('0.25');await page.getByRole('button',{name:'Add automation point',exact:true}).click();
+ await page.getByRole('button',{name:'Select automation Macro 1 at 0.25 s',exact:true}).focus();await page.keyboard.press('ArrowRight');await expect(page.getByRole('button',{name:'Select automation Macro 1 at 0.35 s',exact:true})).toBeFocused();
+ await page.keyboard.press('Shift+ArrowLeft');await page.keyboard.press('ArrowUp');await expect(page.locator('#automation-points')).toContainText('Macro 1 at 0.34 s → 55%');
+ await page.keyboard.press('Delete');await expect(page.locator('#automation-points li')).toHaveCount(0);await expect(page.getByLabel('Time (seconds)',{exact:true})).toBeFocused();
+ await page.getByRole('button',{name:'Undo',exact:true}).click();await expect(page.locator('#automation-points')).toContainText('Macro 1 at 0.34 s → 55%');
+});
