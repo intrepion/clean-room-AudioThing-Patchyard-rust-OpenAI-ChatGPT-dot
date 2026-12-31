@@ -31,3 +31,19 @@ test('module selection and pointer placement preserve rack connections',async({p
  await expect(handle).toHaveAttribute('aria-pressed','true');
  await expect(page.locator('#summary')).toHaveText('2 modules · 2 cables');
 });
+test('click sockets to create and remove visible cables; reject invalid duplicate',async({page})=>{
+ await page.goto('/');await expect(page.locator('#status')).toHaveText('Silent');
+ await page.getByRole('searchbox',{name:'Search modules'}).fill('Gain / mute');
+ await page.getByRole('button',{name:'Add Gain / mute',exact:true}).click();
+ await page.getByRole('button',{name:'Sine oscillator 1 output 1',exact:true}).click();
+ await page.getByRole('button',{name:'Gain / mute 3 input 1',exact:true}).click();
+ await expect(page.locator('#summary')).toHaveText('3 modules · 3 cables');
+ await expect(page.locator('.wires path')).toHaveCount(3);
+ await page.getByRole('button',{name:'Sine oscillator 1 output 1',exact:true}).click();
+ await page.getByRole('button',{name:'Gain / mute 3 input 1',exact:true}).click();
+ await expect(page.locator('#notice')).toContainText('Connection rejected');
+ await expect(page.locator('.wires path')).toHaveCount(3);
+ await page.locator('.wire-list summary').click();
+ await page.getByRole('button',{name:'Disconnect Sine oscillator 1 output 1 → Gain / mute 3 input 1',exact:true}).click();
+ await expect(page.locator('.wires path')).toHaveCount(2);
+});

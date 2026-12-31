@@ -25,3 +25,14 @@ export function moveModule(model,id,x,y){
   node.y=Math.min(8192,Math.max(0,Math.round(y)));
   return true;
 }
+export function connectCable(model,cable,validate){
+  if(model.cables.length>=1024)return false;
+  const candidate={...model,cables:[...model.cables,{...cable}]};
+  try{validate(candidate);}catch{return false;}
+  model.cables=candidate.cables;
+  return true;
+}
+export function disconnectCable(model,index){
+  if(!Number.isInteger(index)||index<0||index>=model.cables.length)return false;
+  model.cables.splice(index,1);return true;
+}
