@@ -94,6 +94,7 @@ fn control(kind: ModuleKind, id: u32) -> Option<(f64, f64, bool)> {
         (LowPass | HighPass | BandPass, 7) => Some((0.5, 12.0, true)),
         (LinearSweep, 8 | 9) => Some((1.0, 3500.0, false)),
         (LinearSweep, 10) => Some((0.02, 10.0, false)),
+        (StereoWidth, 11) => Some((0.0, 2.0, true)),
         _ => None,
     }
 }

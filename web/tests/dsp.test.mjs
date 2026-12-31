@@ -414,3 +414,15 @@ test('offline WAV bounce is exact PCM, bounded, deterministic, cancellable, and 
  addModule(patch,modules.find(m=>m.name==='Stereo audio input').code,modules);
  await assert.rejects(()=>renderWav(module,patch,{seconds,rate,gain}),/Remove device input/);
 });
+test('stereo width module preserves mid, collapses to mono, and widens the side through live automation',async()=>{
+ const {instance}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url)));
+ const dsp=instance.exports,modules=catalog(dsp),code=name=>modules.find(m=>m.name===name).code;
+ const descriptor=modules[code('Stereo width')];assert.ok(descriptor.stereoIn&&descriptor.stereoOut);
+ const model={nodes:[{id:1,code:code('Stereo audio input')},{id:2,code:descriptor.code,controls:{11:0}},{id:3,code:code('Stereo monitor')}],cables:[{from:1,out:0,to:2,in:0},{from:1,out:1,to:2,in:1},{from:2,out:0,to:3,in:0},{from:2,out:1,to:3,in:1}]};
+ const ids=compilePatch(dsp,model,48000);dsp.patch_level(.1);
+ for(let i=0;i<1024;i++)assert.equal(dsp.patch_input_frame(.4,-.2),dsp.patch_right());
+ assert.equal(dsp.patch_control_live(ids.get(2),11,2),1);
+ for(let i=1;i<=240;i++){const l=dsp.patch_input_frame(.4,-.2),r=dsp.patch_right();assert.ok(Math.abs((l-r)/(l+r)-6*i/240)<.0001);}
+ assert.equal(dsp.patch_control(ids.get(2),11,3),0);
+ assert.equal(controlsFor('Stereo width')[0].id,11);
+});

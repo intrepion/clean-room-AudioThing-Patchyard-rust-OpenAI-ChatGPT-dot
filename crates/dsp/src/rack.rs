@@ -70,6 +70,7 @@ pub enum ModuleKind {
     TestImpulse,
     LinearSweep,
     StereoInput,
+    StereoWidth,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -136,6 +137,7 @@ impl ModuleKind {
         Self::TestImpulse,
         Self::LinearSweep,
         Self::StereoInput,
+        Self::StereoWidth,
     ];
     /// Only true left/right audio pairs qualify; pitch/gate and M/S sockets do not.
     pub const fn stereo_inputs(self) -> bool {
@@ -146,6 +148,7 @@ impl ModuleKind {
                 | Self::Reverb
                 | Self::MonoMerge
                 | Self::MidSideEncode
+                | Self::StereoWidth
         )
     }
     pub const fn stereo_outputs(self) -> bool {
@@ -158,6 +161,7 @@ impl ModuleKind {
                 | Self::MonoSplit
                 | Self::MidSideDecode
                 | Self::StereoInput
+                | Self::StereoWidth
         )
     }
     pub const fn descriptor(self) -> Descriptor {
@@ -425,6 +429,11 @@ impl ModuleKind {
             Self::StereoInput => Descriptor {
                 name: "Stereo audio input",
                 inputs: 0,
+                outputs: 2,
+            },
+            Self::StereoWidth => Descriptor {
+                name: "Stereo width",
+                inputs: 2,
                 outputs: 2,
             },
             Self::StereoOutput => Descriptor {

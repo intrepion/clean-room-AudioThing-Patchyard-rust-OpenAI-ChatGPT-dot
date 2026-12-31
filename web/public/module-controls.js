@@ -10,6 +10,7 @@ const panels={
  'Pulse oscillator':[frequency,slider(1,'Pulse width',.01,.99,.01,.5)],
  'Gain / mute':[slider(2,'Gain',0,2,.01,1),{id:3,label:'Mute',value:0,toggle:true}],
  'Constant control':[slider(4,'Value',-10,10,.01,0)],
+ 'Stereo width':[slider(11,'Width',0,2,.01,1,'×')],
  'Voltage-controlled amplifier':[slider(5,'Level',0,2,.01,1)],
  'Low-pass filter':[cutoff,resonance],
  'High-pass filter':[cutoff,resonance],

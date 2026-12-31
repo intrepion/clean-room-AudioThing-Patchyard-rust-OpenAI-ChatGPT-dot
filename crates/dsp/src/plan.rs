@@ -56,6 +56,7 @@ enum State {
     Output,
     StereoOutput,
     StereoInput,
+    StereoWidth(Ramp),
     Mixer(Mixer),
     MonoSplit,
     MonoMerge,
@@ -187,6 +188,7 @@ impl RenderPlan {
                     ModuleKind::Output => State::Output,
                     ModuleKind::StereoOutput => State::StereoOutput,
                     ModuleKind::StereoInput => State::StereoInput,
+                    ModuleKind::StereoWidth => State::StereoWidth(Ramp::new(1.0)),
                     ModuleKind::Chorus => State::Chorus(Chorus::new(sample_rate)),
                     ModuleKind::Flanger => State::Flanger(Flanger::new(sample_rate)),
                     ModuleKind::Phaser => State::Phaser(Phaser::new(sample_rate)),
@@ -319,6 +321,21 @@ impl RenderPlan {
         true
     }
 
+    /// Mid/side width: 0 mono, 1 original stereo, 2 widened.
+    pub fn set_stereo_width(&mut self, id: NodeId, value: f64) -> bool {
+        if !(0.0..=2.0).contains(&value) {
+            return false;
+        }
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        let State::StereoWidth(width) = &mut self.steps[i].state else {
+            return false;
+        };
+        width.set_now(value);
+        true
+    }
+
     /// Live automation ramps continuous controls for 5 ms. Initial patch setup can
     /// still use the immediate setters. Gain and mute already smooth the output.
     pub fn smooth_control(&mut self, id: NodeId, parameter: u32, value: f64) -> bool {
@@ -344,6 +361,10 @@ impl RenderPlan {
             }
             (State::Filter(f), 6) => f.smooth_cutoff(value),
             (State::Filter(f), 7) => f.smooth_resonance(value),
+            (State::StereoWidth(width), 11) if (0.0..=2.0).contains(&value) => {
+                width.target(value, self.rate);
+                true
+            }
             _ => false,
         }
     }
@@ -1190,6 +1211,12 @@ impl RenderPlan {
                 State::MidSideDecode => {
                     self.secondary[index] = inputs[0] - inputs[1];
                     inputs[0] + inputs[1]
+                }
+                State::StereoWidth(width) => {
+                    let mid = (inputs[0] + inputs[1]) * 0.5;
+                    let side = (inputs[0] - inputs[1]) * 0.5 * width.tick();
+                    self.secondary[index] = (mid - side).clamp(-16.0, 16.0);
+                    (mid + side).clamp(-16.0, 16.0)
                 }
                 State::StereoInput => {
                     self.secondary[index] = external[1];
@@ -2636,5 +2663,47 @@ mod tests {
         let mut plan = RenderPlan::compile(&rack, 48000).unwrap();
         plan.set_monitor(0.2);
         assert!((0..1024).all(|_| plan.sample() == 0.0));
+    }
+}
+
+#[cfg(test)]
+mod width_tests {
+    use super::*;
+    use crate::rack::Port;
+    #[test]
+    fn stereo_width_mid_preservation_and_live_ramp() {
+        for rate in [8000, 44100, 48000, 384000] {
+            let mut rack = Rack::default();
+            let input = rack.add(ModuleKind::StereoInput).unwrap();
+            let width = rack.add(ModuleKind::StereoWidth).unwrap();
+            let output = rack.add(ModuleKind::StereoOutput).unwrap();
+            for index in 0..2 {
+                for (a, b) in [(input, width), (width, output)] {
+                    rack.connect(Cable {
+                        source: Port { node: a, index },
+                        destination: Port { node: b, index },
+                    })
+                    .unwrap();
+                }
+            }
+            let mut plan = RenderPlan::compile(&rack, rate).unwrap();
+            plan.set_monitor(0.1);
+            assert!(plan.set_stereo_width(width, 0.0));
+            for _ in 0..512 {
+                let [l, r] = plan.sample_stereo_input([0.4, -0.2]);
+                assert_eq!(l, r);
+            }
+            assert!(!plan.set_stereo_width(width, 2.1));
+            assert!(plan.smooth_control(width, 11, 2.0));
+            let len = (rate as f64 * 0.005).round() as usize;
+            for i in 1..=len {
+                let [l, r] = plan.sample_stereo_input([0.4, -0.2]);
+                // Signed channel sum preserves mid; side grows linearly.
+                assert!(((l - r) / (l + r) - 6.0 * i as f32 / len as f32).abs() < 0.0001);
+            }
+            let [l, r] = plan.sample_stereo_input([0.3, 0.3]);
+            assert_eq!(l, r);
+            assert!(!plan.smooth_control(width, 11, f64::NAN));
+        }
     }
 }
