@@ -219,3 +219,16 @@ test('bounded patch history validates transactions, coalesces identical states, 
  redo.nodes[0].hz=660;assert.ok(h.record(redo));assert.equal(h.canRedo,false);
  assert.equal(h.move('undo',validate).nodes[0].hz,440);
 });
+import {encodePatch,patchFilename,patchMetadata} from '../public/patch-file.js';
+test('versioned patch exports deterministic portable data without audio state',async()=>{
+ const bytes=await readFile(new URL('../public/generated/dsp.wasm',import.meta.url));const {instance}=await WebAssembly.instantiate(bytes);
+ const modules=catalog(instance.exports),model=newRack(modules);model.macros=newMacros();model.automation=[];
+ model.monitor=true;model.permission='ignored';model.samples=[1,2];model.history=['ignored'];
+ const metadata=patchMetadata(' Test Patch ',['CV','cv','Utility']);
+ const encoded=encodePatch(model,metadata);assert.equal(encoded,encodePatch(model,metadata));
+ const doc=JSON.parse(encoded);assert.equal(doc.schema,'signalweft.patch');assert.equal(doc.version,1);
+ assert.deepEqual(doc.metadata,{name:'Test Patch',tags:['cv','utility']});
+ assert.deepEqual(Object.keys(doc.patch),['next','nodes','cables','macros','automation']);
+ assert.equal(patchFilename('../ weird/name'),'weird-name.signalweft.json');
+ assert.throws(()=>patchMetadata(''),/patch name/);assert.throws(()=>patchMetadata('A',['x'.repeat(33)]),/tags/);
+});

@@ -263,3 +263,14 @@ test('undo and redo restore controls, structural edits, and clear a divergent fu
  await undo.click();await expect(page.locator('#summary')).toHaveText('2 modules · 2 cables');
  await page.locator('#pitch').fill('660');await expect(redo).toBeDisabled();
 });
+test('export downloads real versioned local patch file without audio state',async({page})=>{
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Silent');
+ await page.locator('#pitch').fill('440');await page.locator('#patch-file summary').click();
+ await page.getByLabel('Patch name').fill('My test patch');await page.getByLabel('Tags (comma-separated)').fill('CV, utility');
+ const downloaded=page.waitForEvent('download');await page.getByRole('button',{name:'Download patch'}).click();
+ const file=await downloaded;expect(file.suggestedFilename()).toBe('My-test-patch.signalweft.json');
+ const stream=await file.createReadStream();let data='';for await(const chunk of stream)data+=chunk.toString();
+ const doc=JSON.parse(data);expect(doc.schema).toBe('signalweft.patch');expect(doc.version).toBe(1);
+ expect(doc.metadata).toEqual({name:'My test patch',tags:['cv','utility']});
+ expect(doc.patch.nodes[0].controls[0]).toBe(440);expect(doc).not.toHaveProperty('monitor');
+});
