@@ -3,7 +3,7 @@ export function catalog(dsp){
   const decode=new TextDecoder();
   return Array.from({length:dsp.module_count()},(_,code)=>({
     code,name:decode.decode(new Uint8Array(dsp.memory.buffer,dsp.module_name_ptr(code),dsp.module_name_len(code))),
-    inputs:dsp.module_inputs(code),outputs:dsp.module_outputs(code)
+    inputs:dsp.module_inputs(code),outputs:dsp.module_outputs(code),stereoIn:Boolean(dsp.module_stereo_inputs(code)),stereoOut:Boolean(dsp.module_stereo_outputs(code))
   }));
 }
 export function compilePatch(dsp,model,rate){

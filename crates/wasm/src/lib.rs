@@ -242,3 +242,12 @@ pub extern "C" fn patch_gain(
         1
     })
 }
+
+#[unsafe(no_mangle)]
+pub extern "C" fn module_stereo_inputs(code: u32) -> u32 {
+    u32::from(kind(code).is_some_and(ModuleKind::stereo_inputs))
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn module_stereo_outputs(code: u32) -> u32 {
+    u32::from(kind(code).is_some_and(ModuleKind::stereo_outputs))
+}

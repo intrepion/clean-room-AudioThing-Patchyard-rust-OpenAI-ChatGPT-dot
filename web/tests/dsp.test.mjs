@@ -62,3 +62,17 @@ test('atomic insertion preserves old edge gain and rejects invalid replacements'
  assert.equal(insertOnCable(model,0,gain.code,modules,m=>compilePatch(dsp,m,48000)),true);
  assert.equal(model.nodes.length,3);assert.equal(model.cables.length,3);assert.equal(model.cables[1].gain,-.5);assert.equal(model.cables[0].to,3);
 });
+import {connectStereoPair} from '../src/lib/rack.mjs';
+test('stereo pair helper is atomic and never pairs pitch and gate ports',async()=>{
+ const bytes=await readFile(new URL('../public/generated/dsp.wasm',import.meta.url));const {instance}=await WebAssembly.instantiate(bytes);
+ const dsp=instance.exports,modules=catalog(dsp),model=newRack(modules);
+ const delay=modules.find(m=>m.name==='Stereo delay');addModule(model,delay.code,modules);
+ const cable={from:3,out:0,to:2,in:0};
+ const old=structuredClone(model);
+ assert.equal(connectStereoPair(model,cable,modules,()=>{throw Error('reject');}),0);
+ assert.deepEqual(model,old);
+ assert.equal(connectStereoPair(model,cable,modules,m=>compilePatch(dsp,m,48000)),2);
+ assert.equal(connectStereoPair(model,cable,modules,m=>compilePatch(dsp,m,48000)),0);
+ const seq=modules.find(m=>m.name==='Pitch + gate sequencer');addModule(model,seq.code,modules);
+ assert.equal(connectStereoPair(model,{from:4,out:0,to:2,in:0},modules,m=>compilePatch(dsp,m,48000)),1);
+});

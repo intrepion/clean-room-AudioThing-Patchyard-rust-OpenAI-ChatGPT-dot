@@ -49,3 +49,14 @@ export function insertOnCable(model,index,code,catalog,validate){
   try{validate(draft);}catch{return false;}
   Object.assign(model,draft);return true;
 }
+export function connectStereoPair(model,cable,catalog,validate,auto=true){
+  const a=model.nodes.find(n=>n.id===cable.from),b=model.nodes.find(n=>n.id===cable.to);
+  const source=catalog.find(m=>m.code===a?.code),dest=catalog.find(m=>m.code===b?.code);
+  if(!auto||!source?.stereoOut||!dest?.stereoIn||cable.out!==cable.in||cable.out>1)
+    return connectCable(model,cable,validate)?1:0;
+  const additions=[0,1].map(port=>({...cable,out:port,in:port})).filter(c=>!model.cables.some(e=>e.from===c.from&&e.to===c.to&&e.out===c.out&&e.in===c.in));
+  if(!additions.length||model.cables.length+additions.length>1024)return 0;
+  const candidate={...model,cables:[...model.cables,...additions]};
+  try{validate(candidate);}catch{return 0;}
+  model.cables=candidate.cables;return additions.length;
+}

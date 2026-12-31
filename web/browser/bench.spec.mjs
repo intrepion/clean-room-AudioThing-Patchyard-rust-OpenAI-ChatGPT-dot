@@ -70,3 +70,16 @@ test('insert a processor in a cable atomically',async({page})=>{
  await expect(page.locator('.wires path[data-cable="3-0-2-0"]')).toHaveCount(1);
  await expect(page.locator('.wires path[data-cable="1-0-2-0"]')).toHaveCount(0);
 });
+test('link stereo left/right pair together or separately',async({page})=>{
+ await page.goto('/');await expect(page.locator('#status')).toHaveText('Silent');
+ await page.getByRole('searchbox',{name:'Search modules'}).fill('Stereo delay');
+ await page.getByRole('button',{name:'Add Stereo delay',exact:true}).click();
+ await page.getByRole('button',{name:'Stereo delay 3 output 1'}).click();await page.getByRole('button',{name:'Stereo monitor 2 input 1'}).click();
+ await expect(page.locator('#notice')).toHaveText('Stereo pair connected.');
+ await expect(page.locator('.wires path[data-cable="3-1-2-1"]')).toHaveCount(1);
+ await page.getByRole('checkbox',{name:'Link stereo pairs'}).uncheck();
+ await page.getByRole('button',{name:'Add Stereo delay',exact:true}).click();
+ await page.getByRole('button',{name:'Stereo delay 4 output 1'}).click();await page.getByRole('button',{name:'Stereo monitor 2 input 1'}).click();
+ await expect(page.locator('.wires path[data-cable="4-0-2-0"]')).toHaveCount(1);
+ await expect(page.locator('.wires path[data-cable="4-1-2-1"]')).toHaveCount(0);
+});

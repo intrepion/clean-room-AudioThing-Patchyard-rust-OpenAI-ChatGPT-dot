@@ -131,6 +131,28 @@ impl ModuleKind {
         Self::MidiMono,
         Self::PolySynth,
     ];
+    /// Only true left/right audio pairs qualify; pitch/gate and M/S sockets do not.
+    pub const fn stereo_inputs(self) -> bool {
+        matches!(
+            self,
+            Self::StereoOutput
+                | Self::StereoDelay
+                | Self::Reverb
+                | Self::MonoMerge
+                | Self::MidSideEncode
+        )
+    }
+    pub const fn stereo_outputs(self) -> bool {
+        matches!(
+            self,
+            Self::StereoDelay
+                | Self::Reverb
+                | Self::Mixer
+                | Self::Chorus
+                | Self::MonoSplit
+                | Self::MidSideDecode
+        )
+    }
     pub const fn descriptor(self) -> Descriptor {
         match self {
             Self::Sine => Descriptor {
