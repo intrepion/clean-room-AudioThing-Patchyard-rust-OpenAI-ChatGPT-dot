@@ -2,6 +2,7 @@
 use crate::control::{
     Adsr, AdsrSettings, Affine, Edge, Follower, Quantizer, SampleHold, Slew, Trigger,
 };
+use crate::filter::Filter;
 use crate::lfo::Lfo;
 use crate::noise::Noise;
 use crate::oscillator::{Oscillator, Waveform};
@@ -25,6 +26,7 @@ enum State {
     Vca {
         level: f64,
     },
+    Filter(Filter),
     Through,
     Gain {
         current: f64,
@@ -85,6 +87,7 @@ impl RenderPlan {
                     ModuleKind::Attenuverter => State::Affine(Affine::default()),
                     ModuleKind::Quantizer => State::Quantizer(Quantizer::default()),
                     ModuleKind::Vca => State::Vca { level: 1.0 },
+                    ModuleKind::LowPass => State::Filter(Filter::new(f64::from(sample_rate))),
                     ModuleKind::Through => State::Through,
                     ModuleKind::Gain => State::Gain {
                         current: 1.0,
@@ -268,6 +271,16 @@ impl RenderPlan {
         true
     }
 
+    pub fn set_filter_cutoff(&mut self, id: NodeId, hz: f64) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        let State::Filter(filter) = &mut self.steps[i].state else {
+            return false;
+        };
+        filter.set_cutoff(hz)
+    }
+
     pub fn set_noise_seed(&mut self, id: NodeId, seed: u64) -> bool {
         let Some(&i) = self.index.get(&id) else {
             return false;
@@ -339,6 +352,7 @@ impl RenderPlan {
                     (input * cv * *level).clamp(-16.0, 16.0)
                 }
                 State::Noise(noise) => noise.sample(),
+                State::Filter(filter) => filter.sample(input),
                 State::Through => input,
                 State::Gain {
                     current,
@@ -835,6 +849,26 @@ mod tests {
         dry.set_constant(source, 0.5);
         dry.sample();
         assert_eq!(dry.values[dry.index[&vca]], 0.5);
+    }
+
+    #[test]
+    fn lowpass_routes_and_settles_in_graph() {
+        let mut rack = Rack::default();
+        let cv = rack.add(ModuleKind::Constant).unwrap();
+        let filter = rack.add(ModuleKind::LowPass).unwrap();
+        let out = rack.add(ModuleKind::Output).unwrap();
+        connect(&mut rack, cv, filter);
+        connect(&mut rack, filter, out);
+        let mut plan = RenderPlan::compile(&rack, 48000).unwrap();
+        assert!(plan.set_filter_cutoff(filter, 1200.0));
+        assert!(!plan.set_filter_cutoff(cv, 1200.0));
+        plan.set_constant(cv, 0.5);
+        plan.set_monitor(0.2);
+        assert!(plan.sample() < 0.001);
+        for _ in 0..8192 {
+            plan.sample();
+        }
+        assert!((plan.sample() - 0.1).abs() < 1e-6);
     }
 
     #[test]

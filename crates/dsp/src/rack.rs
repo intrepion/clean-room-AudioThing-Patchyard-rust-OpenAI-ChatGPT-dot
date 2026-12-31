@@ -28,6 +28,7 @@ pub enum ModuleKind {
     Attenuverter,
     Quantizer,
     Vca,
+    LowPass,
     Through,
     Gain,
     UnitDelay,
@@ -122,6 +123,11 @@ impl ModuleKind {
             Self::Vca => Descriptor {
                 name: "Voltage-controlled amplifier",
                 inputs: 2,
+                outputs: 1,
+            },
+            Self::LowPass => Descriptor {
+                name: "Low-pass filter",
+                inputs: 1,
                 outputs: 1,
             },
             Self::Through => Descriptor {

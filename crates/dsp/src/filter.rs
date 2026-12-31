@@ -1,0 +1,90 @@
+//! Topology-preserving digital state-variable filter, derived from trapezoidal integration.
+use std::f64::consts::{FRAC_1_SQRT_2, PI};
+
+#[derive(Debug, Clone)]
+pub(crate) struct Filter {
+    rate: f64,
+    cutoff: f64,
+    a1: f64,
+    a2: f64,
+    a3: f64,
+    s1: f64,
+    s2: f64,
+}
+
+impl Filter {
+    pub(crate) fn new(rate: f64) -> Self {
+        let mut s = Self {
+            rate,
+            cutoff: 1000.0,
+            a1: 0.0,
+            a2: 0.0,
+            a3: 0.0,
+            s1: 0.0,
+            s2: 0.0,
+        };
+        s.coefficients();
+        s
+    }
+    fn coefficients(&mut self) {
+        let g = (PI * self.cutoff / self.rate).tan();
+        let k = 1.0 / FRAC_1_SQRT_2;
+        self.a1 = 1.0 / (1.0 + g * (g + k));
+        self.a2 = g * self.a1;
+        self.a3 = g * self.a2;
+    }
+    pub(crate) fn set_cutoff(&mut self, hz: f64) -> bool {
+        if !hz.is_finite() || !(5.0..=0.45 * self.rate).contains(&hz) {
+            return false;
+        }
+        self.cutoff = hz;
+        self.coefficients();
+        true
+    }
+    pub(crate) fn sample(&mut self, input: f64) -> f64 {
+        let input = input.clamp(-16.0, 16.0);
+        let v3 = input - self.s2;
+        let v1 = self.a1 * self.s1 + self.a2 * v3;
+        let v2 = self.s2 + self.a2 * self.s1 + self.a3 * v3;
+        self.s1 = 2.0 * v1 - self.s1;
+        self.s2 = 2.0 * v2 - self.s2;
+        v2
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn rms_at(hz: f64) -> f64 {
+        let mut f = Filter::new(48000.0);
+        let mut energy = 0.0;
+        for i in 0..48000 {
+            let v = f.sample((2.0 * PI * hz * f64::from(i) / 48000.0).sin());
+            if i >= 24000 {
+                energy += v * v;
+            }
+        }
+        (energy / 24000.0).sqrt()
+    }
+    #[test]
+    fn lowpass_passband_corner_stopband() {
+        assert!(rms_at(100.0) > 0.70);
+        assert!((rms_at(1000.0) - 0.5).abs() < 0.00001);
+        assert!(rms_at(8000.0) < 0.012);
+    }
+    #[test]
+    fn cutoff_validation_and_dc_settling() {
+        let mut f = Filter::new(48000.0);
+        assert!(f.set_cutoff(200.0));
+        assert!(!f.set_cutoff(f64::NAN));
+        assert!(!f.set_cutoff(24000.0));
+        for _ in 0..10000 {
+            f.sample(0.5);
+        }
+        assert!((f.sample(0.5) - 0.5).abs() < 1e-12);
+        for _ in 0..10000 {
+            f.sample(0.0);
+        }
+        assert!(f.sample(0.0).abs() < 1e-12);
+    }
+}
