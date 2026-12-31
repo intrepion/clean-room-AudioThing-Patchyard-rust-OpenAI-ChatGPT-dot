@@ -50,6 +50,7 @@ use crate::sample::{
     GraphRecorder, MAX_SAMPLE_FRAMES, Player, PolySample, SampleBuffer, SampleCloud, SampleScrub,
 };
 use crate::sequencer::{ArpMode, Arpeggiator, Sequence, StepOrder, euclidean_mask};
+use crate::spectral::StereoSpectralBand;
 use crate::spring::Spring;
 use crate::transport::{Division, Transport, TransportPosition};
 use crate::tuning::Tuning;
@@ -135,6 +136,7 @@ enum State {
     ReverseEcho(ReverseEcho),
     WowFlutter(WowFlutter),
     SpectralFreeze(Box<SpectralFreeze>),
+    StereoSpectralBand(Box<StereoSpectralBand>),
     PitchShift(PitchShift),
     FrequencyShift(Box<FrequencyShift>),
     Crusher(Crusher),
@@ -361,7 +363,13 @@ impl RenderPlan {
             .filter(|(_, kind)| *kind == ModuleKind::StereoWaveshaper)
             .count()
             * std::mem::size_of::<StereoWaveshaper>();
+        let spectral_band_bytes = rack
+            .nodes()
+            .filter(|(_, kind)| *kind == ModuleKind::StereoSpectralBand)
+            .count()
+            * std::mem::size_of::<StereoSpectralBand>();
         let bounded_state_bytes = delay_bytes
+            + spectral_band_bytes
             + waveshaper_bytes
             + diffusion_bytes
             + cross_delay_bytes
@@ -506,6 +514,9 @@ impl RenderPlan {
                         State::FrequencyShift(Box::new(FrequencyShift::new(f64::from(sample_rate))))
                     }
                     ModuleKind::PitchShift => State::PitchShift(PitchShift::new(sample_rate)),
+                    ModuleKind::StereoSpectralBand => State::StereoSpectralBand(Box::new(
+                        StereoSpectralBand::new(f64::from(sample_rate)),
+                    )),
                     ModuleKind::SpectralFreeze => {
                         State::SpectralFreeze(Box::new(SpectralFreeze::new(f64::from(sample_rate))))
                     }
@@ -1227,6 +1238,15 @@ impl RenderPlan {
         delay.control(parameter, value, false)
     }
 
+    pub fn set_spectral_band_control(&mut self, id: NodeId, parameter: u32, value: f64) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        let State::StereoSpectralBand(s) = &mut self.steps[i].state else {
+            return false;
+        };
+        s.control(parameter, value, false)
+    }
     pub fn set_freeze_control(&mut self, id: NodeId, parameter: u32, value: f64) -> bool {
         let Some(&i) = self.index.get(&id) else {
             return false;
@@ -1995,6 +2015,7 @@ impl RenderPlan {
             (State::MultiTap(delay), 120..=129) => delay.control(parameter, value, true),
             (State::ReverseEcho(delay), 137..=138) => delay.control(parameter, value, true),
             (State::WowFlutter(delay), 139..=144) => delay.control(parameter, value, true),
+            (State::StereoSpectralBand(s), 604..=608) => s.control(parameter, value, true),
             (State::SpectralFreeze(freeze), 145..=146) => freeze.control(parameter, value, true),
             (State::PitchShift(pitch), 147 | 149) => pitch.control(parameter, value, true),
             (State::Spring(spring), 166..=169) => spring.control(parameter, value, true),
@@ -3131,6 +3152,11 @@ impl RenderPlan {
                 State::MultiTap(delay) => delay.sample(input, bpm),
                 State::ReverseEcho(delay) => delay.sample(input),
                 State::WowFlutter(delay) => delay.sample(input),
+                State::StereoSpectralBand(s) => {
+                    let [l, r] = s.sample([input, inputs[1]]);
+                    self.secondary[index] = r;
+                    l
+                }
                 State::SpectralFreeze(freeze) => freeze.sample(input, inputs[1]),
                 State::FrequencyShift(shifter) => shifter.sample(input),
                 State::PitchShift(pitch) => {

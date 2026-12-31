@@ -2887,3 +2887,11 @@ test('audition canonical header validation rejects malformed copies and never al
  for(const bad of [wrong32(4,0),wrong32(16,18),wrong16(20,3),wrong16(22,1),wrong32(24,7999),wrong32(24,192001),wrong32(28,0),wrong16(32,2),wrong16(34,24),wrong32(40,0)])assert.throws(()=>attenuateAuditionWav(bad),/canonical/);
  const odd=new Uint8Array(source.length+1);odd.set(source);const ov=new DataView(odd.buffer);ov.setUint32(4,odd.length-8,true);ov.setUint32(40,odd.length-44,true);assert.throws(()=>attenuateAuditionWav(odd),/canonical/);
 });
+
+test('stereo spectral band has exact fixed identity latency for numerical impulse',async()=>{
+ const {instance}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url))),dsp=instance.exports,code=name=>catalog(dsp).find(m=>m.name===name).code;
+ const model={nodes:[{id:1,code:code('Stereo audio input')},{id:2,code:code('Stereo spectral band')},{id:3,code:code('Stereo monitor')}],cables:[{from:1,out:0,to:2,in:0},{from:1,out:1,to:2,in:1},{from:2,out:0,to:3,in:0},{from:2,out:1,to:3,in:1}]};
+ const ids=compilePatch(dsp,model,48000);dsp.patch_level(.1);for(let i=0;i<4096;i++)dsp.patch_input_frame(0,0);
+ for(let i=0;i<2048;i++){const l=dsp.patch_input_frame(i===0?.5:0,i===0?-.25:0);assert.ok(Math.abs(l-(i===1024?.05:0))<1e-7);assert.ok(Math.abs(dsp.patch_right()-(i===1024?-.025:0))<1e-7);}
+ assert.equal(dsp.patch_control_live(ids.get(2),604,200),0);assert.equal(dsp.patch_control_live(ids.get(2),608,0),1);
+});

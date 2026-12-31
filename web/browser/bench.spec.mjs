@@ -2212,3 +2212,10 @@ test('sample workflow exact edited PCM24 bundle and independent source marker re
  await page.locator('#sample-player summary').click();await page.getByLabel('Sample or impulse module').selectOption({label:'WAV sample player 3'});await page.getByLabel('Choose marker file').setInputFiles({name:'workflow-markers.json',mimeType:'application/json',buffer:markers});await page.getByRole('button',{name:'Restore source markers'}).click();await expect(page.locator('#sample-marker-status')).toContainText('mismatch');
  await page.getByLabel('Sample or impulse module').selectOption({label:'Voltage-controlled WAV scrub 4'});await page.getByLabel('Choose marker file').setInputFiles({name:'workflow-markers.json',mimeType:'application/json',buffer:markers});await page.getByRole('button',{name:'Restore source markers'}).click();await expect(page.locator('#sample-marker-status')).toContainText('1 source marker');await expect(page.locator('#status')).toHaveText('Silent');
 });
+
+test('stereo spectral band range reject mode and wet mix roundtrip silently',async({page})=>{
+ await page.goto('./');await page.getByRole('searchbox',{name:'Search modules'}).fill('Stereo spectral band');await page.getByRole('button',{name:'Add Stereo spectral band',exact:true}).click();
+ await page.getByRole('slider',{name:'Stereo spectral band band low edge'}).fill('500');await page.getByRole('slider',{name:'Stereo spectral band band high edge'}).fill('1100');await page.getByRole('checkbox',{name:'Stereo spectral band reject band'}).check();
+ await page.locator('#patch-file summary').click();const downloaded=page.waitForEvent('download');await page.getByRole('button',{name:'Download patch'}).click();const file=await downloaded,stream=await file.createReadStream();let data='';for await(const c of stream)data+=c.toString();
+ expect(JSON.parse(data).patch.nodes.some(n=>n.controls?.[604]===500&&n.controls?.[605]===1100&&n.controls?.[607]===1)).toBe(true);await expect(page.locator('#status')).toHaveText('Silent');
+});

@@ -171,6 +171,7 @@ pub enum ModuleKind {
     StereoAgc,
     SampleScrub,
     SampleCloud,
+    StereoSpectralBand,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -338,6 +339,7 @@ impl ModuleKind {
         Self::StereoAgc,
         Self::SampleScrub,
         Self::SampleCloud,
+        Self::StereoSpectralBand,
     ];
     /// Dry bypass paths, independent of modulation/sidechain sockets. A unit
     /// feedback delay, source, sink, recorder, or channel-format converter
@@ -451,6 +453,7 @@ impl ModuleKind {
                 | Self::StereoDcRemoval
                 | Self::FrequencyWidth
                 | Self::StereoAgc
+                | Self::StereoSpectralBand
                 | Self::StereoPeakRms
                 | Self::Reverb
                 | Self::Spring
@@ -494,6 +497,7 @@ impl ModuleKind {
                 | Self::StereoDcRemoval
                 | Self::FrequencyWidth
                 | Self::StereoAgc
+                | Self::StereoSpectralBand
                 | Self::Reverb
                 | Self::Spring
                 | Self::StereoCompressor
@@ -524,6 +528,11 @@ impl ModuleKind {
     }
     pub const fn descriptor(self) -> Descriptor {
         match self {
+            Self::StereoSpectralBand => Descriptor {
+                name: "Stereo spectral band",
+                inputs: 2,
+                outputs: 2,
+            },
             Self::SampleCloud => Descriptor {
                 name: "Granular WAV cloud",
                 inputs: 2,

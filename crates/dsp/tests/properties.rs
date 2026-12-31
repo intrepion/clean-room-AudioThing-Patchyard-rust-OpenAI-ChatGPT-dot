@@ -467,6 +467,17 @@ fn recent_module_control_dispatch_validates_native_plan_targets_and_live_policy(
             ],
         ),
         (
+            StereoSpectralBand,
+            RenderPlan::set_spectral_band_control,
+            &[
+                (604, 500., false),
+                (605, 2000., false),
+                (606, 50., false),
+                (607, 1., false),
+                (608, 0.5, true),
+            ],
+        ),
+        (
             StereoAgc,
             RenderPlan::set_stereo_agc_control,
             &[

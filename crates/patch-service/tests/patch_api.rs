@@ -2066,3 +2066,18 @@ fn granular_sample_cloud_controls_are_bounded_and_seed_discrete() {
     base["patch"]["nodes"][0]["controls"] = json!({"603":42.5});
     assert!(validate(&base.to_string()).is_err());
 }
+
+#[test]
+fn stereo_spectral_band_validates_range_mode_and_wet_mix() {
+    let mut base = patch("Spectral band");
+    base["patch"]["nodes"][0]["code"] = json!(code(ModuleKind::StereoSpectralBand));
+    base["patch"]["nodes"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("hz");
+    base["patch"]["nodes"][0]["controls"] =
+        json!({"604":500,"605":1100,"606":50,"607":1,"608":0.5});
+    assert!(validate(&base.to_string()).is_ok());
+    base["patch"]["nodes"][0]["controls"] = json!({"607":0.5});
+    assert!(validate(&base.to_string()).is_err());
+}
