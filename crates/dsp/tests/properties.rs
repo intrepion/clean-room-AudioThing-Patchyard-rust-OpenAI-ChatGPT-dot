@@ -419,6 +419,17 @@ fn recent_module_control_dispatch_validates_native_plan_targets_and_live_policy(
             &[(344, -0.5, false), (345, 19., false)],
         ),
         (
+            StereoDualShelf,
+            RenderPlan::set_stereo_dual_shelf_control,
+            &[
+                (554, 500., true),
+                (555, 5000., true),
+                (556, 8., true),
+                (557, -6., true),
+                (558, 0.7, true),
+            ],
+        ),
+        (
             StereoPeakingEq,
             RenderPlan::set_stereo_peaking_eq_control,
             &[

@@ -1675,3 +1675,135 @@ mod stereo_peaking_tests {
         }
     }
 }
+
+/// Cascaded complementary one-pole low and high shelves with independent
+/// corners. Corners may overlap or cross; cascade order is always low then high.
+#[derive(Debug, Clone)]
+pub(crate) struct StereoDualShelf {
+    states: [[f64; 2]; 2],
+    rate: f64,
+    frequencies: [Ramp; 2],
+    gains: [Ramp; 2],
+    mix: Ramp,
+    hz: [f64; 2],
+    gain_db: [f64; 2],
+    poles: [f64; 2],
+    deltas: [f64; 2],
+}
+impl StereoDualShelf {
+    pub(crate) fn new(rate: u32) -> Self {
+        Self {
+            states: [[0.; 2]; 2],
+            rate: f64::from(rate),
+            frequencies: [Ramp::new(250.), Ramp::new(4000.)],
+            gains: [Ramp::new(0.); 2],
+            mix: Ramp::new(1.),
+            hz: [0.; 2],
+            gain_db: [0.; 2],
+            poles: [0.; 2],
+            deltas: [0.; 2],
+        }
+    }
+    pub(crate) fn control(&mut self, id: u32, value: f64, live: bool) -> bool {
+        let ramp = match id {
+            554..=555 if (20. ..=16000.).contains(&value) => {
+                &mut self.frequencies[(id - 554) as usize]
+            }
+            556..=557 if (-18. ..=18.).contains(&value) => &mut self.gains[(id - 556) as usize],
+            558 if (0. ..=1.).contains(&value) => &mut self.mix,
+            _ => return false,
+        };
+        if live {
+            ramp.target(value, self.rate);
+        } else {
+            ramp.set_now(value);
+        }
+        true
+    }
+    fn low(input: f64, state: &mut f64, pole: f64) -> f64 {
+        let v = (input - *state) * pole;
+        let y = *state + v;
+        *state = (y + v).clamp(-256., 256.);
+        y
+    }
+    pub(crate) fn sample(&mut self, input: [f64; 2], cv: f64) -> [f64; 2] {
+        let ratio = if cv == 0. {
+            1.
+        } else {
+            cv.clamp(-10., 10.).exp2()
+        };
+        let mix = self.mix.tick();
+        for j in 0..2 {
+            let hz = (self.frequencies[j].tick() * ratio).clamp(5., self.rate * 0.45);
+            let gain = self.gains[j].tick();
+            if hz != self.hz[j] {
+                self.hz[j] = hz;
+                let g = (PI * hz / self.rate).tan();
+                self.poles[j] = g / (1. + g);
+            }
+            if gain != self.gain_db[j] {
+                self.gain_db[j] = gain;
+                self.deltas[j] = 10_f64.powf(gain / 20.) - 1.;
+            }
+        }
+        std::array::from_fn(|i| {
+            let x = input[i].clamp(-16., 16.);
+            let low = Self::low(x, &mut self.states[i][0], self.poles[0]);
+            let first = x + low * self.deltas[0];
+            let high = first - Self::low(first, &mut self.states[i][1], self.poles[1]);
+            let wet = first + high * self.deltas[1];
+            if mix == 0. || self.deltas == [0.; 2] {
+                x
+            } else {
+                (x + (wet - x) * mix).clamp(-16., 16.)
+            }
+        })
+    }
+}
+#[cfg(test)]
+mod stereo_dual_shelf_tests {
+    use super::*;
+    #[test]
+    fn independent_dc_nyquist_shelves_and_exact_neutral() {
+        for rate in [8000, 48000, 96000, 384000] {
+            let mut s = StereoDualShelf::new(rate);
+            for (id, v) in [(554, 250.), (555, 2000.), (556, 12.), (557, -6.)] {
+                assert!(s.control(id, v, false));
+            }
+            let g_low = 10_f64.powf(12. / 20.);
+            let g_high = 10_f64.powf(-6. / 20.);
+            for _ in 0..rate / 4 {
+                s.sample([0.05, 0.], 0.);
+            }
+            let dc = s.sample([0.05, 0.], 0.);
+            assert!((dc[0] - 0.05 * g_low).abs() < 1e-10);
+            assert_eq!(dc[1], 0.);
+            for i in 0..rate / 4 {
+                s.sample([0., if i % 2 == 0 { 0.05 } else { -0.05 }], 0.);
+            }
+            let ny = s.sample([0., 0.05], 0.);
+            assert!((ny[1] - 0.05 * g_high).abs() < 1e-10);
+            assert!(ny[0].abs() < 1e-10);
+            assert!(s.control(556, 0., true));
+            assert!(s.control(557, 0., true));
+            for _ in 0..rate / 200 {
+                s.sample([0.25, -0.125], 0.);
+            }
+            assert_eq!(s.sample([0.25, -0.125], 0.), [0.25, -0.125]);
+            assert!(s.control(554, 16000., false));
+            s.sample([0., 0.], 10.);
+            assert_eq!(s.hz[0], f64::from(rate) * 0.45);
+            for (id, v) in [
+                (554, 19.),
+                (555, 16001.),
+                (556, -18.1),
+                (557, 18.1),
+                (558, 1.1),
+                (999, 0.),
+            ] {
+                assert!(!s.control(id, v, false));
+                assert!(!s.control(id, f64::NAN, true));
+            }
+        }
+    }
+}

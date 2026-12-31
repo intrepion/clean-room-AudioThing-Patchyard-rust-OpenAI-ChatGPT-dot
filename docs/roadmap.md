@@ -310,7 +310,7 @@ The first 128 milestones remain an internal checkpoint. Use documented capabilit
 - [x] v0.297.0 — stereo through-comb flanger with fractional delay modulation and signed feedback
 - [x] v0.298.0 — phase-coherent stereo band-pass/notch morph with bounded resonance
 - [x] v0.299.0 — linked stereo parametric peaking equalizer with independently editable frequency, Q, and gain
-- [ ] v0.300.0 — stereo dual-shelf equalizer with independent crossover frequencies and signed shelf gain
+- [x] v0.300.0 — stereo dual-shelf equalizer with independent crossover frequencies and signed shelf gain
 - [ ] v0.301.0 — linked stereo oversampled waveshaper with selectable transfer, bias, and wet mix
 - [ ] v0.302.0 — stereo DC removal with independently measurable mid/side response and dry bypass
 - [ ] v0.303.0 — frequency-selective mid/side width processor with exact neutral response

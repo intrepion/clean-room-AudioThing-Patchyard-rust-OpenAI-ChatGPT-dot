@@ -22,6 +22,7 @@ const midiRoute=[{...slider(341,"Input channel bitmask",0,65535,1,65535),integer
 const noteRange=[{...slider(346,"Note range endpoint A",0,127,1,0),integer:true,restart:true},{...slider(347,"Note range endpoint B",0,127,1,127),integer:true,restart:true}];
 const tuningControls=[{...slider(344,"Fractional scale degree offset",-12,12,.01,0),restart:true},{...slider(345,"Equal octave divisions",1,128,1,12),integer:true,restart:true}];
 const panels={
+ "Stereo dual shelf EQ":[slider(554,"Low shelf frequency",20,16000,1,250," Hz"),slider(555,"High shelf frequency",20,16000,1,4000," Hz"),slider(556,"Low shelf gain",-18,18,.1,0," dB"),slider(557,"High shelf gain",-18,18,.1,0," dB"),slider(558,"Wet mix",0,1,.01,1)],
  "Stereo parametric peaking EQ":[slider(550,"Center frequency",20,16000,1,1000," Hz"),slider(551,"Peak Q",.5,8,.01,1),slider(552,"Peak gain",-18,18,.1,0," dB"),slider(553,"Wet mix",0,1,.01,1)],
  "Stereo band-pass notch morph":[slider(546,"Center frequency",20,16000,1,1000," Hz"),slider(547,"Resonance Q",.5,8,.01,1),slider(548,"Response (0 band-pass, 1 notch)",0,1,.01,0),slider(549,"Wet mix",0,1,.01,1)],
  "Stereo comb flanger":[slider(539,"Sweep rate",.01,10,.01,.25," Hz"),slider(540,"Center delay",.5,5,.1,2," ms"),slider(541,"Relative sweep depth",0,.75,.01,.5),slider(542,"Phase spread",0,1,.01,.5," cycles"),slider(543,"Feedback",-.9,.9,.01,.2),slider(544,"Wet mix",0,1,.01,.5),{id:545,label:"External bipolar sweep (input 3)",value:0,toggle:true,restart:true}],

@@ -8,6 +8,7 @@ import os
 
 root=Path(__file__).resolve().parent.parent/"crates/dsp"
 mutants=[
+ ("filter.rs","let wet = first + high * self.deltas[1];","let wet = first - high * self.deltas[1];","dual shelf high gain polarity"),
  ("filter.rs","self.delta = 10_f64.powf(gain / 20.) - 1.;","self.delta = 10_f64.powf(-gain / 20.) - 1.;","parametric peak signed gain"),
  ("filter.rs","let wet = band * (1. - response) + (x - band) * response;","let wet = band * (1. - response) + (x + band) * response;","band notch complementary response"),
  ("modulation.rs","self.lines[i].write(dry + feedback * wet);","self.lines[i].write(dry - feedback * wet);","stereo flanger feedback polarity"),

@@ -1808,3 +1808,28 @@ fn stereo_parametric_peak_eq_gain_frequency_q_and_mix_validate() {
     base["patch"]["macros"][0]["mappings"] = json!([{"id":1,"parameter":552,"from":-18,"to":18}]);
     assert!(validate(&base.to_string()).is_ok());
 }
+
+#[test]
+fn stereo_dual_shelf_frequency_gain_and_mix_bounds() {
+    let mut base = patch("Dual shelf EQ");
+    base["patch"]["nodes"][0]["code"] = json!(code(ModuleKind::StereoDualShelf));
+    base["patch"]["nodes"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("hz");
+    base["patch"]["nodes"][0]["controls"] = json!({"554":250,"555":2000,"556":12,"557":-6,"558":1});
+    assert!(validate(&base.to_string()).is_ok());
+    for (id, v) in [
+        ("554", 19.),
+        ("555", 16001.),
+        ("556", -18.1),
+        ("557", 18.1),
+        ("558", 1.1),
+    ] {
+        let mut invalid = base.clone();
+        invalid["patch"]["nodes"][0]["controls"][id] = json!(v);
+        assert!(validate(&invalid.to_string()).is_err(), "{id}");
+    }
+    base["patch"]["macros"][0]["mappings"] = json!([{"id":1,"parameter":557,"from":-18,"to":18}]);
+    assert!(validate(&base.to_string()).is_ok());
+}

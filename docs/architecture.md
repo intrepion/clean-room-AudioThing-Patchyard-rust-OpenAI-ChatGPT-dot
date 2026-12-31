@@ -313,3 +313,5 @@ The fixed 2,048-sample spectrum supports periodic Hann, rectangular, Hamming, an
 - **147, Stereo band-pass notch morph:** normalized band response and complementary notch share one TPT coefficient set while channel state remains independent. Live response spans both, with half-strength dry response at the midpoint and exact dry endpoint through wet mix. Center frequency uses optional octave CV and a sample-rate-safe ceiling.
 
 - **148, Stereo parametric peaking EQ:** shares the normalized TPT band stage with the band/notch morph, adds the signed gain delta in parallel with the original signal, and reaches the authored dB gain at the center frequency. Frequency/Q/gain/mix ramp live, octave CV is bounded by the rate-dependent ceiling, and zero gain or zero mix gives an exact dry output.
+
+- **149, Stereo dual shelf EQ:** low shelf followed by high shelf, separately authored corner frequencies and signed gains, optional common octave CV, and live wet mix. Corners may cross without changing cascade order; DC and Nyquist gains follow the respective shelf, and zero gains or zero mix return exact dry frames.

@@ -1855,3 +1855,19 @@ test('stereo parametric peaking EQ gain and resonance roundtrip silently',async(
  await page.getByRole('button',{name:'Import patch'}).click();await expect(page.locator('#file-status')).toContainText('Patch imported');
  await expect(page.getByRole('slider',{name:'Stereo parametric peaking EQ peak gain'})).toHaveValue('-10');await expect(page.locator('#status')).toHaveText('Silent');
 });
+
+test('stereo dual shelf EQ independent frequency and signed gain roundtrip silently',async({page})=>{
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Silent');
+ await page.getByRole('searchbox',{name:'Search modules'}).fill('Stereo dual shelf EQ');
+ await page.getByRole('button',{name:'Add Stereo dual shelf EQ',exact:true}).click();
+ await page.getByRole('slider',{name:'Stereo dual shelf EQ low shelf gain'}).fill('6');
+ await page.getByRole('slider',{name:'Stereo dual shelf EQ high shelf gain'}).fill('-4');
+ await page.getByRole('slider',{name:'Stereo dual shelf EQ high shelf frequency'}).fill('3000');
+ await page.locator('#patch-file summary').click();const downloaded=page.waitForEvent('download');await page.getByRole('button',{name:'Download patch'}).click();
+ const file=await downloaded,stream=await file.createReadStream();let data='';for await(const c of stream)data+=c.toString();
+ expect(JSON.parse(data).patch.nodes.find(n=>n.code===149).controls).toMatchObject({555:3000,556:6,557:-4});
+ await page.getByRole('slider',{name:'Stereo dual shelf EQ low shelf gain'}).fill('1');
+ await page.getByLabel('Choose patch file').setInputFiles({name:'dual-shelf.json',mimeType:'application/json',buffer:Buffer.from(data)});
+ await page.getByRole('button',{name:'Import patch'}).click();await expect(page.locator('#file-status')).toContainText('Patch imported');
+ await expect(page.getByRole('slider',{name:'Stereo dual shelf EQ low shelf gain'})).toHaveValue('6');await expect(page.locator('#status')).toHaveText('Silent');
+});
