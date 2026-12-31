@@ -1425,3 +1425,22 @@ fn stereo_rms_gate_has_bounded_envelope_time_hold_floor_and_toggle() {
     base["patch"]["macros"][0]["mappings"] = json!([{"id":1,"parameter":489,"from":0,"to":1}]);
     assert!(validate(&base.to_string()).is_ok());
 }
+
+#[test]
+fn window_comparator_validates_bounds_and_live_macros() {
+    let mut base = patch("Window comparator");
+    base["patch"]["nodes"][0]["code"] = json!(code(ModuleKind::WindowComparator));
+    base["patch"]["nodes"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("hz");
+    base["patch"]["nodes"][0]["controls"] = json!({"491":0.25,"492":0.125,"493":0.25});
+    assert!(validate(&base.to_string()).is_ok());
+    for (id, v) in [("491", 10.1), ("492", -0.01), ("493", 2.01)] {
+        let mut invalid = base.clone();
+        invalid["patch"]["nodes"][0]["controls"][id] = json!(v);
+        assert!(validate(&invalid.to_string()).is_err(), "{id}");
+    }
+    base["patch"]["macros"][0]["mappings"] = json!([{"id":1,"parameter":493,"from":0,"to":2}]);
+    assert!(validate(&base.to_string()).is_ok());
+}

@@ -2265,3 +2265,14 @@ test('stereo RMS gate links channel gain and opens only after detector energy re
  let power=0;for(let i=0;i<1000;i++){power+=(.025-power)*(1-Math.exp(-1/480));const l=dsp.patch_input_frame(.2,-.1),want=power>=.01?.02:0;assert.ok(Math.abs(l-want)<1e-7);assert.ok(Math.abs(dsp.patch_right()+l*.5)<1e-7);}
  const id=ids.get(2);assert.equal(dsp.patch_control_live(id,489,1),1);assert.equal(dsp.patch_control_live(id,485,20),0);
 });
+
+test('window comparator preserves entry and exit boundaries with complementary gates',async()=>{
+ const {instance}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url))),dsp=instance.exports;
+ const modules=catalog(dsp),code=name=>modules.find(m=>m.name===name).code;assert.equal(code('Hysteretic window comparator'),130);
+ const patch={nodes:[{id:1,code:code('Stereo audio input')},{id:2,code:130,controls:{491:.25,492:.25,493:.125}},{id:3,code:code('Stereo monitor')}],cables:[{from:1,out:0,to:2,in:0},{from:1,out:1,to:2,in:1},{from:2,out:0,to:3,in:0},{from:2,out:1,to:3,in:1}]};
+ const ids=compilePatch(dsp,patch,48000);dsp.patch_level(.1);for(let i=0;i<8192;i++)dsp.patch_input_frame(.9,0);
+ for(const [delta,inside] of [[.375,false],[.25,true],[.375,true],[.4,false],[.3,false],[.125,true],[-.375,true],[-.4,false],[-.3,false],[-.25,true]]){
+  const got=dsp.patch_input_frame(.25+delta,0);assert.ok(Math.abs(got-(inside?.1:0))<1e-7);assert.ok(Math.abs(dsp.patch_right()-(inside?0:.1))<1e-7);
+ }
+ const id=ids.get(2);assert.equal(dsp.patch_control_live(id,493,0),1);assert.equal(dsp.patch_control_live(id,492,-1),0);assert.equal(dsp.patch_input_frame(.55,0),0);
+});

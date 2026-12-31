@@ -291,7 +291,7 @@ The first 128 milestones remain an internal checkpoint. Use documented capabilit
 - [x] v0.278.0 — stereo tilt equalizer with complementary shelves and neutral-center response
 - [x] v0.279.0 — linked stereo transient shaper with independent attack and sustain ranges
 - [x] v0.280.0 — linked stereo RMS gate with independent attack, hold, release, and hysteresis
-- [ ] v0.281.0 — dual-output hysteretic window comparator with distinct entry and exit boundaries
+- [x] v0.281.0 — dual-output hysteretic window comparator with distinct entry and exit boundaries
 - [ ] v0.282.0 — asymmetric linear/exponential slew with editable rise and fall times
 - [ ] v0.283.0 — equal-power stereo A/B crossfader with phase-coherent endpoint behavior
 - [ ] v0.284.0 — dual independent sample-and-hold with shared or separate trigger modes

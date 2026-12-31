@@ -419,6 +419,11 @@ fn recent_module_control_dispatch_validates_native_plan_targets_and_live_policy(
             &[(344, -0.5, false), (345, 19., false)],
         ),
         (
+            WindowComparator,
+            RenderPlan::set_window_comparator_control,
+            &[(491, 0.3, true), (492, 0.4, true), (493, 0.1, true)],
+        ),
+        (
             StereoRmsGate,
             RenderPlan::set_stereo_rms_gate_control,
             &[

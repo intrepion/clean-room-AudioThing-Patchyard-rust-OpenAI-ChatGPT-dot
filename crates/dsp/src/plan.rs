@@ -47,7 +47,9 @@ use crate::sequencer::{ArpMode, Arpeggiator, Sequence, StepOrder, euclidean_mask
 use crate::spring::Spring;
 use crate::transport::{Division, Transport, TransportPosition};
 use crate::tuning::Tuning;
-use crate::utility::{Comparator, DcBlock, MathMode, Rectifier, StereoBalance, StereoMatrix};
+use crate::utility::{
+    Comparator, DcBlock, MathMode, Rectifier, StereoBalance, StereoMatrix, WindowComparator,
+};
 use std::collections::BTreeMap;
 
 #[derive(Debug, Clone)]
@@ -153,6 +155,7 @@ enum State {
     StereoTiltEq(StereoTiltEq),
     StereoTransientShaper(StereoTransientShaper),
     StereoRmsGate(StereoRmsGate),
+    WindowComparator(WindowComparator),
     Limiter(Limiter),
     MultibandLimiter(Box<MultibandLimiter>),
     NoiseGate(NoiseGate),
@@ -477,6 +480,9 @@ impl RenderPlan {
                     ModuleKind::RingMod => State::RingMod(RingMod::default()),
                     ModuleKind::DcBlock => State::DcBlock(DcBlock::new(sample_rate)),
                     ModuleKind::Math => State::Math(MathMode::default()),
+                    ModuleKind::WindowComparator => {
+                        State::WindowComparator(WindowComparator::default())
+                    }
                     ModuleKind::StereoRmsGate => {
                         State::StereoRmsGate(StereoRmsGate::new(sample_rate))
                     }
@@ -1169,6 +1175,20 @@ impl RenderPlan {
         };
         spring.control(parameter, value, false)
     }
+    pub fn set_window_comparator_control(
+        &mut self,
+        id: NodeId,
+        parameter: u32,
+        value: f64,
+    ) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        let State::WindowComparator(c) = &mut self.steps[i].state else {
+            return false;
+        };
+        c.control(parameter, value)
+    }
     pub fn set_stereo_rms_gate_control(&mut self, id: NodeId, parameter: u32, value: f64) -> bool {
         let Some(&i) = self.index.get(&id) else {
             return false;
@@ -1524,6 +1544,7 @@ impl RenderPlan {
             (State::Oscillator(o), 0) => o.smooth_frequency(value, self.rate),
             (State::Oscillator(o), 1) => o.smooth_width(value, self.rate),
             (State::Oscillator(o), 12) => o.set_morph(value, Some(self.rate)),
+            (State::WindowComparator(c), 491..=493) => c.control(parameter, value),
             (State::StereoRmsGate(c), 483..=490) => c.control(parameter, value, true),
             (State::StereoTransientShaper(c), 477..=482) => c.control(parameter, value, true),
             (State::StereoTiltEq(c), 474..=476) => c.control(parameter, value, true),
@@ -2752,6 +2773,11 @@ impl RenderPlan {
                     let [l, r] = reverb.sample([input, inputs[1]]);
                     self.secondary[index] = r;
                     l
+                }
+                State::WindowComparator(c) => {
+                    let [inside, outside] = c.sample(input, inputs[1]);
+                    self.secondary[index] = outside;
+                    inside
                 }
                 State::StereoRmsGate(c) => {
                     let [l, r] = c.sample([input, inputs[1]], inputs[2]);

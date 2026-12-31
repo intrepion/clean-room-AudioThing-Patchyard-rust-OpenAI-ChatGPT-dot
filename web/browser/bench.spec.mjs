@@ -1558,3 +1558,19 @@ test('linked stereo RMS gate threshold hold and sidechain settings roundtrip sil
  await page.getByRole('button',{name:'Import patch'}).click();await expect(page.locator('#file-status')).toContainText('Patch imported');
  await expect(page.getByRole('checkbox',{name:'Linked stereo RMS gate external sidechain (input 3)'})).toBeChecked();await expect(page.locator('#status')).toHaveText('Silent');
 });
+
+test('hysteretic window comparator entry and exit margin settings roundtrip silently',async({page})=>{
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Silent');
+ await page.getByRole('searchbox',{name:'Search modules'}).fill('Hysteretic window comparator');
+ await page.getByRole('button',{name:'Add Hysteretic window comparator',exact:true}).click();
+ await page.getByRole('slider',{name:'Hysteretic window comparator center'}).fill('-.25');
+ await page.getByRole('slider',{name:'Hysteretic window comparator entry half width'}).fill('.25');
+ await page.getByRole('slider',{name:'Hysteretic window comparator exit margin'}).fill('.5');
+ await page.locator('#patch-file summary').click();const downloaded=page.waitForEvent('download');await page.getByRole('button',{name:'Download patch'}).click();
+ const file=await downloaded,stream=await file.createReadStream();let data='';for await(const c of stream)data+=c.toString();
+ expect(JSON.parse(data).patch.nodes.find(n=>n.code===130).controls).toMatchObject({491:-.25,492:.25,493:.5});
+ await page.getByRole('slider',{name:'Hysteretic window comparator exit margin'}).fill('1');
+ await page.getByLabel('Choose patch file').setInputFiles({name:'window-comparator.json',mimeType:'application/json',buffer:Buffer.from(data)});
+ await page.getByRole('button',{name:'Import patch'}).click();await expect(page.locator('#file-status')).toContainText('Patch imported');
+ await expect(page.getByRole('slider',{name:'Hysteretic window comparator exit margin'})).toHaveValue('0.5');await expect(page.locator('#status')).toHaveText('Silent');
+});

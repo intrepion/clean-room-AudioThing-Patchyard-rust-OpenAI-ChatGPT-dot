@@ -22,6 +22,7 @@ const midiRoute=[{...slider(341,"Input channel bitmask",0,65535,1,65535),integer
 const noteRange=[{...slider(346,"Note range endpoint A",0,127,1,0),integer:true,restart:true},{...slider(347,"Note range endpoint B",0,127,1,127),integer:true,restart:true}];
 const tuningControls=[{...slider(344,"Fractional scale degree offset",-12,12,.01,0),restart:true},{...slider(345,"Equal octave divisions",1,128,1,12),integer:true,restart:true}];
 const panels={
+ "Hysteretic window comparator":[slider(491,"Center",-10,10,.01,0),slider(492,"Entry half width",0,10,.01,.5),slider(493,"Exit margin",0,2,.01,.1)],
  "Linked stereo RMS gate":[...[slider(483,"Open threshold",-80,0,1,-30," dB"),slider(484,"Hysteresis",0,24,1,6," dB"),slider(485,"RMS envelope",1,200,1,10," ms"),slider(486,"Open attack",0,2000,1,5," ms"),slider(487,"Hold",0,1000,1,50," ms"),slider(488,"Close release",0,2000,1,100," ms")].map(c=>({...c,restart:true})),slider(489,"Closed floor",0,1,.01,0),{id:490,label:"External sidechain (input 3)",value:0,toggle:true,restart:true}],
  "Linked stereo transient shaper":[slider(477,"Attack emphasis",-1,1,.01,0),slider(478,"Sustain emphasis",-1,1,.01,0),slider(479,"Wet mix",0,1,.01,1),{...slider(480,"Fast envelope",.1,10,.1,1," ms"),restart:true},{...slider(481,"Slow envelope",15,200,1,30," ms"),restart:true},{id:482,label:"External sidechain (input 3)",value:0,toggle:true,restart:true}],
  "Stereo tilt equalizer":[slider(474,"Pivot frequency",20,12000,1,1000," Hz"),slider(475,"Shelf difference",-24,24,.5,0," dB"),slider(476,"Wet mix",0,1,.01,1)],

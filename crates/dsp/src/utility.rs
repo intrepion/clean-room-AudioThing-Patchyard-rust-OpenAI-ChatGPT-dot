@@ -378,3 +378,83 @@ mod cv_tests {
         assert_eq!(zero.sample(-0.01, 0.0), [0.0, 1.0]);
     }
 }
+
+/// Inclusive entry half-width, with an outward exit margin that only applies
+/// while inside. The second input offsets the window center.
+#[derive(Debug, Clone)]
+pub(crate) struct WindowComparator {
+    center: f64,
+    width: f64,
+    margin: f64,
+    inside: bool,
+}
+impl Default for WindowComparator {
+    fn default() -> Self {
+        Self {
+            center: 0.,
+            width: 0.5,
+            margin: 0.1,
+            inside: false,
+        }
+    }
+}
+impl WindowComparator {
+    pub(crate) fn control(&mut self, id: u32, value: f64) -> bool {
+        match id {
+            491 if (-10. ..=10.).contains(&value) => self.center = value,
+            492 if (0. ..=10.).contains(&value) => self.width = value,
+            493 if (0. ..=2.).contains(&value) => self.margin = value,
+            _ => return false,
+        }
+        true
+    }
+    pub(crate) fn sample(&mut self, x: f64, reference: f64) -> [f64; 2] {
+        if !x.is_finite() || !reference.is_finite() {
+            self.inside = false;
+        } else {
+            let distance = (x.clamp(-16., 16.) - reference.clamp(-16., 16.) - self.center).abs();
+            let boundary = self.width + if self.inside { self.margin } else { 0. };
+            self.inside = distance <= boundary;
+        }
+        [f64::from(self.inside), f64::from(!self.inside)]
+    }
+}
+#[cfg(test)]
+mod window_comparator_tests {
+    use super::*;
+    #[test]
+    fn window_has_symmetric_inclusive_entry_and_wider_exit_boundaries() {
+        let mut c = WindowComparator::default();
+        assert!(c.control(491, 0.25));
+        assert!(c.control(492, 0.25));
+        assert!(c.control(493, 0.125));
+        for (distance, want) in [
+            (0.375, false),
+            (0.25, true),
+            (0.375, true),
+            (0.376, false),
+            (0.3, false),
+            (0.125, true),
+            (-0.375, true),
+            (-0.376, false),
+            (-0.3, false),
+            (-0.25, true),
+        ] {
+            assert_eq!(
+                c.sample(0.25 + 0.5 + distance, 0.5),
+                [f64::from(want), f64::from(!want)]
+            );
+        }
+        assert_eq!(c.sample(f64::NAN, 0.), [0., 1.]);
+        assert_eq!(c.sample(0., f64::INFINITY), [0., 1.]);
+        for (id, v) in [(491, 10.1), (492, -0.01), (493, 2.01), (999, 0.)] {
+            assert!(!c.control(id, v));
+            assert!(!c.control(id, f64::NAN));
+        }
+        assert!(c.control(491, 0.));
+        assert!(c.control(492, 0.));
+        assert!(c.control(493, 0.));
+        assert_eq!(c.sample(0.5, 0.5), [1., 0.]);
+        assert_eq!(c.sample(0.51, 0.5), [0., 1.]);
+    }
+}

@@ -145,6 +145,7 @@ pub enum ModuleKind {
     StereoTiltEq,
     StereoTransientShaper,
     StereoRmsGate,
+    WindowComparator,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -286,6 +287,7 @@ impl ModuleKind {
         Self::StereoTiltEq,
         Self::StereoTransientShaper,
         Self::StereoRmsGate,
+        Self::WindowComparator,
     ];
     /// Dry bypass paths, independent of modulation/sidechain sockets. A unit
     /// feedback delay, source, sink, recorder, or channel-format converter
@@ -438,6 +440,11 @@ impl ModuleKind {
     }
     pub const fn descriptor(self) -> Descriptor {
         match self {
+            Self::WindowComparator => Descriptor {
+                name: "Hysteretic window comparator",
+                inputs: 2,
+                outputs: 2,
+            },
             Self::StereoRmsGate => Descriptor {
                 name: "Linked stereo RMS gate",
                 inputs: 3,
