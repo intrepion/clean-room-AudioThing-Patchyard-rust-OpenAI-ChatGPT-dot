@@ -1,6 +1,6 @@
-# v0.1–v0.128 roadmap
+# v0.1–v0.256 roadmap
 
-One implementation branch, one PR only after v0.128. Each numbered item is a tested deliverable, not a version-only bump. Adapt details based on actual behavior, benchmark results and documented capability gaps. Unsupported platforms or features must be described honestly, not simulated as passing.
+One implementation branch, one PR only after v0.256. Each numbered item is a tested deliverable, not a version-only bump. Adapt details based on actual behavior, benchmark results and documented capability gaps. Unsupported platforms or features must be described honestly, not simulated as passing.
 
 - [x] v0.1.0 — sample-clock oscillator and safe monitor
 - [x] v0.2.0 — typed rack nodes and graph storage
@@ -129,4 +129,137 @@ One implementation branch, one PR only after v0.128. Each numbered item is a tes
 - [ ] v0.125.0 — DSP property and mutation coverage hardening
 - [ ] v0.126.0 — release-build real-time and package benchmarks
 - [ ] v0.127.0 — integration rehearsal across supported entry points
-- [ ] v0.128.0 — v0.128 consolidated acceptance, performance and documentation with single PR
+- [ ] v0.128.0 — v0.128 internal integration acceptance, performance and documentation (no PR)
+
+## Expanded scope: v0.129–v0.256
+
+The first 128 milestones remain an internal checkpoint. Use documented capabilities and independent DSP algorithms, and revise details when tested evidence reveals a better path. An unavailable platform or licensed integration remains explicitly unverified, not a counted pass.
+
+- [ ] v0.129.0 — band-limited triangle frequency sweep and alias regression
+- [ ] v0.130.0 — wavetable oscillator with original analytic tables and interpolation
+- [ ] v0.131.0 — wave morphing with phase continuity
+- [ ] v0.132.0 — hard sync oscillator and discontinuity smoothing
+- [ ] v0.133.0 — frequency modulation with explicit Hz input
+- [ ] v0.134.0 — phase modulation and stable phase offset
+- [ ] v0.135.0 — additive partial oscillator with bounded partial count
+- [ ] v0.136.0 — sample-rate-aware oversampling quality mode
+- [ ] v0.137.0 — sub oscillator and octave control
+- [ ] v0.138.0 — phase-aligned oscillator reset
+- [ ] v0.139.0 — multi-voice unison detune and gain normalization
+- [ ] v0.140.0 — stereo width and mid/side matrix
+- [ ] v0.141.0 — pink noise and spectrum validation
+- [ ] v0.142.0 — random stepped voltage with repeatable seed
+- [ ] v0.143.0 — random smooth voltage
+- [ ] v0.144.0 — random trigger source with rate and reproducibility
+- [ ] v0.145.0 — multi-segment envelopes with bounded authored points
+- [ ] v0.146.0 — loopable envelope and retrigger policy
+- [ ] v0.147.0 — exponential attack and release control
+- [ ] v0.148.0 — dual envelope with independent outputs
+- [ ] v0.149.0 — envelope gate threshold and hysteresis
+- [ ] v0.150.0 — transient detector and holdoff
+- [ ] v0.151.0 — peak detector and RMS smoothing
+- [ ] v0.152.0 — CV rectifier and comparator
+- [ ] v0.153.0 — multi-mode ladder-style independently designed filter
+- [ ] v0.154.0 — notch and all-pass filters
+- [ ] v0.155.0 — parallel resonators
+- [ ] v0.156.0 — resonator bank and damping
+- [ ] v0.157.0 — formant filter and original vowel presets
+- [ ] v0.158.0 — crossover and band split
+- [ ] v0.159.0 — multiband dynamics
+- [ ] v0.160.0 — transient shaper
+- [ ] v0.161.0 — soft saturation modes with transfer-curve tests
+- [ ] v0.162.0 — diode-inspired asymmetric shaping
+- [ ] v0.163.0 — tape-inspired nonlinear model with explicit controls
+- [ ] v0.164.0 — amp drive and tone stack independently derived
+- [ ] v0.165.0 — user-supplied impulse response convolution
+- [ ] v0.166.0 — partitioned convolution performance
+- [ ] v0.167.0 — stereo cabinet-style filtering without proprietary IR
+- [ ] v0.168.0 — rotary stereo modulation
+- [ ] v0.169.0 — multi-tap delay with independent tap levels
+- [ ] v0.170.0 — tempo-synced delay subdivisions
+- [ ] v0.171.0 — reverse-buffer echo
+- [ ] v0.172.0 — modulated delay wow and flutter
+- [ ] v0.173.0 — spectral freezing and release
+- [ ] v0.174.0 — stereo pitch shifter
+- [ ] v0.175.0 — single-sideband frequency shifter
+- [ ] v0.176.0 — granular pitch and density control
+- [ ] v0.177.0 — algorithmic room coloration and early reflections
+- [ ] v0.178.0 — long modulated reverb and diffusion
+- [ ] v0.179.0 — spring-inspired dispersive all-pass network
+- [ ] v0.180.0 — reverb freeze stability with bounded output
+- [ ] v0.181.0 — stereo compressor sidechain opt-in
+- [ ] v0.182.0 — multiband limiter and intersample peak estimate
+- [ ] v0.183.0 — noise gate with hysteresis and hold
+- [ ] v0.184.0 — stereo balance and low-frequency mono utility
+- [ ] v0.185.0 — buffer recorder opt-in and explicit duration limits
+- [ ] v0.186.0 — loop points and crossfaded boundaries
+- [ ] v0.187.0 — sample playback reverse and retrigger
+- [ ] v0.188.0 — sample waveform trim and normalize preview
+- [ ] v0.189.0 — sampler polyphony and voice limits
+- [ ] v0.190.0 — slice trigger and pitch mapping
+- [ ] v0.191.0 — sample asset reference integrity and missing-file handling
+- [ ] v0.192.0 — large media library search and bounded memory
+- [ ] v0.193.0 — pattern accents and per-step duration
+- [ ] v0.194.0 — step slide and glide
+- [ ] v0.195.0 — ratchets with deterministic sample events
+- [ ] v0.196.0 — per-step conditional gates and probability
+- [ ] v0.197.0 — polymetric lanes and independent clock divisions
+- [ ] v0.198.0 — pattern chain and reversible editing
+- [ ] v0.199.0 — grid-based cellular automaton sequencer
+- [ ] v0.200.0 — sample-accurate host tempo changes
+- [ ] v0.201.0 — MIDI clock/start/stop/continue decode
+- [ ] v0.202.0 — MIDI CC learn and parameter assignment
+- [ ] v0.203.0 — MIDI channel filtering and mapping
+- [ ] v0.204.0 — polyphonic expression lane editor
+- [ ] v0.205.0 — microtonal tuning pitch interpolation
+- [ ] v0.206.0 — note range split and layer routing
+- [ ] v0.207.0 — MIDI event output scheduling
+- [ ] v0.208.0 — all-notes-off and device reconnect recovery
+- [ ] v0.209.0 — cable gain and polarity inline control
+- [ ] v0.210.0 — cable color and readable signal labels
+- [ ] v0.211.0 — group select and drag with undo
+- [ ] v0.212.0 — duplicate modules and remap internal connections
+- [ ] v0.213.0 — subrack/group encapsulation
+- [ ] v0.214.0 — copy and paste subgraphs with validation
+- [ ] v0.215.0 — module bypass and optional reconnect removal
+- [ ] v0.216.0 — graph change preparation and click-reduced swap
+- [ ] v0.217.0 — preset browser search by module and parameter
+- [ ] v0.218.0 — patch tags and favorites across devices
+- [ ] v0.219.0 — snapshot interpolation with discontinuous-control safeguards
+- [ ] v0.220.0 — macro response curves and inversion
+- [ ] v0.221.0 — macro mapping collision feedback
+- [ ] v0.222.0 — automation lanes and selection
+- [ ] v0.223.0 — keyboard accessibility for patch and automation editing
+- [ ] v0.224.0 — rack export to self-contained original patch bundle
+- [ ] v0.225.0 — real-time processor sample and block metrics without audio logging
+- [ ] v0.226.0 — CPU and memory budget reporting for large graphs
+- [ ] v0.227.0 — offline bounce deterministic settings and metadata
+- [ ] v0.228.0 — waveform analysis and frequency counter
+- [ ] v0.229.0 — spectrum peak hold and spectral window selection
+- [ ] v0.230.0 — phase correlation meter
+- [ ] v0.231.0 — meter history and clipping diagnostics
+- [ ] v0.232.0 — calibration signal generator and measurement readout
+- [ ] v0.233.0 — explicit native stereo input and device permission UX
+- [ ] v0.234.0 — native audio buffer size negotiation
+- [ ] v0.235.0 — native sample rate change and hotplug recovery
+- [ ] v0.236.0 — native MIDI reconnect and port selectors
+- [ ] v0.237.0 — native drag/cable editor parity regression
+- [ ] v0.238.0 — native keyboard and assistive-control regression
+- [ ] v0.239.0 — native iOS audio interruption and route change handling
+- [ ] v0.240.0 — native Android audio focus and route change handling
+- [ ] v0.241.0 — open plugin parameter descriptor compatibility
+- [ ] v0.242.0 — host transport adapter and tempo timeline
+- [ ] v0.243.0 — plugin state serialization and restoration
+- [ ] v0.244.0 — plugin automation smoothing and gesture lifecycle
+- [ ] v0.245.0 — host latency reporting and bounded compensation
+- [ ] v0.246.0 — plugin sandbox/failure containment verification with synthetic fixtures
+- [ ] v0.247.0 — portable patch service import/export conflicts and validation
+- [ ] v0.248.0 — offline multi-client sync and privacy boundary regression
+- [ ] v0.249.0 — compiled graph memory/allocation regression at wide fan-out
+- [ ] v0.250.0 — large patch performance on at least two sample rates
+- [ ] v0.251.0 — numerical DSP regression and sample-block partition invariance for all modules
+- [ ] v0.252.0 — deterministic corruption/property tests for patch and preset import
+- [ ] v0.253.0 — mutation and coverage gate refinement per component
+- [ ] v0.254.0 — browser offline update and migration of real saved patches
+- [ ] v0.255.0 — cross-platform release candidate rehearsal with explicit unsupported-platform report
+- [ ] v0.256.0 — v0.256 final integration, audit, documented comparison and one consolidated PR
