@@ -69,7 +69,7 @@ impl RenderPlan {
     pub fn sample(&mut self) -> f32 {
         let mut output = 0.0;
         for (index, step) in self.steps.iter_mut().enumerate() {
-            let input = step.sources.first().map_or(0.0, |&i| self.values[i]);
+            let input = step.sources.iter().map(|&i| self.values[i]).sum::<f64>();
             self.values[index] = match &mut step.state {
                 State::Sine { phase } => {
                     let value = (*phase * TAU).sin();
@@ -132,6 +132,23 @@ mod tests {
         assert!((a[0] - ((220.0 / 48000.0 * TAU).sin() * 0.2 / 240.0) as f32).abs() < 1e-8);
         assert!(a.iter().any(|v| v.abs() > 0.15));
         assert!(a.iter().all(|v| v.abs() <= 0.2 && v.is_finite()));
+    }
+
+    #[test]
+    fn sources_sum_before_monitor_and_clip_only_at_output() {
+        let mut rack = Rack::default();
+        let first = rack.add(ModuleKind::Sine).unwrap();
+        let second = rack.add(ModuleKind::Sine).unwrap();
+        let out = rack.add(ModuleKind::Output).unwrap();
+        connect(&mut rack, first, out);
+        connect(&mut rack, second, out);
+        let mut plan = RenderPlan::compile(&rack, 48000).unwrap();
+        plan.set_monitor(0.1);
+        assert_eq!(plan.sample(), 0.0);
+        let expected =
+            2.0 * (220.0 / 48000.0 * TAU).sin() * (0.1 / 240.0 + (0.1 - 0.1 / 240.0) / 240.0);
+        assert!((f64::from(plan.sample()) - expected).abs() < 1e-9);
+        assert!((0..2048).all(|_| plan.sample().abs() <= 0.1));
     }
 
     #[test]

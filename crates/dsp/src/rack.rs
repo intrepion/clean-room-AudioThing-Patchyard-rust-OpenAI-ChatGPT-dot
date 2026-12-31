@@ -52,7 +52,6 @@ pub enum RackError {
     UnknownNode,
     InvalidPort,
     DuplicateCable,
-    InputOccupied,
     Cycle,
     InvalidSampleRate,
 }
@@ -109,13 +108,6 @@ impl Rack {
         }
         if self.cables.contains(&cable) {
             return Err(RackError::DuplicateCable);
-        }
-        if self
-            .cables
-            .iter()
-            .any(|c| c.destination == cable.destination)
-        {
-            return Err(RackError::InputOccupied);
         }
         if self.cables.len() >= MAX_CABLES {
             return Err(RackError::Full);
@@ -215,10 +207,13 @@ mod tests {
         assert_eq!(rack.connect(wrong), Err(RackError::InvalidPort));
         assert_eq!(rack.connect(cable(a, b)), Ok(()));
         assert_eq!(rack.connect(cable(a, b)), Err(RackError::DuplicateCable));
-        assert_eq!(rack.connect(cable(c, b)), Err(RackError::InputOccupied));
-        assert_eq!(rack.cables().collect::<Vec<_>>(), [cable(a, b)]);
+        assert_eq!(rack.connect(cable(c, b)), Ok(()));
+        assert_eq!(
+            rack.cables().collect::<Vec<_>>(),
+            [cable(a, b), cable(c, b)]
+        );
         rack.remove(a).unwrap();
-        assert_eq!(rack.cables().count(), 0);
+        assert_eq!(rack.cables().collect::<Vec<_>>(), [cable(c, b)]);
         assert_eq!(rack.connect(cable(a, b)), Err(RackError::UnknownNode));
         rack.remove(b).unwrap();
         assert_eq!(rack.connect(cable(c, b)), Err(RackError::UnknownNode));
