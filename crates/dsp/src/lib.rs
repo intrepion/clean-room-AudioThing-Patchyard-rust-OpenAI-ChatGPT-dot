@@ -27,6 +27,7 @@ mod reverb;
 pub mod sample;
 pub mod sequencer;
 pub mod spectrum;
+mod spring;
 pub mod transport;
 pub mod tuning;
 pub mod utility;

@@ -29,6 +29,7 @@ use crate::ramp::Ramp;
 use crate::reverb::Reverb;
 use crate::sample::{MAX_SAMPLE_FRAMES, Player, SampleBuffer};
 use crate::sequencer::{ArpMode, Arpeggiator, Sequence, StepOrder, euclidean_mask};
+use crate::spring::Spring;
 use crate::transport::{Division, Transport, TransportPosition};
 use crate::tuning::Tuning;
 use crate::utility::{Comparator, DcBlock, MathMode, Rectifier, StereoMatrix};
@@ -115,6 +116,7 @@ enum State {
     Limiter(Limiter),
     Equalizer(Eq3),
     Reverb(Box<Reverb>),
+    Spring(Box<Spring>),
     Granular(Box<Granular>),
     Transport,
     Division(Division),
@@ -192,12 +194,18 @@ impl RenderPlan {
             .filter(|(_, k)| *k == ModuleKind::FrequencyShift)
             .count()
             * std::mem::size_of::<FrequencyShift>();
+        let spring_bytes = rack
+            .nodes()
+            .filter(|(_, k)| *k == ModuleKind::Spring)
+            .count()
+            * Spring::storage_bytes(sample_rate);
         if delay_bytes
             + limiter_bytes
             + reverb_bytes
             + granular_bytes
             + freeze_bytes
             + frequency_shift_bytes
+            + spring_bytes
             > 32 * 1024 * 1024
         {
             return Err(RackError::ResourceLimit);
@@ -341,6 +349,7 @@ impl RenderPlan {
                     ModuleKind::Compressor => State::Compressor(Compressor::new(sample_rate)),
                     ModuleKind::Limiter => State::Limiter(Limiter::new(sample_rate)),
                     ModuleKind::Equalizer => State::Equalizer(Eq3::new(sample_rate)),
+                    ModuleKind::Spring => State::Spring(Box::new(Spring::new(sample_rate))),
                     ModuleKind::Reverb => State::Reverb(Box::new(Reverb::new(sample_rate))),
                     ModuleKind::Granular => State::Granular(Box::new(Granular::new(sample_rate))),
                     ModuleKind::Transport => State::Transport,
@@ -844,6 +853,15 @@ impl RenderPlan {
         reverb.control(parameter, value, false)
     }
 
+    pub fn set_spring_control(&mut self, id: NodeId, parameter: u32, value: f64) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        let State::Spring(spring) = &mut self.steps[i].state else {
+            return false;
+        };
+        spring.control(parameter, value, false)
+    }
     /// Live automation ramps continuous controls for 5 ms. Initial patch setup can
     /// still use the immediate setters. Gain and mute already smooth the output.
     pub fn smooth_control(&mut self, id: NodeId, parameter: u32, value: f64) -> bool {
@@ -897,6 +915,7 @@ impl RenderPlan {
             (State::WowFlutter(delay), 139..=144) => delay.control(parameter, value, true),
             (State::SpectralFreeze(freeze), 145..=146) => freeze.control(parameter, value, true),
             (State::PitchShift(pitch), 147 | 149) => pitch.control(parameter, value, true),
+            (State::Spring(spring), 166..=169) => spring.control(parameter, value, true),
             (State::Reverb(reverb), 158 | 159 | 162..=165) => {
                 reverb.control(parameter, value, true)
             }
@@ -1808,6 +1827,11 @@ impl RenderPlan {
                 State::Limiter(limiter) => limiter.sample(input),
                 State::Equalizer(eq) => eq.sample(input),
                 State::Granular(granular) => granular.sample(input),
+                State::Spring(spring) => {
+                    let [l, r] = spring.sample([input, inputs[1]]);
+                    self.secondary[index] = r;
+                    l
+                }
                 State::Reverb(reverb) => {
                     let [l, r] = reverb.sample([input, inputs[1]]);
                     self.secondary[index] = r;

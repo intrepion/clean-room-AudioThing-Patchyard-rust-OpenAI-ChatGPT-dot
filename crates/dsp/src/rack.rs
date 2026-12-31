@@ -111,6 +111,7 @@ pub enum ModuleKind {
     SpectralFreeze,
     PitchShift,
     FrequencyShift,
+    Spring,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -218,6 +219,7 @@ impl ModuleKind {
         Self::SpectralFreeze,
         Self::PitchShift,
         Self::FrequencyShift,
+        Self::Spring,
     ];
     /// Only true left/right audio pairs qualify; pitch/gate and M/S sockets do not.
     pub const fn stereo_inputs(self) -> bool {
@@ -226,6 +228,7 @@ impl ModuleKind {
             Self::StereoOutput
                 | Self::StereoDelay
                 | Self::Reverb
+                | Self::Spring
                 | Self::MonoMerge
                 | Self::MidSideEncode
                 | Self::StereoWidth
@@ -240,6 +243,7 @@ impl ModuleKind {
             self,
             Self::StereoDelay
                 | Self::Reverb
+                | Self::Spring
                 | Self::Mixer
                 | Self::Chorus
                 | Self::MonoSplit
@@ -256,6 +260,11 @@ impl ModuleKind {
     }
     pub const fn descriptor(self) -> Descriptor {
         match self {
+            Self::Spring => Descriptor {
+                name: "Dispersive spring reverb",
+                inputs: 2,
+                outputs: 2,
+            },
             Self::FrequencyShift => Descriptor {
                 name: "Single-sideband frequency shifter",
                 inputs: 1,

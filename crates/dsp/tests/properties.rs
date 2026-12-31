@@ -337,6 +337,16 @@ fn recent_module_control_dispatch_validates_native_plan_targets_and_live_policy(
             &[(147, 7.0, true), (148, 45.0, false), (149, 0.6, true)],
         ),
         (
+            Spring,
+            RenderPlan::set_spring_control,
+            &[
+                (166, 0.8, true),
+                (167, 0.9, true),
+                (168, 0.5, true),
+                (169, 0.8, true),
+            ],
+        ),
+        (
             Reverb,
             RenderPlan::set_reverb_control,
             &[
