@@ -603,3 +603,35 @@ test('filter and dynamics controls export and import real rack patch while silen
  await expect(page.getByRole('slider',{name:'Ladder filter feedback'})).toHaveValue('2');
  await expect(page.locator('#status')).toHaveText('Silent');
 });
+
+test('local impulse response attachment renders synthetic coefficients and is never persisted',async({page})=>{
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Silent');
+ const search=page.getByRole('searchbox',{name:'Search modules'});
+ await page.getByRole('button',{name:'Remove Sine oscillator 1',exact:true}).click();
+ await search.fill('Constant control');await page.getByRole('button',{name:'Add Constant control',exact:true}).click();
+ await page.getByRole('slider',{name:'Constant control value'}).fill('.5');
+ await search.fill('WAV impulse convolver');await page.getByRole('button',{name:'Add WAV impulse convolver',exact:true}).click();
+ await page.getByRole('button',{name:'Constant control 3 output 1',exact:true}).click();
+ await page.getByRole('button',{name:'WAV impulse convolver 4 input 1',exact:true}).click();
+ await page.getByRole('button',{name:'WAV impulse convolver 4 output 1',exact:true}).click();
+ await page.getByRole('button',{name:'Stereo monitor 2 input 1',exact:true}).click();
+ await page.locator('#sample-player summary').click();
+ const frames=1025,bytes=Buffer.alloc(44+frames*4);
+ bytes.write('RIFF');bytes.writeUInt32LE(bytes.length-8,4);bytes.write('WAVEfmt ',8);bytes.writeUInt32LE(16,16);
+ bytes.writeUInt16LE(1,20);bytes.writeUInt16LE(2,22);bytes.writeUInt32LE(48000,24);bytes.writeUInt32LE(192000,28);
+ bytes.writeUInt16LE(4,32);bytes.writeUInt16LE(16,34);bytes.write('data',36);bytes.writeUInt32LE(frames*4,40);
+ bytes.writeInt16LE(8192,44);bytes.writeInt16LE(8192,44+1024*4);
+ await page.getByLabel('Choose PCM16 WAV').setInputFiles({name:'synthetic-ir.wav',mimeType:'audio/wav',buffer:bytes});
+ await page.getByRole('button',{name:'Attach sample'}).click();
+ await expect(page.locator('#sample-status')).toContainText('Attached synthetic-ir.wav');
+ await expect(page.locator('#status')).toHaveText('Silent');
+ await page.locator('#bounce summary').click();await page.getByLabel('Duration (seconds)').fill('.05');
+ const downloaded=page.waitForEvent('download');await page.getByRole('button',{name:'Render WAV'}).click();
+ const file=await downloaded,stream=await file.createReadStream(),chunks=[];for await(const c of stream)chunks.push(c);
+ const pcm=Buffer.concat(chunks);
+ expect(pcm.readInt16LE(44+1800*4)).toBeGreaterThan(pcm.readInt16LE(44+900*4)*1.7);
+ await expect(page.locator('#status')).toHaveText('Silent');
+ await expect(page.locator('#draft-status')).toHaveText('Draft saved locally.');
+ await page.reload();await expect(page.locator('#status')).toHaveText('Silent');
+ await page.locator('#sample-player summary').click();await expect(page.locator('#sample-status')).toHaveText('No sample attached.');
+});
