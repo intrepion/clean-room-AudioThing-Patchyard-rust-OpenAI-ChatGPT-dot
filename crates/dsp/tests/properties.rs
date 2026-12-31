@@ -419,6 +419,17 @@ fn recent_module_control_dispatch_validates_native_plan_targets_and_live_policy(
             &[(344, -0.5, false), (345, 19., false)],
         ),
         (
+            PluckedString,
+            RenderPlan::set_plucked_string_control,
+            &[
+                (378, 440., false),
+                (379, 0.7, false),
+                (380, 0.3, false),
+                (381, 0.5, false),
+                (382, 42., false),
+            ],
+        ),
+        (
             StereoDiffusion,
             RenderPlan::set_stereo_diffusion_control,
             &[

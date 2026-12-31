@@ -22,6 +22,9 @@ const midiRoute=[{...slider(341,"Input channel bitmask",0,65535,1,65535),integer
 const noteRange=[{...slider(346,"Note range endpoint A",0,127,1,0),integer:true,restart:true},{...slider(347,"Note range endpoint B",0,127,1,127),integer:true,restart:true}];
 const tuningControls=[{...slider(344,"Fractional scale degree offset",-12,12,.01,0),restart:true},{...slider(345,"Equal octave divisions",1,128,1,12),integer:true,restart:true}];
 const panels={
+ "Plucked string resonator":[...[
+ slider(378,"Frequency",20,4000,1,220," Hz"),slider(379,"Decay T60",.05,10,.01,1.5," s"),slider(380,"Loop damping",0,.99,.01,.5),slider(381,"Gate excitation",0,1,.01,.2)
+ ].map(c=>({...c,restart:true})),{...slider(382,"Noise seed",0,65535,1,1),integer:true,restart:true}],
  "Stereo allpass diffusion":[...[
  slider(374,"Delay scale",.25,2,.01,1,"×"),slider(375,"Allpass coefficient",-.85,.85,.01,.55),slider(377,"Wet mix",0,1,.01,.5)
  ].map(c=>({...c,restart:true})),{...slider(376,"Stages",1,4,1,4),integer:true,restart:true}],

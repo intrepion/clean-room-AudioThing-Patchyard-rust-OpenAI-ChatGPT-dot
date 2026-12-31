@@ -2023,3 +2023,17 @@ test('diffusion produces the exact single-stage delayed impulse and reports boun
  assert.equal(dsp.patch_control_live(id,375,.2),0);assert.equal(dsp.patch_bypass(id,1),1);
  assert.ok(Math.abs(dsp.patch_input_frame(.2,-.3)-.02)<1e-7);assert.ok(Math.abs(dsp.patch_right()+.03)<1e-7);
 });
+
+test('plucked-string delay feedback reproduces exact abstract impulse and pitch CV',async()=>{
+ const {instance}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url))),dsp=instance.exports;
+ const modules=catalog(dsp),code=name=>modules.find(m=>m.name===name).code;assert.equal(code('Plucked string resonator'),113);
+ const patch={nodes:[{id:1,code:code('Stereo audio input')},{id:2,code:113,controls:{378:500,379:.1,380:0,381:0,382:1}},{id:3,code:code('Stereo monitor')}],cables:[{from:1,out:0,to:2,in:0},{from:1,out:1,to:2,in:2},{from:2,out:0,to:3,in:0}]};
+ const ids=compilePatch(dsp,patch,48000);dsp.patch_level(.1);for(let i=0;i<8192;i++)dsp.patch_input_frame(0,1);
+ const id=ids.get(2),period=48,feedback=10**(-3/100);
+ for(let i=0;i<period*5;i++){
+  const got=dsp.patch_input_frame(i===0?1:0,1),want=i>0&&i%period===0?.1*feedback**(i/period-1):0;
+  assert.ok(Math.abs(got-want)<1e-7);
+ }
+ assert.equal(dsp.patch_control(id,382,.5),0);assert.equal(dsp.patch_control_live(id,379,2),0);assert.equal(dsp.patch_bypass(id,1),1);
+ assert.ok(Math.abs(dsp.patch_input_frame(.2,1)-.02)<1e-7);
+});

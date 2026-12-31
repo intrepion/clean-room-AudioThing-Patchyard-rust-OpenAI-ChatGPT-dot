@@ -4,7 +4,10 @@ use crate::control::{
     Adsr, AdsrSettings, Affine, Edge, Follower, Quantizer, SampleHold, Slew, Trigger,
 };
 use crate::convolution::{Convolver, MAX_PLAN_IR_TAPS};
-use crate::delay::{Delay, DelayLine, MAX_DELAY_SECONDS, MultiTap, ReverseEcho, StereoDiffusion};
+use crate::delay::{
+    Delay, DelayLine, MAX_DELAY_SECONDS, MultiTap, PluckedString, ReverseEcho, STRING_SECONDS,
+    StereoDiffusion,
+};
 use crate::detector::{LevelDetector, TransientDetector};
 use crate::dynamics::{
     Compressor, CompressorSettings, DynamicEq, Limiter, Multiband, MultibandLimiter, NoiseGate,
@@ -129,6 +132,7 @@ enum State {
     StereoDeEsser(Box<StereoDeEsser>),
     DynamicEq(Box<DynamicEq>),
     StereoDiffusion(Box<StereoDiffusion>),
+    PluckedString(Box<PluckedString>),
     Limiter(Limiter),
     MultibandLimiter(Box<MultibandLimiter>),
     NoiseGate(NoiseGate),
@@ -223,6 +227,7 @@ impl RenderPlan {
         let delay_bytes = rack
             .nodes()
             .map(|(_, kind)| match kind {
+                ModuleKind::PluckedString => DelayLine::capacity(sample_rate, STRING_SECONDS),
                 ModuleKind::Delay | ModuleKind::MultiTap => {
                     DelayLine::capacity(sample_rate, MAX_DELAY_SECONDS)
                 }
@@ -441,6 +446,9 @@ impl RenderPlan {
                     ModuleKind::RingMod => State::RingMod(RingMod::default()),
                     ModuleKind::DcBlock => State::DcBlock(DcBlock::new(sample_rate)),
                     ModuleKind::Math => State::Math(MathMode::default()),
+                    ModuleKind::PluckedString => {
+                        State::PluckedString(Box::new(PluckedString::new(sample_rate)))
+                    }
                     ModuleKind::StereoDiffusion => {
                         State::StereoDiffusion(Box::new(StereoDiffusion::new(sample_rate)))
                     }
@@ -1043,6 +1051,15 @@ impl RenderPlan {
             return false;
         };
         spring.control(parameter, value, false)
+    }
+    pub fn set_plucked_string_control(&mut self, id: NodeId, parameter: u32, value: f64) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        let State::PluckedString(s) = &mut self.steps[i].state else {
+            return false;
+        };
+        s.control(parameter, value)
     }
     pub fn set_stereo_diffusion_control(&mut self, id: NodeId, parameter: u32, value: f64) -> bool {
         let Some(&i) = self.index.get(&id) else {
@@ -2424,6 +2441,7 @@ impl RenderPlan {
                     self.secondary[index] = r;
                     l
                 }
+                State::PluckedString(s) => s.sample(input, inputs[1], inputs[2]),
                 State::StereoDiffusion(e) => {
                     let [l, r] = e.sample([input, inputs[1]]);
                     self.secondary[index] = r;

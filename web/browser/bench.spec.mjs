@@ -1237,3 +1237,20 @@ test('allpass diffusion restores stage count and signed coefficient without audi
  await expect(page.getByRole('slider',{name:'Stereo allpass diffusion stages'})).toHaveValue('3');
  await expect(page.locator('#status')).toHaveText('Silent');
 });
+
+test('plucked string settings roundtrip without an audio gate or device',async({page})=>{
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Silent');
+ await page.getByRole('searchbox',{name:'Search modules'}).fill('Plucked string resonator');
+ await page.getByRole('button',{name:'Add Plucked string resonator',exact:true}).click();
+ await page.getByRole('slider',{name:'Plucked string resonator decay T60'}).fill('2.5');
+ await page.getByRole('slider',{name:'Plucked string resonator loop damping'}).fill('.3');
+ await page.getByRole('slider',{name:'Plucked string resonator noise seed'}).fill('42');
+ await page.locator('#patch-file summary').click();
+ const downloaded=page.waitForEvent('download');await page.getByRole('button',{name:'Download patch'}).click();
+ const file=await downloaded,stream=await file.createReadStream();let data='';for await(const c of stream)data+=c.toString();
+ expect(JSON.parse(data).patch.nodes.find(n=>n.code===113).controls).toMatchObject({379:2.5,380:.3,382:42});
+ await page.getByRole('slider',{name:'Plucked string resonator noise seed'}).fill('1');
+ await page.getByLabel('Choose patch file').setInputFiles({name:'string.json',mimeType:'application/json',buffer:Buffer.from(data)});
+ await page.getByRole('button',{name:'Import patch'}).click();await expect(page.locator('#file-status')).toContainText('Patch imported');
+ await expect(page.getByRole('slider',{name:'Plucked string resonator noise seed'})).toHaveValue('42');await expect(page.locator('#status')).toHaveText('Silent');
+});

@@ -937,3 +937,28 @@ fn diffusion_requires_integral_stage_count_and_bounded_controls() {
         assert!(validate(&invalid.to_string()).is_err(), "{id}");
     }
 }
+
+#[test]
+fn plucked_string_controls_include_integral_seed_and_safe_ranges() {
+    let mut base = patch("String test");
+    base["patch"]["nodes"][0]["code"] = json!(code(ModuleKind::PluckedString));
+    base["patch"]["nodes"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("hz");
+    base["patch"]["nodes"][0]["controls"] =
+        json!({"378":220,"379":1.5,"380":0.5,"381":0.2,"382":0});
+    assert!(validate(&base.to_string()).is_ok());
+    for (id, value) in [
+        ("378", 19.),
+        ("379", 11.),
+        ("380", 1.),
+        ("381", -0.1),
+        ("382", 0.5),
+        ("382", 65536.),
+    ] {
+        let mut invalid = base.clone();
+        invalid["patch"]["nodes"][0]["controls"][id] = json!(value);
+        assert!(validate(&invalid.to_string()).is_err(), "{id}");
+    }
+}

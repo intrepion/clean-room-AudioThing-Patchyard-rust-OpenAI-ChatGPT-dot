@@ -128,6 +128,7 @@ pub enum ModuleKind {
     StereoDeEsser,
     DynamicEq,
     StereoDiffusion,
+    PluckedString,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -252,6 +253,7 @@ impl ModuleKind {
         Self::StereoDeEsser,
         Self::DynamicEq,
         Self::StereoDiffusion,
+        Self::PluckedString,
     ];
     /// Dry bypass paths, independent of modulation/sidechain sockets. A unit
     /// feedback delay, source, sink, recorder, or channel-format converter
@@ -296,6 +298,7 @@ impl ModuleKind {
             | Self::SpectralFreeze
             | Self::FrequencyShift
             | Self::MultibandLimiter
+            | Self::PluckedString
             | Self::NoiseGate => 1,
             Self::StereoDelay
             | Self::Reverb
@@ -369,6 +372,11 @@ impl ModuleKind {
     }
     pub const fn descriptor(self) -> Descriptor {
         match self {
+            Self::PluckedString => Descriptor {
+                name: "Plucked string resonator",
+                inputs: 3,
+                outputs: 1,
+            },
             Self::StereoDiffusion => Descriptor {
                 name: "Stereo allpass diffusion",
                 inputs: 2,

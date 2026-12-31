@@ -28,6 +28,165 @@ impl DelayLine {
         self.cursor = (self.cursor + 1) % self.buffer.len();
     }
 }
+/// Bounded delay-line string; external excitation plus an optional seeded
+/// one-period noise burst on a rising gate. Pitch CV is in octaves.
+pub(crate) const STRING_SECONDS: f64 = 0.05;
+#[derive(Debug, Clone)]
+pub(crate) struct PluckedString {
+    line: DelayLine,
+    rate: f64,
+    hz: f64,
+    decay: f64,
+    damping: f64,
+    excitation: f64,
+    edge: crate::control::Edge,
+    noise: crate::noise::Noise,
+    remaining: u32,
+    last_hz: f64,
+    distance: f64,
+    feedback: f64,
+    previous: f64,
+}
+impl PluckedString {
+    pub(crate) fn new(rate: u32) -> Self {
+        Self {
+            line: DelayLine::new(rate, STRING_SECONDS),
+            rate: f64::from(rate),
+            hz: 220.,
+            decay: 1.5,
+            damping: 0.5,
+            excitation: 0.2,
+            edge: Default::default(),
+            noise: crate::noise::Noise::new(1),
+            remaining: 0,
+            last_hz: 0.,
+            distance: 1.,
+            feedback: 0.,
+            previous: 0.,
+        }
+    }
+    pub(crate) fn control(&mut self, id: u32, value: f64) -> bool {
+        match id {
+            378 if (20. ..=4000.).contains(&value) => self.hz = value,
+            379 if (0.05..=10.).contains(&value) => self.decay = value,
+            380 if (0. ..=0.99).contains(&value) => self.damping = value,
+            381 if (0. ..=1.).contains(&value) => self.excitation = value,
+            382 if (0. ..=65535.).contains(&value) && value.fract() == 0. => {
+                self.noise = crate::noise::Noise::new(value as u64)
+            }
+            _ => return false,
+        }
+        self.last_hz = 0.;
+        true
+    }
+    pub(crate) fn sample(&mut self, external: f64, gate: f64, cv: f64) -> f64 {
+        let hz = (if cv == 0. {
+            self.hz
+        } else {
+            self.hz * cv.clamp(-10., 10.).exp2()
+        })
+        .clamp(20., self.rate * 0.225);
+        if hz != self.last_hz {
+            self.last_hz = hz;
+            // Approximate low-frequency group delay of the two-tap damping filter.
+            self.distance = (self.rate / hz - self.damping).max(1.);
+            self.feedback = 10_f64.powf(-3. / (hz * self.decay));
+        }
+        if self.edge.update(gate) {
+            self.remaining = (self.rate / hz).ceil() as u32;
+        }
+        let excitation = if self.remaining > 0 {
+            self.remaining -= 1;
+            self.noise.sample() * self.excitation
+        } else {
+            0.
+        };
+        let delayed = self.line.read(self.distance);
+        let damped = delayed * (1. - self.damping) + self.previous * self.damping;
+        self.previous = delayed;
+        self.line
+            .write(external.clamp(-16., 16.) + excitation + damped * self.feedback);
+        delayed
+    }
+}
+#[cfg(test)]
+mod string_tests {
+    use super::*;
+    #[test]
+    fn exact_undamped_impulse_period_and_roundtrip_decay() {
+        let mut s = PluckedString::new(8000);
+        for (id, v) in [(378, 1000.), (379, 0.1), (380, 0.), (381, 0.)] {
+            assert!(s.control(id, v));
+        }
+        let feedback = 10_f64.powf(-3. / 100.);
+        for i in 0..81 {
+            let y = s.sample(if i == 0 { 1. } else { 0. }, 0., 0.);
+            let expected = if i > 0 && i % 8 == 0 {
+                feedback.powi(i / 8 - 1)
+            } else {
+                0.
+            };
+            assert!((y - expected).abs() < 2e-7);
+        }
+        let mut s = PluckedString::new(8000);
+        assert!(s.control(378, 500.));
+        assert!(s.control(380, 0.));
+        for i in 0..9 {
+            assert_eq!(
+                s.sample(if i == 0 { 1. } else { 0. }, 0., 1.),
+                if i == 8 { 1. } else { 0. }
+            );
+        }
+    }
+    #[test]
+    fn seeded_burst_only_on_rising_gate_and_bounded_all_rates() {
+        for rate in [8000, 48000, 96000, 384000] {
+            let mut a = PluckedString::new(rate);
+            assert!(a.control(378, 1000.));
+            let mut b = a.clone();
+            let mut c = a.clone();
+            assert!(c.control(382, 4.));
+            for _ in 0..128 {
+                assert_eq!(a.sample(0., 0., 0.), 0.);
+                assert_eq!(b.sample(0., 0., 0.), 0.);
+                assert_eq!(c.sample(0., 0., 0.), 0.);
+            }
+            let mut differs = false;
+            let mut nonzero = false;
+            for i in 0..rate / 20 {
+                let x = a.sample(0., 1., 0.);
+                let y = b.sample(0., if i == 0 { 1. } else { 0. }, 0.);
+                assert_eq!(x, y);
+                nonzero |= x != 0.;
+                differs |= x != c.sample(0., 1., 0.);
+            }
+            assert!(differs && nonzero);
+            assert_eq!(a.remaining, 0);
+            a.sample(0., 0., 0.);
+            a.sample(0., 1., 0.);
+            assert!(a.remaining > 0);
+            for (id, v) in [
+                (378, 19.),
+                (379, 11.),
+                (380, 1.),
+                (381, 1.1),
+                (382, 0.1),
+                (999, 1.),
+            ] {
+                assert!(!a.control(id, v));
+                assert!(!a.control(id, f64::NAN));
+            }
+            assert!(a.control(378, 4000.));
+            assert!(a.control(380, 0.99));
+            for _ in 0..1000 {
+                let y = a.sample(16., 1., 10.);
+                assert!(y.is_finite() && y.abs() <= 16.);
+            }
+            assert!(a.last_hz <= f64::from(rate) * 0.225);
+        }
+    }
+}
+
 /// Independent cascades of integer-delay allpasses. All eight lines are
 /// preallocated for the largest scale; no render-time allocation or resizing.
 const DIFFUSION_TIMES: [f64; 8] = [
