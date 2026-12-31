@@ -2119,3 +2119,10 @@ test('polyphonic sample fourth velocity port and response curve are editable',as
  await page.locator('#patch-file summary').click();const downloaded=page.waitForEvent('download');await page.getByRole('button',{name:'Download patch'}).click();const file=await downloaded,stream=await file.createReadStream();let data='';for await(const c of stream)data+=c.toString();const patch=JSON.parse(data).patch;
  expect(patch.nodes.some(n=>n.controls?.[594]===2)).toBe(true);expect(patch.cables.some(c=>c.from===3&&c.to===4&&c.in===3)).toBe(true);await expect(page.locator('#status')).toHaveText('Silent');
 });
+
+test('poly sample center pan and stereo spread are authored independently',async({page})=>{
+ await page.goto('./');await page.getByRole('searchbox',{name:'Search modules'}).fill('Polyphonic WAV sampler');await page.getByRole('button',{name:'Add Polyphonic WAV sampler',exact:true}).click();
+ await page.getByRole('slider',{name:'Polyphonic WAV sampler voice center pan'}).fill('-.25');await page.getByRole('slider',{name:'Polyphonic WAV sampler voice stereo spread'}).fill('.8');
+ await page.locator('#patch-file summary').click();const downloaded=page.waitForEvent('download');await page.getByRole('button',{name:'Download patch'}).click();const file=await downloaded,stream=await file.createReadStream();let data='';for await(const c of stream)data+=c.toString();
+ expect(JSON.parse(data).patch.nodes.some(n=>n.controls?.[595]===-.25&&n.controls?.[596]===.8)).toBe(true);await expect(page.locator('#status')).toHaveText('Silent');
+});

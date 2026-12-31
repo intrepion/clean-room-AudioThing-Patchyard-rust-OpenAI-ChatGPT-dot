@@ -394,6 +394,8 @@ fn control(kind: ModuleKind, id: u32) -> Option<(f64, f64, bool)> {
         (PatternSequencer, 238..=245) => Some((1., 8., false)),
         (PatternSequencer, 230..=237) => Some((0., 2., false)),
         (PatternSequencer, 222..=229) => Some((0.001, 2., false)),
+        (PolySample, 595) => Some((-1., 1., false)),
+        (PolySample, 596) => Some((0., 1., false)),
         (PolySample, 594) => Some((0.25, 4., false)),
         (PolySample, 592 | 593) => Some((0., 2000., false)),
         (PolySample, 200) => Some((1., 16., false)),

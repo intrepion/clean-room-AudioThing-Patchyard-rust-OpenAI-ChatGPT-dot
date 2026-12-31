@@ -337,7 +337,7 @@ The first 128 milestones remain an internal checkpoint. Use documented capabilit
 - [x] v0.324.0 — voltage-controlled sample scrub module with isolated region and fractional interpolation
 - [x] v0.325.0 — polyphonic sample voice envelopes with independent attack/release and bounded stealing
 - [x] v0.326.0 — sample playback velocity control with deterministic per-voice gain
-- [ ] v0.327.0 — per-voice stereo positioning with reproducible spread and explicit gain policy
+- [x] v0.327.0 — per-voice stereo positioning with reproducible spread and explicit gain policy
 - [ ] v0.328.0 — sampled granular cloud with fixed-size voice pool and seeded position variation
 - [ ] v0.329.0 — explicit PCM24 edited-copy export with exact signed quantization and source retention
 - [ ] v0.330.0 — explicit float32 edited-copy export with finite and bounded format validation

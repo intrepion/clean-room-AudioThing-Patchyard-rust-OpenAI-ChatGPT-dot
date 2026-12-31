@@ -2758,3 +2758,13 @@ test('polyphonic sample velocity input latches at trigger and unconnected port s
   const g=connected?.25:1;assert.ok(Math.abs(dsp.patch_left()-.05*g)<1e-7);assert.equal(dsp.patch_control(ids.get(3),4,1),1);assert.ok(Math.abs(dsp.patch_left()-.05*g)<1e-7);
  }
 });
+
+test('poly sample per-voice spread retains independent stereo channels in WASM',async()=>{
+ const module=await WebAssembly.compile(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url))),{wavHeader}=await import('../public/bounce.js');
+ const dsp=new WebAssembly.Instance(module).exports,code=name=>catalog(dsp).find(m=>m.name===name).code,bytes=wavHeader(8,48000),view=new DataView(bytes.buffer);view.setUint32(24,8000,true);view.setUint32(28,32000,true);
+ for(let i=0;i<8;i++){view.setInt16(44+i*4,16384,true);view.setInt16(46+i*4,-8192,true);}
+ const model={nodes:[{id:1,code:code('Polyphonic WAV sampler'),controls:{200:2,596:1}},{id:2,code:code('Stereo monitor')},{id:3,code:code('Constant control'),controls:{4:0}}],cables:[{from:1,out:0,to:2,in:0},{from:1,out:1,to:2,in:1},{from:3,out:0,to:1,in:0}]};
+ const ids=compilePatch(dsp,model,8000);dsp.patch_level(.1);for(let i=0;i<4096;i++)dsp.patch_left();attachSample(dsp,ids,{id:1,bytes});
+ assert.equal(dsp.patch_control(ids.get(3),4,1),1);assert.ok(Math.abs(dsp.patch_left()-.025)<1e-7);assert.equal(dsp.patch_right(),0);
+ assert.equal(dsp.patch_control(ids.get(3),4,0),1);dsp.patch_left();assert.equal(dsp.patch_control(ids.get(3),4,1),1);assert.ok(Math.abs(dsp.patch_left()-.025)<1e-7);assert.ok(Math.abs(dsp.patch_right()+.0125)<1e-7);
+});

@@ -2037,3 +2037,17 @@ fn poly_sample_velocity_port_is_scoped_to_sampler_and_curve_bounded() {
     base["patch"]["nodes"][0]["controls"] = json!({"594":0});
     assert!(validate(&base.to_string()).is_err());
 }
+
+#[test]
+fn poly_sample_voice_pan_and_spread_bounds() {
+    let mut base = patch("Sample stereo spread");
+    base["patch"]["nodes"][0]["code"] = json!(code(ModuleKind::PolySample));
+    base["patch"]["nodes"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("hz");
+    base["patch"]["nodes"][0]["controls"] = json!({"595":-0.5,"596":0.75});
+    assert!(validate(&base.to_string()).is_ok());
+    base["patch"]["nodes"][0]["controls"] = json!({"595":0,"596":1.1});
+    assert!(validate(&base.to_string()).is_err());
+}

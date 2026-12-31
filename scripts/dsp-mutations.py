@@ -8,6 +8,7 @@ import os
 
 root=Path(__file__).resolve().parent.parent/"crates/dsp"
 mutants=[
+ ('sample.rs', '(self.center_pan + self.spread * slot).clamp(-1., 1.)', '(self.center_pan - self.spread * slot).clamp(-1., 1.)', 'polyphonic sample symmetric slot spread'),
  ('sample.rs', 'velocity.clamp(0., 1.).powf(self.velocity_curve)', 'velocity.clamp(0., 1.)', 'sample velocity response exponent'),
  ('sample.rs', 'envelope = envelope.min(frames_after as f64 / self.release_frames as f64);', 'envelope = envelope.min(1.);', 'polyphonic sample natural-end fade'),
  ('sample.rs', 'if connected && (!gate.is_finite() || gate < 0.5) {', 'if connected && (!gate.is_finite() || gate < 0.0) {', 'sample scrub gate threshold'),

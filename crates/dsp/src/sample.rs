@@ -1042,6 +1042,7 @@ struct SampleVoice {
     advance: u64,
     age: u64,
     velocity: f64,
+    pan_gains: [f64; 2],
 }
 /// One immutable shared source, a fixed voice pool, deterministic oldest-voice stealing.
 #[derive(Debug, Clone)]
@@ -1061,6 +1062,8 @@ pub(crate) struct PolySample {
     attack_frames: u64,
     release_frames: u64,
     velocity_curve: f64,
+    center_pan: f64,
+    spread: f64,
 }
 impl PolySample {
     pub(crate) fn new(rate: u32) -> Self {
@@ -1080,6 +1083,8 @@ impl PolySample {
             attack_frames: 0,
             release_frames: 0,
             velocity_curve: 1.,
+            center_pan: 0.,
+            spread: 0.,
         }
     }
     fn reset(&mut self) {
@@ -1097,6 +1102,16 @@ impl PolySample {
     }
     pub(crate) fn control(&mut self, id: u32, value: f64, live: bool) -> bool {
         match id {
+            595 if !live && (-1.0..=1.).contains(&value) => {
+                self.center_pan = value;
+                self.reset();
+                true
+            }
+            596 if !live && (0.0..=1.).contains(&value) => {
+                self.spread = value;
+                self.reset();
+                true
+            }
             594 if !live && (0.25..=4.).contains(&value) => {
                 self.velocity_curve = value;
                 self.reset();
@@ -1193,6 +1208,15 @@ impl PolySample {
             let advance = (f64::from(buffer.rate) * PITCH_UNITS as f64 * octaves.exp2())
                 .round()
                 .max(1.) as u64;
+            // Stable slot positions are symmetric; oldest steals reuse a slot.
+            // Stereo balance attenuates the far channel without cross-mixing.
+            let slot = if self.limit > 1 {
+                2. * index as f64 / (self.limit - 1) as f64 - 1.
+            } else {
+                0.
+            };
+            let pan = (self.center_pan + self.spread * slot).clamp(-1., 1.);
+            let pan_gains = [(1. - pan.max(0.)).sqrt(), (1. + pan.min(0.)).sqrt()];
             self.voices[index] = SampleVoice {
                 active: true,
                 position: 0,
@@ -1201,6 +1225,7 @@ impl PolySample {
                 end,
                 advance,
                 age: 0,
+                pan_gains,
                 velocity: if velocity.is_finite() {
                     velocity.clamp(0., 1.).powf(self.velocity_curve)
                 } else {
@@ -1249,7 +1274,7 @@ impl PolySample {
                 }
             }
             for c in 0..2 {
-                sum[c] += value[c] * envelope * voice.velocity;
+                sum[c] += value[c] * envelope * voice.velocity * voice.pan_gains[c];
             }
             voice.age += 1;
             voice.position += voice.advance;
@@ -2526,5 +2551,34 @@ mod sample_velocity_tests {
             p.sample_with_velocity([1., 0., 0.], true, 8000, f64::NAN),
             [0.; 2]
         );
+    }
+}
+
+#[cfg(test)]
+mod poly_pan_tests {
+    use super::*;
+    #[test]
+    fn stable_voice_spread_attenuates_far_channel_without_mixing() {
+        let b = SampleBuffer {
+            rate: 8000,
+            frames: vec![[0.5, -0.25]; 8].into(),
+        };
+        let mut p = PolySample::new(8000);
+        p.load(b.clone());
+        assert!(p.control(200, 2., false));
+        assert!(p.control(596, 1., false));
+        assert_eq!(p.sample([1., 0., 0.], true, 8000), [0.25, 0.]);
+        assert_eq!(p.sample([0.; 3], true, 8000), [0.25, 0.]);
+        assert_eq!(p.sample([1., 0., 0.], true, 8000), [0.25, -0.125]);
+        assert_eq!(p.sample([0.; 3], true, 8000), [0.25, -0.125]);
+        assert_eq!(p.sample([1., 0., 0.], true, 8000), [0.25, -0.125]); // Oldest steal retains slot.
+        assert!(p.control(200, 1., false));
+        assert!(p.control(595, 0.75, false));
+        assert_eq!(p.sample([0.; 3], false, 8000), [0.25, -0.25]);
+        assert!(p.control(595, 0., false));
+        assert_eq!(p.sample([0.; 3], false, 8000), [0.5, -0.25]);
+        assert!(!p.control(595, -1.1, false));
+        assert!(!p.control(596, 1.1, false));
+        assert!(!p.control(596, 0., true));
     }
 }
