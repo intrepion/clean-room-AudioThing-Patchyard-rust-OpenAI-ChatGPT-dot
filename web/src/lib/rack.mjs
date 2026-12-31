@@ -77,7 +77,7 @@ export function insertOnCable(model,index,code,catalog,validate){
   if(!addModule(draft,code,catalog))return false;
   const node=draft.nodes.at(-1),source=draft.nodes.find(n=>n.id===original.from),dest=draft.nodes.find(n=>n.id===original.to);
   moveModule(draft,node.id,(source.x+dest.x)/2,(source.y+dest.y)/2+200);
-  draft.cables.splice(index,1,{from:original.from,out:original.out,to:node.id,in:0,gain:1},{from:node.id,out:0,to:original.to,in:original.in,gain:original.gain??1});
+  draft.cables.splice(index,1,{from:original.from,out:original.out,to:node.id,in:0,gain:1},{...original,from:node.id,out:0,gain:original.gain??1});
   try{validate(draft);}catch{return false;}
   Object.assign(model,draft);return true;
 }

@@ -852,3 +852,19 @@ test('inline cable numeric gain, polarity, silence, and unity have atomic undo',
  await number.fill('3');await number.press('Enter');await expect(number).toHaveValue('-0.375');
  await expect(page.locator('#status')).toHaveText('Silent');
 });
+
+test('cable colors and signal labels remain readable, reversible, and exported',async({page})=>{
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Silent');
+ await page.locator('.wire-list summary').click();
+ const name='Sine oscillator 1 output 1 → Stereo monitor 2 input 2',path=page.locator('.wires path[data-cable="1-0-2-1"]');
+ await page.getByRole('combobox',{name:'Cable color '+name,exact:true}).selectOption('mint');
+ const field=page.getByRole('textbox',{name:'Signal label '+name,exact:true});
+ await field.fill('Pitch <CV>');await field.press('Enter');
+ await expect(path).toHaveAttribute('stroke','#8ae7c3');
+ await expect(page.locator('[data-cable-label="1-0-2-1"]')).toHaveText('Pitch <CV>');
+ await page.getByRole('button',{name:'Invert polarity '+name,exact:true}).click();await expect(path).toHaveAttribute('stroke-dasharray','8 4');
+ await page.getByRole('button',{name:'Undo',exact:true}).click();await expect(path).not.toHaveAttribute('stroke-dasharray','8 4');
+ await page.locator('#patch-file summary').click();const downloaded=page.waitForEvent('download');await page.getByRole('button',{name:'Download patch'}).click();
+ const file=await downloaded,stream=await file.createReadStream();let data='';for await(const c of stream)data+=c.toString();
+ expect(JSON.parse(data).patch.cables[1]).toMatchObject({color:'mint',label:'Pitch <CV>'});
+});

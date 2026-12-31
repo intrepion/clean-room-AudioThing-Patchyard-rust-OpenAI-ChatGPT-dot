@@ -601,3 +601,25 @@ fn transport_and_midi_expression_timeline_schema_and_routes_are_strict() {
     p["patch"]["nodes"][0]["controls"]["342"] = json!(2.5);
     assert!(validate(&p.to_string()).is_err());
 }
+
+#[test]
+fn cable_presentation_metadata_is_optional_and_bounded() {
+    let mut p = patch("Cable labels");
+    p["patch"]["cables"][0]["color"] = json!("mint");
+    p["patch"]["cables"][0]["label"] = json!("Pitch CV 演算");
+    assert!(validate(&p.to_string()).is_ok());
+    for (field, value) in [
+        ("color", json!("url(#x)")),
+        ("color", json!(null)),
+        ("color", json!(["mint"])),
+        ("label", json!("")),
+        ("label", json!("a".repeat(65))),
+        ("label", json!("bad\nline")),
+        ("label", json!("a\u{202e}b")),
+        ("label", json!(null)),
+    ] {
+        let mut bad = p.clone();
+        bad["patch"]["cables"][0][field] = value;
+        assert!(validate(&bad.to_string()).is_err(), "{field}");
+    }
+}

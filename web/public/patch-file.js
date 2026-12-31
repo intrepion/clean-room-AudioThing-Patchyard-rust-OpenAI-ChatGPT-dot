@@ -4,6 +4,10 @@ import {validSampleReference,acceptsSampleKind} from './sample-file.js';
 export const SCHEMA='signalweft.patch';
 export const VERSION=1;
 export const MAX_PATCH_BYTES=512*1024;
+export const CABLE_COLORS=Object.freeze({amber:'#e7d9a2',mint:'#8ae7c3',sky:'#8fcbf1',violet:'#c0a2f5',rose:'#f09da5',slate:'#b6c5c9'});
+export function validCableLabel(label){
+ return typeof label==='string'&&[...label].length>=1&&[...label].length<=64&&!/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069\ud800-\udfff]/u.test(label);
+}
 export function patchMetadata(name='Untitled patch',tags=[]){
  const title=name.trim();
  if(!title||title.length>80||/[\u0000-\u001f]/.test(title))throw Error('Enter a patch name of 1 to 80 characters');
@@ -62,7 +66,7 @@ export function decodePatch(text,modules,validate){
  }
  const edges=new Set();
  for(const c of p.cables){
-  requireShape(object(c,['from','out','to','in','gain'],['from','out','to','in'])&&ids.has(c.from)&&ids.has(c.to)&&integer(c.out,0,modules[ids.get(c.from).code].outputs-1)&&integer(c.in,0,modules[ids.get(c.to).code].inputs-1)&&(!Object.hasOwn(c,'gain')||finite(c.gain,-2,2)),'Invalid cable');
+  requireShape(object(c,['from','out','to','in','gain','color','label'],['from','out','to','in'])&&ids.has(c.from)&&ids.has(c.to)&&integer(c.out,0,modules[ids.get(c.from).code].outputs-1)&&integer(c.in,0,modules[ids.get(c.to).code].inputs-1)&&(!Object.hasOwn(c,'gain')||finite(c.gain,-2,2))&&(!Object.hasOwn(c,'color')||(typeof c.color==='string'&&Object.hasOwn(CABLE_COLORS,c.color)))&&(!Object.hasOwn(c,'label')||validCableLabel(c.label)),'Invalid cable');
   const key=[c.from,c.out,c.to,c.in].join(':');requireShape(!edges.has(key),'Duplicate cable');edges.add(key);
   patch.cables.push({...c});
  }

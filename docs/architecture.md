@@ -143,3 +143,7 @@ An explicit native/WASM recovery operation resets the selected input target's he
 ## Inline cable control (v0.209)
 
 Signed gain is editable as a slider or an exact numeric value. One-click polarity inversion, silence, and unity reset retain the same cable identity, update the current software graph when monitoring, and create one undo entry per committed edit. Invalid changes leave the authored gain intact.
+
+## Cable presentation (v0.210)
+
+Optional named colors and readable labels are patch data rather than DSP controls. Six fixed colors avoid executable or arbitrary CSS; labels are bounded to 64 Unicode scalar values with control and bidi override characters rejected. Cable polarity remains visible through dashes even with an explicit color. Labels render as plain SVG text with a high-contrast outline. Imports, snapshots, history, duplicate cables, and the patch service preserve the metadata; processor insertion retains it on the downstream edge.

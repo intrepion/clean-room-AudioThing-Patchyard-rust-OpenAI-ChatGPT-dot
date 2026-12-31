@@ -88,6 +88,10 @@ struct Edge {
     input: u8,
     #[serde(default, deserialize_with = "present")]
     gain: Option<f64>,
+    #[serde(default, deserialize_with = "present")]
+    color: Option<String>,
+    #[serde(default, deserialize_with = "present")]
+    label: Option<String>,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -109,6 +113,11 @@ struct Point {
     slot: usize,
     seconds: f64,
     value: f64,
+}
+
+fn valid_signal_label(v: &str) -> bool {
+    (1..=64).contains(&v.chars().count())
+        && !v.chars().any(|c| matches!(c, '\u{0}'..='\u{1f}'|'\u{7f}'..='\u{9f}'|'\u{202a}'..='\u{202e}'|'\u{2066}'..='\u{2069}'))
 }
 
 fn finite(v: f64, min: f64, max: f64) -> bool {
@@ -388,6 +397,14 @@ pub fn validate(raw: &str) -> Result<Metadata, &'static str> {
     }
     let mut edges = Vec::with_capacity(p.cables.len());
     for edge in p.cables {
+        if edge
+            .color
+            .as_deref()
+            .is_some_and(|v| !matches!(v, "amber" | "mint" | "sky" | "violet" | "rose" | "slate"))
+            || edge.label.as_ref().is_some_and(|v| !valid_signal_label(v))
+        {
+            return Err("invalid cable presentation");
+        }
         let from = nodes.get(&edge.from).ok_or("unknown source")?.0;
         let to = nodes.get(&edge.to).ok_or("unknown destination")?.0;
         let cable = Cable {

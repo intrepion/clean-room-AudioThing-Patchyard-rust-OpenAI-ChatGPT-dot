@@ -1531,3 +1531,19 @@ test('explicit software MIDI recovery clears stale queued input and emits bounde
  assert.equal(dsp.patch_midi_short(input,0x90,71,100,3),1);
  dsp.patch_left();assert.equal(dsp.patch_midi_output_pop(target),0x90|71<<8|100<<16);
 });
+
+test('cable label and color roundtrip, insertion, and validation do not alter DSP',async()=>{
+ const {instance}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url)));
+ const dsp=instance.exports,modules=catalog(dsp),model=newRack(modules);
+ model.macros=newMacros();model.automation=[];
+ const reference=structuredClone(model);model.cables[0].color='mint';model.cables[0].label='Pitch CV 演算';
+ const meta={name:'Labels',tags:[]},validate=m=>compilePatch(dsp,m,48000);
+ assert.deepEqual(decodePatch(encodePatch(model,meta),modules,validate).patch,model);
+ const samples=m=>{compilePatch(dsp,m,48000);dsp.patch_level(.1);return Array.from({length:128},()=>[dsp.patch_left(),dsp.patch_right()]);};
+ assert.deepEqual(samples(model),samples(reference));
+ for(const [field,value] of [['color','url(#x)'],['color',null],['color',['mint']],['label',''],['label','a'.repeat(65)],['label','bad\nline'],['label','a\u202eb'],['label',null]]){
+  const bad=JSON.parse(encodePatch(model,meta));bad.patch.cables[0][field]=value;assert.throws(()=>decodePatch(JSON.stringify(bad),modules,validate),/Invalid cable/);
+ }
+ assert.ok(insertOnCable(model,0,modules.find(m=>m.name==='Gain / mute').code,modules,validate));
+ assert.equal(model.cables[0].label,undefined);assert.equal(model.cables[1].label,'Pitch CV 演算');assert.equal(model.cables[1].color,'mint');
+});
