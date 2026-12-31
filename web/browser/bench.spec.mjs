@@ -2765,16 +2765,23 @@ test('Euclidean accent count is a subset of active gates with separate output',a
  await expect(page.getByLabel('Euclidean grid 3',{exact:true})).toContainText('2 accented');await expect(page.getByRole('button',{name:'Euclidean gate sequencer 3 output 2',exact:true})).toBeVisible();await expect(page.locator('#status')).toHaveText('Silent');
 });
 
-test('patch import stays disabled until the engine is ready',async({page})=>{
+test('rack interactions and patch import wait until the engine is ready',async({page})=>{
  let release;const resumed=new Promise(resolve=>{release=resolve;});
  await page.route('**/generated/dsp.wasm',async route=>{await resumed;await route.continue();});
  try{
   await page.goto('./',{waitUntil:'commit'});
-  await page.locator('#patch-file summary').click();
-  await expect(page.getByRole('button',{name:'Import patch',exact:true})).toBeDisabled();
+  await expect(page.locator('#rack-main')).toHaveAttribute('inert','');
+  await expect(page.locator('#engine-loading')).toHaveText('Preparing the audio engine…');
+  await expect(page.locator('#patch-import-submit')).toBeDisabled();
  }finally{release();}
  await expect(page.locator('#status')).toHaveText('Silent');
+ await expect(page.locator('#rack-main')).not.toHaveAttribute('inert','');
+ await expect(page.locator('#engine-loading')).toBeHidden();
+ await page.locator('#patch-file summary').click();
  await expect(page.getByRole('button',{name:'Import patch',exact:true})).toBeEnabled();
+ await page.locator('#measure summary').click();
+ await page.getByLabel('FFT spectrum (20 Hz to Nyquist, 0 to −90 dBFS)',{exact:true}).check();
+ await expect(page.getByLabel('Inspect frequency band',{exact:true})).toBeVisible();
 });
 
 test('mono note priority is an explicit restart-only authored setting',async({page})=>{
