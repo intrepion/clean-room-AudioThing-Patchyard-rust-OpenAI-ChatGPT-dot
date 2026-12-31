@@ -27,6 +27,13 @@ impl Default for Step {
 #[derive(Debug, Clone)]
 pub(crate) struct PatternSequencer {
     steps: [Step; STEPS],
+    bank_b: [Step; STEPS],
+    length_b: usize,
+    chain: u8,
+    repeats: [u8; 2],
+    bank: usize,
+    cycles_left: u8,
+    switch_pending: bool,
     length: usize,
     next: usize,
     clock: Edge,
@@ -54,6 +61,13 @@ impl Default for PatternSequencer {
     fn default() -> Self {
         Self {
             steps: [Step::default(); STEPS],
+            bank_b: [Step::default(); STEPS],
+            length_b: STEPS,
+            chain: 0,
+            repeats: [1, 1],
+            bank: 0,
+            cycles_left: 1,
+            switch_pending: false,
             length: STEPS,
             next: 0,
             clock: Edge::default(),
@@ -80,32 +94,38 @@ impl Default for PatternSequencer {
     }
 }
 impl PatternSequencer {
+    fn edit_step(steps: &mut [Step; STEPS], id: u32, value: f64) -> bool {
+        match id {
+            206..=213 if (-4.0..=4.0).contains(&value) => steps[(id - 206) as usize].pitch = value,
+            214..=221 if (0.0..=1.0).contains(&value) => steps[(id - 214) as usize].accent = value,
+            222..=229 if (0.001..=2.0).contains(&value) => {
+                steps[(id - 222) as usize].duration = value
+            }
+            230..=237 if (0.0..=2.0).contains(&value) => steps[(id - 230) as usize].glide = value,
+            238..=245 if (1.0..=8.0).contains(&value) && value.fract() == 0. => {
+                steps[(id - 238) as usize].ratchets = value as u32
+            }
+            246..=253 if (0.0..=100.0).contains(&value) && value.fract() == 0. => {
+                steps[(id - 246) as usize].probability = value as u8
+            }
+            254..=261 if (0.0..=4.0).contains(&value) && value.fract() == 0. => {
+                steps[(id - 254) as usize].condition = value as u8
+            }
+            _ => return false,
+        }
+        true
+    }
     pub(crate) fn control(&mut self, id: u32, value: f64) -> bool {
+        if (206..=261).contains(&id) {
+            return Self::edit_step(&mut self.steps, id, value);
+        }
+        if (270..=325).contains(&id) {
+            return Self::edit_step(&mut self.bank_b, id - 64, value);
+        }
         match id {
             205 if (1.0..=8.0).contains(&value) && value.fract() == 0. => {
                 self.length = value as usize;
                 self.restart();
-            }
-            206..=213 if (-4.0..=4.0).contains(&value) => {
-                self.steps[(id - 206) as usize].pitch = value
-            }
-            214..=221 if (0.0..=1.0).contains(&value) => {
-                self.steps[(id - 214) as usize].accent = value
-            }
-            222..=229 if (0.001..=2.0).contains(&value) => {
-                self.steps[(id - 222) as usize].duration = value
-            }
-            230..=237 if (0.0..=2.0).contains(&value) => {
-                self.steps[(id - 230) as usize].glide = value
-            }
-            238..=245 if (1.0..=8.0).contains(&value) && value.fract() == 0. => {
-                self.steps[(id - 238) as usize].ratchets = value as u32
-            }
-            246..=253 if (0.0..=100.0).contains(&value) && value.fract() == 0. => {
-                self.steps[(id - 246) as usize].probability = value as u8
-            }
-            254..=261 if (0.0..=4.0).contains(&value) && value.fract() == 0. => {
-                self.steps[(id - 254) as usize].condition = value as u8
             }
             262 if (0.0..=65535.0).contains(&value) && value.fract() == 0. => {
                 self.seed = value as u64;
@@ -123,12 +143,41 @@ impl PatternSequencer {
                 self.gate_div = value as u8;
                 self.restart();
             }
+            266 if (1.0..=8.0).contains(&value) && value.fract() == 0. => {
+                self.length_b = value as usize;
+                self.restart();
+            }
+            267 if (0.0..=3.0).contains(&value) && value.fract() == 0. => {
+                self.chain = value as u8;
+                self.restart();
+            }
+            268..=269 if (1.0..=8.0).contains(&value) && value.fract() == 0. => {
+                self.repeats[(id - 268) as usize] = value as u8;
+                self.restart();
+            }
             _ => return false,
         }
         true
     }
+    fn active_length(&self) -> usize {
+        if self.bank == 0 {
+            self.length
+        } else {
+            self.length_b
+        }
+    }
+    fn active_step(&self, index: usize) -> Step {
+        if self.bank == 0 {
+            self.steps[index]
+        } else {
+            self.bank_b[index]
+        }
+    }
     fn restart(&mut self) {
         self.next = 0;
+        self.bank = usize::from(self.chain == 1 || self.chain == 3);
+        self.cycles_left = self.repeats[self.bank];
+        self.switch_pending = false;
         self.pitch_next = 0;
         self.pitch_count = 0;
         self.gate_count = 0;
@@ -170,9 +219,15 @@ impl PatternSequencer {
             && (step.probability == 100
                 || (step.probability != 0
                     && bounded(&mut self.random, 100) < usize::from(step.probability)));
-        self.next = (self.next + 1) % self.length;
+        self.next = (self.next + 1) % self.active_length();
         if self.next == 0 {
             self.cycle = self.cycle.wrapping_add(1);
+            if self.chain >= 2 {
+                self.cycles_left -= 1;
+                if self.cycles_left == 0 {
+                    self.switch_pending = true;
+                }
+            }
         }
         self.accent = if accepted {
             0.6 + 0.4 * step.accent
@@ -192,18 +247,24 @@ impl PatternSequencer {
             self.restart();
         }
         if self.clock.update(clock) {
+            if self.gate_count == 0 && self.switch_pending {
+                self.bank = 1 - self.bank;
+                self.cycles_left = self.repeats[self.bank];
+                self.switch_pending = false;
+                self.pitch_next = 0;
+            }
             if self.pitch_count == 0 {
                 let length = if self.pitch_length == 0 {
-                    self.length
+                    self.active_length()
                 } else {
                     self.pitch_length
                 };
-                let step = self.steps[self.pitch_next];
+                let step = self.active_step(self.pitch_next);
                 self.pitch_next = (self.pitch_next + 1) % length;
                 self.trigger_pitch(step, rate);
             }
             if self.gate_count == 0 {
-                let step = self.steps[self.next];
+                let step = self.active_step(self.next);
                 self.trigger_gate(step, rate);
             }
             self.pitch_count = (self.pitch_count + 1) % self.pitch_div;
@@ -241,6 +302,43 @@ impl PatternSequencer {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn authored_banks_chain_with_repeats_and_reset_start_mode() {
+        let mut p = PatternSequencer::default();
+        for (id, v) in [
+            (205, 2.),
+            (206, 0.25),
+            (207, 0.5),
+            (214, 1.),
+            (215, 0.5),
+            (266, 1.),
+            (270, -0.75),
+            (278, 1.),
+            (267, 2.),
+            (268, 2.),
+            (269, 1.),
+        ] {
+            assert!(p.control(id, v));
+        }
+        for expected in [
+            [0.25, 1.],
+            [0.5, 0.8],
+            [0.25, 1.],
+            [0.5, 0.8],
+            [-0.75, 1.],
+            [0.25, 1.],
+        ] {
+            assert_eq!(p.sample(1., 0., 8000.), expected);
+            p.sample(0., 0., 8000.);
+        }
+        assert!(p.control(267, 3.));
+        assert_eq!(p.sample(1., 1., 8000.), [-0.75, 1.]);
+        p.sample(0., 0., 8000.);
+        assert_eq!(p.sample(1., 0., 8000.), [0.25, 1.]);
+        assert!(!p.control(266, 0.));
+        assert!(!p.control(318, 5.));
+        assert!(!p.control(302, 1.5));
+    }
     #[test]
     fn polymetric_pitch_and_gate_lanes_have_independent_lengths_and_divisions() {
         let mut p = PatternSequencer::default();

@@ -100,6 +100,15 @@ fn control(kind: ModuleKind, id: u32) -> Option<(f64, f64, bool)> {
         ) => Some((40.0, 2000.0, true)),
         (MultiTap, 120 | 122 | 124 | 126) => Some((1.0, 2000.0, true)),
         (MultiTap, 121 | 123 | 125 | 127) => Some((-1.0, 1.0, true)),
+        (PatternSequencer, 266 | 268 | 269) => Some((1., 8., false)),
+        (PatternSequencer, 267) => Some((0., 3., false)),
+        (PatternSequencer, 270..=277) => Some((-4., 4., false)),
+        (PatternSequencer, 278..=285) => Some((0., 1., false)),
+        (PatternSequencer, 286..=293) => Some((0.001, 2., false)),
+        (PatternSequencer, 294..=301) => Some((0., 2., false)),
+        (PatternSequencer, 302..=309) => Some((1., 8., false)),
+        (PatternSequencer, 310..=317) => Some((0., 100., false)),
+        (PatternSequencer, 318..=325) => Some((0., 4., false)),
         (PatternSequencer, 205) => Some((1., 8., false)),
         (PatternSequencer, 206..=213) => Some((-4., 4., false)),
         (PatternSequencer, 214..=221) => Some((0., 1., false)),
@@ -326,7 +335,7 @@ pub fn validate(raw: &str) -> Result<Metadata, &'static str> {
                     && value != 1.0)
                 || (matches!(
                     id,
-                    29 | 32 | 42 | 64 | 69 | 80 | 98 | 130..=134 | 155 | 199 | 200 | 202 | 205 | 238..=265
+                    29 | 32 | 42 | 64 | 69 | 80 | 98 | 130..=134 | 155 | 199 | 200 | 202 | 205 | 238..=269 | 302..=325
                 ) && value.fract() != 0.0)
             {
                 return Err("invalid control");

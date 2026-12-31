@@ -204,7 +204,7 @@ The first 128 milestones remain an internal checkpoint. Use documented capabilit
 - [x] v0.195.0 — ratchets with deterministic sample events
 - [x] v0.196.0 — per-step conditional gates and probability
 - [x] v0.197.0 — polymetric lanes and independent clock divisions
-- [ ] v0.198.0 — pattern chain and reversible editing
+- [x] v0.198.0 — pattern chain and reversible editing
 - [ ] v0.199.0 — grid-based cellular automaton sequencer
 - [ ] v0.200.0 — sample-accurate host tempo changes
 - [ ] v0.201.0 — MIDI clock/start/stop/continue decode
