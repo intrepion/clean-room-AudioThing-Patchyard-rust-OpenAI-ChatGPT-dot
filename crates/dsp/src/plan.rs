@@ -1,4 +1,5 @@
 //! Compile rack into an allocation-free, sample-clock execution plan.
+use crate::control::{Adsr, AdsrSettings};
 use crate::lfo::Lfo;
 use crate::noise::Noise;
 use crate::oscillator::{Oscillator, Waveform};
@@ -11,6 +12,7 @@ enum State {
     Noise(Noise),
     Constant(f64),
     Lfo(Lfo),
+    Adsr(Adsr),
     Through,
     Gain {
         current: f64,
@@ -62,6 +64,7 @@ impl RenderPlan {
                     )),
                     ModuleKind::Constant => State::Constant(0.0),
                     ModuleKind::Lfo => State::Lfo(Lfo::default()),
+                    ModuleKind::Adsr => State::Adsr(Adsr::default()),
                     ModuleKind::Through => State::Through,
                     ModuleKind::Gain => State::Gain {
                         current: 1.0,
@@ -171,6 +174,16 @@ impl RenderPlan {
         lfo.configure(hz, depth)
     }
 
+    pub fn set_adsr(&mut self, id: NodeId, settings: AdsrSettings) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        let State::Adsr(env) = &mut self.steps[i].state else {
+            return false;
+        };
+        env.configure(settings)
+    }
+
     pub fn set_noise_seed(&mut self, id: NodeId, seed: u64) -> bool {
         let Some(&i) = self.index.get(&id) else {
             return false;
@@ -222,6 +235,7 @@ impl RenderPlan {
                 }
                 State::Constant(value) => *value,
                 State::Lfo(lfo) => lfo.sample(self.rate, self.bpm),
+                State::Adsr(adsr) => adsr.sample(input, self.rate),
                 State::Noise(noise) => noise.sample(),
                 State::Through => input,
                 State::Gain {
@@ -525,6 +539,45 @@ mod tests {
             twin.render(block);
         }
         assert_eq!(a, b);
+    }
+
+    #[test]
+    fn envelope_routes_gate_to_amplitude() {
+        let mut rack = Rack::default();
+        let gate = rack.add(ModuleKind::Constant).unwrap();
+        let env = rack.add(ModuleKind::Adsr).unwrap();
+        let osc = rack.add(ModuleKind::Sine).unwrap();
+        let out = rack.add(ModuleKind::Output).unwrap();
+        connect(&mut rack, gate, env);
+        rack.connect(Cable {
+            source: Port {
+                node: env,
+                index: 0,
+            },
+            destination: Port {
+                node: osc,
+                index: 1,
+            },
+        })
+        .unwrap();
+        connect(&mut rack, osc, out);
+        let mut plan = RenderPlan::compile(&rack, 8000).unwrap();
+        plan.set_monitor(0.2);
+        assert!(plan.set_adsr(
+            env,
+            AdsrSettings {
+                attack: 0.0,
+                decay: 0.0,
+                sustain: 0.5,
+                release: 0.0
+            }
+        ));
+        assert!(!plan.set_adsr(out, AdsrSettings::default()));
+        assert!((0..128).all(|_| plan.sample() == 0.0));
+        plan.set_constant(gate, 1.0);
+        assert!((0..1024).any(|_| plan.sample().abs() > 0.08));
+        plan.set_constant(gate, 0.0);
+        assert!((0..128).all(|_| plan.sample() == 0.0));
     }
 
     #[test]

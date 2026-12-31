@@ -19,6 +19,7 @@ pub enum ModuleKind {
     Noise,
     Constant,
     Lfo,
+    Adsr,
     Through,
     Gain,
     UnitDelay,
@@ -68,6 +69,11 @@ impl ModuleKind {
             Self::Lfo => Descriptor {
                 name: "Sine LFO",
                 inputs: 0,
+                outputs: 1,
+            },
+            Self::Adsr => Descriptor {
+                name: "ADSR envelope",
+                inputs: 1,
                 outputs: 1,
             },
             Self::Through => Descriptor {
