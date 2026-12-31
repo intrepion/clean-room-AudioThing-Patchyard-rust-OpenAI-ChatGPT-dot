@@ -419,6 +419,11 @@ fn recent_module_control_dispatch_validates_native_plan_targets_and_live_policy(
             &[(344, -0.5, false), (345, 19., false)],
         ),
         (
+            VoltageSelector,
+            RenderPlan::set_voltage_selector_control,
+            &[(521, 0.05, true), (522, 0., false)],
+        ),
+        (
             PulseMeasurement,
             RenderPlan::set_pulse_measurement_control,
             &[(519, 0.1, false), (520, 1., false)],

@@ -1729,3 +1729,18 @@ test('pulse width period timeout and duty output mode roundtrip silently',async(
  await page.getByRole('button',{name:'Import patch'}).click();await expect(page.locator('#file-status')).toContainText('Patch imported');
  await expect(page.getByRole('checkbox',{name:'Pulse width and period duty fraction instead of width'})).toBeChecked();await expect(page.locator('#status')).toHaveText('Silent');
 });
+
+test('CV addressed selector hysteresis and transition smoothing roundtrip silently',async({page})=>{
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Silent');
+ await page.getByRole('searchbox',{name:'Search modules'}).fill('CV-addressed signal selector');
+ await page.getByRole('button',{name:'Add CV-addressed signal selector',exact:true}).click();
+ await page.getByRole('slider',{name:'CV-addressed signal selector address hysteresis'}).fill('.05');
+ await page.getByRole('checkbox',{name:'CV-addressed signal selector smooth transitions'}).uncheck();
+ await page.locator('#patch-file summary').click();const downloaded=page.waitForEvent('download');await page.getByRole('button',{name:'Download patch'}).click();
+ const file=await downloaded,stream=await file.createReadStream();let data='';for await(const c of stream)data+=c.toString();
+ expect(JSON.parse(data).patch.nodes.find(n=>n.code===141).controls).toMatchObject({521:.05,522:0});
+ await page.getByRole('checkbox',{name:'CV-addressed signal selector smooth transitions'}).check();
+ await page.getByLabel('Choose patch file').setInputFiles({name:'cv-selector.json',mimeType:'application/json',buffer:Buffer.from(data)});
+ await page.getByRole('button',{name:'Import patch'}).click();await expect(page.locator('#file-status')).toContainText('Patch imported');
+ await expect(page.getByRole('checkbox',{name:'CV-addressed signal selector smooth transitions'})).not.toBeChecked();await expect(page.locator('#status')).toHaveText('Silent');
+});

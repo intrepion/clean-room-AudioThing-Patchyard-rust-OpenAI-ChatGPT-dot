@@ -3,7 +3,7 @@ use crate::cellular::Cellular;
 use crate::control::{
     Adsr, AdsrSettings, Affine, AsymmetricSlew, BipolarLogic, ClockMultiplier, DualSampleHold,
     Edge, Follower, PulseMeasurement, Quantizer, SampleHold, Slew, Trigger, TriggerBurst,
-    TriggerDelay,
+    TriggerDelay, VoltageSelector,
 };
 use crate::convolution::{Convolver, MAX_PLAN_IR_TAPS};
 use crate::delay::{
@@ -169,6 +169,7 @@ enum State {
     TriggerBurst(TriggerBurst),
     TriggerDelay(TriggerDelay),
     PulseMeasurement(PulseMeasurement),
+    VoltageSelector(VoltageSelector),
     Limiter(Limiter),
     MultibandLimiter(Box<MultibandLimiter>),
     NoiseGate(NoiseGate),
@@ -493,6 +494,9 @@ impl RenderPlan {
                     ModuleKind::RingMod => State::RingMod(RingMod::default()),
                     ModuleKind::DcBlock => State::DcBlock(DcBlock::new(sample_rate)),
                     ModuleKind::Math => State::Math(MathMode::default()),
+                    ModuleKind::VoltageSelector => {
+                        State::VoltageSelector(VoltageSelector::new(sample_rate))
+                    }
                     ModuleKind::PulseMeasurement => {
                         State::PulseMeasurement(PulseMeasurement::new(sample_rate))
                     }
@@ -1210,6 +1214,15 @@ impl RenderPlan {
         };
         spring.control(parameter, value, false)
     }
+    pub fn set_voltage_selector_control(&mut self, id: NodeId, parameter: u32, value: f64) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        let State::VoltageSelector(c) = &mut self.steps[i].state else {
+            return false;
+        };
+        c.control(parameter, value, false)
+    }
     pub fn set_pulse_measurement_control(
         &mut self,
         id: NodeId,
@@ -1679,6 +1692,7 @@ impl RenderPlan {
             (State::Oscillator(o), 0) => o.smooth_frequency(value, self.rate),
             (State::Oscillator(o), 1) => o.smooth_width(value, self.rate),
             (State::Oscillator(o), 12) => o.set_morph(value, Some(self.rate)),
+            (State::VoltageSelector(c), 521..=522) => c.control(parameter, value, true),
             (State::StereoPeakRms(c), 511..=514) => c.control(parameter, value, true),
             (State::BipolarLogic(c), 508..=510) => c.control(parameter, value, true),
             (State::StereoCrossfade(c), 497..=498) => c.control(parameter, value, true),
@@ -2912,6 +2926,11 @@ impl RenderPlan {
                     let [l, r] = reverb.sample([input, inputs[1]]);
                     self.secondary[index] = r;
                     l
+                }
+                State::VoltageSelector(c) => {
+                    let [signal, address] = c.sample(inputs);
+                    self.secondary[index] = address;
+                    signal
                 }
                 State::PulseMeasurement(c) => {
                     let [width, period] = c.sample(input, inputs[1]);

@@ -156,6 +156,7 @@ pub enum ModuleKind {
     TriggerBurst,
     TriggerDelay,
     PulseMeasurement,
+    VoltageSelector,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -308,6 +309,7 @@ impl ModuleKind {
         Self::TriggerBurst,
         Self::TriggerDelay,
         Self::PulseMeasurement,
+        Self::VoltageSelector,
     ];
     /// Dry bypass paths, independent of modulation/sidechain sockets. A unit
     /// feedback delay, source, sink, recorder, or channel-format converter
@@ -465,6 +467,11 @@ impl ModuleKind {
     }
     pub const fn descriptor(self) -> Descriptor {
         match self {
+            Self::VoltageSelector => Descriptor {
+                name: "CV-addressed signal selector",
+                inputs: 4,
+                outputs: 2,
+            },
             Self::PulseMeasurement => Descriptor {
                 name: "Pulse width and period",
                 inputs: 2,

@@ -302,7 +302,7 @@ The first 128 milestones remain an internal checkpoint. Use documented capabilit
 - [x] v0.289.0 — clocked burst generator with exact pulse count, sample spacing, and reset cancellation
 - [x] v0.290.0 — trigger delay with bounded pending event queue and explicit cancellation
 - [x] v0.291.0 — pulse width and period measurement with validity and missing-clock expiry
-- [ ] v0.292.0 — CV-addressed three-way signal selector with optional bounded transition smoothing
+- [x] v0.292.0 — CV-addressed three-way signal selector with optional bounded transition smoothing
 - [ ] v0.293.0 — clocked three-way sequential signal switch with deterministic direction and wrap
 - [ ] v0.294.0 — attack-hold-release envelope with gated hold, curvature, and explicit retrigger policy
 - [ ] v0.295.0 — seeded bounded random-walk drift source with independent step and slew rates

@@ -1640,3 +1640,22 @@ fn pulse_measurement_timeout_and_duty_toggle_are_bounded_prepare_only() {
     base["patch"]["macros"][0]["mappings"] = json!([{"id":1,"parameter":519,"from":0.01,"to":10}]);
     assert!(validate(&base.to_string()).is_err());
 }
+
+#[test]
+fn voltage_selector_address_hysteresis_and_smoothing_validate() {
+    let mut base = patch("CV selector");
+    base["patch"]["nodes"][0]["code"] = json!(code(ModuleKind::VoltageSelector));
+    base["patch"]["nodes"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("hz");
+    base["patch"]["nodes"][0]["controls"] = json!({"521":0.05,"522":1});
+    assert!(validate(&base.to_string()).is_ok());
+    for (id, v) in [("521", -0.01), ("521", 0.11), ("522", 0.5)] {
+        let mut invalid = base.clone();
+        invalid["patch"]["nodes"][0]["controls"][id] = json!(v);
+        assert!(validate(&invalid.to_string()).is_err(), "{id}");
+    }
+    base["patch"]["macros"][0]["mappings"] = json!([{"id":1,"parameter":521,"from":0,"to":0.1}]);
+    assert!(validate(&base.to_string()).is_ok());
+}

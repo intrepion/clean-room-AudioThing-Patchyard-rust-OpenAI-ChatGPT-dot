@@ -1402,3 +1402,144 @@ mod pulse_measure_tests {
         assert!(!p.control(519, f64::NAN));
     }
 }
+
+/// Shared bounded transition between three signal lanes; retarget from the
+/// current weight vector rather than jumping to the prior destination.
+#[derive(Debug, Clone)]
+struct ThreeWayBlend {
+    selected: usize,
+    weights: [f64; 3],
+    start: [f64; 3],
+    remaining: u32,
+    total: u32,
+}
+impl ThreeWayBlend {
+    fn new(rate: u32) -> Self {
+        Self {
+            selected: 0,
+            weights: [1., 0., 0.],
+            start: [1., 0., 0.],
+            remaining: 0,
+            total: (0.005 * f64::from(rate)).round().max(1.) as u32,
+        }
+    }
+    fn select(&mut self, selected: usize, smooth: bool) {
+        if selected == self.selected && smooth {
+            return;
+        }
+        self.selected = selected;
+        if smooth {
+            self.start = self.weights;
+            self.remaining = self.total;
+        } else {
+            self.remaining = 0;
+            self.weights = std::array::from_fn(|i| f64::from(i == selected));
+        }
+    }
+    fn sample(&mut self, signals: [f64; 3]) -> [f64; 2] {
+        // One interpolation fraction for all lanes keeps their weights
+        // complementary even when retargeted before the prior move ends.
+        if self.remaining > 0 {
+            self.remaining -= 1;
+            let t = f64::from(self.total - self.remaining) / f64::from(self.total);
+            self.weights = std::array::from_fn(|i| {
+                self.start[i] * (1. - t) + f64::from(i == self.selected) * t
+            });
+        }
+        let signal = self
+            .weights
+            .into_iter()
+            .zip(signals)
+            .map(|(gain, x)| gain * x)
+            .sum::<f64>();
+        [signal.clamp(-16., 16.), self.selected as f64 * 0.5]
+    }
+}
+/// Address input normalized to 0..1. Hysteresis on each boundary protects
+/// against CV noise; large jumps can cross both boundaries in one frame.
+#[derive(Debug, Clone)]
+pub(crate) struct VoltageSelector {
+    blend: ThreeWayBlend,
+    hysteresis: f64,
+    smooth: bool,
+}
+impl VoltageSelector {
+    pub(crate) fn new(rate: u32) -> Self {
+        Self {
+            blend: ThreeWayBlend::new(rate),
+            hysteresis: 0.025,
+            smooth: true,
+        }
+    }
+    pub(crate) fn control(&mut self, id: u32, value: f64, live: bool) -> bool {
+        match id {
+            521 if (0. ..=0.1).contains(&value) => self.hysteresis = value,
+            522 if !live && (value == 0. || value == 1.) => {
+                self.smooth = value == 1.;
+                if !self.smooth {
+                    self.blend.select(self.blend.selected, false);
+                }
+            }
+            _ => return false,
+        }
+        true
+    }
+    pub(crate) fn sample(&mut self, [a, b, c, address]: [f64; 4]) -> [f64; 2] {
+        let mut index = self.blend.selected;
+        if address.is_finite() {
+            let x = address.clamp(0., 1.);
+            while index < 2 && x >= (index + 1) as f64 / 3. + self.hysteresis {
+                index += 1;
+            }
+            while index > 0 && x < index as f64 / 3. - self.hysteresis {
+                index -= 1;
+            }
+        }
+        if index != self.blend.selected {
+            self.blend.select(index, self.smooth);
+        }
+        self.blend.sample([a, b, c])
+    }
+}
+#[cfg(test)]
+mod voltage_selector_tests {
+    use super::*;
+    #[test]
+    fn hysteresis_multiband_jumps_and_smoothing_retarget() {
+        let mut s = VoltageSelector::new(8000);
+        assert!(s.control(521, 0.05, true));
+        assert!(s.control(522, 0., false));
+        for (x, want) in [
+            (0.35, [1., 0.]),
+            (0.4, [2., 0.5]),
+            (0.35, [2., 0.5]),
+            (0.27, [1., 0.]),
+            (1., [3., 1.]),
+            (0.65, [3., 1.]),
+            (0.5, [2., 0.5]),
+            (-1., [1., 0.]),
+        ] {
+            assert_eq!(s.sample([1., 2., 3., x]), want);
+        }
+        assert!(s.control(522, 1., false));
+        let mut prior = 1.;
+        for i in 1..=40 {
+            let [y, idx] = s.sample([1., 2., 3., 1.]);
+            assert!((y - (1. + 2. * f64::from(i) / 40.)).abs() < 1e-12);
+            assert_eq!(idx, 1.);
+            assert!(y >= prior);
+            prior = y;
+        }
+        assert_eq!(s.sample([1., 2., 3., 1.]), [3., 1.]);
+        for i in 0..40 {
+            let address = if i % 2 == 0 { 0. } else { 0.5 };
+            assert!((s.sample([0.5, 0.5, 0.5, address])[0] - 0.5).abs() < 1e-12);
+        }
+        assert!(!s.control(521, -0.1, false));
+        assert!(!s.control(521, 0.11, false));
+        assert!(!s.control(522, 0.5, false));
+        assert!(!s.control(522, 0., true));
+        assert!(!s.control(999, 0., false));
+        assert!(!s.control(521, f64::NAN, true));
+    }
+}
