@@ -12,7 +12,7 @@ export function attachSample(dsp,ids,asset){
  const ptr=dsp.patch_sample_begin(bytes.length);
  if(!ptr)throw Error('Sample exceeds staging limit');
  new Uint8Array(dsp.memory.buffer,ptr,bytes.length).set(bytes);
- if(!dsp.patch_sample_commit(id))throw Error('Invalid or oversized PCM16 WAV sample');
+ if(!dsp.patch_sample_commit(id))throw Error('Invalid or oversized supported PCM WAV sample');
 }
 
 // Decode only into a separate WASM instance; the original attachment remains
@@ -22,7 +22,7 @@ export function openSamplePreview(module,bytes){
  const dsp=new WebAssembly.Instance(module).exports,ptr=dsp.patch_sample_begin(bytes.length);
  if(!ptr)throw Error('Sample exceeds staging limit');
  new Uint8Array(dsp.memory.buffer,ptr,bytes.length).set(bytes);
- if(!dsp.sample_preview_commit())throw Error('Invalid PCM16 WAV sample');
+ if(!dsp.sample_preview_commit())throw Error('Invalid supported PCM WAV sample');
  const frames=dsp.sample_preview_frames(),rate=dsp.sample_preview_rate();
  const validate=(start,end)=>{
   if(!Number.isInteger(start)||!Number.isInteger(end)||start<0||start>=end||end>frames)throw Error('Choose a nonempty frame range.');

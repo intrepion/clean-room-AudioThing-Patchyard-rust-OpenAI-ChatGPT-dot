@@ -2518,3 +2518,19 @@ test('linked stereo automatic gain targets RMS with hard boost cut limits and dr
  assert.equal(dsp.patch_control(ids.get(2),574,6),1);assert.ok(Math.abs(dsp.patch_input_frame(.5,-.5)-.05*10**(-6/20))<1e-7);
  assert.equal(dsp.patch_control_live(ids.get(2),578,0),1);for(let i=0;i<240;i++)dsp.patch_input_frame(.5,-.5);assert.ok(Math.abs(dsp.patch_input_frame(.5,-.5)-.05)<1e-7);
 });
+
+test('24-bit signed PCM WAV decoder preserves sub-PCM16 source precision and padded mono',async()=>{
+ const module=await WebAssembly.compile(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url)));
+ const {openSamplePreview}=await import('../public/sample-file.js');
+ function wave24(values,channels=1){const size=values.length*3,bytes=new Uint8Array(44+size+size%2),v=new DataView(bytes.buffer);
+  for(const [at,s] of [[0,'RIFF'],[8,'WAVE'],[12,'fmt '],[36,'data']])for(let i=0;i<4;i++)bytes[at+i]=s.charCodeAt(i);
+  v.setUint32(4,bytes.length-8,true);v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,channels,true);v.setUint32(24,48000,true);v.setUint32(28,48000*channels*3,true);v.setUint16(32,channels*3,true);v.setUint16(34,24,true);v.setUint32(40,size,true);
+  values.forEach((n,i)=>{bytes[44+i*3]=n;bytes[45+i*3]=n>>8;bytes[46+i*3]=n>>16;});return bytes;
+ }
+ const bytes=wave24([-8388608,1,8388607]),copy=bytes.slice(),preview=openSamplePreview(module,bytes);
+ assert.equal(preview.frames,3);assert.equal(preview.rate,48000);
+ assert.deepEqual(preview.preview(1,2).channels,[[[1/8388608,1/8388608]],[[1/8388608,1/8388608]]]);assert.equal(preview.preview(0,3).peak,1);
+ const edited=preview.edit(0,3),view=new DataView(edited.buffer);assert.equal(view.getUint16(34,true),16);assert.equal(view.getInt16(44,true),-32768);assert.equal(view.getInt16(52,true),32767);assert.deepEqual(bytes,copy);
+ assert.throws(()=>openSamplePreview(module,bytes.slice(0,-1)),/Invalid/);
+ const bad=bytes.slice();new DataView(bad.buffer).setUint16(32,2,true);assert.throws(()=>openSamplePreview(module,bad),/Invalid/);
+});

@@ -8,6 +8,7 @@ import os
 
 root=Path(__file__).resolve().parent.parent/"crates/dsp"
 mutants=[
+ ('sample.rs', 'let signed = i32::from_le_bytes([0, bytes[0], bytes[1], bytes[2]]) >> 8;', 'let signed = i32::from_le_bytes([0, bytes[0], bytes[1], bytes[2]]) >> 7;', 'PCM24 sign extension and exact scaling'),
  ('dynamics.rs', 'self.target / self.power.sqrt()', 'self.target * self.power.sqrt()', 'linked automatic gain RMS target'),
  ('filter.rs', 'let width = side + (low * (low_gain - 1.) + high * (high_gain - 1.)) * mix;', 'let width = side + (low * (high_gain - 1.) + high * (low_gain - 1.)) * mix;', 'frequency-selective width split gains'),
  ("utility.rs","let mid = if self.mode == 3 { a } else { filtered[0] };","let mid = if self.mode == 2 { a } else { filtered[0] };","mid-side DC removal preserves selected component"),

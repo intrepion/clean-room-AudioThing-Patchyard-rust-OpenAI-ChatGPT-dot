@@ -481,7 +481,7 @@ test('explicit local sample attachment renders a stereo fixture and disappears o
  bytes.writeUInt16LE(1,20);bytes.writeUInt16LE(2,22);bytes.writeUInt32LE(48000,24);bytes.writeUInt32LE(192000,28);
  bytes.writeUInt16LE(4,32);bytes.writeUInt16LE(16,34);bytes.write('data',36);bytes.writeUInt32LE(frames*4,40);
  for(let i=0;i<frames;i++){bytes.writeInt16LE(16384,44+i*4);bytes.writeInt16LE(-8192,46+i*4);}
- await page.getByLabel('Choose PCM16 WAV').setInputFiles({name:'fixture.wav',mimeType:'audio/wav',buffer:bytes});
+ await page.getByLabel('Choose PCM WAV').setInputFiles({name:'fixture.wav',mimeType:'audio/wav',buffer:bytes});
  await page.getByRole('button',{name:'Attach sample'}).click();
  await expect(page.locator('#sample-status')).toContainText('Attached fixture.wav');
  await expect(page.locator('#status')).toHaveText('Silent');
@@ -623,7 +623,7 @@ test('local impulse response attachment renders synthetic coefficients and is ne
  bytes.writeUInt16LE(1,20);bytes.writeUInt16LE(2,22);bytes.writeUInt32LE(48000,24);bytes.writeUInt32LE(192000,28);
  bytes.writeUInt16LE(4,32);bytes.writeUInt16LE(16,34);bytes.write('data',36);bytes.writeUInt32LE(frames*4,40);
  bytes.writeInt16LE(8192,44);bytes.writeInt16LE(8192,44+1024*4);
- await page.getByLabel('Choose PCM16 WAV').setInputFiles({name:'synthetic-ir.wav',mimeType:'audio/wav',buffer:bytes});
+ await page.getByLabel('Choose PCM WAV').setInputFiles({name:'synthetic-ir.wav',mimeType:'audio/wav',buffer:bytes});
  await page.getByRole('button',{name:'Attach sample'}).click();
  await expect(page.locator('#sample-status')).toContainText('Attached synthetic-ir.wav');
  await expect(page.locator('#status')).toHaveText('Silent');
@@ -706,7 +706,7 @@ test('pinned sample reference survives reload, rejects altered WAV, and can be f
  await page.locator('#sample-player summary').click();
  const bytes=Buffer.alloc(52);bytes.write('RIFF');bytes.writeUInt32LE(44,4);
  bytes.write('WAVEfmt ',8);bytes.writeUInt32LE(16,16);bytes.writeUInt16LE(1,20);bytes.writeUInt16LE(2,22);bytes.writeUInt32LE(48000,24);bytes.writeUInt32LE(192000,28);bytes.writeUInt16LE(4,32);bytes.writeUInt16LE(16,34);bytes.write('data',36);bytes.writeUInt32LE(8,40);
- const attach=async(buffer)=>{await page.getByLabel('Choose PCM16 WAV').setInputFiles({name:'fixture.wav',mimeType:'audio/wav',buffer});await page.getByRole('button',{name:'Attach sample'}).click();};
+ const attach=async(buffer)=>{await page.getByLabel('Choose PCM WAV').setInputFiles({name:'fixture.wav',mimeType:'audio/wav',buffer});await page.getByRole('button',{name:'Attach sample'}).click();};
  await attach(bytes);await expect(page.locator('#sample-status')).toContainText('Attached');
  await page.getByRole('button',{name:'Pin expected WAV fingerprint'}).click();
  await expect(page.locator('#asset-reference-status')).toHaveText('Pinned WAV reference verified.');
@@ -1045,7 +1045,7 @@ test('explicit bundle export and import restores verified session WAV without st
  const search=page.getByRole('searchbox',{name:'Search modules'});await search.fill('WAV sample');await page.getByRole('button',{name:'Add WAV sample player',exact:true}).click();
  await page.locator('#sample-player summary').click();
  const bytes=Buffer.alloc(44+32*4);bytes.write('RIFF');bytes.writeUInt32LE(bytes.length-8,4);bytes.write('WAVEfmt ',8);bytes.writeUInt32LE(16,16);bytes.writeUInt16LE(1,20);bytes.writeUInt16LE(2,22);bytes.writeUInt32LE(48000,24);bytes.writeUInt32LE(192000,28);bytes.writeUInt16LE(4,32);bytes.writeUInt16LE(16,34);bytes.write('data',36);bytes.writeUInt32LE(32*4,40);
- await page.getByLabel('Choose PCM16 WAV').setInputFiles({name:'private-fixture.wav',mimeType:'audio/wav',buffer:bytes});await page.getByRole('button',{name:'Attach sample'}).click();await expect(page.locator('#sample-status')).toContainText('Attached private-fixture.wav');
+ await page.getByLabel('Choose PCM WAV').setInputFiles({name:'private-fixture.wav',mimeType:'audio/wav',buffer:bytes});await page.getByRole('button',{name:'Attach sample'}).click();await expect(page.locator('#sample-status')).toContainText('Attached private-fixture.wav');
  await page.locator('#patch-file summary').click();const downloaded=page.waitForEvent('download');await page.getByRole('button',{name:'Export patch and attached WAVs',exact:true}).click();
  const file=await downloaded,stream=await file.createReadStream();let data='';for await(const c of stream)data+=c.toString();
  expect(JSON.parse(data).media).toHaveLength(1);expect(data).not.toContain('private-fixture');
@@ -1376,9 +1376,9 @@ test('wavetable frame bank import validates cycle count and restores through the
  await page.getByRole('searchbox',{name:'Search modules'}).fill('Wavetable oscillator');
  await page.getByRole('button',{name:'Add Wavetable oscillator',exact:true}).click();
  await page.locator('#sample-player summary').click();
- await expect(page.locator('#sample-status')).toContainText('512-frame PCM16 WAV cycles');
+ await expect(page.locator('#sample-status')).toContainText('512-frame PCM WAV cycles');
  const wav=frames=>{const bytes=Buffer.alloc(44+frames*2);bytes.write('RIFF');bytes.writeUInt32LE(bytes.length-8,4);bytes.write('WAVEfmt ',8);bytes.writeUInt32LE(16,16);bytes.writeUInt16LE(1,20);bytes.writeUInt16LE(1,22);bytes.writeUInt32LE(48000,24);bytes.writeUInt32LE(96000,28);bytes.writeUInt16LE(2,32);bytes.writeUInt16LE(16,34);bytes.write('data',36);bytes.writeUInt32LE(frames*2,40);for(let i=0;i<frames;i++)bytes.writeInt16LE(Math.round(16384*Math.sin(2*Math.PI*(i%512)/512)),44+i*2);return bytes;};
- const attach=async(frames)=>{await page.getByLabel('Choose PCM16 WAV').setInputFiles({name:'local-cycle.wav',mimeType:'audio/wav',buffer:wav(frames)});await page.getByRole('button',{name:'Attach sample'}).click();};
+ const attach=async(frames)=>{await page.getByLabel('Choose PCM WAV').setInputFiles({name:'local-cycle.wav',mimeType:'audio/wav',buffer:wav(frames)});await page.getByRole('button',{name:'Attach sample'}).click();};
  await attach(513);await expect(page.locator('#sample-status')).toContainText('Invalid or oversized');
  await attach(1024);await expect(page.locator('#sample-status')).toContainText('Attached local-cycle.wav');
  await page.locator('#patch-file summary').click();const downloaded=page.waitForEvent('download');await page.getByRole('button',{name:'Export patch and attached WAVs',exact:true}).click();
@@ -1934,4 +1934,17 @@ test('linked stereo automatic gain RMS target boost and sidechain roundtrip sile
  await page.getByLabel('Choose patch file').setInputFiles({name:'stereo-agc.json',mimeType:'application/json',buffer:Buffer.from(data)});
  await page.getByRole('button',{name:'Import patch'}).click();await expect(page.locator('#file-status')).toContainText('Patch imported');
  await expect(page.getByRole('checkbox',{name:'Linked stereo automatic gain external sidechain (input 3)'})).toBeChecked();await expect(page.locator('#status')).toHaveText('Silent');
+});
+
+test('local 24-bit PCM attachment accepts exact integer source without monitoring',async({page})=>{
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Silent');
+ await page.getByRole('button',{name:'Remove Sine oscillator 1'}).click();
+ await page.getByRole('searchbox',{name:'Search modules'}).fill('WAV sample');await page.getByRole('button',{name:'Add WAV sample player',exact:true}).click();
+ await page.locator('#sample-player summary').click();
+ const frames=3,bytes=Buffer.alloc(44+frames*3+1);bytes.write('RIFF');bytes.writeUInt32LE(bytes.length-8,4);bytes.write('WAVEfmt ',8);bytes.writeUInt32LE(16,16);bytes.writeUInt16LE(1,20);bytes.writeUInt16LE(1,22);bytes.writeUInt32LE(48000,24);bytes.writeUInt32LE(144000,28);bytes.writeUInt16LE(3,32);bytes.writeUInt16LE(24,34);bytes.write('data',36);bytes.writeUInt32LE(frames*3,40);
+ for(const [i,v] of [-8388608,1,8388607].entries())bytes.writeIntLE(v,44+i*3,3);
+ await page.getByLabel('Choose PCM WAV').setInputFiles({name:'numeric-24.wav',mimeType:'audio/wav',buffer:bytes});
+ await page.getByRole('button',{name:'Attach sample'}).click();await expect(page.locator('#sample-status')).toContainText('Attached numeric-24.wav');await expect(page.locator('#status')).toHaveText('Silent');
+ await expect(page.getByLabel('Trim end frame (exclusive)')).toHaveValue('3');
+ await page.getByRole('button',{name:'Clear attachment'}).click();await expect(page.locator('#sample-status')).toContainText('No sample attached');
 });
