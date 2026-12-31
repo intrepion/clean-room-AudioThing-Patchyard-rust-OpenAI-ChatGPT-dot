@@ -26,6 +26,7 @@ pub mod spectrum;
 pub mod transport;
 pub mod tuning;
 pub mod utility;
+mod wavetable;
 
 /// A bounded, phase-continuous test oscillator with smoothed output gain.
 #[derive(Debug, Clone)]

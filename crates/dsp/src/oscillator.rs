@@ -8,6 +8,7 @@ pub(crate) enum Waveform {
     Saw,
     Triangle,
     Pulse,
+    Wavetable,
 }
 
 #[derive(Debug, Clone)]
@@ -16,6 +17,7 @@ pub(crate) struct Oscillator {
     phase: f64,
     frequency: Ramp,
     width: Ramp,
+    tables: Option<&'static crate::wavetable::Bank>,
 }
 
 impl Oscillator {
@@ -25,6 +27,7 @@ impl Oscillator {
             phase: 0.0,
             frequency: Ramp::new(220.0),
             width: Ramp::new(0.5),
+            tables: (waveform == Waveform::Wavetable).then(crate::wavetable::tables),
         }
     }
 
@@ -79,6 +82,9 @@ impl Oscillator {
                 .clamp(-1.0, 1.0)
             }
             Waveform::Triangle => triangle(self.phase, step),
+            Waveform::Wavetable => {
+                crate::wavetable::sample(self.tables.expect("compiled table"), self.phase, step)
+            }
             Waveform::Saw => 2.0 * self.phase - 1.0 - correction(self.phase, step),
         };
         self.phase = (self.phase + step).fract();

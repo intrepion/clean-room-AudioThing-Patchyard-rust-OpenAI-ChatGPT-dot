@@ -5,6 +5,7 @@ const cutoff=slider(6,'Cutoff',5,3500,1,1000,' Hz');
 const resonance=slider(7,'Resonance',.5,12,.01,Math.SQRT1_2);
 const panels={
  'Sine oscillator':[frequency],
+ 'Wavetable oscillator':[frequency],
  'Saw oscillator':[frequency],
  'Triangle oscillator':[frequency],
  'Pulse oscillator':[frequency,slider(1,'Pulse width',.01,.99,.01,.5)],

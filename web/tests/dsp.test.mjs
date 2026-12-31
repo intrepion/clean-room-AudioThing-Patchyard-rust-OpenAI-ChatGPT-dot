@@ -477,3 +477,16 @@ test('large WASM cable batch is atomic and compiles 256 nodes and 1014 edges',as
  view.setUint32(0,1,true);view.setUint32(4,0,true);view.setUint32(8,2,true);view.setUint32(12,0,true);view.setFloat64(16,1,true);
  assert.equal(dsp.patch_batch_commit(),0);assert.equal(dsp.patch_compile(),1);
 });
+
+test('analytic wavetable is a stable catalog module and renders bounded repeatable frames',async()=>{
+ const module=await WebAssembly.compile(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url)));
+ const a=new WebAssembly.Instance(module).exports,b=new WebAssembly.Instance(module).exports;
+ const modules=catalog(a),code=name=>modules.find(m=>m.name===name).code;
+ assert.equal(code('WAV sample player'),56);assert.equal(code('Wavetable oscillator'),57);
+ assert.equal(controlsFor('Wavetable oscillator')[0].id,0);
+ const model={nodes:[{id:1,code:57,controls:{0:1600}},{id:2,code:code('Stereo monitor')}],cables:[{from:1,out:0,to:2,in:0},{from:1,out:0,to:2,in:1}]};
+ for(const dsp of [a,b]){compilePatch(dsp,model,48000);dsp.patch_level(.1);}
+ const values=Array.from({length:1024},()=>{const x=a.patch_left();assert.equal(x,a.patch_right());assert.equal(x,b.patch_left());return x;});
+ assert.ok(Math.max(...values)>.05&&Math.max(...values)<=.1);
+ assert.ok(Math.min(...values)<-.05);
+});

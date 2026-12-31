@@ -149,6 +149,9 @@ impl RenderPlan {
             .iter()
             .map(|&id| {
                 let state = match rack.kind(id).ok_or(RackError::UnknownNode)? {
+                    ModuleKind::Wavetable => {
+                        State::Oscillator(Oscillator::new(Waveform::Wavetable))
+                    }
                     ModuleKind::Sine => State::Oscillator(Oscillator::new(Waveform::Sine)),
                     ModuleKind::Saw => State::Oscillator(Oscillator::new(Waveform::Saw)),
                     ModuleKind::Triangle => State::Oscillator(Oscillator::new(Waveform::Triangle)),
