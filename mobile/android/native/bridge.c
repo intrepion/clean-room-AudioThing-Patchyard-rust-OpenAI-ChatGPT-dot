@@ -27,6 +27,14 @@ JNIEXPORT jint JNICALL COMPANION(nativeInputs)(JNIEnv *env, jobject self, jint c
 JNIEXPORT jint JNICALL COMPANION(nativeOutputs)(JNIEnv *env, jobject self, jint code) {
     UNUSED(env); UNUSED(self); return sw_module_outputs((uint32_t)code);
 }
+JNIEXPORT jint JNICALL COMPANION(nativeModuleDeclaredLatency)(JNIEnv *env, jobject self, jint code, jint rate) {
+    UNUSED(env); UNUSED(self);
+    return code < 0 || rate < 0 ? -1 : sw_module_declared_latency_frames((uint32_t)code, (uint32_t)rate);
+}
+JNIEXPORT jlong JNICALL METHOD(nativeDeclaredBuffering)(JNIEnv *env, jobject self, jlong engine, jint id) {
+    UNUSED(env); UNUSED(self);
+    return id <= 0 ? -3 : (jlong)sw_declared_path_latency(ENGINE(engine), (uint32_t)id);
+}
 JNIEXPORT jlong JNICALL METHOD(nativeCreate)(JNIEnv *env, jobject self, jint rate) {
     UNUSED(env); UNUSED(self); return (jlong)(intptr_t)sw_create((uint32_t)rate);
 }

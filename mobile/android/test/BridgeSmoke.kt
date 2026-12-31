@@ -11,6 +11,21 @@ fun main() {
     val sine = catalog.single { it.name == "Sine oscillator" }
     val stereo = catalog.single { it.name == "Stereo monitor" }
     check(sine.outputs > 0 && stereo.inputs == 2)
+    val limiter=catalog.single { it.name=="Lookahead limiter" }
+    check(RackEngine.moduleDeclaredLatency(limiter.code,44100)==221)
+    check(RackEngine.moduleDeclaredLatency(limiter.code,96000)==480)
+    check(RackEngine.moduleDeclaredLatency(-1,48000)==null)
+    RackEngine(48000).use { e ->
+        check(e.declaredBuffering(2)==DeclaredBuffering.Known(0,0))
+        check(e.declaredBuffering(0)==DeclaredBuffering.Unavailable)
+        val band=e.add(catalog.single { it.name=="Stereo spectral band" }.code)!!
+        check(e.declaredBuffering(band)==DeclaredBuffering.Disconnected)
+        check(e.connect(1,0,band,0) && e.connect(band,0,2,0))
+        check(e.declaredBuffering(2)==DeclaredBuffering.Known(0,1024))
+        val delay=e.add(catalog.single { it.name=="Fractional delay" }.code)!!
+        check(e.connect(1,0,delay,0) && e.connect(delay,0,2,1))
+        check(e.declaredBuffering(2)==DeclaredBuffering.Unknown)
+    }
     val output = RackEngine.buffer(777)
     val second = RackEngine.buffer(777)
     RackEngine(48000).use { engine ->

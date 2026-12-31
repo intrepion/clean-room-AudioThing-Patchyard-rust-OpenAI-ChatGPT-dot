@@ -465,3 +465,5 @@ The fixed 2,048-sample spectrum supports periodic Hann, rectangular, Hamming, an
 - Swift wraps the shared declared-buffering ABI with typed known/unknown/disconnected/unavailable values. Scene diagnostics compile a temporary stopped engine and use its explicit authored-ID-to-engine-ID mapping, so deleted nodes and nonconsecutive scene IDs cannot select the wrong path. Host smoke tests cover both the real ABI and scene mapping without opening audio.
 
 - The iOS rack view offers an explicit selected-module buffering inspection and three reference-rate choices, disabled during starting or active playback. Its status clearly reports authored module identity and declared values, not device latency. The shared scene and presentation strings have host smoke coverage; actual iOS UI/device validation remains separate.
+
+- Android's JNI bridge and typed Kotlin engine now expose the same stopped-only declared buffering query and static reference-rate metadata. Host smoke tests verify all four result states, native 221/480-frame lookahead, and actual graph transitions. No Android device or audio driver is opened by this bridge test.
