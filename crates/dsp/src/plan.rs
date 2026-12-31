@@ -8,7 +8,7 @@ use crate::filter::{Eq3, Filter, FilterMode};
 use crate::granular::Granular;
 use crate::lfo::Lfo;
 use crate::meter::{Meter, MeterReading};
-use crate::midi::{MidiEvent, MidiMono, NoteId, PolySynth, VoiceModulation};
+use crate::midi::{MidiEvent, MidiMono, MpeZone, NoteId, PolySynth, VoiceModulation};
 use crate::mixer::Mixer;
 use crate::modulation::{CHORUS_SECONDS, Chorus, FLANGER_SECONDS, Flanger, Phaser, RingMod};
 use crate::noise::Noise;
@@ -860,6 +860,16 @@ impl RenderPlan {
             State::PolySynth(p) => p.set_bend_range(channel, semitones),
             _ => false,
         }
+    }
+
+    pub fn set_mpe_zone(&mut self, id: NodeId, zone: MpeZone) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        let State::PolySynth(poly) = &mut self.steps[i].state else {
+            return false;
+        };
+        poly.set_mpe_zone(zone)
     }
 
     pub fn set_noise_seed(&mut self, id: NodeId, seed: u64) -> bool {

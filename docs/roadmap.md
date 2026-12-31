@@ -64,7 +64,7 @@ One implementation branch, one PR only after v0.1024. Each numbered item is a te
 - [x] v0.60.0 — voice stealing and release
 - [x] v0.61.0 — velocity and aftertouch
 - [x] v0.62.0 — pitch bend
-- [ ] v0.63.0 — MPE mapping
+- [x] v0.63.0 — MPE mapping
 - [ ] v0.64.0 — Scala tuning import
 - [ ] v0.65.0 — rack canvas and module browser
 - [ ] v0.66.0 — drag placement and selection

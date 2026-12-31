@@ -19,6 +19,7 @@ pub enum MidiEvent {
     PolyPressure { key: NoteId, pressure: u8 },
     ChannelPressure { channel: u8, pressure: u8 },
     PitchBend { channel: u8, value: u16 },
+    Timbre { channel: u8, value: u8 },
 }
 impl MidiEvent {
     pub fn parse(bytes: &[u8]) -> Option<Self> {
@@ -44,6 +45,10 @@ impl MidiEvent {
                 key,
                 velocity: bytes[2],
             }),
+            0xb0 if bytes[1] == 74 => Some(Self::Timbre {
+                channel: key.channel,
+                value: bytes[2],
+            }),
             0xe0 => Some(Self::PitchBend {
                 channel: key.channel,
                 value: u16::from(bytes[1]) | (u16::from(bytes[2]) << 7),
@@ -62,6 +67,7 @@ impl MidiEvent {
             Self::PolyPressure { key, pressure } => key.valid() && pressure < 128,
             Self::ChannelPressure { channel, pressure } => channel < 16 && pressure < 128,
             Self::PitchBend { channel, value } => channel < 16 && value < 16384,
+            Self::Timbre { channel, value } => channel < 16 && value < 128,
         }
     }
 }
@@ -227,6 +233,47 @@ mod tests {
 }
 
 pub const MAX_VOICES: usize = 16;
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum MpeZone {
+    #[default]
+    Off,
+    Lower(u8),
+    Upper(u8),
+}
+impl MpeZone {
+    fn master(self) -> Option<u8> {
+        match self {
+            Self::Off => None,
+            Self::Lower(_) => Some(0),
+            Self::Upper(_) => Some(15),
+        }
+    }
+    fn member(self, channel: u8) -> bool {
+        match self {
+            Self::Off => channel < 16,
+            Self::Lower(n) => channel > 0 && channel <= n,
+            Self::Upper(n) => channel < 15 && channel >= 15 - n,
+        }
+    }
+    fn valid(self) -> bool {
+        match self {
+            Self::Off => true,
+            Self::Lower(n) | Self::Upper(n) => (1..=15).contains(&n),
+        }
+    }
+}
+impl MidiEvent {
+    fn channel(self) -> u8 {
+        match self {
+            Self::NoteOn { key, .. }
+            | Self::NoteOff { key, .. }
+            | Self::PolyPressure { key, .. } => key.channel,
+            Self::ChannelPressure { channel, .. }
+            | Self::PitchBend { channel, .. }
+            | Self::Timbre { channel, .. } => channel,
+        }
+    }
+}
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct VoiceModulation {
     pub pitch_octaves: f64,
@@ -287,6 +334,8 @@ pub(crate) struct PolySynth {
     channel_pressure: [u8; 16],
     bend: [u16; 16],
     bend_range: [f64; 16],
+    zone: MpeZone,
+    timbre: [u8; 16],
     age: u64,
 }
 impl PolySynth {
@@ -303,8 +352,28 @@ impl PolySynth {
             channel_pressure: [0; 16],
             bend: [8192; 16],
             bend_range: [2.0; 16],
+            zone: MpeZone::Off,
+            timbre: [0; 16],
             age: 0,
         }
+    }
+    pub(crate) fn set_mpe_zone(&mut self, zone: MpeZone) -> bool {
+        if !zone.valid() || self.active() != 0 {
+            return false;
+        }
+        self.zone = zone;
+        self.bend = [8192; 16];
+        self.channel_pressure = [0; 16];
+        self.timbre = [0; 16];
+        self.bend_range = [2.0; 16];
+        if zone != MpeZone::Off {
+            for channel in 0..16 {
+                if zone.member(channel) {
+                    self.bend_range[usize::from(channel)] = 48.0;
+                }
+            }
+        }
+        true
     }
     pub(crate) fn set_bend_range(&mut self, channel: u8, semitones: f64) -> bool {
         if channel >= 16 || !semitones.is_finite() || !(0.0..=48.0).contains(&semitones) {
@@ -352,6 +421,22 @@ impl PolySynth {
     pub(crate) fn event(&mut self, event: MidiEvent) -> bool {
         if !event.valid() {
             return false;
+        }
+        let channel = event.channel();
+        if self.zone != MpeZone::Off {
+            let member = self.zone.member(channel);
+            if matches!(
+                event,
+                MidiEvent::NoteOn { .. }
+                    | MidiEvent::NoteOff { .. }
+                    | MidiEvent::PolyPressure { .. }
+            ) && !member
+            {
+                return false;
+            }
+            if !member && self.zone.master() != Some(channel) {
+                return false;
+            }
         }
         match event {
             MidiEvent::NoteOn { key, velocity } => {
@@ -435,6 +520,13 @@ impl PolySynth {
                 self.bend[usize::from(channel)] = value;
                 true
             }
+            MidiEvent::Timbre { channel, value } => {
+                if self.zone == MpeZone::Off {
+                    return false;
+                }
+                self.timbre[usize::from(channel)] = value;
+                true
+            }
         }
     }
     pub(crate) fn set_voice_modulation(
@@ -480,9 +572,27 @@ impl PolySynth {
                     1.0 - self.velocity_sensitivity * (1.0 - f64::from(voice.velocity) / 127.0);
                 let pressure = voice
                     .pressure
-                    .max(self.channel_pressure[usize::from(key.channel)]);
+                    .max(self.channel_pressure[usize::from(key.channel)])
+                    .max(
+                        self.zone
+                            .master()
+                            .map_or(0, |c| self.channel_pressure[usize::from(c)]),
+                    );
                 let aftertouch = 1.0 - self.pressure_depth * (1.0 - f64::from(pressure) / 127.0);
-                let value = (voice.phase * std::f64::consts::TAU).sin()
+                let sine = (voice.phase * std::f64::consts::TAU).sin();
+                let timbre = if self.zone == MpeZone::Off {
+                    0.0
+                } else {
+                    f64::from(
+                        self.timbre[usize::from(key.channel)].max(
+                            self.zone
+                                .master()
+                                .map_or(0, |c| self.timbre[usize::from(c)]),
+                        ),
+                    ) / 127.0
+                };
+                let triangle = 1.0 - 4.0 * (voice.phase - 0.5).abs();
+                let value = (sine * (1.0 - timbre) + triangle * timbre)
                     * m.level
                     * voice.envelope
                     * velocity
@@ -495,7 +605,10 @@ impl PolySynth {
                     + bend_octaves(
                         self.bend[usize::from(key.channel)],
                         self.bend_range[usize::from(key.channel)],
-                    );
+                    )
+                    + self.zone.master().map_or(0.0, |c| {
+                        bend_octaves(self.bend[usize::from(c)], self.bend_range[usize::from(c)])
+                    });
                 let frequency = if pitch == 0.0 {
                     voice.frequency
                 } else {
@@ -671,6 +784,43 @@ mod poly_tests {
         mono.event(on(0, 69));
         mono.event(MidiEvent::parse(&[0xe0, 0, 0]).unwrap());
         assert_eq!(mono.sample(), [-1.0, 1.0]);
+    }
+
+    #[test]
+    fn mpe_zone_member_expression_and_master_bend_are_independent() {
+        let mut p = PolySynth::new(48000);
+        p.set_count(2);
+        assert!(p.set_mpe_zone(MpeZone::Lower(2)));
+        assert!(!p.event(on(0, 69)));
+        assert!(!p.event(on(3, 69)));
+        assert!(p.event(on(1, 69)));
+        assert!(p.event(on(2, 69)));
+        assert!(!p.set_mpe_zone(MpeZone::Upper(2)));
+        p.set_bend_range(0, 12.0);
+        p.set_bend_range(1, 12.0);
+        p.event(MidiEvent::parse(&[0xe0, 127, 127]).unwrap());
+        p.event(MidiEvent::parse(&[0xe1, 127, 127]).unwrap());
+        p.sample();
+        assert!((p.voices[0].phase - 1760.0 / 48000.0).abs() < 1e-12);
+        assert!((p.voices[1].phase - 880.0 / 48000.0).abs() < 1e-12);
+        assert_eq!(
+            MidiEvent::parse(&[0xb1, 74, 127]),
+            Some(MidiEvent::Timbre {
+                channel: 1,
+                value: 127
+            })
+        );
+        assert!(p.event(MidiEvent::parse(&[0xb1, 74, 127]).unwrap()));
+        let want = 0.5
+            * (1.0 - 4.0 * (p.voices[0].phase - 0.5).abs()
+                + (p.voices[1].phase * std::f64::consts::TAU).sin());
+        assert!((p.sample() - want).abs() < 1e-12);
+        p.event(off(1, 69));
+        p.event(off(2, 69));
+        assert!(p.set_mpe_zone(MpeZone::Upper(2)));
+        assert!(!p.set_mpe_zone(MpeZone::Lower(0)));
+        assert!(p.event(on(13, 69)));
+        assert!(!p.event(on(12, 69)));
     }
 
     #[test]
