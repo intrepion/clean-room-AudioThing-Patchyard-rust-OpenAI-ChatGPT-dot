@@ -17,3 +17,5 @@ The supported WAVE_FORMAT_EXTENSIBLE subset accepts the standard PCM and IEEE fl
 The Local AIFF conversion panel converts a supported user-selected AIFF into an equivalent PCM WAV in an isolated engine. It displays both byte-based SHA-256 fingerprints before doing anything to the rack. Download or attach the converted copy explicitly; the original file is not edited, and a private patch bundle contains only the selected converted WAV bytes, not the source file or its fingerprint.
 
 Frame-aligned linear fade-in and fade-out can be previewed and applied to the selected range. Fades must fit without overlap; one-frame fades set that endpoint to zero. Shared normalization measures the faded peak before encoding the explicit PCM16 copy. Preview does not alter the original file or attachment.
+
+The Reverse selected range option reverses the frame order before applying any fades or shared normalization, so preview and export use the same playback order. The original source is never modified.

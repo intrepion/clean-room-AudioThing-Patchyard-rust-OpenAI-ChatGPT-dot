@@ -2632,3 +2632,11 @@ test('sample normalization remains finite for smallest decoded float32 values',a
  assert.ok(Number.isFinite(p.gain));assert.equal(p.channels[0][0][0],32767/32768);assert.equal(p.channels[1][0][0],-32767/32768);
  const e=new DataView(preview.edit(0,1,true).buffer);assert.equal(e.getInt16(44,true),32767);assert.equal(e.getInt16(46,true),-32767);
 });
+
+test('sample reverse preview and canonical copy use playback-order fades without mutating source',async()=>{
+ const module=await WebAssembly.compile(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url))),{openSamplePreview}=await import('../public/sample-file.js'),{wavHeader}=await import('../public/bounce.js');
+ const bytes=wavHeader(4,48000),v=new DataView(bytes.buffer);[[4096,-4096],[8192,-4096],[16384,-8192],[24576,-16384]].forEach(([l,r],i)=>{v.setInt16(44+i*4,l,true);v.setInt16(46+i*4,r,true);});
+ const original=bytes.slice(),preview=openSamplePreview(module,bytes),p=preview.preview(0,4,false,4,1,0,true);
+ assert.equal(p.peak,.5);assert.deepEqual(p.channels[0],[[0,0],[.5,.5],[.25,.25],[.125,.125]]);
+ const reversed=preview.edit(0,4,false,1,0,true),e=new DataView(reversed.buffer);assert.deepEqual([0,1,2,3].map(i=>e.getInt16(44+i*4,true)),[0,16384,8192,4096]);assert.deepEqual(bytes,original);
+});

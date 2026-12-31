@@ -355,6 +355,13 @@ impl SampleBuffer {
             1.
         }
     }
+    fn transform_frame(&self, start: usize, end: usize, index: usize, reverse: bool) -> [f32; 2] {
+        self.frames[if reverse {
+            end - 1 - index
+        } else {
+            start + index
+        }]
+    }
     pub fn range_peak_fades(
         &self,
         start: usize,
@@ -362,20 +369,25 @@ impl SampleBuffer {
         fade_in: usize,
         fade_out: usize,
     ) -> Option<f32> {
+        self.range_peak_transform([start, end], [fade_in, fade_out], false)
+    }
+    pub fn range_peak_transform(
+        &self,
+        range: [usize; 2],
+        fades: [usize; 2],
+        reverse: bool,
+    ) -> Option<f32> {
+        let [start, end] = range;
+        let [fade_in, fade_out] = fades;
         if !self.fade_valid(start, end, fade_in, fade_out) {
             return None;
         }
-        Some(
-            self.frames[start..end]
-                .iter()
-                .enumerate()
-                .fold(0.0_f32, |peak, (i, x)| {
-                    peak.max(
-                        x[0].abs().max(x[1].abs())
-                            * Self::fade_weight(i, end - start, fade_in, fade_out),
-                    )
-                }),
-        )
+        Some((0..end - start).fold(0.0_f32, |peak, i| {
+            let x = self.transform_frame(start, end, i, reverse);
+            peak.max(
+                x[0].abs().max(x[1].abs()) * Self::fade_weight(i, end - start, fade_in, fade_out),
+            )
+        }))
     }
     pub fn range_bounds_fades(
         &self,
@@ -383,6 +395,16 @@ impl SampleBuffer {
         bin: [usize; 2],
         channel: usize,
         fades: [usize; 2],
+    ) -> Option<[f32; 2]> {
+        self.range_bounds_transform(range, bin, channel, fades, false)
+    }
+    pub fn range_bounds_transform(
+        &self,
+        range: [usize; 2],
+        bin: [usize; 2],
+        channel: usize,
+        fades: [usize; 2],
+        reverse: bool,
     ) -> Option<[f32; 2]> {
         let [start, end] = range;
         let [bin_start, bin_end] = bin;
@@ -394,7 +416,7 @@ impl SampleBuffer {
             return None;
         }
         Some((bin_start..bin_end).fold([1., -1.], |[lo, hi], i| {
-            let x = self.frames[i][channel]
+            let x = self.transform_frame(start, end, i - start, reverse)[channel]
                 * Self::fade_weight(i - start, end - start, fade_in, fade_out);
             [lo.min(x), hi.max(x)]
         }))
@@ -412,7 +434,18 @@ impl SampleBuffer {
         fade_in: usize,
         fade_out: usize,
     ) -> Option<Vec<u8>> {
-        let peak = self.range_peak_fades(start, end, fade_in, fade_out)?;
+        self.edited_wav_transform([start, end], normalize, [fade_in, fade_out], false)
+    }
+    pub fn edited_wav_transform(
+        &self,
+        range: [usize; 2],
+        normalize: bool,
+        fades: [usize; 2],
+        reverse: bool,
+    ) -> Option<Vec<u8>> {
+        let [start, end] = range;
+        let [fade_in, fade_out] = fades;
+        let peak = self.range_peak_transform(range, fades, reverse)?;
         let peak = f64::from(peak);
         let gain = if normalize && peak > 0. {
             (32767.0 / 32768.0) / peak
@@ -434,10 +467,11 @@ impl SampleBuffer {
         out.extend(16_u16.to_le_bytes());
         out.extend(b"data");
         out.extend(bytes.to_le_bytes());
-        for (i, frame) in frames.iter().enumerate() {
+        for i in 0..frames.len() {
+            let frame = self.transform_frame(start, end, i, reverse);
             let fade = Self::fade_weight(i, frames.len(), fade_in, fade_out);
             for x in frame {
-                let pcm = (f64::from(*x * fade) * gain * 32768.)
+                let pcm = (f64::from(x * fade) * gain * 32768.)
                     .round()
                     .clamp(-32768., 32767.) as i16;
                 out.extend(pcm.to_le_bytes());
@@ -1555,5 +1589,39 @@ mod sample_fade_tests {
         assert!(s.edited_wav_fades(0, 4, false, 3, 2).is_none());
         assert!(s.range_bounds_fades([0, 4], [2, 5], 0, [0, 0]).is_none());
         assert!(s.range_peak_fades(0, 0, 0, 0).is_none());
+    }
+}
+
+#[cfg(test)]
+mod sample_reverse_tests {
+    use super::*;
+    #[test]
+    fn reversed_range_preview_and_edit_apply_fades_in_playback_order() {
+        let s = SampleBuffer {
+            rate: 48000,
+            frames: vec![[0.125, -0.125], [0.25, -0.125], [0.5, -0.25], [0.75, -0.5]].into(),
+        };
+        let reverse =
+            SampleBuffer::from_wav(&s.edited_wav_transform([0, 4], false, [1, 0], true).unwrap())
+                .unwrap();
+        assert_eq!(reverse.frame(0), Some([0., 0.]));
+        assert_eq!(reverse.frame(1), Some([0.5, -0.25]));
+        assert_eq!(reverse.frame(2), Some([0.25, -0.125]));
+        assert_eq!(reverse.frame(3), Some([0.125, -0.125]));
+        assert_eq!(s.range_peak_transform([0, 4], [1, 0], true), Some(0.5));
+        assert_eq!(
+            s.range_bounds_transform([0, 4], [1, 3], 0, [1, 0], true),
+            Some([0.25, 0.5])
+        );
+        assert_eq!(
+            s.range_bounds_transform([0, 4], [0, 1], 1, [1, 0], true),
+            Some([0., 0.])
+        );
+        assert_eq!(s.frame(0), Some([0.125, -0.125]));
+        assert_eq!(s.frame(3), Some([0.75, -0.5]));
+        assert_eq!(
+            s.edited_wav_transform([0, 4], false, [1, 0], false),
+            s.edited_wav_fades(0, 4, false, 1, 0)
+        );
     }
 }

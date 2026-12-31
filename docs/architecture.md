@@ -339,3 +339,5 @@ The fixed 2,048-sample spectrum supports periodic Hann, rectangular, Hamming, an
 - The browser's AIFF converter never fetches media. It displays source and converted SHA-256 fingerprints and retains only the converted candidate in session memory. Download and graph attachment are distinct actions; attached canonical WAV bytes reuse existing fingerprint and private-bundle verification without serializing the source name or original AIFF.
 
 - The local sample editor previews frame-aligned linear fade-in/out through the same Rust weights used for PCM16 export. Shared peak normalization is calculated after fades, and the original bytes/attachment remain unchanged until Apply. Zero-length fades retain legacy trim/normalize behavior.
+
+- Local sample reversal maps playback-order indices to the selected source range without modifying it. Fades and normalization then use playback order, and the isolated WASM preview and exported PCM16 copy share the same transform.

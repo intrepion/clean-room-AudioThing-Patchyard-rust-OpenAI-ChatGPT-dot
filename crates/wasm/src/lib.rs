@@ -371,6 +371,83 @@ pub extern "C" fn sample_preview_edit_fades(
     })
 }
 #[unsafe(no_mangle)]
+pub extern "C" fn sample_preview_transform_peak(
+    start: usize,
+    end: usize,
+    fade_in: usize,
+    fade_out: usize,
+    reverse: u32,
+) -> f32 {
+    if reverse > 1 {
+        return f32::NAN;
+    }
+    PATCH.with(|p| {
+        p.borrow()
+            .sample_preview
+            .as_ref()
+            .and_then(|b| b.range_peak_transform([start, end], [fade_in, fade_out], reverse == 1))
+            .unwrap_or(f32::NAN)
+    })
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn sample_preview_transform_bound(
+    start: usize,
+    end: usize,
+    a: usize,
+    b: usize,
+    selector: usize,
+    fade_in: usize,
+    fade_out: usize,
+) -> f32 {
+    if selector >= 8 {
+        return f32::NAN;
+    }
+    PATCH.with(|p| {
+        p.borrow()
+            .sample_preview
+            .as_ref()
+            .and_then(|buf| {
+                buf.range_bounds_transform(
+                    [start, end],
+                    [a, b],
+                    (selector % 4) / 2,
+                    [fade_in, fade_out],
+                    selector >= 4,
+                )
+            })
+            .and_then(|bounds| bounds.get(selector % 2).copied())
+            .unwrap_or(f32::NAN)
+    })
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn sample_preview_transform_edit(
+    start: usize,
+    end: usize,
+    flags: u32,
+    fade_in: usize,
+    fade_out: usize,
+) -> usize {
+    PATCH.with(|p| {
+        let mut p = p.borrow_mut();
+        p.preview_output.clear();
+        if flags >= 4 {
+            return 0;
+        }
+        let Some(bytes) = p.sample_preview.as_ref().and_then(|b| {
+            b.edited_wav_transform(
+                [start, end],
+                flags & 1 != 0,
+                [fade_in, fade_out],
+                flags & 2 != 0,
+            )
+        }) else {
+            return 0;
+        };
+        p.preview_output = bytes;
+        p.preview_output.as_ptr() as usize
+    })
+}
+#[unsafe(no_mangle)]
 pub extern "C" fn sample_preview_edit_len() -> usize {
     PATCH.with(|p| p.borrow().preview_output.len())
 }
