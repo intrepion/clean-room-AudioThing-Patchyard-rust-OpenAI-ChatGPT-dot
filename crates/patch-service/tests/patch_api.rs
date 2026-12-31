@@ -2216,3 +2216,17 @@ fn coupled_strings_cross_polarity_is_binary() {
     base["patch"]["nodes"][0]["controls"]["651"] = json!(0.5);
     assert!(validate(&base.to_string()).is_err());
 }
+
+#[test]
+fn coupled_strings_right_decay_and_damping_ranges_validate() {
+    let mut base = patch("Coupling decay");
+    base["patch"]["nodes"][0]["code"] = json!(code(ModuleKind::CoupledStrings));
+    base["patch"]["nodes"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("hz");
+    base["patch"]["nodes"][0]["controls"] = json!({"652":2,"653":-0.25});
+    assert!(validate(&base.to_string()).is_ok());
+    base["patch"]["nodes"][0]["controls"]["652"] = json!(4.1);
+    assert!(validate(&base.to_string()).is_err());
+}

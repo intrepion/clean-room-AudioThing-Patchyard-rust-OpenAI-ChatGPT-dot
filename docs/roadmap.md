@@ -370,7 +370,7 @@ The first 128 milestones remain an internal checkpoint. Use documented capabilit
 - [x] v0.356.0 — driven waveguide pressure smoothing with separate time constant
 - [x] v0.357.0 — coupled string resonators with independent tuning and bounded cross coupling
 - [x] v0.358.0 — optional coupled-string cross-coupling polarity inversion
-- [ ] v0.359.0 — independent right-string decay ratio and damping bias
+- [x] v0.359.0 — independent right-string decay ratio and damping bias
 - [ ] v0.360.0 — multi-rate physical-model partition invariance and uninstrumented block benchmark
 - [ ] v0.361.0 — shared rate-aware lookahead buffering metadata and impulse verification
 - [ ] v0.362.0 — conservative declared path ranges with explicit unknown and disconnected states

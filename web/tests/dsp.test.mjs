@@ -3076,3 +3076,9 @@ test('coupled string inverted cross path reverses only the sympathetically excit
  };
  const a=run(0),b=run(1);assert.ok(a.every((x,i)=>x[0]===b[i][0]&&Math.abs(x[1]+b[i][1])<1e-12));assert.ok(a[144][1]>0);
 });
+
+test('coupled strings right decay ratio changes only the independent right impulse envelope',async()=>{
+ const {instance}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url))),d=instance.exports,code=name=>catalog(d).find(m=>m.name===name).code;
+ const patch={nodes:[{id:1,code:code('Stereo audio input')},{id:2,code:code('Coupled string resonators'),controls:{646:1000,647:1000,648:.1,649:0,650:0,652:2,653:0}},{id:3,code:code('Stereo monitor')}],cables:[{from:1,out:0,to:2,in:0},{from:1,out:1,to:2,in:1},{from:2,out:0,to:3,in:0},{from:2,out:1,to:3,in:1}]};const ids=compilePatch(d,patch,48000);assert.equal(d.patch_control(ids.get(2),652,4.1),0);d.patch_level(.1);for(let i=0;i<8192;i++)d.patch_input_frame(0,0);
+ for(let i=0;i<480;i++){const l=d.patch_input_frame(i===0?1:0,i===0?1:0),r=d.patch_right();if(i>0&&i%48===0){assert.ok(Math.abs(l-.1*(10**(-3/100))**(i/48-1))<1e-7);assert.ok(Math.abs(r-.1*(10**(-3/200))**(i/48-1))<1e-7);}}
+});

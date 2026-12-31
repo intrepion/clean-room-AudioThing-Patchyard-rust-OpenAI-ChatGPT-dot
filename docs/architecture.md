@@ -427,3 +427,5 @@ The fixed 2,048-sample spectrum supports periodic Hann, rectangular, Hamming, an
 - Module 165, coupled string resonators, uses two independently tuned delay lines with a convex, symmetric sympathetic-coupling matrix and separate T60-derived feedback gains. The two reads precede both writes, zero coupling exactly isolates channels, and preflight charges both delay buffers before allocating. Optional pitch CV shifts both resonances; no physical input is required.
 
 - Coupled resonators optionally invert the cross coupling without altering the self-feedback coefficient. The row sum of absolute feedback weights is still one before per-path decay; opposite-polarity sympathetic excitation remains bounded. Positive coupling is the default.
+
+- Coupled strings may independently shape the right resonator with a bounded T60 ratio and damping bias. Effective T60 remains 0.05–10 seconds, and damping remains 0–0.99. Neutral settings retain the shared legacy response. Damping affects only its own return and group-delay correction, while the coupling matrix remains nonboosting.

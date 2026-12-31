@@ -1638,6 +1638,8 @@ pub(crate) struct CoupledStrings {
     rate: f64,
     hz: [f64; 2],
     decay: f64,
+    right_decay_ratio: f64,
+    right_damping_bias: f64,
     coupling: f64,
     cross_inverted: bool,
     damping: f64,
@@ -1653,6 +1655,8 @@ impl CoupledStrings {
             rate: f64::from(rate),
             hz: [220., 330.],
             decay: 1.5,
+            right_decay_ratio: 1.,
+            right_damping_bias: 0.,
             coupling: 0.15,
             cross_inverted: false,
             damping: 0.25,
@@ -1669,6 +1673,8 @@ impl CoupledStrings {
             649 if (0.0..=0.5).contains(&value) => self.coupling = value,
             650 if (0.0..=0.99).contains(&value) => self.damping = value,
             651 if value == 0. || value == 1. => self.cross_inverted = value == 1.,
+            652 if (0.25..=4.).contains(&value) => self.right_decay_ratio = value,
+            653 if (-0.5..=0.5).contains(&value) => self.right_damping_bias = value,
             _ => return false,
         }
         self.last_hz = [0.; 2];
@@ -1680,18 +1686,26 @@ impl CoupledStrings {
         } else {
             1.
         };
+        let damping = [
+            self.damping,
+            (self.damping + self.right_damping_bias).clamp(0., 0.99),
+        ];
         for (c, base) in self.hz.iter().copied().enumerate() {
             let hz = (base * multiplier).clamp(20., self.rate * 0.225);
             if hz != self.last_hz[c] {
                 self.last_hz[c] = hz;
-                self.distances[c] = (self.rate / hz - self.damping).max(1.);
-                self.feedback[c] = 10_f64.powf(-3. / (hz * self.decay));
+                self.distances[c] = (self.rate / hz - damping[c]).max(1.);
+                let decay = if c == 0 {
+                    self.decay
+                } else {
+                    (self.decay * self.right_decay_ratio).clamp(0.05, 10.)
+                };
+                self.feedback[c] = 10_f64.powf(-3. / (hz * decay));
             }
         }
         let delayed = std::array::from_fn(|c| self.lines[c].read(self.distances[c]));
-        let damped: [f64; 2] = std::array::from_fn(|c| {
-            delayed[c] * (1. - self.damping) + self.previous[c] * self.damping
-        });
+        let damped: [f64; 2] =
+            std::array::from_fn(|c| delayed[c] * (1. - damping[c]) + self.previous[c] * damping[c]);
         self.previous = delayed;
         let cross = if self.cross_inverted {
             -self.coupling
@@ -1778,5 +1792,48 @@ mod coupling_polarity_tests {
                 assert!(p[1] > 0.);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod coupled_decay_tests {
+    use super::*;
+    #[test]
+    fn right_decay_and_damping_are_independent_and_bounded() {
+        let mut a = CoupledStrings::new(8000);
+        for (id, v) in [
+            (646, 1000.),
+            (647, 1000.),
+            (648, 0.1),
+            (649, 0.),
+            (650, 0.),
+            (652, 2.),
+        ] {
+            assert!(a.control(id, v));
+        }
+        let mut b = a.clone();
+        assert!(b.control(653, 0.5));
+        assert!(!b.control(652, 0.1));
+        assert!(!b.control(653, 0.51));
+        let gains = [10_f64.powf(-3. / 100.), 10_f64.powf(-3. / 200.)];
+        let mut right_differs = false;
+        for i in 0..80 {
+            let x = [if i == 0 { 1. } else { 0. }; 2];
+            let p = a.sample(x, 0.);
+            let q = b.sample(x, 0.);
+            assert_eq!(p[0], q[0]);
+            right_differs |= p[1] != q[1];
+            if i > 0 && i % 8 == 0 {
+                for c in 0..2 {
+                    assert!((p[c] - gains[c].powi(i / 8 - 1)).abs() < 2e-7);
+                }
+            }
+        }
+        assert!(right_differs);
+        assert_eq!(b.distances, [8., 7.5]);
+        assert!(b.control(648, 10.));
+        assert!(b.control(652, 4.));
+        b.sample([0.; 2], 0.);
+        assert_eq!(b.feedback[0], b.feedback[1]);
     }
 }

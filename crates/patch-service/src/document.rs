@@ -186,6 +186,8 @@ fn control(kind: ModuleKind, id: u32) -> Option<(f64, f64, bool)> {
         (CoupledStrings, 649) => Some((0., 0.5, false)),
         (CoupledStrings, 650) => Some((0., 0.99, false)),
         (CoupledStrings, 651) => Some((0., 1., false)),
+        (CoupledStrings, 652) => Some((0.25, 4., false)),
+        (CoupledStrings, 653) => Some((-0.5, 0.5, false)),
         (StereoLatencyAlign, 641) => Some((0., 16384., false)),
         (SpectralFlux, 639) => Some((0.001, 1., false)),
         (SpectralFlux, 640) => Some((0., 500., false)),
