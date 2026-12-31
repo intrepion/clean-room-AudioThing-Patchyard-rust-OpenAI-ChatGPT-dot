@@ -37,6 +37,7 @@ enum State {
         memory: f64,
     },
     Output,
+    StereoOutput,
 }
 
 #[derive(Debug, Clone)]
@@ -104,6 +105,7 @@ impl RenderPlan {
                     },
                     ModuleKind::UnitDelay => State::UnitDelay { memory: 0.0 },
                     ModuleKind::Output => State::Output,
+                    ModuleKind::StereoOutput => State::StereoOutput,
                 };
                 let sources = rack
                     .cables()
@@ -331,8 +333,9 @@ impl RenderPlan {
         true
     }
 
-    pub fn sample(&mut self) -> f32 {
-        let mut output = 0.0;
+    /// One frame advances the graph exactly once, with independent left/right buses.
+    pub fn sample_stereo(&mut self) -> [f32; 2] {
+        let mut output = [0.0; 2];
         for (index, step) in self.steps.iter_mut().enumerate() {
             let mut inputs = [0.0; 2];
             for &(port, i) in &step.sources {
@@ -382,8 +385,14 @@ impl RenderPlan {
                     (input * *current).clamp(-16.0, 16.0)
                 }
                 State::UnitDelay { memory } => *memory,
+                State::StereoOutput => {
+                    output[0] += inputs[0];
+                    output[1] += inputs[1];
+                    0.0
+                }
                 State::Output => {
-                    output += input;
+                    output[0] += input;
+                    output[1] += input;
                     0.0
                 }
             };
@@ -401,7 +410,19 @@ impl RenderPlan {
             }
         }
         self.monitor += (self.target - self.monitor) / (self.rate * 0.005);
-        (output.clamp(-1.0, 1.0) * self.monitor) as f32
+        output.map(|x| (x.clamp(-1.0, 1.0) * self.monitor) as f32)
+    }
+
+    /// Mono compatibility: downmix a single stereo frame, not two time samples.
+    pub fn sample(&mut self) -> f32 {
+        let [l, r] = self.sample_stereo();
+        (l + r) * 0.5
+    }
+
+    pub fn render_stereo(&mut self, output: &mut [[f32; 2]]) {
+        output
+            .iter_mut()
+            .for_each(|frame| *frame = self.sample_stereo());
     }
 
     pub fn render(&mut self, output: &mut [f32]) {
@@ -938,6 +959,41 @@ mod tests {
                 reference.values[reference.index[&filter]]
             );
         }
+    }
+
+    #[test]
+    fn stereo_monitor_keeps_channels_separate_and_partitions_invariant() {
+        let mut rack = Rack::default();
+        let l = rack.add(ModuleKind::Constant).unwrap();
+        let r = rack.add(ModuleKind::Constant).unwrap();
+        let out = rack.add(ModuleKind::StereoOutput).unwrap();
+        connect(&mut rack, l, out);
+        rack.connect(Cable {
+            source: Port { node: r, index: 0 },
+            destination: Port {
+                node: out,
+                index: 1,
+            },
+        })
+        .unwrap();
+        let mut plan = RenderPlan::compile(&rack, 48000).unwrap();
+        let mut empty = plan.clone();
+        assert_eq!(empty.sample_stereo(), [0.0; 2]);
+        plan.set_constant(l, 0.25);
+        plan.set_constant(r, -0.75);
+        plan.set_monitor(0.2);
+        let mut twin = plan.clone();
+        let mut a = [[0.0; 2]; 4096];
+        let mut b = [[0.0; 2]; 4096];
+        plan.render_stereo(&mut a);
+        for block in b.chunks_mut(73) {
+            twin.render_stereo(block);
+        }
+        assert_eq!(a, b);
+        assert!((a[4095][0] - 0.05).abs() < 1e-6);
+        assert!((a[4095][1] + 0.15).abs() < 1e-6);
+        let [l, r] = plan.sample_stereo();
+        assert!((twin.sample() - (l + r) * 0.5).abs() < 1e-8);
     }
 
     #[test]

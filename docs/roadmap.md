@@ -30,7 +30,7 @@ One implementation branch, one PR only after v0.256. Each numbered item is a tes
 - [x] v0.26.0 — high-pass and band-pass filters
 - [x] v0.27.0 — resonance and stability
 - [x] v0.28.0 — state-variable modulation
-- [ ] v0.29.0 — stereo channels
+- [x] v0.29.0 — stereo channels
 - [ ] v0.30.0 — mixer and panning
 - [ ] v0.31.0 — split and merge
 - [ ] v0.32.0 — output metering and clipping warning
