@@ -16,6 +16,7 @@ use crate::dynamics::{
 use crate::envelope::SegmentEnvelope;
 use crate::filter::{
     Cabinet, Crossover, Eq3, Filter, FilterMode, Formant, Ladder, ResonatorBank, ResonatorPair,
+    StereoFilterMorph,
 };
 use crate::freeze::SpectralFreeze;
 use crate::granular::Granular;
@@ -147,6 +148,7 @@ enum State {
     StereoTremoloPan(StereoTremoloPan),
     TunedComb(Box<TunedComb>),
     StereoPhaser(Box<StereoPhaser>),
+    StereoFilterMorph(Box<StereoFilterMorph>),
     Limiter(Limiter),
     MultibandLimiter(Box<MultibandLimiter>),
     NoiseGate(NoiseGate),
@@ -471,6 +473,9 @@ impl RenderPlan {
                     ModuleKind::RingMod => State::RingMod(RingMod::default()),
                     ModuleKind::DcBlock => State::DcBlock(DcBlock::new(sample_rate)),
                     ModuleKind::Math => State::Math(MathMode::default()),
+                    ModuleKind::StereoFilterMorph => {
+                        State::StereoFilterMorph(Box::new(StereoFilterMorph::new(sample_rate)))
+                    }
                     ModuleKind::StereoPhaser => {
                         State::StereoPhaser(Box::new(StereoPhaser::new(sample_rate)))
                     }
@@ -1153,6 +1158,20 @@ impl RenderPlan {
         };
         spring.control(parameter, value, false)
     }
+    pub fn set_stereo_filter_morph_control(
+        &mut self,
+        id: NodeId,
+        parameter: u32,
+        value: f64,
+    ) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        let State::StereoFilterMorph(c) = &mut self.steps[i].state else {
+            return false;
+        };
+        c.control(parameter, value, false)
+    }
     pub fn set_stereo_phaser_control(&mut self, id: NodeId, parameter: u32, value: f64) -> bool {
         let Some(&i) = self.index.get(&id) else {
             return false;
@@ -1462,6 +1481,7 @@ impl RenderPlan {
             (State::Oscillator(o), 0) => o.smooth_frequency(value, self.rate),
             (State::Oscillator(o), 1) => o.smooth_width(value, self.rate),
             (State::Oscillator(o), 12) => o.set_morph(value, Some(self.rate)),
+            (State::StereoFilterMorph(c), 469..=473) => c.control(parameter, value, true),
             (State::StereoPhaser(c), 463..=468) => c.control(parameter, value, true),
             (State::TunedComb(c), 458..=462) => c.control(parameter, value, true),
             (State::StereoTremoloPan(c), 452..=457) => c.control(parameter, value, true),
@@ -2684,6 +2704,11 @@ impl RenderPlan {
                 }
                 State::Reverb(reverb) => {
                     let [l, r] = reverb.sample([input, inputs[1]]);
+                    self.secondary[index] = r;
+                    l
+                }
+                State::StereoFilterMorph(c) => {
+                    let [l, r] = c.sample([input, inputs[1]], inputs[2]);
                     self.secondary[index] = r;
                     l
                 }

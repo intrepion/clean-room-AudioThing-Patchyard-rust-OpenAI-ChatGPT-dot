@@ -2228,3 +2228,11 @@ test('stereo phaser static cascade preserves numeric impulse energy and independ
  let energy=0;for(let i=0;i<4800;i++){const x=dsp.patch_input_frame(i===0?.25:0,0);energy+=x*x;assert.equal(dsp.patch_right(),0);}
  assert.ok(Math.abs(energy-.000625)<1e-10);assert.equal(dsp.patch_control_live(ids.get(2),466,.25),1);assert.equal(dsp.patch_control_live(ids.get(2),467,.9),0);
 });
+
+test('variable-slope stereo filter cascades provide additional stopband rejection and live slope',async()=>{
+ const module=await WebAssembly.compile(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url)));
+ const dsps=[new WebAssembly.Instance(module).exports,new WebAssembly.Instance(module).exports],modules=catalog(dsps[0]),code=name=>modules.find(m=>m.name===name).code;assert.equal(code('Stereo variable-slope filter'),126);
+ const ids=dsps.map((dsp,i)=>{let ids=compilePatch(dsp,{nodes:[{id:1,code:code('Stereo audio input')},{id:2,code:126,controls:{469:1000,470:Math.SQRT1_2,471:0,472:i,473:1}},{id:3,code:code('Stereo monitor')}],cables:[{from:1,out:0,to:2,in:0},{from:1,out:1,to:2,in:1},{from:2,out:0,to:3,in:0},{from:2,out:1,to:3,in:1}]},48000);dsp.patch_level(.1);return ids.get(2);});
+ let e=[0,0];for(let i=0;i<8192;i++){const x=.3*Math.sin(2*Math.PI*8000*i/48000);for(let j=0;j<2;j++){const y=dsps[j].patch_input_frame(x,0);assert.equal(dsps[j].patch_right(),0);if(i>4096)e[j]+=y*y;}}
+ assert.ok(e[1]<e[0]*.05);assert.equal(dsps[0].patch_control_live(ids[0],472,1),1);assert.equal(dsps[0].patch_control_live(ids[0],472,1.01),0);
+});

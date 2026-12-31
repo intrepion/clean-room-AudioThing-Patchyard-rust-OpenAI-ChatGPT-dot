@@ -141,6 +141,7 @@ pub enum ModuleKind {
     StereoTremoloPan,
     TunedComb,
     StereoPhaser,
+    StereoFilterMorph,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -278,6 +279,7 @@ impl ModuleKind {
         Self::StereoTremoloPan,
         Self::TunedComb,
         Self::StereoPhaser,
+        Self::StereoFilterMorph,
     ];
     /// Dry bypass paths, independent of modulation/sidechain sockets. A unit
     /// feedback delay, source, sink, recorder, or channel-format converter
@@ -334,6 +336,7 @@ impl ModuleKind {
             | Self::StereoChorus
             | Self::StereoTremoloPan
             | Self::StereoPhaser
+            | Self::StereoFilterMorph
             | Self::Reverb
             | Self::StereoWidth
             | Self::StereoMatrix
@@ -362,6 +365,7 @@ impl ModuleKind {
                 | Self::StereoChorus
                 | Self::StereoTremoloPan
                 | Self::StereoPhaser
+                | Self::StereoFilterMorph
                 | Self::Reverb
                 | Self::Spring
                 | Self::StereoCompressor
@@ -390,6 +394,7 @@ impl ModuleKind {
                 | Self::StereoChorus
                 | Self::StereoTremoloPan
                 | Self::StereoPhaser
+                | Self::StereoFilterMorph
                 | Self::Reverb
                 | Self::Spring
                 | Self::StereoCompressor
@@ -418,6 +423,11 @@ impl ModuleKind {
     }
     pub const fn descriptor(self) -> Descriptor {
         match self {
+            Self::StereoFilterMorph => Descriptor {
+                name: "Stereo variable-slope filter",
+                inputs: 3,
+                outputs: 2,
+            },
             Self::StereoPhaser => Descriptor {
                 name: "Stereo four-stage phaser",
                 inputs: 2,

@@ -1325,3 +1325,28 @@ fn stereo_phaser_controls_and_live_macro_range_are_bounded() {
     base["patch"]["macros"][0]["mappings"] = json!([{"id":1,"parameter":466,"from":0,"to":1}]);
     assert!(validate(&base.to_string()).is_ok());
 }
+
+#[test]
+fn variable_slope_filter_controls_and_mapping_respect_response_ranges() {
+    let mut base = patch("Slope filter");
+    base["patch"]["nodes"][0]["code"] = json!(code(ModuleKind::StereoFilterMorph));
+    base["patch"]["nodes"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("hz");
+    base["patch"]["nodes"][0]["controls"] = json!({"469":1000,"470":0.7,"471":0.5,"472":1,"473":1});
+    assert!(validate(&base.to_string()).is_ok());
+    for (id, v) in [
+        ("469", 19.),
+        ("470", 4.1),
+        ("471", 1.1),
+        ("472", -0.1),
+        ("473", 2.),
+    ] {
+        let mut invalid = base.clone();
+        invalid["patch"]["nodes"][0]["controls"][id] = json!(v);
+        assert!(validate(&invalid.to_string()).is_err(), "{id}");
+    }
+    base["patch"]["macros"][0]["mappings"] = json!([{"id":1,"parameter":472,"from":0,"to":1}]);
+    assert!(validate(&base.to_string()).is_ok());
+}

@@ -419,6 +419,17 @@ fn recent_module_control_dispatch_validates_native_plan_targets_and_live_policy(
             &[(344, -0.5, false), (345, 19., false)],
         ),
         (
+            StereoFilterMorph,
+            RenderPlan::set_stereo_filter_morph_control,
+            &[
+                (469, 1600., true),
+                (470, 1.2, true),
+                (471, 0.7, true),
+                (472, 0.5, true),
+                (473, 0.8, true),
+            ],
+        ),
+        (
             StereoPhaser,
             RenderPlan::set_stereo_phaser_control,
             &[

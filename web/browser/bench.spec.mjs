@@ -1496,3 +1496,18 @@ test('stereo phaser center frequency, phase spread, and signed feedback roundtri
  await page.getByRole('button',{name:'Import patch'}).click();await expect(page.locator('#file-status')).toContainText('Patch imported');
  await expect(page.getByRole('slider',{name:'Stereo four-stage phaser feedback'})).toHaveValue('-0.4');await expect(page.locator('#status')).toHaveText('Silent');
 });
+
+test('stereo variable-slope filter response and slope roundtrip without playback',async({page})=>{
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Silent');
+ await page.getByRole('searchbox',{name:'Search modules'}).fill('Stereo variable-slope filter');
+ await page.getByRole('button',{name:'Add Stereo variable-slope filter',exact:true}).click();
+ await page.getByRole('slider',{name:'Stereo variable-slope filter response (0 low-pass, 1 high-pass)'}).fill('.4');
+ await page.getByRole('slider',{name:'Stereo variable-slope filter slope (0 12 dB, 1 24 dB)'}).fill('1');
+ await page.locator('#patch-file summary').click();const downloaded=page.waitForEvent('download');await page.getByRole('button',{name:'Download patch'}).click();
+ const file=await downloaded,stream=await file.createReadStream();let data='';for await(const c of stream)data+=c.toString();
+ expect(JSON.parse(data).patch.nodes.find(n=>n.code===126).controls).toMatchObject({471:.4,472:1});
+ await page.getByRole('slider',{name:'Stereo variable-slope filter slope (0 12 dB, 1 24 dB)'}).fill('0');
+ await page.getByLabel('Choose patch file').setInputFiles({name:'filter.json',mimeType:'application/json',buffer:Buffer.from(data)});
+ await page.getByRole('button',{name:'Import patch'}).click();await expect(page.locator('#file-status')).toContainText('Patch imported');
+ await expect(page.getByRole('slider',{name:'Stereo variable-slope filter slope (0 12 dB, 1 24 dB)'})).toHaveValue('1');await expect(page.locator('#status')).toHaveText('Silent');
+});

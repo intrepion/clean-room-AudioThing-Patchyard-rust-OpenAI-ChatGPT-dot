@@ -113,6 +113,194 @@ impl Filter {
     }
 }
 
+/// Shared TPT coefficients; each stereo path retains independent state for
+/// one dual-output stage and two second-stage branches.
+#[derive(Debug, Clone, Copy, Default)]
+struct MorphStage {
+    s1: f64,
+    s2: f64,
+}
+impl MorphStage {
+    fn sample(&mut self, input: f64, [a1, a2, a3, k]: [f64; 4]) -> [f64; 2] {
+        let x = input.clamp(-16., 16.);
+        let v3 = x - self.s2;
+        let v1 = a1 * self.s1 + a2 * v3;
+        let v2 = self.s2 + a2 * self.s1 + a3 * v3;
+        self.s1 = (2. * v1 - self.s1).clamp(-64., 64.);
+        self.s2 = (2. * v2 - self.s2).clamp(-64., 64.);
+        [v2.clamp(-16., 16.), (x - k * v1 - v2).clamp(-16., 16.)]
+    }
+}
+#[derive(Debug, Clone)]
+pub(crate) struct StereoFilterMorph {
+    stages: [[MorphStage; 3]; 2],
+    rate: f64,
+    cutoff: Ramp,
+    q: Ramp,
+    response: Ramp,
+    slope: Ramp,
+    mix: Ramp,
+    effective_hz: f64,
+    effective_q: f64,
+    coefficients: [f64; 4],
+}
+impl StereoFilterMorph {
+    pub(crate) fn new(rate: u32) -> Self {
+        Self {
+            stages: [[MorphStage::default(); 3]; 2],
+            rate: f64::from(rate),
+            cutoff: Ramp::new(1000.),
+            q: Ramp::new(FRAC_1_SQRT_2),
+            response: Ramp::new(0.),
+            slope: Ramp::new(0.),
+            mix: Ramp::new(1.),
+            effective_hz: 0.,
+            effective_q: 0.,
+            coefficients: [0.; 4],
+        }
+    }
+    pub(crate) fn control(&mut self, id: u32, value: f64, live: bool) -> bool {
+        let ramp = match id {
+            469 if (20. ..=16000.).contains(&value) => &mut self.cutoff,
+            470 if (0.5..=4.).contains(&value) => &mut self.q,
+            471 if (0. ..=1.).contains(&value) => &mut self.response,
+            472 if (0. ..=1.).contains(&value) => &mut self.slope,
+            473 if (0. ..=1.).contains(&value) => &mut self.mix,
+            _ => return false,
+        };
+        if live {
+            ramp.target(value, self.rate);
+        } else {
+            ramp.set_now(value);
+        }
+        true
+    }
+    pub(crate) fn sample(&mut self, input: [f64; 2], cv: f64) -> [f64; 2] {
+        let base = self.cutoff.tick();
+        let hz = (if cv == 0. {
+            base
+        } else {
+            base * cv.clamp(-10., 10.).exp2()
+        })
+        .clamp(5., self.rate * 0.45);
+        let q = self.q.tick();
+        if hz != self.effective_hz || q != self.effective_q {
+            self.effective_hz = hz;
+            self.effective_q = q;
+            let g = (PI * hz / self.rate).tan();
+            let k = 1. / q;
+            let a1 = 1. / (1. + g * (g + k));
+            let a2 = g * a1;
+            self.coefficients = [a1, a2, g * a2, k];
+        }
+        let response = self.response.tick();
+        let slope = self.slope.tick();
+        let mix = self.mix.tick();
+        std::array::from_fn(|i| {
+            let dry = input[i].clamp(-16., 16.);
+            let [l, h] = self.stages[i][0].sample(dry, self.coefficients);
+            let low2 = self.stages[i][1].sample(l, self.coefficients)[0];
+            let high2 = self.stages[i][2].sample(h, self.coefficients)[1];
+            let low = l + (low2 - l) * slope;
+            let high = h + (high2 - h) * slope;
+            let wet = low + (high - low) * response;
+            (dry * (1. - mix) + wet * mix).clamp(-16., 16.)
+        })
+    }
+}
+
+#[cfg(test)]
+mod morph_filter_tests {
+    use super::*;
+    #[test]
+    fn endpoints_and_intermediate_response_match_independent_filter_cascades() {
+        let rate = 48000;
+        for response in [0., 0.4, 1.] {
+            for slope in [0., 0.7, 1.] {
+                let mut a = StereoFilterMorph::new(rate);
+                for (id, v) in [
+                    (469, 1000.),
+                    (470, FRAC_1_SQRT_2),
+                    (471, response),
+                    (472, slope),
+                ] {
+                    assert!(a.control(id, v, false));
+                }
+                let mut low = Filter::new(f64::from(rate), FilterMode::Low);
+                let mut high = Filter::new(f64::from(rate), FilterMode::High);
+                let mut low2 = low.clone();
+                let mut high2 = high.clone();
+                for i in 0..4096 {
+                    let x = (f64::from(i) * 0.31).sin() * 0.3;
+                    let l = low.sample(x, 0.);
+                    let h = high.sample(x, 0.);
+                    let ll = l + (low2.sample(l, 0.) - l) * slope;
+                    let hh = h + (high2.sample(h, 0.) - h) * slope;
+                    let expected = ll + (hh - ll) * response;
+                    let y = a.sample([x, 0.], 0.);
+                    assert!((y[0] - expected).abs() < 1e-12);
+                    assert_eq!(y[1], 0.);
+                }
+            }
+        }
+    }
+    #[test]
+    fn dc_slope_rejection_and_cv_clamp_are_bounded() {
+        let mut a = StereoFilterMorph::new(48000);
+        let mut b = a.clone();
+        assert!(b.control(471, 1., false));
+        assert!(b.control(472, 1., false));
+        for _ in 0..8192 {
+            a.sample([0.3, -0.2], 0.);
+            b.sample([0.3, -0.2], 0.);
+        }
+        let low = a.sample([0.3, -0.2], 0.);
+        let high = b.sample([0.3, -0.2], 0.);
+        assert!((low[0] - 0.3).abs() < 1e-10 && (low[1] + 0.2).abs() < 1e-10);
+        assert!(high.iter().all(|x| x.abs() < 1e-10));
+        let mut a = StereoFilterMorph::new(48000);
+        let mut b = a.clone();
+        assert!(b.control(472, 1., false));
+        let (mut e1, mut e2) = (0., 0.);
+        for i in 0..4096 {
+            let x = (std::f64::consts::TAU * 8000. * f64::from(i) / 48000.).sin() * 0.3;
+            let y = a.sample([x, 0.], 0.)[0];
+            let z = b.sample([x, 0.], 0.)[0];
+            if i > 2048 {
+                e1 += y * y;
+                e2 += z * z;
+            }
+        }
+        assert!(e2 < e1 * 0.05);
+        for (id, v) in [
+            (469, 19.),
+            (470, 4.1),
+            (471, 1.1),
+            (472, -0.1),
+            (473, 2.),
+            (999, 0.),
+        ] {
+            assert!(!a.control(id, v, false));
+            assert!(!a.control(id, f64::NAN, true));
+        }
+        for rate in [8000, 96000, 384000] {
+            let mut f = StereoFilterMorph::new(rate);
+            assert!(f.control(469, 16000., false));
+            assert!(f.control(470, 4., false));
+            for _ in 0..1024 {
+                assert!(
+                    f.sample([100., -100.], 10.)
+                        .iter()
+                        .all(|x| x.is_finite() && x.abs() <= 16.)
+                );
+            }
+            assert_eq!(f.effective_hz, f64::from(rate) * 0.45);
+            assert!(f.control(473, 0., false));
+            assert_eq!(f.sample([0.3, -0.2], 0.), [0.3, -0.2]);
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
