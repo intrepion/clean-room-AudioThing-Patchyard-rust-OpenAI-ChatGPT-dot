@@ -143,3 +143,29 @@ mod tests {
         assert!((correction(0.95, 0.1) - 0.25).abs() < 1e-12);
     }
 }
+
+#[cfg(test)]
+mod live_control_tests {
+    use super::*;
+    #[test]
+    fn immediate_and_smoothed_frequency_width_reject_invalid_and_preserve_phase() {
+        let mut pulse = Oscillator::new(Waveform::Pulse);
+        for bad in [f64::NAN, f64::INFINITY, -1.0, 4000.0] {
+            assert!(!pulse.set_frequency(bad, 8000.0));
+            assert!(!pulse.smooth_frequency(bad, 8000.0));
+        }
+        for bad in [f64::NAN, f64::INFINITY, 0.0, 1.0] {
+            assert!(!pulse.smooth_width(bad, 8000.0));
+        }
+        assert!(pulse.set_frequency(0.0, 8000.0));
+        assert!(pulse.sample(8000.0, 0.0).is_finite());
+        assert!(pulse.smooth_frequency(400.0, 8000.0));
+        assert!(pulse.smooth_width(0.25, 8000.0));
+        for _ in 0..40 {
+            assert!(pulse.sample(8000.0, 1.0).is_finite());
+        }
+        assert_eq!(pulse.frequency.current(), 400.0);
+        assert_eq!(pulse.width.current(), 0.25);
+        assert!(!Oscillator::new(Waveform::Sine).smooth_width(0.25, 8000.0));
+    }
+}

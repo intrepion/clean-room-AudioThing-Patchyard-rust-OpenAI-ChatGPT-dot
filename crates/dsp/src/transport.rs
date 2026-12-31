@@ -216,3 +216,27 @@ mod division_tests {
         assert_eq!(multiply.sample(t.tick()), [1.0, 0.0]);
     }
 }
+
+#[cfg(test)]
+mod host_sync_tests {
+    use super::*;
+    #[test]
+    fn q31_host_seek_pause_and_fraction() {
+        let mut t = Transport::new(48000);
+        assert!(t.sync_q31(0));
+        assert!(t.sync_q31(3 * (1 << 31) + (1 << 30)));
+        assert_eq!(t.position().beat, 3);
+        assert_eq!(
+            t.position().phase_numerator,
+            t.position().phase_denominator / 2
+        );
+        t.play(true);
+        let tick = t.tick();
+        assert!(tick.position.playing);
+        let frame = t.position().rendered_frames;
+        assert!(!t.sync_q31(-1));
+        assert_eq!(t.position().beat, 0);
+        assert!(!t.position().playing);
+        assert_eq!(t.position().rendered_frames, frame);
+    }
+}

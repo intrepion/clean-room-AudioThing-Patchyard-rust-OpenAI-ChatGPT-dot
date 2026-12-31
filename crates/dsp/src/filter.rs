@@ -283,3 +283,28 @@ mod eq_tests {
         assert!(rms(1000.0, [0.0, 1.0, 0.0]) > 0.5);
     }
 }
+
+#[cfg(test)]
+mod live_control_tests {
+    use super::*;
+    #[test]
+    fn smoothed_cutoff_and_resonance_are_bounded_and_reach_exact_targets() {
+        let mut filter = Filter::new(8000.0, FilterMode::Low);
+        for bad in [f64::NAN, f64::INFINITY, 4.0, 3601.0] {
+            assert!(!filter.smooth_cutoff(bad));
+        }
+        for bad in [f64::NAN, f64::INFINITY, 0.49, 12.01] {
+            assert!(!filter.smooth_resonance(bad));
+        }
+        assert!(filter.smooth_cutoff(2000.0) && filter.smooth_resonance(2.0));
+        for _ in 0..40 {
+            assert!(filter.sample(0.25, 0.0).is_finite());
+        }
+        assert_eq!(filter.cutoff.current(), 2000.0);
+        assert_eq!(filter.q.current(), 2.0);
+        assert!(filter.sample(0.0, 10.0).is_finite());
+        assert_eq!(filter.effective_cutoff, 3600.0);
+        assert!(filter.sample(0.0, -10.0).is_finite());
+        assert_eq!(filter.effective_cutoff, 5.0);
+    }
+}

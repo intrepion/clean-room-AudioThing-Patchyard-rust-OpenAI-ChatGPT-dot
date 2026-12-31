@@ -1,0 +1,45 @@
+#!/usr/bin/env python3
+"""Focused semantic mutants in an isolated temporary copy, never the checkout."""
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+import os
+
+root=Path(__file__).resolve().parent.parent/"crates/dsp"
+mutants=[
+ ("lib.rs","!(0.0..=0.2).contains(&gain)","!(0.0..=0.3).contains(&gain)","monitor ceiling"),
+ ("ramp.rs","self.current = self.target;","self.current += self.delta * 0.5;","ramp exact endpoint"),
+ ("sample.rs","if frames > MAX_SAMPLE_FRAMES {","if frames > MAX_SAMPLE_FRAMES + 1 {","sample frame limit"),
+ ("sample.rs","connected && high && !self.held","connected && high && self.held","sample rising edge"),
+ ("sample.rs","self.position += u64::from(buffer.rate);","self.position += u64::from(rate);","source-rate interpolation"),
+ ("plan.rs","let side = (inputs[0] - inputs[1]) * 0.5 * width.tick();","let side = (inputs[0] - inputs[1]) * 0.5 * (width.tick()*0.0+1.0);","width control"),
+ ("rack.rs","self.cables = original;","drop(original);","transaction rollback"),
+ ("rack.rs","if draft.insert(cable, gain).is_some() {","if draft.insert(cable, gain).is_none() {","duplicate cable check"),
+ ("transport.rs","if beat < 0 {","if beat <= 0 {","host preroll boundary"),
+ ("utility.rs","if b.abs() < 1e-12 {","if b.abs() < 0.0 {","safe divide by zero"),
+]
+with tempfile.TemporaryDirectory(prefix="signalweft-dsp-mutations-") as tmp:
+    path=Path(tmp)
+    shutil.copytree(root/"src",path/"src")
+    shutil.copytree(root/"tests",path/"tests")
+    (path/"Cargo.toml").write_text('[package]\nname="signalweft-dsp"\nversion="0.0.0"\nedition="2024"\n')
+    env=dict(os.environ,CARGO_TARGET_DIR=str(path/"target"),CARGO_BUILD_JOBS="4",CARGO_PROFILE_DEV_DEBUG="0")
+    cmd=["cargo","test","--offline","--lib","--test","properties","--quiet"]
+    baseline=subprocess.run(cmd,cwd=path,env=env,capture_output=True,text=True,timeout=90)
+    if baseline.returncode:raise SystemExit(baseline.stdout+baseline.stderr)
+    killed=0
+    for name,before,after,label in mutants:
+        file=path/"src"/name; original=file.read_text()
+        if original.count(before)!=1:raise SystemExit(f"Mutation anchor mismatch: {label}")
+        try:
+            file.write_text(original.replace(before,after,1))
+            run=subprocess.run(cmd,cwd=path,env=env,capture_output=True,text=True,timeout=90)
+            if run.returncode and "test result: FAILED" in run.stdout:
+                killed+=1; print(f"KILLED {label}",flush=True)
+            elif run.returncode:
+                raise SystemExit(f"Mutant build failed (not a kill): {label}\n{run.stderr[-1800:]}")
+            else: print(f"SURVIVED {label}",flush=True)
+        finally:file.write_text(original)
+    print(f"Killed {killed}/{len(mutants)} focused semantic mutants")
+    if killed!=len(mutants):raise SystemExit(1)
