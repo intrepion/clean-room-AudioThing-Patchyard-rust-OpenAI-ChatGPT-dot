@@ -234,3 +234,136 @@ mod limiter_tests {
         assert_eq!(l.window.capacity(), capacity);
     }
 }
+
+/// Three-band dynamics from two complementary first-order splits. Each
+/// compressor follows its own band, so low energy cannot directly drive
+/// mid/high gain reduction. Unity-ratio defaults reconstruct the input.
+#[derive(Debug, Clone)]
+pub(crate) struct Multiband {
+    low: crate::filter::Crossover,
+    high: crate::filter::Crossover,
+    bands: [Compressor; 3],
+    mix: crate::ramp::Ramp,
+    rate: f64,
+}
+impl Multiband {
+    pub(crate) fn new(rate: u32) -> Self {
+        let rate_f = f64::from(rate);
+        let mut bands = std::array::from_fn(|_| Compressor::new(rate));
+        for c in &mut bands {
+            c.configure(CompressorSettings {
+                ratio: 1.0,
+                ..CompressorSettings::default()
+            });
+        }
+        Self {
+            low: crate::filter::Crossover::new(rate_f, 250.0),
+            high: crate::filter::Crossover::new(rate_f, 2000.0),
+            bands,
+            mix: crate::ramp::Ramp::new(1.0),
+            rate: rate_f,
+        }
+    }
+    pub(crate) fn control(&mut self, id: u32, value: f64, live: bool) -> bool {
+        match id {
+            84 if (20.0..=800.0).contains(&value) => self.low.control(value, live),
+            85 if (1200.0..=3200.0).contains(&value) => self.high.control(value, live),
+            86..=91 if !live => {
+                let c = &mut self.bands[((id - 86) / 2) as usize];
+                let mut settings = c.settings;
+                if id.is_multiple_of(2) {
+                    settings.threshold = value;
+                } else {
+                    settings.ratio = value;
+                }
+                c.configure(settings)
+            }
+            92 if (0.0..=1.0).contains(&value) => {
+                if live {
+                    self.mix.target(value, self.rate);
+                } else {
+                    self.mix.set_now(value);
+                }
+                true
+            }
+            93..=94 if !live && (0.0..=2.0).contains(&value) => {
+                for c in &mut self.bands {
+                    let mut settings = c.settings;
+                    if id == 93 {
+                        settings.attack = value;
+                    } else {
+                        settings.release = value;
+                    }
+                    c.configure(settings);
+                }
+                true
+            }
+            _ => false,
+        }
+    }
+    pub(crate) fn sample(&mut self, input: f64) -> f64 {
+        let dry = if input.is_finite() {
+            input.clamp(-16.0, 16.0)
+        } else {
+            0.0
+        };
+        let [low, rest] = self.low.sample(dry, 0.0);
+        let [mid, high] = self.high.sample(rest, 0.0);
+        let wet = self
+            .bands
+            .iter_mut()
+            .zip([low, mid, high])
+            .map(|(c, x)| c.sample(x, x))
+            .sum::<f64>();
+        let mix = self.mix.tick();
+        (dry * (1.0 - mix) + wet * mix).clamp(-16.0, 16.0)
+    }
+}
+#[cfg(test)]
+mod multiband_tests {
+    use super::*;
+    #[test]
+    fn multiband_unity_recombines_and_independent_compression_matches_reference() {
+        let mut m = Multiband::new(48000);
+        for i in 0..4096 {
+            let x = 0.6 * (f64::from(i) * 0.19).sin() + 0.3 * (f64::from(i) * 0.6).sin();
+            assert!((m.sample(x) - x).abs() < 1e-12);
+        }
+        let mut m = Multiband::new(48000);
+        assert!(m.control(86, 0.25, false));
+        assert!(m.control(87, 2.0, false));
+        assert!(m.control(93, 0.0, false));
+        assert!(m.control(94, 0.0, false));
+        let mut low = crate::filter::Crossover::new(48000.0, 250.0);
+        let mut high = crate::filter::Crossover::new(48000.0, 2000.0);
+        for i in 0..4096 {
+            let x = 0.8 * (f64::from(i) * 0.02).sin() + 0.2 * (f64::from(i) * 0.5).sin();
+            let [a, rest] = low.sample(x, 0.0);
+            let [b, c] = high.sample(rest, 0.0);
+            let gain = if a.abs() > 0.25 {
+                (a.abs() / 0.25).powf(-0.5)
+            } else {
+                1.0
+            };
+            assert!((m.sample(x) - (a * gain + b + c)).abs() < 1e-12);
+        }
+        for (id, bad) in [
+            (84, 1000.0),
+            (85, 1000.0),
+            (86, 0.0),
+            (87, 0.0),
+            (92, 1.1),
+            (93, 2.1),
+            (94, f64::NAN),
+            (95, 0.0),
+        ] {
+            assert!(!m.control(id, bad, false));
+        }
+        assert!(!m.control(87, 4.0, true));
+        assert!(m.control(92, 0.0, true));
+        for _ in 0..240 {
+            m.sample(0.5);
+        }
+        assert_eq!(m.sample(0.125), 0.125);
+    }
+}

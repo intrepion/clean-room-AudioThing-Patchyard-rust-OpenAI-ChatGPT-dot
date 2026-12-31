@@ -97,6 +97,7 @@ pub enum ModuleKind {
     ResonatorBank,
     Formant,
     Crossover,
+    Multiband,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -190,6 +191,7 @@ impl ModuleKind {
         Self::ResonatorBank,
         Self::Formant,
         Self::Crossover,
+        Self::Multiband,
     ];
     /// Only true left/right audio pairs qualify; pitch/gate and M/S sockets do not.
     pub const fn stereo_inputs(self) -> bool {
@@ -221,6 +223,11 @@ impl ModuleKind {
     }
     pub const fn descriptor(self) -> Descriptor {
         match self {
+            Self::Multiband => Descriptor {
+                name: "Multiband dynamics",
+                inputs: 1,
+                outputs: 1,
+            },
             Self::Crossover => Descriptor {
                 name: "Crossover band split",
                 inputs: 2,

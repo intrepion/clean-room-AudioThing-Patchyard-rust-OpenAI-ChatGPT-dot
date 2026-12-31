@@ -10,6 +10,7 @@ const envelopeControls=[{id:41,label:"Loop while gate held",value:0,toggle:true,
 const adsrControls=[slider(43,"Attack curve",0,1,.01,0),slider(44,"Release curve",0,1,.01,0),slider(45,"Attack",0,30,.001,.01," s"),slider(46,"Decay",0,30,.001,.2," s"),slider(47,"Sustain",0,1,.01,.65),slider(48,"Release",0,30,.001,.3," s")].map(c=>({...c,restart:true}));
 const gateControls=[{...slider(55,"Gate threshold",.01,1,.01,.5),restart:true},{...slider(56,"Gate hysteresis",0,1,.01,0),restart:true}];
 const panels={
+ "Multiband dynamics":[slider(84,"Low crossover",20,800,1,250," Hz"),slider(85,"High crossover",1200,3200,1,2000," Hz"),...["Low","Mid","High"].flatMap((n,i)=>[{...slider(86+i*2,n+" threshold",.001,1,.001,.5),restart:true},{...slider(87+i*2,n+" ratio",1,20,.1,1),restart:true}]),slider(92,"Mix",0,1,.01,1),{...slider(93,"Attack",0,2,.001,.01," s"),restart:true},{...slider(94,"Release",0,2,.001,.1," s"),restart:true}],
  "Crossover band split":[slider(83,"Crossover",5,3200,1,1000," Hz")],
  "Formant filter":[{...slider(80,"Profile (0 open, 1 bright, 2 narrow, 3 round, 4 deep)",0,4,1,0),restart:true,integer:true},slider(81,"Shift",-1,1,.01,0," oct"),slider(82,"Mix",0,1,.01,1)],
  "Resonator bank":[...[440,660,880,1320].map((hz,i)=>slider(74+i,"Frequency "+(i+1),5,3500,1,hz," Hz")),slider(78,"Damping",0,1,.01,.5),slider(79,"Mix",0,1,.01,1)],

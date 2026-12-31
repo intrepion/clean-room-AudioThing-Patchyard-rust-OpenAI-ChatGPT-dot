@@ -939,3 +939,20 @@ test('complementary crossover recombines independently modulated bands sample by
  assert.equal(dsp.patch_control_live(ids.get(2),83,3200),1);
  for(let i=0;i<4096;i++){const input=.25*Math.sin(i*.1),cv=Math.sin(i*.05);const low=dsp.patch_input_frame(input,cv),high=dsp.patch_right();assert.ok(Math.abs(low+high-.1*input)<1e-7);}
 });
+
+test('multiband dynamics is transparent by default and applies independent low-band compression',async()=>{
+ const {instance}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url)));
+ const dsp=instance.exports,modules=catalog(dsp),code=name=>modules.find(m=>m.name===name).code;
+ assert.equal(code('Multiband dynamics'),82);
+ const model={nodes:[{id:1,code:code('Stereo audio input')},{id:2,code:82},{id:3,code:code('Stereo monitor')}],cables:[{from:1,out:0,to:2,in:0},{from:2,out:0,to:3,in:0}]};
+ compilePatch(dsp,model,48000);dsp.patch_level(.1);
+ for(let i=0;i<8192;i++)dsp.patch_input_frame(0,0);
+ for(let i=0;i<2048;i++){const x=.6*Math.sin(i*.2);assert.ok(Math.abs(dsp.patch_input_frame(x,0)-.1*x)<1e-7);}
+ model.nodes[1].controls={86:.25,87:2,93:0,94:0};
+ const ids=compilePatch(dsp,model,48000);dsp.patch_level(.1);
+ let x;for(let i=0;i<8192;i++)x=dsp.patch_input_frame(1,0);
+ assert.ok(Math.abs(x-.05)<1e-7);assert.equal(dsp.patch_control_live(ids.get(2),87,4),0);
+ assert.equal(dsp.patch_control_live(ids.get(2),92,0),1);
+ for(let i=0;i<240;i++)x=dsp.patch_input_frame(1,0);
+ assert.ok(Math.abs(x-.1)<1e-7);
+});

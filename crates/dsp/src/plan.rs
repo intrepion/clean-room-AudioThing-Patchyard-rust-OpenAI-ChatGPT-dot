@@ -4,7 +4,7 @@ use crate::control::{
 };
 use crate::delay::{Delay, DelayLine, MAX_DELAY_SECONDS};
 use crate::detector::{LevelDetector, TransientDetector};
-use crate::dynamics::{Compressor, CompressorSettings, Limiter};
+use crate::dynamics::{Compressor, CompressorSettings, Limiter, Multiband};
 use crate::envelope::SegmentEnvelope;
 use crate::filter::{
     Crossover, Eq3, Filter, FilterMode, Formant, Ladder, ResonatorBank, ResonatorPair,
@@ -63,6 +63,7 @@ enum State {
     ResonatorBank(Box<ResonatorBank>),
     Formant(Box<Formant>),
     Crossover(Crossover),
+    Multiband(Box<Multiband>),
     Through,
     Gain {
         current: f64,
@@ -223,6 +224,9 @@ impl RenderPlan {
                     ModuleKind::Vca => State::Vca {
                         level: Ramp::new(1.0),
                     },
+                    ModuleKind::Multiband => {
+                        State::Multiband(Box::new(Multiband::new(sample_rate)))
+                    }
                     ModuleKind::Crossover => {
                         State::Crossover(Crossover::new(f64::from(sample_rate), 1000.0))
                     }
@@ -610,6 +614,16 @@ impl RenderPlan {
         crossover.control(value, false)
     }
 
+    pub fn set_multiband_control(&mut self, id: NodeId, parameter: u32, value: f64) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        let State::Multiband(dynamics) = &mut self.steps[i].state else {
+            return false;
+        };
+        dynamics.control(parameter, value, false)
+    }
+
     /// Live automation ramps continuous controls for 5 ms. Initial patch setup can
     /// still use the immediate setters. Gain and mute already smooth the output.
     pub fn smooth_control(&mut self, id: NodeId, parameter: u32, value: f64) -> bool {
@@ -651,6 +665,7 @@ impl RenderPlan {
             (State::ResonatorBank(bank), 74..=79) => bank.control(parameter, value, true),
             (State::Formant(filter), 81..=82) => filter.control(parameter, value, true),
             (State::Crossover(crossover), 83) => crossover.control(value, true),
+            (State::Multiband(dynamics), 84 | 85 | 92) => dynamics.control(parameter, value, true),
             (State::Constant(r), 4) if (-10.0..=10.0).contains(&value) => {
                 r.target(value, self.rate);
                 true
@@ -1490,6 +1505,7 @@ impl RenderPlan {
                 State::Ladder(filter) => filter.sample(input, inputs[1]),
                 State::ResonatorBank(bank) => bank.sample(input, inputs[1]),
                 State::Formant(filter) => filter.sample(input, inputs[1]),
+                State::Multiband(dynamics) => dynamics.sample(input),
                 State::Crossover(crossover) => {
                     let [low, high] = crossover.sample(input, inputs[1]);
                     self.secondary[index] = high;
