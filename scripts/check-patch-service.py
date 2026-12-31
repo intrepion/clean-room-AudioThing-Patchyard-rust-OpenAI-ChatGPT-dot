@@ -99,3 +99,23 @@ with server() as rpc:
     assert rpc("PlanSync", {"id": "test-patch", "baseRevision": "1", "localDocumentJson": local}, read_only=True)[1]["action"] == "conflict"
     assert rpc("GetPatch", {"id": "test-patch"})[1]["revision"] == "2"
 print("Actual loopback read-only credential and local-first plan: denied write, push proposal, divergent conflict, remote unchanged.")
+
+with tempfile.TemporaryDirectory(prefix="signalweft-transfer-") as scratch:
+    db = pathlib.Path(scratch) / "patches.sqlite3"
+    with server(db) as rpc:
+        initial(rpc)
+        large = document("Synthetic portable rack")
+        large += " " * (512 * 1024 - len(large))
+        assert rpc("PutPatch", {"id": "large", "expectedRevision": "0", "documentJson": large})[0] == 200
+        status, exported = rpc("ExportPatch", {"id": "large", "revision": "1"}, read_only=True)
+        assert status == 200
+        transfer = exported["transferJson"]
+        assert json.loads(transfer)["documentJson"] == large
+        assert token not in transfer and reader not in transfer
+        imported = {"id": "copy", "expectedRevision": "0", "transferJson": transfer}
+        assert rpc("ImportPatch", imported, read_only=True)[0] == 403
+        assert rpc("ImportPatch", imported)[0] == 200
+        assert rpc("ImportPatch", imported)[0] == 409
+    with server(db) as rpc:
+        assert rpc("GetPatch", {"id": "copy"}, read_only=True)[1]["documentJson"] == large
+print("Actual loopback portable transfer: 512 KiB exact document, reader denied import, stale conflict, and restart passed.")

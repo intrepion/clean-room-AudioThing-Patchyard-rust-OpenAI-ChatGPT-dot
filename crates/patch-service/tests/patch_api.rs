@@ -701,3 +701,109 @@ fn calibration_controls_are_bounded_and_not_macro_targets() {
     p["patch"]["macros"][0]["mappings"] = json!([{"id":1,"parameter":352,"from":0,"to":1}]);
     assert!(validate(&p.to_string()).is_err());
 }
+
+#[test]
+fn portable_transfer_preserves_exact_bytes_and_requires_destination_revision_on_both_stores() {
+    use signalweft_patch_service::{portable, sqlite::SqliteStore};
+    let dir = tempfile::tempdir().unwrap();
+    let memory = MemoryStore::default();
+    let sqlite = SqliteStore::open(&dir.path().join("patch.sqlite")).unwrap();
+    for store in [&memory as &dyn Store, &sqlite as &dyn Store] {
+        let source = serde_json::to_string_pretty(&patch("Source")).unwrap();
+        store.put("original", 0, &source).unwrap();
+        let transfer = portable::export(store, "original", 1).unwrap();
+        let parsed: Value = serde_json::from_str(&transfer).unwrap();
+        assert_eq!(parsed["sourceRevision"], "1");
+        assert_eq!(parsed["sourceId"], "original");
+        let imported = portable::import(store, "copy", 0, &transfer).unwrap();
+        assert_eq!(imported.document, source);
+        assert_eq!(imported.revision, 1);
+        let newer = patch("Newer").to_string();
+        store.put("copy", 1, &newer).unwrap();
+        assert_eq!(
+            portable::import(store, "copy", 1, &transfer),
+            Err(StoreError::Conflict)
+        );
+        assert_eq!(store.get("copy").unwrap().document, newer);
+        for (field, bad) in [
+            ("schema", json!("other")),
+            ("version", json!(2)),
+            ("sourceId", json!("../bad")),
+            ("sourceRevision", json!("01")),
+            ("sourceRevision", json!("0")),
+            ("sourceRevision", json!(1)),
+            ("documentJson", json!("{}")),
+            ("token", json!("never included")),
+        ] {
+            let mut hostile = parsed.clone();
+            hostile[field] = bad;
+            assert!(portable::import(store, "copy", 2, &hostile.to_string()).is_err());
+        }
+        assert!(
+            portable::import(
+                store,
+                "copy",
+                2,
+                &" ".repeat(portable::MAX_TRANSFER_BYTES + 1)
+            )
+            .is_err()
+        );
+        assert_eq!(store.get("copy").unwrap().revision, 2);
+        assert_eq!(
+            portable::import(store, "copy", 2, &transfer)
+                .unwrap()
+                .revision,
+            3
+        );
+    }
+}
+#[tokio::test]
+async fn portable_connect_rpc_owner_import_reader_export_and_stale_write() {
+    let owner = "0".repeat(64);
+    let reader = "1".repeat(64);
+    let store = Arc::new(MemoryStore::default());
+    store
+        .put("original", 0, &patch("Portable").to_string())
+        .unwrap();
+    let service = app(PatchApi::new(store.clone(), &owner)
+        .unwrap()
+        .with_reader(&reader)
+        .unwrap());
+    let export = json!({"id":"original","revision":"1"});
+    assert_eq!(
+        rpc(service.clone(), "ExportPatch", export.clone(), None)
+            .await
+            .0,
+        StatusCode::UNAUTHORIZED
+    );
+    let (status, body) = rpc(service.clone(), "ExportPatch", export, Some(&reader)).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let transfer = body["transferJson"].clone();
+    assert!(transfer.is_string());
+    let import = json!({"id":"new","expectedRevision":"0","transferJson":transfer});
+    assert_eq!(
+        rpc(
+            service.clone(),
+            "ImportPatch",
+            import.clone(),
+            Some(&reader)
+        )
+        .await
+        .0,
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        rpc(service.clone(), "ImportPatch", import.clone(), Some(&owner))
+            .await
+            .0,
+        StatusCode::OK
+    );
+    assert_eq!(
+        rpc(service, "ImportPatch", import, Some(&owner)).await.0,
+        StatusCode::CONFLICT
+    );
+    assert_eq!(
+        store.get("new").unwrap().document,
+        store.get("original").unwrap().document
+    );
+}

@@ -1,4 +1,5 @@
 pub mod document;
+pub mod portable;
 pub mod sqlite;
 pub mod store;
 pub mod sync;
@@ -199,6 +200,36 @@ impl PatchService for PatchApi {
             ..Default::default()
         })
     }
+    async fn export_patch<'a>(
+        &'a self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, ExportPatchRequest>,
+    ) -> ServiceResult<impl connectrpc::Encodable<ExportPatchResponse> + Send + use<'a>> {
+        self.authorize(&ctx, false)?;
+        let id = request.id.to_owned();
+        let revision = request.revision;
+        let transfer_json = self
+            .work(move |store| portable::export(store.as_ref(), &id, revision))
+            .await?;
+        Response::ok(ExportPatchResponse {
+            transfer_json,
+            ..Default::default()
+        })
+    }
+    async fn import_patch<'a>(
+        &'a self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, ImportPatchRequest>,
+    ) -> ServiceResult<impl connectrpc::Encodable<PatchRecord> + Send + use<'a>> {
+        self.authorize(&ctx, true)?;
+        let id = request.id.to_owned();
+        let expected = request.expected_revision;
+        let transfer = request.transfer_json.to_owned();
+        Response::ok(message(
+            self.work(move |store| portable::import(store.as_ref(), &id, expected, &transfer))
+                .await?,
+        ))
+    }
 }
 pub fn app(api: PatchApi) -> Router {
     let service = connectrpc::Router::new().add_service(Arc::new(api));
@@ -225,7 +256,15 @@ pub fn app(api: PatchApi) -> Router {
             .with_max_request_body_size(4096)
             .with_max_message_size(4096),
     );
-    let service = service.with_route_limits("signalweft.patch.v1.PatchService/PlanSync", limits);
+    let service = service
+        .with_route_limits("signalweft.patch.v1.PatchService/PlanSync", limits)
+        .with_route_limits("signalweft.patch.v1.PatchService/ImportPatch", limits)
+        .with_route_limits(
+            "signalweft.patch.v1.PatchService/ExportPatch",
+            connectrpc::Limits::default()
+                .with_max_request_body_size(4096)
+                .with_max_message_size(4096),
+        );
     Router::new()
         .route("/health", get(|| async { "OK" }))
         .fallback_service(service.into_axum_service())
