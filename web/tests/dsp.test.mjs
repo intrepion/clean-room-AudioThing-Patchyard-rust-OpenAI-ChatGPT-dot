@@ -2917,3 +2917,11 @@ test('stereo envelope vocoder retains stereo carrier under shared modulator enve
  for(let i=0;i<8192;i++){const x=Math.sin(2*Math.PI*500*i/48000),l=dsp.patch_input_frame(x,-x),r=dsp.patch_right();assert.ok(Math.abs(l+r)<1e-6);if(i>4096)energy+=l*l;}
  assert.ok(energy>0.01);assert.equal(dsp.patch_control_live(ids.get(2),617,0),0);assert.equal(dsp.patch_control_live(ids.get(2),623,0),1);
 });
+
+test('selective spectral hold captures authored numerical band under rising gate',async()=>{
+ const {instance}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url))),dsp=instance.exports,code=name=>catalog(dsp).find(m=>m.name===name).code;
+ const model={nodes:[{id:1,code:code('Stereo audio input')},{id:2,code:code('Stereo selective spectral hold'),controls:{624:500,625:1000,626:10}},{id:3,code:code('Stereo monitor')},{id:4,code:code('Constant control'),controls:{4:0}}],cables:[{from:1,out:0,to:2,in:0},{from:1,out:1,to:2,in:1},{from:4,out:0,to:2,in:2},{from:2,out:0,to:3,in:0},{from:2,out:1,to:3,in:1}]};
+ const ids=compilePatch(dsp,model,48000);dsp.patch_level(.1);for(let i=0;i<5120;i++){const x=.4*Math.sin(2*Math.PI*16*i/1024);if(i===4096)assert.equal(dsp.patch_control(ids.get(4),4,1),1);dsp.patch_input_frame(x,-x);}
+ let energy=0;for(let i=0;i<4096;i++){const l=dsp.patch_input_frame(0,0),r=dsp.patch_right();assert.ok(Math.abs(l+r)<1e-6);if(i>2048)energy+=l*l;}
+ assert.ok(energy>.5);assert.equal(dsp.patch_control_live(ids.get(2),624,100),0);
+});

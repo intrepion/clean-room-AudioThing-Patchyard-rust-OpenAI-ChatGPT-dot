@@ -467,6 +467,16 @@ fn recent_module_control_dispatch_validates_native_plan_targets_and_live_policy(
             ],
         ),
         (
+            StereoSpectralHold,
+            RenderPlan::set_spectral_hold_control,
+            &[
+                (624, 500., false),
+                (625, 2000., false),
+                (626, 100., false),
+                (627, 0.5, true),
+            ],
+        ),
+        (
             StereoVocoder,
             RenderPlan::set_vocoder_control,
             &[
@@ -1732,4 +1742,30 @@ fn stereo_flanger_charges_both_short_delay_lines() {
             2 * ((f64::from(rate) * 0.01).ceil() as usize + 2) * 4
         );
     }
+}
+
+#[test]
+fn selective_spectral_hold_charges_preallocated_heap_and_resource_limit() {
+    let mut rack = Rack::default();
+    rack.add(ModuleKind::StereoSpectralHold).unwrap();
+    let single = RenderPlan::compile(&rack, 48000)
+        .unwrap()
+        .graph_budget()
+        .bounded_state_bytes;
+    assert!(single > 200_000);
+    rack.add(ModuleKind::StereoSpectralHold).unwrap();
+    assert_eq!(
+        RenderPlan::compile(&rack, 96000)
+            .unwrap()
+            .graph_budget()
+            .bounded_state_bytes,
+        2 * single
+    );
+    for _ in 2..256 {
+        rack.add(ModuleKind::StereoSpectralHold).unwrap();
+    }
+    assert!(matches!(
+        RenderPlan::compile(&rack, 48000),
+        Err(RackError::ResourceLimit)
+    ));
 }

@@ -2125,3 +2125,17 @@ fn vocoder_validates_bands_ranges_and_discrete_count() {
     base["patch"]["nodes"][0]["controls"] = json!({"617":0.5});
     assert!(validate(&base.to_string()).is_err());
 }
+
+#[test]
+fn selective_spectral_hold_bounds_and_live_mix_validate() {
+    let mut base = patch("Selective spectral hold");
+    base["patch"]["nodes"][0]["code"] = json!(code(ModuleKind::StereoSpectralHold));
+    base["patch"]["nodes"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("hz");
+    base["patch"]["nodes"][0]["controls"] = json!({"624":500,"625":1000,"626":100,"627":0.5});
+    assert!(validate(&base.to_string()).is_ok());
+    base["patch"]["nodes"][0]["controls"] = json!({"626":0});
+    assert!(validate(&base.to_string()).is_err());
+}

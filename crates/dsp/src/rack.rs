@@ -175,6 +175,7 @@ pub enum ModuleKind {
     StereoSpectralGate,
     StereoSpectralMorph,
     StereoVocoder,
+    StereoSpectralHold,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -346,6 +347,7 @@ impl ModuleKind {
         Self::StereoSpectralGate,
         Self::StereoSpectralMorph,
         Self::StereoVocoder,
+        Self::StereoSpectralHold,
     ];
     /// Dry bypass paths, independent of modulation/sidechain sockets. A unit
     /// feedback delay, source, sink, recorder, or channel-format converter
@@ -464,6 +466,7 @@ impl ModuleKind {
                 | Self::StereoSpectralGate
                 | Self::StereoSpectralMorph
                 | Self::StereoVocoder
+                | Self::StereoSpectralHold
                 | Self::StereoPeakRms
                 | Self::Reverb
                 | Self::Spring
@@ -511,6 +514,7 @@ impl ModuleKind {
                 | Self::StereoSpectralGate
                 | Self::StereoSpectralMorph
                 | Self::StereoVocoder
+                | Self::StereoSpectralHold
                 | Self::Reverb
                 | Self::Spring
                 | Self::StereoCompressor
@@ -541,6 +545,11 @@ impl ModuleKind {
     }
     pub const fn descriptor(self) -> Descriptor {
         match self {
+            Self::StereoSpectralHold => Descriptor {
+                name: "Stereo selective spectral hold",
+                inputs: 3,
+                outputs: 2,
+            },
             Self::StereoVocoder => Descriptor {
                 name: "Stereo envelope vocoder",
                 inputs: 3,

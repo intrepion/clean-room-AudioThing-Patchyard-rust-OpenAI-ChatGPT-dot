@@ -734,3 +734,203 @@ mod vocoder_tests {
         assert!(!v.control(618, 100., true));
     }
 }
+
+/// Selectively retain one authored spectral range on a shared rising gate.
+/// Outside the range, each original channel's live spectrum is untouched.
+#[derive(Debug, Clone)]
+pub(crate) struct StereoSpectralHold {
+    rate: f64,
+    low: f64,
+    high: f64,
+    release_ms: f64,
+    mask: [bool; STFT_SIZE],
+    mix: crate::ramp::Ramp,
+    stft: [Box<Stft>; 2],
+    last: [Box<[Complex]>; 2],
+    held: [Box<[Complex]>; 2],
+    advance: [Box<[Complex]>; 2],
+    dry: Box<[[f64; 2]]>,
+    cursor: usize,
+    high_gate: bool,
+    pending: bool,
+    weight: f64,
+}
+impl StereoSpectralHold {
+    pub(crate) fn storage_bytes() -> usize {
+        std::mem::size_of::<Self>()
+            + 2 * std::mem::size_of::<Stft>()
+            + 6 * STFT_SIZE * std::mem::size_of::<Complex>()
+            + STFT_SIZE * std::mem::size_of::<[f64; 2]>()
+    }
+    pub(crate) fn new(rate: f64) -> Self {
+        let mut s = Self {
+            rate,
+            low: 500.,
+            high: 2000.,
+            release_ms: 100.,
+            mask: [false; STFT_SIZE],
+            mix: crate::ramp::Ramp::new(1.),
+            stft: std::array::from_fn(|_| Box::new(Stft::new())),
+            last: std::array::from_fn(|_| vec![ZERO; STFT_SIZE].into_boxed_slice()),
+            held: std::array::from_fn(|_| vec![ZERO; STFT_SIZE].into_boxed_slice()),
+            advance: std::array::from_fn(|_| vec![ZERO; STFT_SIZE].into_boxed_slice()),
+            dry: vec![[0.; 2]; STFT_SIZE].into_boxed_slice(),
+            cursor: 0,
+            high_gate: false,
+            pending: false,
+            weight: 0.,
+        };
+        s.update_mask();
+        s
+    }
+    fn update_mask(&mut self) {
+        let low = self.low.min(self.high).min(self.rate / 2.);
+        let high = self.low.max(self.high).min(self.rate / 2.);
+        for (i, m) in self.mask.iter_mut().enumerate() {
+            let hz = i.min(STFT_SIZE - i) as f64 * self.rate / STFT_SIZE as f64;
+            *m = (low..=high).contains(&hz);
+        }
+    }
+    pub(crate) fn control(&mut self, id: u32, value: f64, live: bool) -> bool {
+        match id {
+            624 if !live && (0.0..=192000.).contains(&value) => {
+                self.low = value;
+                self.update_mask();
+                true
+            }
+            625 if !live && (0.0..=192000.).contains(&value) => {
+                self.high = value;
+                self.update_mask();
+                true
+            }
+            626 if !live && (10.0..=2000.).contains(&value) => {
+                self.release_ms = value;
+                true
+            }
+            627 if (0.0..=1.).contains(&value) => {
+                if live {
+                    self.mix.target(value, self.rate);
+                } else {
+                    self.mix.set_now(value);
+                }
+                true
+            }
+            _ => false,
+        }
+    }
+    pub(crate) fn sample(&mut self, input: [f64; 2], gate: f64) -> [f64; 2] {
+        let input = input.map(|x| {
+            if x.is_finite() {
+                x.clamp(-16., 16.)
+            } else {
+                0.
+            }
+        });
+        let high = gate.is_finite() && gate >= 0.5;
+        if high && !self.high_gate {
+            self.pending = true;
+        }
+        if !high {
+            self.pending = false;
+        }
+        self.high_gate = high;
+        let hop = self.stft[0].frame + 1 == STFT_HOP;
+        let capture = hop && self.pending && high;
+        if capture {
+            self.weight = 1.;
+        } else if hop && !high {
+            self.weight =
+                (self.weight - STFT_HOP as f64 * 1000. / (self.rate * self.release_ms)).max(0.);
+        }
+        let weight = self.weight;
+        let mask = &self.mask;
+        let mix = self.mix.tick();
+        let dry = self.dry[self.cursor];
+        self.dry[self.cursor] = input;
+        self.cursor = (self.cursor + 1) % STFT_SIZE;
+        let wet = std::array::from_fn::<_, 2, _>(|c| {
+            let last = &mut self.last[c];
+            let held = &mut self.held[c];
+            let advance = &mut self.advance[c];
+            self.stft[c].sample_with(input[c], |bins| {
+                for (i, bin) in bins.iter_mut().enumerate() {
+                    let original = *bin;
+                    if capture && mask[i] {
+                        held[i] = original;
+                        let ratio = original.mul(Complex {
+                            re: last[i].re,
+                            im: -last[i].im,
+                        });
+                        let len = ratio.re.hypot(ratio.im);
+                        advance[i] = if len > 1e-12 {
+                            Complex {
+                                re: ratio.re / len,
+                                im: ratio.im / len,
+                            }
+                        } else {
+                            Complex {
+                                re: if i.is_multiple_of(2) { 1. } else { -1. },
+                                im: 0.,
+                            }
+                        };
+                    }
+                    last[i] = original;
+                    if mask[i] && weight > 0. {
+                        *bin = Complex {
+                            re: original.re * (1. - weight) + held[i].re * weight,
+                            im: original.im * (1. - weight) + held[i].im * weight,
+                        };
+                        held[i] = held[i].mul(advance[i]);
+                    }
+                }
+                bins[0].im = 0.;
+                bins[STFT_HOP].im = 0.;
+            })
+        });
+        if capture {
+            self.pending = false;
+        }
+        std::array::from_fn(|c| (dry[c] * (1. - mix) + wet[c] * mix).clamp(-16., 16.))
+    }
+}
+#[cfg(test)]
+mod hold_tests {
+    use super::*;
+    #[test]
+    fn hold_preserves_only_selected_band_while_other_bins_follow_live() {
+        let mut h = StereoSpectralHold::new(48000.);
+        assert!(h.control(624, 500., false));
+        assert!(h.control(625, 1000., false));
+        assert!(h.control(626, 10., false));
+        let wave =
+            |k: f64, i: usize| (std::f64::consts::TAU * k * i as f64 / STFT_SIZE as f64).sin();
+        for i in 0..STFT_SIZE * 5 {
+            let x = 0.4 * wave(16., i) + 0.2 * wave(200., i);
+            h.sample([x, -x], if i >= STFT_SIZE * 4 { 1. } else { 0. });
+        }
+        let mut low = 0.;
+        let mut high = 0.;
+        for i in STFT_SIZE * 5..STFT_SIZE * 11 {
+            let x = 0.2 * wave(200., i);
+            let y = h.sample([x, -x], 1.);
+            assert!((y[0] + y[1]).abs() < 1e-10);
+            if i >= STFT_SIZE * 7 {
+                low += y[0] * wave(16., i);
+                high += y[0] * wave(200., i);
+            }
+        }
+        assert!(low.abs() > 700.);
+        assert!(high.abs() > 350.);
+        let mut released = 0.;
+        for i in STFT_SIZE * 11..STFT_SIZE * 15 {
+            let y = h.sample([0.; 2], 0.);
+            if i >= STFT_SIZE * 13 {
+                released += y[0] * y[0];
+            }
+        }
+        assert!(released < 1e-8);
+        assert!(!h.control(624, 100., true));
+        assert!(!h.control(626, 0., false));
+        assert!(h.control(627, 0., true));
+    }
+}

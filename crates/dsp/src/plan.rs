@@ -50,7 +50,9 @@ use crate::sample::{
     GraphRecorder, MAX_SAMPLE_FRAMES, Player, PolySample, SampleBuffer, SampleCloud, SampleScrub,
 };
 use crate::sequencer::{ArpMode, Arpeggiator, Sequence, StepOrder, euclidean_mask};
-use crate::spectral::{StereoSpectralBand, StereoSpectralGate, StereoSpectralMorph, StereoVocoder};
+use crate::spectral::{
+    StereoSpectralBand, StereoSpectralGate, StereoSpectralHold, StereoSpectralMorph, StereoVocoder,
+};
 use crate::spring::Spring;
 use crate::transport::{Division, Transport, TransportPosition};
 use crate::tuning::Tuning;
@@ -140,6 +142,7 @@ enum State {
     StereoSpectralGate(Box<StereoSpectralGate>),
     StereoSpectralMorph(Box<StereoSpectralMorph>),
     StereoVocoder(Box<StereoVocoder>),
+    StereoSpectralHold(Box<StereoSpectralHold>),
     PitchShift(PitchShift),
     FrequencyShift(Box<FrequencyShift>),
     Crusher(Crusher),
@@ -386,7 +389,13 @@ impl RenderPlan {
             .filter(|(_, kind)| *kind == ModuleKind::StereoVocoder)
             .count()
             * std::mem::size_of::<StereoVocoder>();
+        let spectral_hold_bytes = rack
+            .nodes()
+            .filter(|(_, kind)| *kind == ModuleKind::StereoSpectralHold)
+            .count()
+            * StereoSpectralHold::storage_bytes();
         let bounded_state_bytes = delay_bytes
+            + spectral_hold_bytes
             + vocoder_bytes
             + spectral_morph_bytes
             + spectral_band_bytes
@@ -535,6 +544,9 @@ impl RenderPlan {
                         State::FrequencyShift(Box::new(FrequencyShift::new(f64::from(sample_rate))))
                     }
                     ModuleKind::PitchShift => State::PitchShift(PitchShift::new(sample_rate)),
+                    ModuleKind::StereoSpectralHold => State::StereoSpectralHold(Box::new(
+                        StereoSpectralHold::new(f64::from(sample_rate)),
+                    )),
                     ModuleKind::StereoVocoder => {
                         State::StereoVocoder(Box::new(StereoVocoder::new(f64::from(sample_rate))))
                     }
@@ -1268,6 +1280,15 @@ impl RenderPlan {
         delay.control(parameter, value, false)
     }
 
+    pub fn set_spectral_hold_control(&mut self, id: NodeId, parameter: u32, value: f64) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        let State::StereoSpectralHold(s) = &mut self.steps[i].state else {
+            return false;
+        };
+        s.control(parameter, value, false)
+    }
     pub fn set_vocoder_control(&mut self, id: NodeId, parameter: u32, value: f64) -> bool {
         let Some(&i) = self.index.get(&id) else {
             return false;
@@ -2072,6 +2093,7 @@ impl RenderPlan {
             (State::MultiTap(delay), 120..=129) => delay.control(parameter, value, true),
             (State::ReverseEcho(delay), 137..=138) => delay.control(parameter, value, true),
             (State::WowFlutter(delay), 139..=144) => delay.control(parameter, value, true),
+            (State::StereoSpectralHold(s), 624..=627) => s.control(parameter, value, true),
             (State::StereoVocoder(s), 617..=623) => s.control(parameter, value, true),
             (State::StereoSpectralMorph(s), 614..=616) => s.control(parameter, value, true),
             (State::StereoSpectralGate(s), 609..=613) => s.control(parameter, value, true),
@@ -3212,6 +3234,11 @@ impl RenderPlan {
                 State::MultiTap(delay) => delay.sample(input, bpm),
                 State::ReverseEcho(delay) => delay.sample(input),
                 State::WowFlutter(delay) => delay.sample(input),
+                State::StereoSpectralHold(s) => {
+                    let [l, r] = s.sample([input, inputs[1]], inputs[2]);
+                    self.secondary[index] = r;
+                    l
+                }
                 State::StereoVocoder(s) => {
                     let [l, r] = s.sample([input, inputs[1]], inputs[2]);
                     self.secondary[index] = r;
