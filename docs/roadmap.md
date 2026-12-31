@@ -331,6 +331,22 @@ The first 128 milestones remain an internal checkpoint. Use documented capabilit
 - [ ] v0.318.0 — optional higher-quality sample playback interpolation, including polyphonic sampler and loop boundaries
 - [ ] v0.319.0 — reproducible sample import/edit/resample benchmark across supported formats and rates
 - [ ] v0.320.0 — exact offline compatibility rehearsal for old PCM16 bundles and new-format private attachments
+- [ ] v0.321.0 — one-shot and loop player fractional semitone varispeed with exact neutral and fixed-point phase
+- [ ] v0.322.0 — ping-pong loop playback with reflected traversal and deterministic boundary handling
+- [ ] v0.323.0 — gated release playback with configurable fade and deterministic interruption/retrigger
+- [ ] v0.324.0 — voltage-controlled sample scrub module with isolated region and fractional interpolation
+- [ ] v0.325.0 — polyphonic sample voice envelopes with independent attack/release and bounded stealing
+- [ ] v0.326.0 — sample playback velocity control with deterministic per-voice gain
+- [ ] v0.327.0 — per-voice stereo positioning with reproducible spread and explicit gain policy
+- [ ] v0.328.0 — sampled granular cloud with fixed-size voice pool and seeded position variation
+- [ ] v0.329.0 — explicit PCM24 edited-copy export with exact signed quantization and source retention
+- [ ] v0.330.0 — explicit float32 edited-copy export with finite and bounded format validation
+- [ ] v0.331.0 — local AIFF stereo export with exact endian and extended-rate fields
+- [ ] v0.332.0 — bounded authored sample region marker labels and explicit portable preservation
+- [ ] v0.333.0 — transient-derived sample marker suggestions from deterministic numerical onset detection
+- [ ] v0.334.0 — responsive zoomable sample waveform with frame-accurate marker navigation
+- [ ] v0.335.0 — sample slice audition through explicit offline renders, never automatic playback
+- [ ] v0.336.0 — integrated sample workflow CPU and memory benchmark plus exact private bundle rehearsal
 
 
 ## Extended development through v0.1024
