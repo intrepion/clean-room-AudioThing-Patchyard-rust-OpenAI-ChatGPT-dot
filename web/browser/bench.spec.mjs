@@ -2813,3 +2813,9 @@ test('authored scale applies while stopped, is portable, and undo restores prior
  await page.locator('#patch-file summary').click();const pending=page.waitForEvent('download');await page.getByRole('button',{name:'Download patch',exact:true}).click();const stream=await(await pending).createReadStream();let text='';for await(const c of stream)text+=c.toString();expect(JSON.parse(text).patch.nodes.some(n=>n.tuning==='Fixture\n2\n700.0\n2')).toBe(true);
  await page.getByRole('button',{name:'Undo',exact:true}).click();await expect(page.locator('#scale-target option')).not.toContainText('authored scale');await expect(page.locator('#status')).toHaveText('Silent');
 });
+
+test('tuning reference note and frequency are explicit authored controls and silent by default',async({page})=>{
+ await page.goto('./');await page.getByLabel('Search modules').fill('MIDI note / gate');await page.getByRole('button',{name:'Add MIDI note / gate',exact:true}).click();
+ await page.getByRole('slider',{name:'MIDI note / gate reference midi note',exact:true}).fill('60');await page.getByRole('slider',{name:'MIDI note / gate reference frequency',exact:true}).fill('330');
+ await page.locator('#patch-file summary').click();const pending=page.waitForEvent('download');await page.getByRole('button',{name:'Download patch',exact:true}).click();const stream=await(await pending).createReadStream();let text='';for await(const c of stream)text+=c.toString();expect(JSON.parse(text).patch.nodes.some(n=>n.controls?.[736]===60&&n.controls?.[737]===330)).toBe(true);await expect(page.locator('#status')).toHaveText('Silent');
+});

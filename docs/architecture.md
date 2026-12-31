@@ -483,3 +483,5 @@ The fixed 2,048-sample spectrum supports periodic Hann, rectangular, Hamming, an
 - Sostenuto CC66 captures only keys physically down at the pedal's rising edge. Later note-ons do not inherit a polyphonic capture; master/member captures remain independent in an MPE zone, and sustain can independently retain released voices. Recovery clears both pedal modes.
 
 - RPN 0,0 bend sensitivity honors channel-local MSB/LSB and data entry (semitones and cents, 0–48 semitones). Null RPN and NRPN selection prevent unintended range changes, invalid or out-of-range values leave the previous setting intact, and reconnect recovery clears selectors without changing an authored range. No physical devices are accessed for regression tests.
+
+- MIDI tuning may use a reference note 0–127 and reference frequency 220–880 Hz, preserving legacy A4/440 defaults and existing bounded fractional-degree clamping. Reference settings survive changing equal divisions or applying an authored scale. CV remains log2-relative to 440 Hz, and reference changes retune already-held voices in the shared engine.

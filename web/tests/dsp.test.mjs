@@ -3654,3 +3654,9 @@ test('portable authored tuning import enforces target, type, UTF-8 bounds, and R
  delete invalid.patch.nodes[0].tuning;
  assert.equal(decodePatch(JSON.stringify(invalid),modules,validate).patch.nodes[0].tuning,undefined);
 });
+
+test('authored tuning reference note and absolute frequency survive custom scale application',async()=>{
+ const {instance:{exports:dsp}}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url))),code=name=>catalog(dsp).find(m=>m.name===name).code;
+ const model={nodes:[{id:1,code:code('MIDI note / gate'),tuning:'Numeric\n2\n700.0\n2',controls:{345:19,736:60,737:880}},{id:2,code:code('Stereo monitor')}],cables:[{from:1,out:0,to:2,in:0}],midi:[{id:1,ms:0,status:144,a:60,b:100,length:3}]};
+ compilePatch(dsp,model,8000);dsp.patch_level(.1);assert.ok(Math.abs(dsp.patch_left()-.1/40)<1e-7);
+});

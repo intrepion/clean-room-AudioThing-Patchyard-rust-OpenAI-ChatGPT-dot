@@ -14,6 +14,8 @@ pub struct Tuning {
     degrees: [f64; 128],
     count: usize,
     period: f64,
+    reference_note: u8,
+    reference_hz: f64,
 }
 impl Default for Tuning {
     fn default() -> Self {
@@ -25,6 +27,8 @@ impl Default for Tuning {
             degrees,
             count: 12,
             period: 1.0,
+            reference_note: 69,
+            reference_hz: 440.,
         }
     }
 }
@@ -91,6 +95,8 @@ impl Tuning {
             degrees,
             count,
             period: previous,
+            reference_note: 69,
+            reference_hz: 440.,
         })
     }
     /// An original equal division of the octave, with no external scale data.
@@ -106,6 +112,8 @@ impl Tuning {
             degrees,
             count,
             period: 1.0,
+            reference_note: 69,
+            reference_hz: 440.,
         })
     }
     /// Interpolate adjacent scale degrees in log-frequency space.
@@ -121,15 +129,32 @@ impl Tuning {
     pub fn degrees(&self) -> usize {
         self.count
     }
-    /// A4 (MIDI 69) is the reference degree with 440 Hz; integer periods repeat above and below.
+    /// Explicit reference degree and absolute frequency. Default retains A4 = 440 Hz.
+    pub fn set_reference(&mut self, note: u8, hz: f64) -> bool {
+        if note >= 128 || !(220.0..=880.0).contains(&hz) {
+            return false;
+        }
+        self.reference_note = note;
+        self.reference_hz = hz;
+        true
+    }
+    pub fn reference(&self) -> (u8, f64) {
+        (self.reference_note, self.reference_hz)
+    }
+    pub fn preserve_reference(&mut self, old: &Self) {
+        self.reference_note = old.reference_note;
+        self.reference_hz = old.reference_hz;
+    }
+    /// Integer periods repeat above and below the reference; CV remains relative to 440 Hz.
     pub fn octave_cv(&self, note: u8) -> Option<f64> {
         if note >= 128 {
             return None;
         }
-        let offset = i32::from(note) - 69;
+        let offset = i32::from(note) - i32::from(self.reference_note);
         let count = self.count as i32;
         Some(
-            f64::from(offset.div_euclid(count)) * self.period
+            (self.reference_hz / 440.).log2()
+                + f64::from(offset.div_euclid(count)) * self.period
                 + self.degrees[offset.rem_euclid(count) as usize],
         )
     }
@@ -191,5 +216,25 @@ mod tests {
         assert_eq!(t.frequency(57), Some(220.0));
         assert_eq!(t.frequency(81), Some(880.0));
         assert_eq!(t.frequency(128), None);
+    }
+}
+
+#[cfg(test)]
+mod reference_tests {
+    use super::*;
+    #[test]
+    fn explicit_reference_is_exact_and_invalid_edits_are_atomic() {
+        let mut t = Tuning::parse_scala("Fixture\n2\n700.0\n2").unwrap();
+        assert!(t.set_reference(60, 330.));
+        assert!((t.frequency(60).unwrap() - 330.).abs() < 1e-10);
+        assert!((t.frequency(62).unwrap() - 660.).abs() < 1e-10);
+        assert!((t.frequency(58).unwrap() - 165.).abs() < 1e-10);
+        assert!(!t.set_reference(128, 440.));
+        assert!(!t.set_reference(60, 0.));
+        assert!(!t.set_reference(60, f64::NAN));
+        assert_eq!(t.reference(), (60, 330.));
+        let mut equal = Tuning::equal_divisions(12).unwrap();
+        equal.preserve_reference(&t);
+        assert!((equal.frequency(72).unwrap() - 660.).abs() < 1e-10);
     }
 }

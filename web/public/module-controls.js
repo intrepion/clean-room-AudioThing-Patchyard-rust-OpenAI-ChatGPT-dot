@@ -20,7 +20,7 @@ const patternSteps=()=>Array.from({length:8},(_,i)=>[
 ]).flat().map(c=>({...c,restart:true}));
 const midiRoute=[{...slider(341,"Input channel bitmask",0,65535,1,65535),integer:true,restart:true},{...slider(342,"Destination channel (16 preserve)",0,16,1,16),integer:true,restart:true}];
 const noteRange=[{...slider(346,"Note range endpoint A",0,127,1,0),integer:true,restart:true},{...slider(347,"Note range endpoint B",0,127,1,127),integer:true,restart:true}];
-const tuningControls=[{...slider(344,"Fractional scale degree offset",-12,12,.01,0),restart:true},{...slider(345,"Equal octave divisions",1,128,1,12),integer:true,restart:true}];
+const tuningControls=[{...slider(736,"Reference MIDI note",0,127,1,69),integer:true,restart:true},{...slider(737,"Reference frequency",220,880,1,440," Hz"),restart:true},{...slider(344,"Fractional scale degree offset",-12,12,.01,0),restart:true},{...slider(345,"Equal octave divisions",1,128,1,12),integer:true,restart:true}];
 const panels={
  "Euclidean gate sequencer":[{...slider(729,"Accents (clamped to active pulses)",0,64,1,0),integer:true,restart:true},{...slider(730,"Accent rotation",0,63,1,0),integer:true,restart:true},{...slider(725,"Steps",1,64,1,16),integer:true,restart:true},{...slider(726,"Pulses (clamped to steps)",0,64,1,0),integer:true,restart:true},{...slider(727,"Rotation",0,63,1,0),integer:true,restart:true},{...slider(728,"Gate seconds",.00001,1,.00001,.05),restart:true}],
  "Transport bar counter":[{...slider(724,"Beats per bar",1,32,1,4),integer:true,restart:true}],

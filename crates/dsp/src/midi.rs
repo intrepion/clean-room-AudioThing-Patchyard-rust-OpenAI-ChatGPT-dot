@@ -593,14 +593,25 @@ impl MidiMono {
         match parameter {
             344 if (-12.0..=12.0).contains(&value) => self.degree_offset = value,
             345 if (1.0..=128.0).contains(&value) && value.fract() == 0.0 => {
-                self.tuning = Tuning::equal_divisions(value as usize).unwrap();
+                let mut next = Tuning::equal_divisions(value as usize).unwrap();
+                next.preserve_reference(&self.tuning);
+                self.tuning = next;
+            }
+            736 if (0.0..=127.).contains(&value) && value.fract() == 0. => {
+                let (_, hz) = self.tuning.reference();
+                self.tuning.set_reference(value as u8, hz);
+            }
+            737 if (220.0..=880.).contains(&value) => {
+                let (note, _) = self.tuning.reference();
+                self.tuning.set_reference(note, value);
             }
             _ => return false,
         }
         self.refresh_tuning();
         true
     }
-    pub(crate) fn set_tuning(&mut self, tuning: Tuning) {
+    pub(crate) fn set_tuning(&mut self, mut tuning: Tuning) {
+        tuning.preserve_reference(&self.tuning);
         self.tuning = tuning;
         self.refresh_tuning();
     }
@@ -1076,14 +1087,25 @@ impl PolySynth {
         match parameter {
             344 if (-12.0..=12.0).contains(&value) => self.degree_offset = value,
             345 if (1.0..=128.0).contains(&value) && value.fract() == 0.0 => {
-                self.tuning = Tuning::equal_divisions(value as usize).unwrap();
+                let mut next = Tuning::equal_divisions(value as usize).unwrap();
+                next.preserve_reference(&self.tuning);
+                self.tuning = next;
+            }
+            736 if (0.0..=127.).contains(&value) && value.fract() == 0. => {
+                let (_, hz) = self.tuning.reference();
+                self.tuning.set_reference(value as u8, hz);
+            }
+            737 if (220.0..=880.).contains(&value) => {
+                let (note, _) = self.tuning.reference();
+                self.tuning.set_reference(note, value);
             }
             _ => return false,
         }
         self.refresh_tuning();
         true
     }
-    pub(crate) fn set_tuning(&mut self, tuning: Tuning) {
+    pub(crate) fn set_tuning(&mut self, mut tuning: Tuning) {
+        tuning.preserve_reference(&self.tuning);
         self.tuning = tuning;
         self.refresh_tuning();
     }
@@ -2111,5 +2133,31 @@ mod mono_glide_tests {
         assert_eq!(m.sample_glide(8000.), [1., 1.]);
         assert!(!m.set_glide(2.1));
         assert!(m.set_glide(0.));
+    }
+}
+
+#[cfg(test)]
+mod reference_midi_tests {
+    use super::*;
+    #[test]
+    fn reference_survives_scale_changes_and_retunes_held_notes() {
+        let mut m = MidiMono::default();
+        assert!(m.event(MidiEvent::NoteOn {
+            key: NoteId {
+                channel: 0,
+                note: 60
+            },
+            velocity: 100
+        }));
+        assert!(m.tuning_control(736, 60.));
+        assert!(m.tuning_control(737, 880.));
+        assert_eq!(m.sample(), [1., 1.]);
+        assert!(m.tuning_control(345, 19.));
+        assert_eq!(m.sample(), [1., 1.]);
+        m.set_tuning(Tuning::parse_scala("Numeric\n2\n700.0\n2").unwrap());
+        assert_eq!(m.sample(), [1., 1.]);
+        assert!(!m.tuning_control(736, 60.5));
+        assert!(!m.tuning_control(737, 881.));
+        assert_eq!(m.sample(), [1., 1.]);
     }
 }
