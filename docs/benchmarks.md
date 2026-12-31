@@ -44,3 +44,16 @@ Reproduce with `cargo build --locked --release -p signalweft-dsp --example graph
 
 ### v0.134 oscillator batch regression (Omarchy ARM64, 2026-12-31)
 Exact code commit `0e146e5`, uninstrumented release, same existing workloads: 14 nodes/128 frames/48 kHz, 10,000 blocks p50 31.459 µs, p95 33.917 µs, p99 55.542 µs, max 73.708 µs; 256 nodes/1,012 edges/128 frames/48 kHz, 1,000 blocks p50 0.643 ms, p95 0.664 ms, p99 0.675 ms, max 0.774 ms. Nominal block interval 2.667 ms. Process peak RSS 14,032 KiB for both examples. Single runs, not a device-underrun guarantee, and existing workloads do not benchmark every new oscillator individually. Source-file DSP coverage 6,546/6,734 lines (97.21%) and 1,001/1,236 branches (80.99%), including embedded test bodies; 10/10 focused mutants killed.
+
+### v0.141 mixed oscillator and nonlinear quality workload (Omarchy ARM64, 2026-12-31)
+Run `cargo run --locked --release -p signalweft-dsp --example oscillator_quality`.
+33 nodes / 48 edges: eight seven-voice unison oscillators, eight 16-partial additive oscillators, alternating soft shapers and folders with drive 4, and a stereo monitor. 128 frames/block, 1,000 measured blocks per configuration; warmed up 64 blocks. Uninstrumented, synthetic, no device.
+
+| Rate | Quality | p50 | p95 | p99 | Max |
+|---|---|---:|---:|---:|---:|
+| 48 kHz | Off | 0.192 ms | 0.218 ms | 0.223 ms | 0.234 ms |
+| 48 kHz | 4× | 0.396 ms | 0.424 ms | 0.430 ms | 0.440 ms |
+| 96 kHz | Off | 0.181 ms | 0.208 ms | 0.211 ms | 0.217 ms |
+| 96 kHz | 2× | 0.298 ms | 0.325 ms | 0.329 ms | 0.367 ms |
+
+Nominal block intervals are 2.667 ms and 1.333 ms respectively. Quality is optional because it costs more CPU and adds FIR delay; the fixture's >80% reduction in folded harmonic energy is an independent numerical test, not a claim regarding all signals. Source-file DSP coverage 7,116/7,315 lines (97.28%), 1,088/1,326 branches (82.05%), including embedded unit test bodies; all 10 focused semantic mutants killed.

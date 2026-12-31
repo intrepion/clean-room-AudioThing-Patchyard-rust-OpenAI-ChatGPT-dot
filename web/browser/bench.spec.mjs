@@ -512,3 +512,35 @@ test('keyboard-accessible group duplication copies internal stereo cables, leave
  await page.getByRole('button',{name:'Undo',exact:true}).click();
  await expect(page.locator('#summary')).toHaveText('2 modules · 2 cables');
 });
+
+test('new oscillator and quality controls survive a silent patch export and import',async({page})=>{
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Silent');
+ const search=page.getByRole('searchbox',{name:'Search modules'});
+ for(const name of ['Additive oscillator','Soft waveshaper','Sub oscillator','Unison oscillator','Mid/side matrix','Pink noise']){
+  await search.fill(name);await page.getByRole('button',{name:'Add '+name,exact:true}).click();
+ }
+ await page.getByRole('slider',{name:'Additive oscillator partials'}).fill('13.5');
+ await page.getByRole('checkbox',{name:'Soft waveshaper oversample (auto)'}).check();
+ await page.getByRole('slider',{name:'Soft waveshaper drive'}).fill('4');
+ await page.getByRole('slider',{name:'Sub oscillator octaves down'}).fill('2');
+ await page.getByRole('slider',{name:'Unison oscillator detune'}).fill('60');
+ await page.getByRole('slider',{name:'Mid/side matrix side gain'}).fill('-1');
+ await page.getByRole('button',{name:'Additive oscillator 3 output 1',exact:true}).click();
+ await page.getByRole('button',{name:'Soft waveshaper 4 input 1',exact:true}).click();
+ await page.locator('#patch-file summary').click();
+ const downloaded=page.waitForEvent('download');await page.getByRole('button',{name:'Download patch'}).click();
+ const file=await downloaded,stream=await file.createReadStream();let data='';for await(const c of stream)data+=c.toString();
+ const doc=JSON.parse(data),nodes=doc.patch.nodes;
+ expect(nodes.find(n=>n.code===61).controls[16]).toBe(13.5);
+ expect(nodes.find(n=>n.code===62).controls[20]).toBe(2);
+ expect(nodes.find(n=>n.code===63).controls[23]).toBe(60);
+ expect(nodes.find(n=>n.code===64).controls[25]).toBe(-1);
+ expect(nodes.some(n=>n.code===65)).toBe(true);
+ await page.getByRole('checkbox',{name:'Soft waveshaper oversample (auto)'}).uncheck();
+ await page.getByLabel('Choose patch file').setInputFiles({name:'roundtrip.json',mimeType:'application/json',buffer:Buffer.from(data)});
+ await page.getByRole('button',{name:'Import patch'}).click();
+ await expect(page.locator('#file-status')).toContainText('Patch imported');
+ await expect(page.getByRole('checkbox',{name:'Soft waveshaper oversample (auto)'})).toBeChecked();
+ await expect(page.getByRole('slider',{name:'Additive oscillator partials'})).toHaveValue('13.5');
+ await expect(page.locator('#status')).toHaveText('Silent');
+});
