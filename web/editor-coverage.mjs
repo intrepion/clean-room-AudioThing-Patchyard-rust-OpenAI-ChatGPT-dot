@@ -5,7 +5,7 @@ const gates=[
  ['src/lib/rack.mjs',90],['public/patch-file.js',90],['public/history.js',90],['public/snapshots.js',90],
  ['public/automation.js',82],['public/graph-swap.js',100],['public/macros.js',93],
  ['public/patch-bundle.js',82],['public/preset-library.js',86],
- ['public/draft.js',94],['public/transfer-review.js',96],['public/strict-json.js',94,97],['public/sample-markers.js',96],['public/sample-navigator.js',100],
+ ['public/draft.js',94],['public/transfer-review.js',96],['public/strict-json.js',94,97],['public/sample-markers.js',96],['public/sample-navigator.js',100],['public/sample-audition.js',100],
 ];
 for(const [file,branch,line=100] of gates){
  const result=spawnSync(process.execPath,['--test','--experimental-test-coverage','--test-coverage-include='+file,'--test-coverage-lines='+line,'--test-coverage-branches='+branch,'tests/dsp.test.mjs'],{stdio:'inherit'});

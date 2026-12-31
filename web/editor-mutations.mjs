@@ -6,6 +6,9 @@ import {join} from 'node:path';
 import {spawnSync} from 'node:child_process';
 const dir=mkdtempSync(join(tmpdir(),'signalweft-editor-mutants-'));
 const cases=[
+ ['sample-audition.js','const bytes=new Uint8Array(source),','const bytes=source,','slice audition scales','audition nonaliasing copy'],
+ ['sample-audition.js','level>.2','level>1','slice audition scales','audition maximum level'],
+ ['sample-audition.js','v.getUint16(20,true)!==1','false','slice audition scales','audition canonical PCM format'],
  ['sample-navigator.js','Math.floor(fraction*(v.end-v.start)),0,v.end-v.start-1','Math.floor(fraction*(v.end-v.start)),0,v.end-v.start','source frame navigator keeps','exclusive source cursor bound'],
  ['sample-navigator.js','inward?Math.floor(old/2):old*2','inward?old:old*2','source frame navigator keeps','source viewport inward zoom'],
  ['sample-markers.js','!sameSampleReference(doc.source,ref)','false','source marker files are bounded','marker source identity'],

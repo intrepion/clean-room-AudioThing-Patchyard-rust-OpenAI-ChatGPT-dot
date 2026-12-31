@@ -61,3 +61,7 @@ Suggest onsets is an opt-in numerical analysis of the original source: nonoverla
 The source navigator displays a separate unedited waveform viewport with marker overlays, zoom, pan, and a frame cursor. Click or use the keyboard (arrows, Shift+arrow, Home, End, +/−); set trim start and exclusive end from the cursor explicitly. Marker selections move the cursor to the marked frame. The edited preview remains separate and no monitoring or file changes occur.
 
 The source navigator has 100% line and branch coverage gates, with focused exclusive-bound and zoom semantic mutations.
+
+Offline slice audition explicitly renders the current edit into a separate temporary PCM16 WAV scaled to a selected output level no higher than 0.2. Creating the copy does not play it; the user may press play on the audio control or download it. Editing the selection, changing the attachment or level, clearing the audition, or leaving the page invalidates/revokes the temporary copy. The edited source and main rack monitor are untouched.
+
+The canonical audition-copy component has 100% line and branch coverage gates. It validates every RIFF field, copies even subarray-backed input without aliasing, and bounds the explicit preview level; starting rack monitoring clears the separate audition.

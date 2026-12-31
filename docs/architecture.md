@@ -381,3 +381,5 @@ The fixed 2,048-sample spectrum supports periodic Hann, rectangular, Hamming, an
 - Source onset suggestions use bounded nonoverlapping window RMS and exact frame localization in the isolated preview instance, with explicit settings, ordinal list, and no render-side allocation or automatic marker creation.
 
 - The source waveform navigator uses bounded integer viewport and cursor helpers, cached decimated bins per source viewport, and marker overlays. Frame navigation is keyboard-accessible and selects the existing non-destructive edit range without changing attachments.
+
+- Slice audition is a bounded, explicitly prepared local PCM16 copy with conservative attenuation and its own opt-in player. Rendering, audition playback, downloading, and graph attachment are distinct actions; automated QA never plays the audition or uses audio hardware.

@@ -345,7 +345,7 @@ The first 128 milestones remain an internal checkpoint. Use documented capabilit
 - [x] v0.332.0 — bounded authored sample region marker labels and explicit portable preservation
 - [x] v0.333.0 — transient-derived sample marker suggestions from deterministic numerical onset detection
 - [x] v0.334.0 — responsive zoomable sample waveform with frame-accurate marker navigation
-- [ ] v0.335.0 — sample slice audition through explicit offline renders, never automatic playback
+- [x] v0.335.0 — sample slice audition through explicit offline renders, never automatic playback
 - [ ] v0.336.0 — integrated sample workflow CPU and memory benchmark plus exact private bundle rehearsal
 - [ ] v0.337.0 — reusable bounded overlap-add transform core with exact identity latency and numerical reconstruction tests
 - [ ] v0.338.0 — frequency-domain stereo band isolation with authored pass/reject range and latency-aligned wet mix

@@ -2863,3 +2863,27 @@ test('source viewport validation rejects every invalid coordinate and preserves 
  assert.equal(sourceFrameAtFraction(narrowed,.5),6);
  const one=makeSourceView(1);assert.deepEqual(panSourceView(one,1),one);assert.deepEqual(zoomSourceView(one,true),one);assert.deepEqual(zoomSourceView(one,false),one);assert.equal(sourceFrameAtFraction(one,1),0);
 });
+
+test('slice audition scales only a canonical PCM16 copy and stays within explicit level',async()=>{
+ const {attenuateAuditionWav}=await import('../public/sample-audition.js'),{wavHeader}=await import('../public/bounce.js');
+ const bytes=wavHeader(2,48000),v=new DataView(bytes.buffer);[-32768,32767,16384,-8192].forEach((n,i)=>v.setInt16(44+i*2,n,true));
+ const original=bytes.slice(),audition=attenuateAuditionWav(bytes,.2),a=new DataView(audition.buffer);
+ assert.deepEqual([0,1,2,3].map(i=>a.getInt16(44+i*2,true)),[-6554,6553,3277,-1638]);assert.deepEqual(bytes,original);
+ assert.throws(()=>attenuateAuditionWav(bytes,.21),/Invalid/);assert.throws(()=>attenuateAuditionWav(bytes,NaN),/Invalid/);
+ v.setUint16(20,3,true);assert.throws(()=>attenuateAuditionWav(bytes,.1),/canonical/);
+});
+
+test('audition canonical header validation rejects malformed copies and never aliases a typed-array view',async()=>{
+ const {attenuateAuditionWav}=await import('../public/sample-audition.js'),{wavHeader}=await import('../public/bounce.js'),source=wavHeader(2,48000);
+ const view=new DataView(source.buffer);view.setInt16(44,32767,true);view.setInt16(46,-32768,true);
+ const padded=Buffer.concat([Buffer.from([21,22,23]),Buffer.from(source),Buffer.from([24,25])]),sub=padded.subarray(3,3+source.length),before=Buffer.from(padded);
+ const rendered=attenuateAuditionWav(sub,.1);assert.deepEqual(padded,before);assert.equal(new DataView(rendered.buffer).getInt16(44,true),3277);
+ assert.deepEqual(attenuateAuditionWav(source,0).subarray(44),new Uint8Array(8));
+ for(const bad of [null,new Uint8Array(47),new Uint8Array(2*1024*1024+1)])assert.throws(()=>attenuateAuditionWav(bad),/Invalid/);
+ assert.throws(()=>attenuateAuditionWav(source,-.1),/Invalid/);
+ const wrong16=(at,value)=>{const bytes=source.slice();new DataView(bytes.buffer).setUint16(at,value,true);return bytes;};
+ const wrong32=(at,value)=>{const bytes=source.slice();new DataView(bytes.buffer).setUint32(at,value,true);return bytes;};
+ for(const at of [0,8,12,36]){const bytes=source.slice();bytes[at]=0;assert.throws(()=>attenuateAuditionWav(bytes),/canonical/);}
+ for(const bad of [wrong32(4,0),wrong32(16,18),wrong16(20,3),wrong16(22,1),wrong32(24,7999),wrong32(24,192001),wrong32(28,0),wrong16(32,2),wrong16(34,24),wrong32(40,0)])assert.throws(()=>attenuateAuditionWav(bad),/canonical/);
+ const odd=new Uint8Array(source.length+1);odd.set(source);const ov=new DataView(odd.buffer);ov.setUint32(4,odd.length-8,true);ov.setUint32(40,odd.length-44,true);assert.throws(()=>attenuateAuditionWav(odd),/canonical/);
+});
