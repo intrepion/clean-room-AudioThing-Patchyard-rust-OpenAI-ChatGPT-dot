@@ -847,8 +847,66 @@ fn parse_buffer(args: &[String]) -> Result<Option<u32>> {
     }
     Ok(Some(value))
 }
+fn verify_declared_buffering() -> Result<()> {
+    use signalweft_dsp::plan::DeclaredPathLatency::Known;
+    let mut rack = Rack::default();
+    let source = rack.add(ModuleKind::Sine).map_err(|e| format!("{e:?}"))?;
+    let band = rack
+        .add(ModuleKind::StereoSpectralBand)
+        .map_err(|e| format!("{e:?}"))?;
+    let limiter = rack
+        .add(ModuleKind::Limiter)
+        .map_err(|e| format!("{e:?}"))?;
+    let align = rack
+        .add(ModuleKind::StereoLatencyAlign)
+        .map_err(|e| format!("{e:?}"))?;
+    let sink = rack
+        .add(ModuleKind::StereoOutput)
+        .map_err(|e| format!("{e:?}"))?;
+    for (from, out, to, input) in [
+        (source, 0, band, 0),
+        (band, 0, limiter, 0),
+        (limiter, 0, sink, 0),
+        (source, 0, align, 0),
+        (align, 0, sink, 1),
+    ] {
+        rack.connect(Cable {
+            source: Port {
+                node: from,
+                index: out,
+            },
+            destination: Port {
+                node: to,
+                index: input,
+            },
+        })
+        .map_err(|e| format!("{e:?}"))?;
+    }
+    for (rate, expected) in [(44100, 1245), (48000, 1264), (96000, 1504)] {
+        let mut p = RenderPlan::compile(&rack, rate).map_err(|e| format!("{e:?}"))?;
+        if p.declared_path_latency(sink)
+            != Some(Known {
+                earliest: 1024,
+                latest: expected,
+            })
+            || !p.set_latency_align_control(align, 641, f64::from(expected))
+            || p.declared_path_latency(sink)
+                != Some(Known {
+                    earliest: expected,
+                    latest: expected,
+                })
+        {
+            return Err("Declared buffering probe failed".into());
+        }
+        println!("Declared buffering {rate} Hz: aligned {expected} frames; no device opened");
+    }
+    Ok(())
+}
 fn main() -> Result<()> {
     let _silent = RenderPlan::compile(&starter_rack(), 48000).map_err(|e| format!("{e:?}"))?;
+    if std::env::args().any(|arg| arg == "--verify-buffering") {
+        return verify_declared_buffering();
+    }
     if std::env::args().any(|arg| arg == "--verify-render") {
         return pollster::block_on(verify_render());
     }
@@ -926,5 +984,13 @@ mod tests {
         assert_eq!(rack.cables().count(), 2);
         let mut plan = RenderPlan::compile(&rack, 48000).unwrap();
         assert_eq!(plan.sample_stereo(), [0.0; 2]);
+    }
+}
+
+#[cfg(test)]
+mod native_buffering_probe_tests {
+    #[test]
+    fn native_packaged_buffering_probe_is_device_independent() {
+        super::verify_declared_buffering().unwrap();
     }
 }

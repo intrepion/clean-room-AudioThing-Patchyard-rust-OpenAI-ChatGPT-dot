@@ -391,7 +391,7 @@ The first 128 milestones remain an internal checkpoint. Use documented capabilit
 - [x] v0.377.0 — native iOS inspector and reference picker with host checks
 - [x] v0.378.0 — Kotlin JNI typed buffering query and numerical host checks
 - [x] v0.379.0 — Android inspector selection and reference-rate presentation
-- [ ] v0.380.0 — device-independent exact native buffering verification probe
+- [x] v0.380.0 — device-independent exact native buffering verification probe
 - [ ] v0.381.0 — independently verify first-party CLAP compatibility against pinned validator and address observed defects
 - [ ] v0.382.0 — exact private Linux ARM64 desktop and CLAP archive verification
 - [ ] v0.383.0 — cross-platform native type checks, mobile host bridge, and local patch service acceptance

@@ -469,3 +469,5 @@ The fixed 2,048-sample spectrum supports periodic Hann, rectangular, Hamming, an
 - Android's JNI bridge and typed Kotlin engine now expose the same stopped-only declared buffering query and static reference-rate metadata. Host smoke tests verify all four result states, native 221/480-frame lookahead, and actual graph transitions. No Android device or audio driver is opened by this bridge test.
 
 - Android's scene inspector builds a detached engine, resolves stable authored IDs through the real mapping, and closes it after the query. The native activity exposes explicit 44.1/48/96 kHz reference selection and a stopped-only selected-module button. Host smoke tests cover IDs with holes and exact declared values; physical Android UI/device validation remains unclaimed.
+
+- The native desktop executable supports `--verify-buffering`, a deterministic device-independent graph probe using a spectral stage, limiter, explicit alignment, and a stereo monitor. It verifies 1,245/1,264/1,504 declared aligned frames at 44.1/48/96 kHz before any window or audio device is opened, enabling exact packaged-binary verification.
