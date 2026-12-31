@@ -2247,3 +2247,12 @@ test('stereo tilt EQ normalizes pivot magnitude and preserves neutral dry respon
  const id=ids.get(2);assert.equal(dsp.patch_control_live(id,475,0),1);for(let i=0;i<240;i++)dsp.patch_input_frame(.2,-.1);
  assert.ok(Math.abs(dsp.patch_input_frame(.2,-.1)-.02)<1e-7);assert.ok(Math.abs(dsp.patch_right()+.01)<1e-7);assert.equal(dsp.patch_control(id,475,-24.1),0);
 });
+
+test('linked stereo transient shaping preserves pan and independent rise and tail control',async()=>{
+ const {instance}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url))),dsp=instance.exports;
+ const modules=catalog(dsp),code=name=>modules.find(m=>m.name===name).code;assert.equal(code('Linked stereo transient shaper'),128);
+ const patch={nodes:[{id:1,code:code('Stereo audio input')},{id:2,code:128,controls:{477:.8,478:-.6,479:.75,480:2,481:50,482:0}},{id:3,code:code('Stereo monitor')}],cables:[{from:1,out:0,to:2,in:0},{from:1,out:1,to:2,in:1},{from:2,out:0,to:3,in:0},{from:2,out:1,to:3,in:1}]};
+ const ids=compilePatch(dsp,patch,48000);dsp.patch_level(.1);for(let i=0;i<8192;i++)dsp.patch_input_frame(0,0);
+ let a=0,b=0;for(let i=0;i<9600;i++){const x=i<2400?.4:.05;a+=(x-a)*(1-Math.exp(-1/96));b+=(x-b)*(1-Math.exp(-1/2400));const delta=(a-b)/(a+b+.01),want=.1*x*(1+.75*(.8*Math.max(0,delta)-.6*Math.max(0,-delta)));const got=dsp.patch_input_frame(x,-x*.25);assert.ok(Math.abs(got-want)<1e-7);assert.ok(Math.abs(dsp.patch_right()+got*.25)<1e-8);}
+ const id=ids.get(2);assert.equal(dsp.patch_control_live(id,477,-1),1);assert.equal(dsp.patch_control_live(id,481,60),0);
+});

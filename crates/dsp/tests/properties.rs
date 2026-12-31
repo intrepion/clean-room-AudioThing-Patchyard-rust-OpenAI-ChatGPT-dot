@@ -419,6 +419,18 @@ fn recent_module_control_dispatch_validates_native_plan_targets_and_live_policy(
             &[(344, -0.5, false), (345, 19., false)],
         ),
         (
+            StereoTransientShaper,
+            RenderPlan::set_stereo_transient_shaper_control,
+            &[
+                (477, 0.7, true),
+                (478, -0.4, true),
+                (479, 0.8, true),
+                (480, 2., false),
+                (481, 50., false),
+                (482, 1., false),
+            ],
+        ),
+        (
             StereoTiltEq,
             RenderPlan::set_stereo_tilt_eq_control,
             &[(474, 1600., true), (475, 12., true), (476, 0.8, true)],

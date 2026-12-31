@@ -1369,3 +1369,30 @@ fn stereo_tilt_eq_accepts_signed_live_shelf_difference() {
     base["patch"]["macros"][0]["mappings"] = json!([{"id":1,"parameter":475,"from":-24,"to":24}]);
     assert!(validate(&base.to_string()).is_ok());
 }
+
+#[test]
+fn linked_transient_shaper_has_separate_time_bounds_and_sidechain_toggle() {
+    let mut base = patch("Stereo transient");
+    base["patch"]["nodes"][0]["code"] = json!(code(ModuleKind::StereoTransientShaper));
+    base["patch"]["nodes"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("hz");
+    base["patch"]["nodes"][0]["controls"] =
+        json!({"477":0.8,"478":-0.6,"479":0.75,"480":2,"481":50,"482":1});
+    assert!(validate(&base.to_string()).is_ok());
+    for (id, v) in [
+        ("477", 1.1),
+        ("478", -1.1),
+        ("479", 1.1),
+        ("480", 0.),
+        ("481", 14.),
+        ("482", 0.5),
+    ] {
+        let mut invalid = base.clone();
+        invalid["patch"]["nodes"][0]["controls"][id] = json!(v);
+        assert!(validate(&invalid.to_string()).is_err(), "{id}");
+    }
+    base["patch"]["macros"][0]["mappings"] = json!([{"id":1,"parameter":477,"from":-1,"to":1}]);
+    assert!(validate(&base.to_string()).is_ok());
+}

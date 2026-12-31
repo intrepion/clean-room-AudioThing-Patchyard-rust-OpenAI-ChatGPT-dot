@@ -181,6 +181,11 @@ fn control(kind: ModuleKind, id: u32) -> Option<(f64, f64, bool)> {
         (MidiMono | PolySynth, 344) => Some((-12., 12., false)),
         (MidiMono | PolySynth, 345) => Some((1., 128., false)),
         (MidiMono | PolySynth, 346 | 347) => Some((0., 127., false)),
+        (StereoTransientShaper, 477 | 478) => Some((-1., 1., true)),
+        (StereoTransientShaper, 479) => Some((0., 1., true)),
+        (StereoTransientShaper, 480) => Some((0.1, 10., false)),
+        (StereoTransientShaper, 481) => Some((15., 200., false)),
+        (StereoTransientShaper, 482) => Some((0., 1., false)),
         (StereoTiltEq, 474) => Some((20., 12000., true)),
         (StereoTiltEq, 475) => Some((-24., 24., true)),
         (StereoTiltEq, 476) => Some((0., 1., true)),
@@ -542,6 +547,7 @@ pub fn validate(raw: &str) -> Result<Metadata, &'static str> {
                         | 437
                         | 445
                         | 452
+                        | 482
                 ) && value != 0.0
                     && value != 1.0)
                 || (matches!(

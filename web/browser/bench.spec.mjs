@@ -1526,3 +1526,19 @@ test('stereo tilt EQ signed shelf difference roundtrips without playback',async(
  await page.getByRole('button',{name:'Import patch'}).click();await expect(page.locator('#file-status')).toContainText('Patch imported');
  await expect(page.getByRole('slider',{name:'Stereo tilt equalizer shelf difference'})).toHaveValue('-12');await expect(page.locator('#status')).toHaveText('Silent');
 });
+
+test('linked stereo transient shaper attack sustain and sidechain roundtrip silently',async({page})=>{
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Silent');
+ await page.getByRole('searchbox',{name:'Search modules'}).fill('Linked stereo transient shaper');
+ await page.getByRole('button',{name:'Add Linked stereo transient shaper',exact:true}).click();
+ await page.getByRole('slider',{name:'Linked stereo transient shaper attack emphasis'}).fill('.8');
+ await page.getByRole('slider',{name:'Linked stereo transient shaper sustain emphasis'}).fill('-.6');
+ await page.getByRole('checkbox',{name:'Linked stereo transient shaper external sidechain (input 3)'}).check();
+ await page.locator('#patch-file summary').click();const downloaded=page.waitForEvent('download');await page.getByRole('button',{name:'Download patch'}).click();
+ const file=await downloaded,stream=await file.createReadStream();let data='';for await(const c of stream)data+=c.toString();
+ expect(JSON.parse(data).patch.nodes.find(n=>n.code===128).controls).toMatchObject({477:.8,478:-.6,482:1});
+ await page.getByRole('checkbox',{name:'Linked stereo transient shaper external sidechain (input 3)'}).uncheck();
+ await page.getByLabel('Choose patch file').setInputFiles({name:'transient.json',mimeType:'application/json',buffer:Buffer.from(data)});
+ await page.getByRole('button',{name:'Import patch'}).click();await expect(page.locator('#file-status')).toContainText('Patch imported');
+ await expect(page.getByRole('checkbox',{name:'Linked stereo transient shaper external sidechain (input 3)'})).toBeChecked();await expect(page.locator('#status')).toHaveText('Silent');
+});

@@ -1159,6 +1159,139 @@ mod multiband_tests {
     }
 }
 
+/// Shared fast/slow magnitude envelope; one bounded gain for both channels.
+/// Separate time controls deliberately keep the fast envelope faster.
+#[derive(Debug, Clone)]
+pub(crate) struct StereoTransientShaper {
+    rate: f64,
+    fast: f64,
+    slow: f64,
+    fast_coefficient: f64,
+    slow_coefficient: f64,
+    external: bool,
+    attack: crate::ramp::Ramp,
+    sustain: crate::ramp::Ramp,
+    mix: crate::ramp::Ramp,
+}
+impl StereoTransientShaper {
+    pub(crate) fn new(rate: u32) -> Self {
+        let rate = f64::from(rate);
+        Self {
+            rate,
+            fast: 0.,
+            slow: 0.,
+            fast_coefficient: coefficient(0.001, rate),
+            slow_coefficient: coefficient(0.03, rate),
+            external: false,
+            attack: crate::ramp::Ramp::new(0.),
+            sustain: crate::ramp::Ramp::new(0.),
+            mix: crate::ramp::Ramp::new(1.),
+        }
+    }
+    pub(crate) fn control(&mut self, id: u32, value: f64, live: bool) -> bool {
+        let ramp = match id {
+            477 if (-1. ..=1.).contains(&value) => &mut self.attack,
+            478 if (-1. ..=1.).contains(&value) => &mut self.sustain,
+            479 if (0. ..=1.).contains(&value) => &mut self.mix,
+            480 if !live && (0.1..=10.).contains(&value) => {
+                self.fast_coefficient = coefficient(value / 1000., self.rate);
+                return true;
+            }
+            481 if !live && (15. ..=200.).contains(&value) => {
+                self.slow_coefficient = coefficient(value / 1000., self.rate);
+                return true;
+            }
+            482 if !live && (value == 0. || value == 1.) => {
+                self.external = value == 1.;
+                return true;
+            }
+            _ => return false,
+        };
+        if live {
+            ramp.target(value, self.rate);
+        } else {
+            ramp.set_now(value);
+        }
+        true
+    }
+    pub(crate) fn sample(&mut self, input: [f64; 2], sidechain: f64) -> [f64; 2] {
+        let dry = input.map(|v| v.clamp(-16., 16.));
+        let detector = if self.external {
+            sidechain.abs().min(16.)
+        } else {
+            dry[0].abs().max(dry[1].abs())
+        };
+        self.fast += (detector - self.fast) * self.fast_coefficient;
+        self.slow += (detector - self.slow) * self.slow_coefficient;
+        let delta = (self.fast - self.slow) / (self.fast + self.slow + 0.01);
+        let change = self.attack.tick() * delta.max(0.) + self.sustain.tick() * (-delta).max(0.);
+        let gain = 1. + self.mix.tick() * change;
+        dry.map(|v| (v * gain).clamp(-16., 16.))
+    }
+}
+#[cfg(test)]
+mod stereo_transient_tests {
+    use super::*;
+    #[test]
+    fn independent_attack_and_sustain_match_linked_detector_reference() {
+        for rate in [8000, 48000, 96000, 384000] {
+            let mut e = StereoTransientShaper::new(rate);
+            for (id, v) in [(477, 0.8), (478, -0.6), (479, 0.75), (480, 2.), (481, 50.)] {
+                assert!(e.control(id, v, false));
+            }
+            let mut fast = 0.;
+            let mut slow = 0.;
+            let (mut attack, mut release) = (false, false);
+            for i in 0..rate / 5 {
+                let x = if i < rate / 20 { 0.8 } else { 0.1 };
+                fast += (x - fast) * (1. - (-1. / (f64::from(rate) * 0.002)).exp());
+                slow += (x - slow) * (1. - (-1. / (f64::from(rate) * 0.050)).exp());
+                let d = (fast - slow) / (fast + slow + 0.01);
+                let expected = x * (1. + 0.75 * (0.8 * d.max(0.) - 0.6 * (-d).max(0.)));
+                let y = e.sample([x, -x * 0.25], 0.);
+                assert!((y[0] - expected).abs() < 1e-10);
+                assert_eq!(y[1], -y[0] * 0.25);
+                attack |= y[0] > x;
+                release |= y[0] < x;
+            }
+            assert!(attack && release);
+        }
+    }
+    #[test]
+    fn sidechain_is_explicit_and_live_blend_returns_exact_dry() {
+        let mut e = StereoTransientShaper::new(48000);
+        assert!(e.control(477, 1., false));
+        let mut b = e.clone();
+        assert!(b.control(482, 1., false));
+        let mut boosted = false;
+        for _ in 0..480 {
+            let a = e.sample([0.2, -0.1], 0.);
+            let y = b.sample([0.2, -0.1], 0.);
+            assert_eq!(y, [0.2, -0.1]);
+            boosted |= a[0] > 0.2;
+        }
+        assert!(boosted);
+        assert!(b.sample([0.2, -0.1], 1.)[0] > 0.2);
+        for (id, v) in [
+            (477, 1.1),
+            (478, -1.1),
+            (479, 1.1),
+            (480, 0.),
+            (481, 14.),
+            (482, 0.5),
+            (999, 1.),
+        ] {
+            assert!(!b.control(id, v, false));
+            assert!(!b.control(id, f64::NAN, true));
+        }
+        assert!(!b.control(480, 3., true));
+        assert!(b.control(479, 0., true));
+        for _ in 0..240 {
+            b.sample([0.3, -0.1], 1.);
+        }
+        assert_eq!(b.sample([0.3, -0.1], 1.), [0.3, -0.1]);
+    }
+}
 /// Original envelope-difference transient shaper. Positive and negative
 /// fast/slow differences adjust attacks and decaying tails independently.
 #[derive(Debug, Clone)]

@@ -8,6 +8,7 @@ import os
 
 root=Path(__file__).resolve().parent.parent/"crates/dsp"
 mutants=[
+ ("dynamics.rs","self.sustain.tick() * (-delta).max(0.)","self.sustain.tick() * delta.max(0.)","linked stereo transient independent tail"),
  ("lib.rs","!(0.0..=0.2).contains(&gain)","!(0.0..=0.3).contains(&gain)","monitor ceiling"),
  ("ramp.rs","self.current = self.target;","self.current += self.delta * 0.5;","ramp exact endpoint"),
  ("sample.rs","if frames > MAX_SAMPLE_FRAMES {","if frames > MAX_SAMPLE_FRAMES + 1 {","sample frame limit"),
