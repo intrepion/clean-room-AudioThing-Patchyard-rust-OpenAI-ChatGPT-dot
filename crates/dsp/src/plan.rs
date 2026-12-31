@@ -2,7 +2,7 @@
 use crate::cellular::Cellular;
 use crate::control::{
     Adsr, AdsrSettings, Affine, AsymmetricSlew, BipolarLogic, ClockMultiplier, DualSampleHold,
-    Edge, Follower, Quantizer, SampleHold, Slew, Trigger,
+    Edge, Follower, Quantizer, SampleHold, Slew, Trigger, TriggerBurst,
 };
 use crate::convolution::{Convolver, MAX_PLAN_IR_TAPS};
 use crate::delay::{
@@ -165,6 +165,7 @@ enum State {
     ClockMultiplier(ClockMultiplier),
     BipolarLogic(BipolarLogic),
     StereoPeakRms(StereoPeakRms),
+    TriggerBurst(TriggerBurst),
     Limiter(Limiter),
     MultibandLimiter(Box<MultibandLimiter>),
     NoiseGate(NoiseGate),
@@ -489,6 +490,7 @@ impl RenderPlan {
                     ModuleKind::RingMod => State::RingMod(RingMod::default()),
                     ModuleKind::DcBlock => State::DcBlock(DcBlock::new(sample_rate)),
                     ModuleKind::Math => State::Math(MathMode::default()),
+                    ModuleKind::TriggerBurst => State::TriggerBurst(TriggerBurst::new(sample_rate)),
                     ModuleKind::StereoPeakRms => {
                         State::StereoPeakRms(StereoPeakRms::new(sample_rate))
                     }
@@ -1200,6 +1202,15 @@ impl RenderPlan {
             return false;
         };
         spring.control(parameter, value, false)
+    }
+    pub fn set_trigger_burst_control(&mut self, id: NodeId, parameter: u32, value: f64) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        let State::TriggerBurst(c) = &mut self.steps[i].state else {
+            return false;
+        };
+        c.control(parameter, value)
     }
     pub fn set_stereo_peak_rms_control(&mut self, id: NodeId, parameter: u32, value: f64) -> bool {
         let Some(&i) = self.index.get(&id) else {
@@ -2871,6 +2882,11 @@ impl RenderPlan {
                     let [l, r] = reverb.sample([input, inputs[1]]);
                     self.secondary[index] = r;
                     l
+                }
+                State::TriggerBurst(c) => {
+                    let [pulse, active] = c.sample(input, inputs[1]);
+                    self.secondary[index] = active;
+                    pulse
                 }
                 State::StereoPeakRms(c) => {
                     let [peak, rms] = c.sample(input, inputs[1]);

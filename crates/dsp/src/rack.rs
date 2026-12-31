@@ -153,6 +153,7 @@ pub enum ModuleKind {
     ClockMultiplier,
     BipolarLogic,
     StereoPeakRms,
+    TriggerBurst,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -302,6 +303,7 @@ impl ModuleKind {
         Self::ClockMultiplier,
         Self::BipolarLogic,
         Self::StereoPeakRms,
+        Self::TriggerBurst,
     ];
     /// Dry bypass paths, independent of modulation/sidechain sockets. A unit
     /// feedback delay, source, sink, recorder, or channel-format converter
@@ -459,6 +461,11 @@ impl ModuleKind {
     }
     pub const fn descriptor(self) -> Descriptor {
         match self {
+            Self::TriggerBurst => Descriptor {
+                name: "Triggered pulse burst",
+                inputs: 2,
+                outputs: 2,
+            },
             Self::StereoPeakRms => Descriptor {
                 name: "Stereo peak and RMS follower",
                 inputs: 2,

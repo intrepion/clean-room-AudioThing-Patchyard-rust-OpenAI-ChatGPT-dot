@@ -1583,3 +1583,22 @@ fn stereo_peak_rms_follower_validates_independent_times_and_source() {
     base["patch"]["macros"][0]["mappings"] = json!([{"id":1,"parameter":513,"from":1,"to":2000}]);
     assert!(validate(&base.to_string()).is_ok());
 }
+
+#[test]
+fn trigger_burst_validates_count_spacing_retrigger() {
+    let mut base = patch("Pulse burst");
+    base["patch"]["nodes"][0]["code"] = json!(code(ModuleKind::TriggerBurst));
+    base["patch"]["nodes"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("hz");
+    base["patch"]["nodes"][0]["controls"] = json!({"515":3,"516":20,"517":1});
+    assert!(validate(&base.to_string()).is_ok());
+    for (id, v) in [("515", 3.5), ("515", 0.), ("516", 1001.), ("517", 0.5)] {
+        let mut invalid = base.clone();
+        invalid["patch"]["nodes"][0]["controls"][id] = json!(v);
+        assert!(validate(&invalid.to_string()).is_err(), "{id}");
+    }
+    base["patch"]["macros"][0]["mappings"] = json!([{"id":1,"parameter":515,"from":1,"to":16}]);
+    assert!(validate(&base.to_string()).is_err());
+}

@@ -22,6 +22,7 @@ const midiRoute=[{...slider(341,"Input channel bitmask",0,65535,1,65535),integer
 const noteRange=[{...slider(346,"Note range endpoint A",0,127,1,0),integer:true,restart:true},{...slider(347,"Note range endpoint B",0,127,1,127),integer:true,restart:true}];
 const tuningControls=[{...slider(344,"Fractional scale degree offset",-12,12,.01,0),restart:true},{...slider(345,"Equal octave divisions",1,128,1,12),integer:true,restart:true}];
 const panels={
+ "Triggered pulse burst":[{...slider(515,"Pulse count",1,16,1,4),restart:true,integer:true},{...slider(516,"Pulse spacing",1,1000,1,20," ms"),restart:true},{id:517,label:"Restart on trigger",value:1,toggle:true,restart:true}],
  "Stereo peak and RMS follower":[slider(511,"Peak attack",0,2000,1,5," ms"),slider(512,"Peak release",0,2000,1,100," ms"),slider(513,"RMS envelope",1,2000,1,50," ms"),{...slider(514,"Source (0 linked, 1 left, 2 right, 3 mid)",0,3,1,0),restart:true,integer:true}],
  "Hysteretic bipolar logic":[{...slider(508,"Operation (0 AND, 1 OR, 2 XOR, 3 NAND)",0,3,1,0),restart:true,integer:true},slider(509,"Threshold",-10,10,.01,0),slider(510,"Hysteresis half width",0,2,.01,.1)],
  "Clock multiplier":[...[slider(506,"Pulses per period",1,8,1,2),slider(507,"Missing clock timeout",1,8,1,2," periods")].map(c=>({...c,restart:true,integer:true}))],

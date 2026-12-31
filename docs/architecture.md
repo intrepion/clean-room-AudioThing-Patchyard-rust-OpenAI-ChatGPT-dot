@@ -291,3 +291,5 @@ The fixed 2,048-sample spectrum supports periodic Hann, rectangular, Hamming, an
 - **136, Hysteretic bipolar logic:** independently latched input comparisons with symmetric hysteresis about a live threshold. AND, OR, XOR, or NAND produces complementary signed -1/+1 gate outputs. Changing the threshold or hysteresis does not couple the input states; invalid samples take the corresponding input low.
 
 - **137, Stereo peak and RMS follower:** stereo-linked peak tracks the larger magnitude while RMS tracks average channel power. Left, right, and mid measurement modes are also available. Independent live peak attack, peak release, and RMS averaging coefficients are cached outside the sample loop; outputs are measurements, not an audio stereo pair.
+
+- **138, Triggered pulse burst:** input 1 rising starts 1–16 one-sample pulses spaced by a sample-rounded 1–1000 ms. An optional retrigger restarts active bursts; otherwise active bursts ignore new triggers. A rising cancel on input 2 takes priority, and output 2 reports whether more pulses remain. Fixed state only.

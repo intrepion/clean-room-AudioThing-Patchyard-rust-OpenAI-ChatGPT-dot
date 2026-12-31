@@ -1684,3 +1684,19 @@ test('stereo peak RMS follower independent time and signal source roundtrip sile
  await page.getByRole('button',{name:'Import patch'}).click();await expect(page.locator('#file-status')).toContainText('Patch imported');
  await expect(page.getByRole('slider',{name:'Stereo peak and RMS follower peak attack'})).toHaveValue('10');await expect(page.locator('#status')).toHaveText('Silent');
 });
+
+test('triggered pulse burst count spacing and restart mode roundtrip silently',async({page})=>{
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Silent');
+ await page.getByRole('searchbox',{name:'Search modules'}).fill('Triggered pulse burst');
+ await page.getByRole('button',{name:'Add Triggered pulse burst',exact:true}).click();
+ await page.getByRole('slider',{name:'Triggered pulse burst pulse count'}).fill('7');
+ await page.getByRole('slider',{name:'Triggered pulse burst pulse spacing'}).fill('15');
+ await page.getByRole('checkbox',{name:'Triggered pulse burst restart on trigger'}).uncheck();
+ await page.locator('#patch-file summary').click();const downloaded=page.waitForEvent('download');await page.getByRole('button',{name:'Download patch'}).click();
+ const file=await downloaded,stream=await file.createReadStream();let data='';for await(const c of stream)data+=c.toString();
+ expect(JSON.parse(data).patch.nodes.find(n=>n.code===138).controls).toMatchObject({515:7,516:15,517:0});
+ await page.getByRole('checkbox',{name:'Triggered pulse burst restart on trigger'}).check();
+ await page.getByLabel('Choose patch file').setInputFiles({name:'pulse-burst.json',mimeType:'application/json',buffer:Buffer.from(data)});
+ await page.getByRole('button',{name:'Import patch'}).click();await expect(page.locator('#file-status')).toContainText('Patch imported');
+ await expect(page.getByRole('checkbox',{name:'Triggered pulse burst restart on trigger'})).not.toBeChecked();await expect(page.locator('#status')).toHaveText('Silent');
+});

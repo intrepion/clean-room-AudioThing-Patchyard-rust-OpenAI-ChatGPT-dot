@@ -299,7 +299,7 @@ The first 128 milestones remain an internal checkpoint. Use documented capabilit
 - [x] v0.286.0 — clock multiplier with measured-period interpolation and missing-clock timeout
 - [x] v0.287.0 — hysteretic bipolar logic module with selectable AND, OR, XOR, and NAND
 - [x] v0.288.0 — dual-output stereo peak/RMS follower with independent envelope times and linked mode
-- [ ] v0.289.0 — clocked burst generator with exact pulse count, sample spacing, and reset cancellation
+- [x] v0.289.0 — clocked burst generator with exact pulse count, sample spacing, and reset cancellation
 - [ ] v0.290.0 — trigger delay with bounded pending event queue and explicit cancellation
 - [ ] v0.291.0 — pulse width and period measurement with validity and missing-clock expiry
 - [ ] v0.292.0 — CV-addressed three-way signal selector with optional bounded transition smoothing

@@ -419,6 +419,11 @@ fn recent_module_control_dispatch_validates_native_plan_targets_and_live_policy(
             &[(344, -0.5, false), (345, 19., false)],
         ),
         (
+            TriggerBurst,
+            RenderPlan::set_trigger_burst_control,
+            &[(515, 7., false), (516, 10., false), (517, 0., false)],
+        ),
+        (
             StereoPeakRms,
             RenderPlan::set_stereo_peak_rms_control,
             &[

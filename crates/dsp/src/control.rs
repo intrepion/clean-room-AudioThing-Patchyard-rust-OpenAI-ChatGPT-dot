@@ -1078,3 +1078,112 @@ mod bipolar_logic_tests {
         assert!(!c.control(508, 0., true));
     }
 }
+
+/// Fixed-count one-sample pulses, exact spacing, and cancel dominance.
+#[derive(Debug, Clone)]
+pub(crate) struct TriggerBurst {
+    rate: u32,
+    trigger: Edge,
+    cancel: Edge,
+    count: u32,
+    spacing: u32,
+    remaining: u32,
+    until: u32,
+    retrigger: bool,
+}
+impl TriggerBurst {
+    pub(crate) fn new(rate: u32) -> Self {
+        Self {
+            rate,
+            trigger: Edge::default(),
+            cancel: Edge::default(),
+            count: 4,
+            spacing: (f64::from(rate) * 0.02).round().max(1.) as u32,
+            remaining: 0,
+            until: 0,
+            retrigger: true,
+        }
+    }
+    pub(crate) fn control(&mut self, id: u32, value: f64) -> bool {
+        match id {
+            515 if (1. ..=16.).contains(&value) && value.fract() == 0. => self.count = value as u32,
+            516 if (1. ..=1000.).contains(&value) => {
+                self.spacing = (value / 1000. * f64::from(self.rate)).round().max(1.) as u32
+            }
+            517 if value == 0. || value == 1. => self.retrigger = value == 1.,
+            _ => return false,
+        }
+        true
+    }
+    pub(crate) fn sample(&mut self, trigger: f64, cancel: f64) -> [f64; 2] {
+        let start = self.trigger.update(trigger);
+        let stop = self.cancel.update(cancel);
+        if stop {
+            self.remaining = 0;
+            self.until = 0;
+            return [0., 0.];
+        }
+        let pulse = if start && (self.retrigger || self.remaining == 0) {
+            self.remaining = self.count - 1;
+            self.until = self.spacing;
+            true
+        } else if self.remaining > 0 {
+            self.until -= 1;
+            if self.until == 0 {
+                self.remaining -= 1;
+                self.until = self.spacing;
+                true
+            } else {
+                false
+            }
+        } else {
+            false
+        };
+        [f64::from(pulse), f64::from(self.remaining > 0)]
+    }
+}
+#[cfg(test)]
+mod trigger_burst_tests {
+    use super::*;
+    #[test]
+    fn burst_count_spacing_retrigger_and_cancel_are_exact() {
+        for rate in [8000, 48000, 96000, 384000] {
+            let mut b = TriggerBurst::new(rate);
+            assert!(b.control(515, 3.));
+            assert!(b.control(516, 1.));
+            assert!(b.control(517, 0.));
+            let gap = rate / 1000;
+            for i in 0..=gap * 3 {
+                let start = if i == 0 || i == gap / 2 { 1. } else { 0. };
+                let pulse = i == 0 || i == gap || i == gap * 2;
+                assert_eq!(
+                    b.sample(start, 0.),
+                    [f64::from(pulse), f64::from(i < gap * 2)]
+                );
+            }
+            assert!(b.control(517, 1.));
+            assert_eq!(b.sample(1., 0.), [1., 1.]);
+            b.sample(0., 0.);
+            assert_eq!(b.sample(1., 0.), [1., 1.]);
+            b.sample(0., 0.);
+            assert_eq!(b.sample(1., 1.), [0., 0.]);
+            for _ in 0..gap * 3 {
+                assert_eq!(b.sample(0., 0.), [0., 0.]);
+            }
+            assert!(b.control(515, 1.));
+            assert_eq!(b.sample(1., 0.), [1., 0.]);
+            assert_eq!(b.sample(1., 0.), [0., 0.]);
+            for (id, v) in [
+                (515, 0.),
+                (515, 3.5),
+                (516, 0.),
+                (516, 1001.),
+                (517, 0.5),
+                (999, 0.),
+            ] {
+                assert!(!b.control(id, v));
+                assert!(!b.control(id, f64::NAN));
+            }
+        }
+    }
+}
