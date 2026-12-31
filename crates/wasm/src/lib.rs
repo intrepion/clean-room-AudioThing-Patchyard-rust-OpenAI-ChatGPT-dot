@@ -230,6 +230,21 @@ pub extern "C" fn patch_sample_commit(id: u32) -> u32 {
         )
     })
 }
+/// Explicit local AIFF-to-WAV format conversion; shares bounded staging and
+/// output buffer with the isolated editor, never installs a graph attachment.
+#[unsafe(no_mangle)]
+pub extern "C" fn sample_aiff_convert() -> usize {
+    PATCH.with(|p| {
+        let mut p = p.borrow_mut();
+        let bytes = std::mem::take(&mut p.sample_upload);
+        p.preview_output.clear();
+        let Ok(wav) = signalweft_dsp::sample::aiff_to_wav(&bytes) else {
+            return 0;
+        };
+        p.preview_output = wav;
+        p.preview_output.as_ptr() as usize
+    })
+}
 /// Decode in an isolated editor instance, without installing into the live graph.
 #[unsafe(no_mangle)]
 pub extern "C" fn sample_preview_commit() -> u32 {

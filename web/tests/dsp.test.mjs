@@ -2583,3 +2583,17 @@ test('WAVE_FORMAT_EXTENSIBLE recognized PCM and float GUIDs with exact valid bit
  v.setUint16(44,1,true);v.setInt32(68,1,true);v.setInt32(72,-1,true);
  assert.deepEqual(openSamplePreview(module,bytes).preview(0,1).channels,[[[1/2147483648,1/2147483648]],[[-1/2147483648,-1/2147483648]]]);
 });
+
+test('explicit AIFF conversion uses the shared WASM decoder and preserves PCM24 bytes',async()=>{
+ const module=await WebAssembly.compile(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url)));
+ const {openSamplePreview}=await import('../public/sample-file.js');
+ const source=new Uint8Array(64),v=new DataView(source.buffer);
+ for(const [at,s] of [[0,'FORM'],[8,'AIFF'],[12,'COMM'],[38,'SSND']])for(let i=0;i<4;i++)source[at+i]=s.charCodeAt(i);
+ v.setUint32(4,56);v.setUint32(16,18);v.setUint16(20,1);v.setUint32(22,3);v.setUint16(26,24);v.setUint16(28,0x400e);v.setBigUint64(30,0xac44000000000000n);
+ v.setUint32(42,17);source.set([128,0,0,0,0,1,127,255,255],54);
+ const dsp=new WebAssembly.Instance(module).exports,ptr=dsp.patch_sample_begin(source.length);assert.ok(ptr);
+ const original=source.slice();new Uint8Array(dsp.memory.buffer,ptr,source.length).set(source);const output=dsp.sample_aiff_convert(),length=dsp.sample_preview_edit_len();assert.ok(output);assert.equal(length,54);
+ const wav=new Uint8Array(dsp.memory.buffer,output,length).slice();assert.deepEqual([...wav.slice(44)],[0,0,128,1,0,0,255,255,127,0]);
+ const preview=openSamplePreview(module,wav);assert.equal(preview.rate,44100);assert.equal(preview.frames,3);assert.deepEqual(preview.preview(1,2).channels,[[[1/8388608,1/8388608]],[[1/8388608,1/8388608]]]);assert.deepEqual(source,original);
+ const bad=source.slice();bad[53]=1;const p=dsp.patch_sample_begin(bad.length);new Uint8Array(dsp.memory.buffer,p,bad.length).set(bad);assert.equal(dsp.sample_aiff_convert(),0);assert.equal(dsp.sample_preview_edit_len(),0);
+});

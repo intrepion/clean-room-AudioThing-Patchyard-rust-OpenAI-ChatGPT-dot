@@ -64,6 +64,129 @@ impl SampleEncoding {
         }
     }
 }
+
+fn be_u16(data: &[u8], at: usize) -> Option<u16> {
+    Some(u16::from_be_bytes(
+        data.get(at..at.checked_add(2)?)?.try_into().ok()?,
+    ))
+}
+fn be_u32(data: &[u8], at: usize) -> Option<u32> {
+    Some(u32::from_be_bytes(
+        data.get(at..at.checked_add(4)?)?.try_into().ok()?,
+    ))
+}
+/// AIFF encodes a source rate in a ten-byte extended number. The supported
+/// subset requires the exact representation of a positive integral rate.
+fn aiff_rate(bytes: &[u8]) -> Option<u32> {
+    let exponent = i32::from(be_u16(bytes, 0)?) - 16383;
+    if !(0..=31).contains(&exponent) {
+        return None;
+    }
+    let mantissa = u64::from_be_bytes(bytes.get(2..10)?.try_into().ok()?);
+    let shift = (63 - exponent) as u32;
+    if mantissa & (1u64 << 63) == 0 || mantissa & ((1u64 << shift) - 1) != 0 {
+        return None;
+    }
+    let rate = u32::try_from(mantissa >> shift).ok()?;
+    (8000..=192000).contains(&rate).then_some(rate)
+}
+/// Explicit local conversion of a bounded, uncompressed 16- or 24-bit AIFF
+/// source into same-bit-depth integer PCM WAV. The caller retains the source.
+/// No compressed AIFF-C, external codecs or inferred trailing samples.
+pub fn aiff_to_wav(data: &[u8]) -> Result<Vec<u8>, WaveError> {
+    if data.len() < 12 || data.len() > MAX_WAV_BYTES {
+        return Err(WaveError::Size);
+    }
+    if &data[..4] != b"FORM"
+        || &data[8..12] != b"AIFF"
+        || be_u32(data, 4)
+            .and_then(|v| v.checked_add(8))
+            .map(|v| v as usize)
+            != Some(data.len())
+    {
+        return Err(WaveError::Format);
+    }
+    let mut pos = 12usize;
+    let mut common = None;
+    let mut sound = None;
+    while pos < data.len() {
+        let header = data
+            .get(pos..pos.checked_add(8).ok_or(WaveError::Format)?)
+            .ok_or(WaveError::Format)?;
+        let size = be_u32(header, 4).ok_or(WaveError::Format)? as usize;
+        let start = pos + 8;
+        let end = start.checked_add(size).ok_or(WaveError::Format)?;
+        let chunk = data.get(start..end).ok_or(WaveError::Format)?;
+        match &header[..4] {
+            b"COMM" => {
+                if common.is_some() || chunk.len() != 18 {
+                    return Err(WaveError::Format);
+                }
+                let channels = be_u16(chunk, 0).ok_or(WaveError::Format)?;
+                let frames = be_u32(chunk, 2).ok_or(WaveError::Format)? as usize;
+                let bits = be_u16(chunk, 6).ok_or(WaveError::Format)?;
+                let rate = aiff_rate(&chunk[8..]).ok_or(WaveError::Rate)?;
+                if !(1..=2).contains(&channels) || !matches!(bits, 16 | 24) {
+                    return Err(WaveError::Format);
+                }
+                if frames == 0 {
+                    return Err(WaveError::Empty);
+                }
+                if frames > MAX_SAMPLE_FRAMES {
+                    return Err(WaveError::Size);
+                }
+                common = Some((channels, frames, bits, rate));
+            }
+            b"SSND" => {
+                if sound.is_some() || be_u32(chunk, 4) != Some(0) {
+                    return Err(WaveError::Format);
+                }
+                let offset = be_u32(chunk, 0).ok_or(WaveError::Format)? as usize;
+                let audio = chunk
+                    .get(8usize.checked_add(offset).ok_or(WaveError::Format)?..)
+                    .ok_or(WaveError::Format)?;
+                sound = Some(audio);
+            }
+            _ => {}
+        }
+        pos = end.checked_add(size % 2).ok_or(WaveError::Format)?;
+        if pos > data.len() {
+            return Err(WaveError::Format);
+        }
+    }
+    let (channels, frames, bits, rate) = common.ok_or(WaveError::Format)?;
+    let audio = sound.ok_or(WaveError::Format)?;
+    let sample_bytes = usize::from(bits / 8);
+    let stride = usize::from(channels) * sample_bytes;
+    if frames.checked_mul(stride) != Some(audio.len()) {
+        return Err(WaveError::Format);
+    }
+    let size = u32::try_from(audio.len()).map_err(|_| WaveError::Size)?;
+    let length = 44usize + audio.len() + audio.len() % 2;
+    if length > MAX_WAV_BYTES {
+        return Err(WaveError::Size);
+    }
+    let mut out = Vec::with_capacity(length);
+    out.extend(b"RIFF");
+    out.extend((36 + size + size % 2).to_le_bytes());
+    out.extend(b"WAVEfmt ");
+    out.extend(16u32.to_le_bytes());
+    out.extend(1u16.to_le_bytes());
+    out.extend(channels.to_le_bytes());
+    out.extend(rate.to_le_bytes());
+    out.extend((rate * stride as u32).to_le_bytes());
+    out.extend((stride as u16).to_le_bytes());
+    out.extend(bits.to_le_bytes());
+    out.extend(b"data");
+    out.extend(size.to_le_bytes());
+    for sample in audio.chunks_exact(sample_bytes) {
+        out.extend(sample.iter().rev().copied());
+    }
+    if !size.is_multiple_of(2) {
+        out.push(0);
+    }
+    Ok(out)
+}
 impl SampleBuffer {
     pub fn from_wav(data: &[u8]) -> Result<Self, WaveError> {
         if data.len() > MAX_WAV_BYTES || data.len() < 12 {
@@ -1218,6 +1341,81 @@ mod extensible_wav_tests {
         assert_eq!(
             SampleBuffer::from_wav(&wave_ext(2, 32, 6, 3, &values)).unwrap_err(),
             WaveError::Format
+        );
+    }
+}
+
+#[cfg(test)]
+mod aiff_conversion_tests {
+    use super::*;
+    fn aiff(
+        channels: u16,
+        bits: u16,
+        frames: u32,
+        rate: u32,
+        offset: usize,
+        samples: &[u8],
+    ) -> Vec<u8> {
+        let mut body = Vec::new();
+        body.extend(b"AIFFCOMM");
+        body.extend(18u32.to_be_bytes());
+        body.extend(channels.to_be_bytes());
+        body.extend(frames.to_be_bytes());
+        body.extend(bits.to_be_bytes());
+        let exponent = 31 - rate.leading_zeros();
+        body.extend((16383 + exponent as u16).to_be_bytes());
+        body.extend((u64::from(rate) << (63 - exponent)).to_be_bytes());
+        let size = 8 + offset + samples.len();
+        body.extend(b"SSND");
+        body.extend((size as u32).to_be_bytes());
+        body.extend((offset as u32).to_be_bytes());
+        body.extend(0u32.to_be_bytes());
+        body.resize(body.len() + offset, 0);
+        body.extend(samples);
+        if !size.is_multiple_of(2) {
+            body.push(0);
+        }
+        let mut out = Vec::new();
+        out.extend(b"FORM");
+        out.extend((body.len() as u32).to_be_bytes());
+        out.extend(body);
+        out
+    }
+    #[test]
+    fn explicit_aiff_16_24_conversion_preserves_bytes_rate_channels_and_odd_padding() {
+        let raw = aiff(1, 24, 3, 44100, 0, &[128, 0, 0, 0, 0, 1, 127, 255, 255]);
+        let wav = aiff_to_wav(&raw).unwrap();
+        assert_eq!(u16_at(&wav, 34), Some(24));
+        assert_eq!(u16_at(&wav, 22), Some(1));
+        assert_eq!(u32_at(&wav, 24), Some(44100));
+        assert_eq!(&wav[44..], &[0, 0, 128, 1, 0, 0, 255, 255, 127, 0]);
+        let s = SampleBuffer::from_wav(&wav).unwrap();
+        assert_eq!(s.frame(0), Some([-1., -1.]));
+        assert_eq!(s.frame(1), Some([1. / 8388608.; 2]));
+        assert_eq!(s.frames(), 3);
+        let raw = aiff(2, 16, 1, 48000, 3, &[0x40, 0, 0xc0, 0]);
+        let wav = aiff_to_wav(&raw).unwrap();
+        assert_eq!(&wav[44..], &[0, 0x40, 0, 0xc0]);
+        assert_eq!(
+            SampleBuffer::from_wav(&wav).unwrap().frame(0),
+            Some([0.5, -0.5])
+        );
+        for n in 0..raw.len() {
+            assert!(aiff_to_wav(&raw[..n]).is_err());
+        }
+        let mut bad = raw.clone();
+        bad[28] ^= 0x80;
+        assert_eq!(aiff_to_wav(&bad), Err(WaveError::Rate));
+        let mut bad = raw.clone();
+        bad[53] ^= 1;
+        assert_eq!(aiff_to_wav(&bad), Err(WaveError::Format));
+        assert_eq!(
+            aiff_to_wav(&aiff(1, 16, 2, 48000, 0, &[0, 0])),
+            Err(WaveError::Format)
+        );
+        assert_eq!(
+            aiff_to_wav(&aiff(1, 16, 0, 48000, 0, &[])),
+            Err(WaveError::Empty)
         );
     }
 }
