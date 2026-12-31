@@ -882,3 +882,18 @@ test('notch cancels the center tone while all-pass retains energy and reverses p
  }
  assert.ok(Math.abs(power/4800-.005)<1e-7);
 });
+
+test('parallel resonators expose independent band outputs and preserve unaffected tuning',async()=>{
+ const {instance}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url)));
+ const dsp=instance.exports,modules=catalog(dsp),code=name=>modules.find(m=>m.name===name).code;
+ assert.equal(code('Parallel resonators'),78);assert.ok(!modules[78].stereoOut);
+ const model={nodes:[{id:1,code:code('Sine oscillator'),controls:{0:440}},{id:2,code:78,controls:{70:440,71:4,72:880,73:4}},{id:3,code:code('Stereo monitor')}],cables:[{from:1,out:0,to:2,in:0},{from:2,out:0,to:3,in:0},{from:2,out:1,to:3,in:1}]};
+ const ids=compilePatch(dsp,model,48000);dsp.patch_level(.1);
+ let l=0,r=0;
+ for(let i=0;i<24000;i++){const a=dsp.patch_left(),b=dsp.patch_right();if(i>=12000){l+=a*a;r+=b*b;}}
+ assert.ok(l>r*10);
+ assert.equal(dsp.patch_control_live(ids.get(2),72,440),1);
+ l=0;r=0;
+ for(let i=0;i<24000;i++){const a=dsp.patch_left(),b=dsp.patch_right();if(i>=12000){l+=a*a;r+=b*b;}}
+ assert.ok(Math.abs(l-r)<1e-5);
+});

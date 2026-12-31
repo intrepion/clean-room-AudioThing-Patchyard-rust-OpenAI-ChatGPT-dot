@@ -101,6 +101,8 @@ fn control(kind: ModuleKind, id: u32) -> Option<(f64, f64, bool)> {
         (Adsr | DualEnvelope, 45 | 46 | 48) => Some((0.0, 30.0, false)),
         (DualEnvelope, 49 | 50 | 53) => Some((0.0, 1.0, false)),
         (DualEnvelope, 51 | 52 | 54) => Some((0.0, 30.0, false)),
+        (ResonatorPair, 70 | 72) => Some((5.0, 3500.0, true)),
+        (ResonatorPair, 71 | 73) => Some((0.5, 12.0, true)),
         (Ladder, 67) => Some((5.0, 3200.0, true)),
         (Ladder, 68) => Some((0.0, 3.5, true)),
         (Ladder, 69) => Some((0.0, 2.0, false)),

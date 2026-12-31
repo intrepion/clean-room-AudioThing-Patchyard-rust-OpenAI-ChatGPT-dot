@@ -93,6 +93,7 @@ pub enum ModuleKind {
     Ladder,
     Notch,
     AllPass,
+    ResonatorPair,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -182,6 +183,7 @@ impl ModuleKind {
         Self::Ladder,
         Self::Notch,
         Self::AllPass,
+        Self::ResonatorPair,
     ];
     /// Only true left/right audio pairs qualify; pitch/gate and M/S sockets do not.
     pub const fn stereo_inputs(self) -> bool {
@@ -213,6 +215,11 @@ impl ModuleKind {
     }
     pub const fn descriptor(self) -> Descriptor {
         match self {
+            Self::ResonatorPair => Descriptor {
+                name: "Parallel resonators",
+                inputs: 2,
+                outputs: 2,
+            },
             Self::Notch => Descriptor {
                 name: "Notch filter",
                 inputs: 2,

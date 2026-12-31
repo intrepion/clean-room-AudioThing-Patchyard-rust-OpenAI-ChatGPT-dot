@@ -9,6 +9,7 @@ pub(crate) enum FilterMode {
     Band,
     Notch,
     AllPass,
+    Resonator,
 }
 
 #[derive(Debug, Clone)]
@@ -106,6 +107,7 @@ impl Filter {
             FilterMode::Band => v1,
             FilterMode::Notch => input - v1 / q,
             FilterMode::AllPass => input - 2.0 * v1 / q,
+            FilterMode::Resonator => v1 / q,
         }
         .clamp(-16.0, 16.0)
     }
@@ -499,6 +501,78 @@ mod ladder_tests {
             }
             assert!(!f.control(69, 1.0, true));
             assert!(f.sample(f64::NAN, f64::NAN).is_finite());
+        }
+    }
+}
+
+/// Parallel unity-peak bandpass resonators with independent tuning and Q.
+#[derive(Debug, Clone)]
+pub(crate) struct ResonatorPair([Filter; 2]);
+impl ResonatorPair {
+    pub(crate) fn new(rate: f64) -> Self {
+        let mut filters = std::array::from_fn(|_| Filter::new(rate, FilterMode::Resonator));
+        for (filter, hz) in filters.iter_mut().zip([440.0, 880.0]) {
+            filter.set_cutoff(hz);
+            filter.set_resonance(4.0);
+        }
+        Self(filters)
+    }
+    pub(crate) fn control(&mut self, parameter: u32, value: f64, live: bool) -> bool {
+        if !(70..=73).contains(&parameter) {
+            return false;
+        }
+        let filter = &mut self.0[((parameter - 70) / 2) as usize];
+        match (parameter.is_multiple_of(2), live) {
+            (true, false) => filter.set_cutoff(value),
+            (true, true) => filter.smooth_cutoff(value),
+            (false, false) => filter.set_resonance(value),
+            (false, true) => filter.smooth_resonance(value),
+        }
+    }
+    pub(crate) fn sample(&mut self, input: f64, cv: f64) -> [f64; 2] {
+        self.0.each_mut().map(|f| f.sample(input, cv))
+    }
+}
+
+#[cfg(test)]
+mod resonator_tests {
+    use super::*;
+    #[test]
+    fn parallel_resonators_are_independent_and_unity_peak_at_center() {
+        let rate = 48000.0;
+        for (tone, selected) in [(440.0, 0), (880.0, 1)] {
+            let mut pair = ResonatorPair::new(rate);
+            let mut energy = [0.0; 2];
+            for i in 0..48000 {
+                let y = pair.sample((2.0 * PI * tone * f64::from(i) / rate).sin(), 0.0);
+                if i >= 24000 {
+                    for c in 0..2 {
+                        energy[c] += y[c] * y[c];
+                    }
+                }
+            }
+            assert!((energy[selected] / 24000.0 - 0.5).abs() < 1e-9);
+            assert!(energy[1 - selected] < energy[selected] * 0.1);
+        }
+        let mut pair = ResonatorPair::new(rate);
+        let mut reference = pair.clone();
+        assert!(pair.control(70, 1100.0, true) && pair.control(71, 8.0, true));
+        for i in 0..1200 {
+            let x = (2.0 * PI * 880.0 * f64::from(i) / rate).sin();
+            let a = pair.sample(x, 0.5);
+            let b = reference.sample(x, 0.5);
+            assert_eq!(a[1], b[1]);
+        }
+        assert!(pair.control(72, 2000.0, false) && pair.control(73, 12.0, false));
+        for (id, bad) in [
+            (69, 1.0),
+            (74, 1.0),
+            (70, 0.0),
+            (71, 13.0),
+            (72, f64::NAN),
+            (73, 0.4),
+        ] {
+            assert!(!pair.control(id, bad, false));
         }
     }
 }
