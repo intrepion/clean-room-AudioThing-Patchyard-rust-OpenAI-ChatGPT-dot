@@ -8,6 +8,9 @@ import os
 
 root=Path(__file__).resolve().parent.parent/"crates/dsp"
 mutants=[
+ ('sequencer.rs', 'self.accent_active = self.accent_mask & (1u64 << self.next) != 0;', 'self.accent_active = self.accent_mask & (1u64 << self.next) == 0;', 'Euclidean accent subset polarity'),
+ ('midi.rs', 'if !on && self.sustain {', 'if !on && !self.sustain {', 'mono MIDI deferred sustain release'),
+ ('midi.rs', 'self.sustain[channel as usize] = value >= 64;', 'self.sustain[channel as usize] = value < 64;', 'polyphonic sustain pedal polarity'),
  ('transport.rs', 'let boundary = 2 * bottom * u128::from(self.swing);', 'let boundary = 2 * bottom * 500;', 'swing exact odd boundary'),
  ('transport.rs', '(top % bottom) * 1000 + bottom * u128::from(self.phase_offset)', '(top % bottom) * 1000', 'explicit subdivision phase offset'),
  ('transport.rs', 'beat && frame.position.beat.is_multiple_of(u64::from(self.beats))', 'beat && !frame.position.beat.is_multiple_of(u64::from(self.beats))', 'transport exact downbeat'),

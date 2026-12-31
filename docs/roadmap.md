@@ -440,7 +440,7 @@ The first 128 milestones remain an internal checkpoint. Use documented capabilit
 - [x] v0.425.0 — Euclidean rotation and step preview in rack, user-authored parameters and deterministic displayed mask; not a copied beat library
 - [x] v0.426.0 — optional secondary Euclidean accent lane, shared clock/reset and independent accent mask, exact phase/polarity
 - [x] v0.427.0 — MIDI CC64 sustain behavior in mono note/gate, separate physical held/deferred states, retrigger and pedal release, channel reset
-- [ ] v0.428.0 — polyphonic sustain behavior with per-channel deferred voice releases and deterministic stealing; actual MIDI parser/synthetic packet integration
+- [x] v0.428.0 — polyphonic sustain behavior with per-channel deferred voice releases and deterministic stealing; actual MIDI parser/synthetic packet integration
 - [ ] v0.429.0 — distinguish channel All Notes Off and All Sound Off at MIDI input, bounded targeted cleanup and no cross-channel state corruption. Review existing special recovery behavior first
 - [ ] v0.430.0 — optional sostenuto CC66, capture currently held keys only, independently release with sustain interaction and recovery
 - [ ] v0.431.0 — bounded RPN MSB/LSB and data-entry bend-range support scoped to channel, ignore unrelated controller sequences and reset safely

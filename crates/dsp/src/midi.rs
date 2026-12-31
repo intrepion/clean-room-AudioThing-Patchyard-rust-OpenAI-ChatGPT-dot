@@ -773,6 +773,7 @@ struct PolyVoice {
     velocity: u8,
     pressure: u8,
     held: bool,
+    physical: bool,
     age: u64,
     envelope: f64,
     release_step: f64,
@@ -792,6 +793,7 @@ pub(crate) struct PolySynth {
     velocity_sensitivity: f64,
     pressure_depth: f64,
     channel_pressure: [u8; 16],
+    sustain: [bool; 16],
     bend: [u16; 16],
     bend_range: [f64; 16],
     zone: MpeZone,
@@ -803,6 +805,7 @@ pub(crate) struct PolySynth {
 impl PolySynth {
     pub(crate) fn recover(&mut self) {
         self.voices.fill(PolyVoice::default());
+        self.sustain.fill(false);
         self.bend = [8192; 16];
         self.channel_pressure = [0; 16];
         self.timbre = [0; 16];
@@ -819,6 +822,7 @@ impl PolySynth {
             velocity_sensitivity: 0.0,
             pressure_depth: 0.0,
             channel_pressure: [0; 16],
+            sustain: [false; 16],
             bend: [8192; 16],
             bend_range: [2.0; 16],
             zone: MpeZone::Off,
@@ -829,9 +833,40 @@ impl PolySynth {
         }
     }
     pub(crate) fn silence_channel(&mut self, channel: u8) {
+        if channel >= 16 {
+            return;
+        }
+        self.sustain[channel as usize] = false;
         for voice in &mut self.voices[..self.limit] {
             if voice.key.is_some_and(|key| key.channel == channel) {
                 *voice = PolyVoice::default();
+            }
+        }
+        self.release_deferred();
+    }
+    fn sustained(pedals: &[bool; 16], zone: MpeZone, channel: u8) -> bool {
+        pedals[channel as usize] || zone.master().is_some_and(|master| pedals[master as usize])
+    }
+    fn release_voice(voice: &mut PolyVoice, release: u32) {
+        if release == 0 || voice.envelope == 0. {
+            *voice = PolyVoice::default();
+        } else {
+            voice.held = false;
+            voice.release_step = voice.envelope / f64::from(release);
+        }
+    }
+    fn release_deferred(&mut self) {
+        let pedals = self.sustain;
+        let zone = self.zone;
+        let release = self.release;
+        for voice in &mut self.voices[..self.limit] {
+            if voice.held
+                && !voice.physical
+                && voice
+                    .key
+                    .is_some_and(|key| !Self::sustained(&pedals, zone, key.channel))
+            {
+                Self::release_voice(voice, release);
             }
         }
     }
@@ -865,6 +900,7 @@ impl PolySynth {
             return false;
         }
         self.zone = zone;
+        self.sustain.fill(false);
         self.bend = [8192; 16];
         self.channel_pressure = [0; 16];
         self.timbre = [0; 16];
@@ -980,6 +1016,7 @@ impl PolySynth {
                     velocity,
                     pressure: 0,
                     held: true,
+                    physical: true,
                     age: self.age,
                     envelope: if self.attack == 0 { 1.0 } else { 0.0 },
                     last: tail,
@@ -997,14 +1034,12 @@ impl PolySynth {
                 else {
                     return false;
                 };
-                if !voice.held {
+                if !voice.physical {
                     return false;
                 }
-                if self.release == 0 || voice.envelope == 0.0 {
-                    *voice = PolyVoice::default();
-                } else {
-                    voice.held = false;
-                    voice.release_step = voice.envelope / f64::from(self.release);
+                voice.physical = false;
+                if !Self::sustained(&self.sustain, self.zone, key.channel) {
+                    Self::release_voice(voice, self.release);
                 }
                 true
             }
@@ -1024,6 +1059,15 @@ impl PolySynth {
             }
             MidiEvent::PitchBend { channel, value } => {
                 self.bend[usize::from(channel)] = value;
+                true
+            }
+            MidiEvent::ControlChange {
+                channel,
+                controller: 64,
+                value,
+            } => {
+                self.sustain[channel as usize] = value >= 64;
+                self.release_deferred();
                 true
             }
             MidiEvent::ControlChange { .. } => false,
@@ -1453,5 +1497,61 @@ mod mono_sustain_tests {
         m.recover();
         assert!(!m.sustain);
         assert_eq!(m.sample()[1], 0.);
+    }
+}
+
+#[cfg(test)]
+mod poly_sustain_tests {
+    use super::*;
+    #[test]
+    fn poly_pedal_defers_only_released_channel_voices_and_mpe_master_releases_members() {
+        let mut p = PolySynth::new(8000);
+        let on = |channel, note| MidiEvent::NoteOn {
+            key: NoteId { channel, note },
+            velocity: 100,
+        };
+        let off = |channel, note| MidiEvent::NoteOff {
+            key: NoteId { channel, note },
+            velocity: 0,
+        };
+        let pedal = |channel, value| MidiEvent::ControlChange {
+            channel,
+            controller: 64,
+            value,
+        };
+        assert!(p.event(on(0, 69)));
+        assert!(p.event(on(1, 81)));
+        assert!(p.event(pedal(0, 127)));
+        assert!(p.event(off(0, 69)));
+        assert!(p.event(off(1, 81)));
+        assert_eq!(p.active(), 1);
+        assert!(!p.voices[0].physical);
+        assert!(p.voices[0].held);
+        assert!(p.event(on(0, 69)));
+        assert!(p.event(pedal(0, 0)));
+        assert_eq!(p.active(), 1);
+        assert!(p.voices[0].physical);
+        assert!(p.event(off(0, 69)));
+        assert_eq!(p.active(), 0);
+        assert!(p.set_mpe_zone(MpeZone::Lower(3)));
+        assert!(p.event(on(1, 69)));
+        assert!(p.event(on(2, 81)));
+        assert!(p.event(pedal(0, 127)));
+        assert!(p.event(off(1, 69)));
+        assert!(p.event(off(2, 81)));
+        assert_eq!(p.active(), 2);
+        assert!(p.event(pedal(2, 127)));
+        assert!(p.event(pedal(0, 0)));
+        assert_eq!(p.active(), 1);
+        assert!(p.voices.iter().any(|v| v.key
+            == Some(NoteId {
+                channel: 2,
+                note: 81
+            })));
+        assert!(p.event(pedal(2, 0)));
+        assert_eq!(p.active(), 0);
+        assert!(p.event(pedal(0, 127)));
+        p.recover();
+        assert!(p.sustain.iter().all(|v| !*v));
     }
 }

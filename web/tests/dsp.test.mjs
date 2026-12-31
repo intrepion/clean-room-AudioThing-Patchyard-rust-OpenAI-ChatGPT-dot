@@ -3580,3 +3580,10 @@ test('scheduled MIDI mono sustain preserves gate until pedal release in exact WA
  {id:1,ms:0,status:0x90,a:69,b:100,length:3},{id:1,ms:1,status:0xb0,a:64,b:127,length:3},{id:1,ms:2,status:0x80,a:69,b:0,length:3},{id:1,ms:4,status:0xb0,a:64,b:0,length:3}]};
  compilePatch(dsp,model,8000);dsp.patch_level(.1);for(let i=0;i<48;i++){const v=dsp.patch_left();assert.ok(Math.abs(v-(i<32?.1*(1-Math.pow(39/40,i+1)):0))<1e-6);}
 });
+
+test('polyphonic WASM sustain holds released note audio until explicit pedal-up',async()=>{
+ const {instance}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url))),dsp=instance.exports,code=name=>catalog(dsp).find(m=>m.name===name).code;
+ const model={nodes:[{id:1,code:code('Polyphonic voice bank')},{id:2,code:code('Stereo monitor')}],cables:[{from:1,out:0,to:2,in:0}],midi:[
+ {id:1,ms:0,status:0x90,a:69,b:100,length:3},{id:1,ms:1,status:0xb0,a:64,b:127,length:3},{id:1,ms:2,status:0x80,a:69,b:0,length:3},{id:1,ms:20,status:0xb0,a:64,b:0,length:3}]};
+ compilePatch(dsp,model,8000);dsp.patch_level(.1);let energy=0;for(let i=0;i<200;i++){const v=dsp.patch_left();if(i>=32&&i<160)energy+=v*v;if(i>=160)assert.equal(v,0);}assert.ok(energy>0);
+});
