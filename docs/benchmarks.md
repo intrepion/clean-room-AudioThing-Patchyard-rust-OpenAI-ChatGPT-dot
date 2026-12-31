@@ -283,3 +283,15 @@ Omarchy ARM64, v0.371 uninstrumented release diagnostic, 101 measured observatio
 | 44100 | 58.834 | 1.250 | 84.501 | 1.333 | 47.07× |
 | 48000 | 59.126 | 1.250 | 84.417 | 1.458 | 47.30× |
 | 96000 | 59.959 | 1.250 | 84.917 | 1.334 | 47.97× |
+
+### Large editor cable table (v0.400)
+Run the uninstrumented web build, then `cd web && SIGNALWEFT_CHROMIUM=/path/to/chromium node bench-editor.mjs` on an idle test machine. This launches a disposable muted Chromium process with a dedicated localhost server. Synthetic directed graphs contain 128/256 nodes and 512/1,024 cables, no attached audio, and no physical device access. The tool reports whole import latency, visible cable-list descendant/option counts, and 48 timed query changes after 12 warmups. For a before/after comparison run the identical script with `--baseline` against the exact pre-pagination v0.394 web build; no filter time is claimed for the baseline without search. Browser import elapsed time includes graph validation and canvas work; report it separately from synchronous query and layout-flush measurements. Keep results labeled with the machine and build.
+
+Measured Omarchy ARM64, exact v0.394 baseline and v0.400 candidate, serial disposable muted Chromium:
+
+| Nodes/cables | Visible rows before/after | Descendants before/after | Import ms before/after | Current query p50/p95/p99 ms |
+|---|---|---|---|---|
+| 128/512 | 512/24 | 85504/4080 | 553.2/132.5 | 41.200/44.500/72.400 |
+| 256/1024 | 1024/24 | 171008/4080 | 1083.4/238.6 | 41.600/45.800/53.900 |
+
+One serial import measurement at each size, and 48 query measurements per candidate. Import variability is not a statistical speedup claim. Query p50 remains around 41 ms on this host, so further row-editor optimization could improve interaction latency.
