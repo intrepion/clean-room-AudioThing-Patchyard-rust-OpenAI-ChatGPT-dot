@@ -1,0 +1,22 @@
+# Native plugin contract
+
+## Decision
+
+Use [CLAP](https://github.com/free-audio/clap) first. It is an open stable C ABI with an MIT-licensed specification, independent of a specific DAW. Review pinned upstream tags 1.2.10 (`195b42a004144fab0b3cf95e9c067187d15365b7`) and 1.2.11 (`e0657772aac32bb40ab383d9bc2e342ee77aab6a`). The selected stable Rust bindings, clap-sys 0.6.0 (MIT OR Apache-2.0, zero dependencies), match 1.2.10. The 1.2.11 changes to the core callback ABI are documentation-only, so advertise the binding's actual version. No vendor SDK, DAW, device, or third-party binary is loaded. VST3 and AU require separate license and packaging review.
+
+## Initial effect
+
+One always-stereo f32 input and one stereo output, no note ports, no device I/O, no latency, no tail, and no external access. The fixed shared Rust rack routes each input to its corresponding output. Gain parameter ID 1 starts at zero, is bounded to 0.2, and smooths over samples. The host supplies buffers; processing never captures or persists them. Test only independent mathematical fixtures. Future work adds rack persistence and editing, more parameters, and instrument variants.
+
+## Lifecycle and safety
+
+- Factory exposes immutable descriptor(s), independent instance data, and a fixed port arrangement. Host pointers remain borrowed for the documented lifetime.
+- Initialization and activation precede processing. Activation allocates the plan at a validated sample rate and frame range. Start/stop cannot allocate, block, open devices, or perform I/O. Deactivation can retire an active or processing instance only after audio callbacks quiesce.
+- Rendering validates frame count and stereo port shape before touching buffers. The adapter will allow only disjoint outputs and either disjoint inputs or exact matching in-place channels; partial overlap is rejected.
+- One processing caller owns the mutable core; host parameter reads use an atomic bit mailbox rather than borrowing mutable render state. Invalid events never become graph edits. Unsupported extensions are absent, not dummy implementations.
+- Reset clears fixed routing state and gain smoothing, without allocating; it preserves the parameter value. Full stateful graphs need their own real-time reset contract.
+- No automatic discovery by loading libraries. Any future host scanning must inspect inert file metadata first, and external loading requires explicit user opt-in.
+
+## Acceptance
+
+Unit tests exercise invalid lifecycle transitions, bounds, route isolation, sample partition equivalence, reset, nonfinite input, gain ceiling, and host transport. The optional adapter will be checked from an independent C host against the official tagged headers, with silent synthetic buffers, no DAW install, and no device activity. Platform builds and actual host interoperability remain separate.

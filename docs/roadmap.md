@@ -114,7 +114,7 @@ One implementation branch, one PR only after v0.1024. Each numbered item is a te
 - [x] v0.110.0 — Android low-latency audio adapter
 - [x] v0.111.0 — Android rack UI
 - [x] v0.112.0 — mobile lifecycle and package verification
-- [ ] v0.113.0 — plugin contract and ABI review
+- [x] v0.113.0 — plugin contract and ABI review
 - [ ] v0.114.0 — optional open plugin adapter
 - [ ] v0.115.0 — host transport and automation
 - [ ] v0.116.0 — safe plugin discovery without automatic execution

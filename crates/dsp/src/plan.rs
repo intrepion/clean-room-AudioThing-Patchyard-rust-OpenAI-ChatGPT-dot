@@ -253,6 +253,24 @@ impl RenderPlan {
         })
     }
 
+    /// Reset a pure I/O routing graph without allocating or disturbing its gain target.
+    /// Stateful modules require their own reset semantics; reject them atomically.
+    pub fn reset_io_state(&mut self) -> bool {
+        if self
+            .steps
+            .iter()
+            .any(|step| !matches!(step.state, State::StereoInput | State::StereoOutput))
+        {
+            return false;
+        }
+        self.values.fill(0.0);
+        self.secondary.fill(0.0);
+        self.transport = Transport::new(self.rate as u32);
+        self.monitor = 0.0;
+        self.meter = Meter::default();
+        true
+    }
+
     /// Explicit opt-in and conservative output ceiling.
     pub fn set_monitor(&mut self, value: f64) -> bool {
         if !value.is_finite() || !(0.0..=0.2).contains(&value) {

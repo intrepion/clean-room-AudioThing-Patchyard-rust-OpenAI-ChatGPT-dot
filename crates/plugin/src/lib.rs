@@ -1,0 +1,260 @@
+//! Host-independent stereo effect contract. The host owns all audio I/O.
+use signalweft_dsp::{
+    plan::RenderPlan,
+    rack::{Cable, ModuleKind, Port, Rack},
+    transport::TransportPosition,
+};
+
+pub const MAX_FRAMES: u32 = 16384;
+pub const GAIN_ID: u32 = 1;
+pub const MAX_GAIN: f64 = 0.2;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Phase {
+    Created,
+    Initialized,
+    Active,
+    Processing,
+}
+
+pub struct PluginCore {
+    phase: Phase,
+    plan: Option<RenderPlan>,
+    min: u32,
+    max: u32,
+    gain: f64,
+}
+
+impl Default for PluginCore {
+    fn default() -> Self {
+        Self {
+            phase: Phase::Created,
+            plan: None,
+            min: 0,
+            max: 0,
+            gain: 0.0,
+        }
+    }
+}
+
+impl PluginCore {
+    pub fn phase(&self) -> Phase {
+        self.phase
+    }
+    pub fn gain(&self) -> f64 {
+        self.gain
+    }
+    pub fn init(&mut self) -> bool {
+        if self.phase != Phase::Created {
+            return false;
+        }
+        self.phase = Phase::Initialized;
+        true
+    }
+    pub fn activate(&mut self, rate: f64, min: u32, max: u32) -> bool {
+        if self.phase != Phase::Initialized
+            || !rate.is_finite()
+            || rate.fract() != 0.0
+            || !(8000.0..=384000.0).contains(&rate)
+            || min == 0
+            || min > max
+            || max > MAX_FRAMES
+        {
+            return false;
+        }
+        let Some(mut plan) = route(rate as u32) else {
+            return false;
+        };
+        if !plan.set_monitor(self.gain) {
+            return false;
+        }
+        self.plan = Some(plan);
+        self.min = min;
+        self.max = max;
+        self.phase = Phase::Active;
+        true
+    }
+    pub fn deactivate(&mut self) -> bool {
+        if !matches!(self.phase, Phase::Active | Phase::Processing) {
+            return false;
+        }
+        // Main-thread operation: the host must have quiesced its audio thread.
+        self.plan = None;
+        self.phase = Phase::Initialized;
+        true
+    }
+    pub fn start(&mut self) -> bool {
+        if self.phase != Phase::Active {
+            return false;
+        }
+        self.phase = Phase::Processing;
+        true
+    }
+    pub fn stop(&mut self) -> bool {
+        if self.phase != Phase::Processing {
+            return false;
+        }
+        self.phase = Phase::Active;
+        true
+    }
+    pub fn reset(&mut self) -> bool {
+        self.plan.as_mut().is_some_and(RenderPlan::reset_io_state)
+    }
+    pub fn set_gain(&mut self, value: f64) -> bool {
+        if self.phase == Phase::Created || !value.is_finite() || !(0.0..=MAX_GAIN).contains(&value)
+        {
+            return false;
+        }
+        if let Some(plan) = self.plan.as_mut()
+            && !plan.set_monitor(value)
+        {
+            return false;
+        }
+        self.gain = value;
+        true
+    }
+    pub fn accepts_frames(&self, frames: u32) -> bool {
+        self.phase == Phase::Processing && (self.min..=self.max).contains(&frames)
+    }
+    pub fn sample(&mut self, frame: [f32; 2]) -> [f32; 2] {
+        if self.phase != Phase::Processing {
+            return [0.0; 2];
+        }
+        self.plan
+            .as_mut()
+            .map_or([0.0; 2], |plan| plan.sample_stereo_input(frame))
+    }
+    pub fn process(&mut self, input: &[[f32; 2]], output: &mut [[f32; 2]]) -> bool {
+        if input.len() != output.len()
+            || u32::try_from(input.len())
+                .ok()
+                .is_none_or(|n| !self.accepts_frames(n))
+        {
+            output.fill([0.0; 2]);
+            return false;
+        }
+        for (source, destination) in input.iter().zip(output) {
+            *destination = self.sample(*source);
+        }
+        true
+    }
+    pub fn transport_position(&self) -> Option<TransportPosition> {
+        self.plan.as_ref().map(RenderPlan::transport_position)
+    }
+    pub fn set_transport(&mut self, tempo: f64, playing: bool) -> bool {
+        let Some(plan) = &mut self.plan else {
+            return false;
+        };
+        if !plan.set_tempo(tempo) {
+            return false;
+        }
+        plan.play_transport(playing);
+        true
+    }
+}
+
+fn route(rate: u32) -> Option<RenderPlan> {
+    let mut rack = Rack::default();
+    let input = rack.add(ModuleKind::StereoInput).ok()?;
+    let output = rack.add(ModuleKind::StereoOutput).ok()?;
+    for index in 0..2 {
+        rack.connect(Cable {
+            source: Port { node: input, index },
+            destination: Port {
+                node: output,
+                index,
+            },
+        })
+        .ok()?;
+    }
+    RenderPlan::compile(&rack, rate).ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn running() -> PluginCore {
+        let mut core = PluginCore::default();
+        assert!(core.init() && core.activate(48000.0, 1, 16384) && core.start());
+        core
+    }
+    #[test]
+    fn checked_lifecycle_and_block_limits() {
+        let mut core = PluginCore::default();
+        assert!(!core.start() && !core.activate(48000.0, 1, 64) && !core.set_gain(0.1));
+        assert!(core.init() && !core.init());
+        for rate in [f64::NAN, f64::INFINITY, 0.0, 48000.5, 384001.0] {
+            assert!(!core.activate(rate, 1, 64));
+        }
+        assert!(!core.activate(48000.0, 0, 1));
+        assert!(!core.activate(48000.0, 65, 64));
+        assert!(!core.activate(48000.0, 1, MAX_FRAMES + 1));
+        assert!(core.activate(48000.0, 16, 64));
+        assert!(!core.activate(48000.0, 16, 64));
+        assert!(!core.stop() && core.start() && !core.start());
+        let mut invalid = [[1.0; 2]; 15];
+        assert!(!core.process(&[[0.3; 2]; 15], &mut invalid));
+        assert_eq!(invalid, [[0.0; 2]; 15]);
+        assert!(core.stop() && !core.stop() && core.start());
+        assert!(core.deactivate() && !core.deactivate() && !core.reset());
+        assert_eq!(core.phase(), Phase::Initialized);
+    }
+    #[test]
+    fn silent_default_stereo_and_reset_preserve_gain() {
+        let mut core = running();
+        let input = [[0.8, -0.3]; 2048];
+        let mut output = [[1.0, 1.0]; 2048];
+        assert!(core.process(&input, &mut output));
+        assert!(output.iter().all(|f| *f == [0.0; 2]));
+        assert!(core.set_gain(0.2) && !core.set_gain(0.201) && !core.set_gain(f64::NAN));
+        assert!(core.reset());
+        assert!(core.process(&input, &mut output));
+        let first = output;
+        assert!(first[2047][0] > 0.15 && first[2047][1] < -0.05);
+        assert!(first.iter().flatten().all(|v| v.abs() <= 0.2));
+        assert!(core.reset() && core.process(&input, &mut output));
+        assert_eq!(first, output);
+        assert_eq!(core.gain(), 0.2);
+        assert!(core.deactivate() && core.activate(44100.0, 1, 4096) && core.start());
+        assert_eq!(core.gain(), 0.2);
+    }
+    #[test]
+    fn partition_independent_and_host_data_sanitized() {
+        let mut a = running();
+        let mut b = running();
+        assert!(a.set_gain(0.1) && b.set_gain(0.1));
+        let input = [[0.7, -0.2]; 1024];
+        let mut x = [[0.0; 2]; 1024];
+        let mut y = x;
+        assert!(a.process(&input, &mut x));
+        for (src, dst) in input.chunks(113).zip(y.chunks_mut(113)) {
+            assert!(b.process(src, dst));
+        }
+        assert_eq!(x, y);
+        assert_eq!(a.sample([f32::NAN, f32::INFINITY]), [0.0; 2]);
+        assert!(
+            b.sample([1e9, -1e9])
+                .iter()
+                .all(|v| v.is_finite() && v.abs() <= 0.2)
+        );
+    }
+    #[test]
+    fn host_transport_runs_only_with_play_flag() {
+        let mut core = running();
+        assert!(!core.set_transport(400.0, true));
+        assert!(core.set_transport(120.0, true));
+        for _ in 0..24000 {
+            core.sample([0.0; 2]);
+        }
+        assert_eq!(core.transport_position().unwrap().beat, 1);
+        assert!(core.set_transport(120.0, false));
+        let previous = core.transport_position().unwrap();
+        core.sample([0.0; 2]);
+        assert_eq!(
+            core.transport_position().unwrap().phase_numerator,
+            previous.phase_numerator
+        );
+        assert!(core.reset());
+        assert_eq!(core.transport_position().unwrap().rendered_frames, 0);
+    }
+}
