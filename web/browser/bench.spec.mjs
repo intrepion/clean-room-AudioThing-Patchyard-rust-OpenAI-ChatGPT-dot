@@ -2420,3 +2420,15 @@ test('named directed selection commands preserve routing and keyboard focus',asy
  await expect(page.locator('#summary')).toHaveText('2 modules · 2 cables');await expect(page.getByRole('button',{name:'Undo',exact:true})).toBeDisabled();
  await page.getByRole('button',{name:'Clear selection',exact:true}).click();await expect(down).toBeDisabled();await expect(page.locator('#status')).toHaveText('Silent');
 });
+
+test('module type selection explicitly replaces or extends authored identities',async({page})=>{
+ await page.goto('./');const search=page.getByRole('searchbox',{name:'Search modules'});
+ await search.fill('Gain / mute');for(let i=0;i<2;i++)await page.getByRole('button',{name:'Add Gain / mute',exact:true}).click();
+ await page.locator('#group summary').click();const list=page.getByLabel('Modules to duplicate');
+ await list.selectOption(['1']);await page.getByLabel('Module type to select').selectOption({label:'Gain / mute'});
+ await page.getByRole('button',{name:'Select matching type'}).click();await expect(page.locator('#group-selection-count')).toHaveText('2 selected');
+ await expect(list).toHaveValues(['3','4']);await page.getByLabel('Add to selection',{exact:true}).check();
+ await page.getByLabel('Module type to select').selectOption({label:'Sine oscillator'});await page.getByRole('button',{name:'Select matching type'}).click();
+ await expect(list).toHaveValues(['1','3','4']);await expect(page.locator('#summary')).toHaveText('4 modules · 2 cables');
+ await expect(page.locator('#status')).toHaveText('Silent');
+});

@@ -3170,7 +3170,7 @@ test('batched buffering ABI copies stable node IDs and matches every individual 
  d.patch_reset(48000);assert.equal(readDeclaredLatencySnapshot(d).size,0);
 });
 
-import {graphSelection} from '../public/rack-selection.js';
+import {graphSelection,kindSelection} from '../public/rack-selection.js';
 test('authored graph selection traverses bounded directed connections without mutating the patch',()=>{
  const model={nodes:[4,2,1,3,9].map(id=>({id})),cables:[{from:1,to:2},{from:1,to:3},{from:2,to:4},{from:3,to:4}]};
  const before=JSON.stringify(model);
@@ -3191,4 +3191,16 @@ test('authored graph selection traverses bounded directed connections without mu
  assert.equal(graphSelection({...model,cables:Array(1025).fill({from:1,to:2})},[1],'upstream'),null);
  assert.equal(graphSelection({...model,nodes:[{id:1},{id:1}]},[1],'upstream'),null);
  for(const cable of [{from:100,to:1},{from:1,to:100}])assert.equal(graphSelection({...model,cables:[cable]},[1],'upstream'),null);
+});
+
+test('matching module type selection supports explicit replace and extend',()=>{
+ const model={nodes:[{id:3,code:1},{id:1,code:2},{id:2,code:1},{id:9,code:3}]};
+ assert.deepEqual(kindSelection(model,1,[1],false),[3,2]);
+ assert.deepEqual(kindSelection(model,1,[1],true),[3,1,2]);
+ assert.deepEqual(kindSelection(model,2,[],true),[1]);
+ assert.equal(kindSelection(model,10,[],false),null);
+ for(const code of [-1,1.5])assert.equal(kindSelection(model,code,[],false),null);
+ assert.equal(kindSelection(model,1,[],'extend'),null);
+ for(const seeds of [null,[100],[1,1],Array(257).fill(1)])assert.equal(kindSelection(model,1,seeds,true),null);
+ for(const nodes of [null,Array(257).fill({id:1}),[{id:1,code:1},{id:1,code:2}]])assert.equal(kindSelection({nodes},1,[],false),null);
 });

@@ -22,3 +22,13 @@ export function graphSelection(model,seeds,mode){
  }
  return ids.filter(id=>found.has(id));
 }
+
+// Choose a known authored type and either replace or extend current selection.
+export function kindSelection(model,code,seeds,extend){
+ if(!Number.isInteger(code)||code<0||typeof extend!=='boolean')return null;
+ if(!Array.isArray(model.nodes)||model.nodes.length>256||!Array.isArray(seeds)||seeds.length>256)return null;
+ const ids=model.nodes.map(n=>n.id),known=new Set(ids),prior=new Set(seeds);
+ if(known.size!==ids.length||prior.size!==seeds.length||seeds.some(id=>!known.has(id)))return null;
+ if(!model.nodes.some(n=>n.code===code))return null;
+ return model.nodes.filter(n=>n.code===code||(extend&&prior.has(n.id))).map(n=>n.id);
+}
