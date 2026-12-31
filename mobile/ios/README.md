@@ -25,3 +25,11 @@ The iOS screen uses MetalKit for rack cards, socket geometry, and cables with
 accessible SwiftUI labels and transport controls. The Swift geometry test
 verifies the exact vertex layout used by Metal; no Apple GPU render or app
 build is claimed on Linux. The renderer redraws on updates, not continuously.
+
+Touch editing supports a six-module initial viewport, press/drag or accessible
+direction buttons, named catalog and module selection menus, all numbered
+input/output sockets, deletion, and disconnection. Each structural edit
+validates a detached candidate against Rust before replacing the scene. The
+next explicit audio start builds the actual edited graph, and all structural
+edits stop active playback. Host tests exercise the scene transactions and
+shared graph, not physical iPhone touch or VoiceOver hardware.

@@ -17,12 +17,13 @@ public struct RackScene: Equatable {
     public var nodes: [SceneNode]
     public var cables: [SceneCable]
     public var selected: UInt32?
+    public var nextId: UInt32 = 3
     public static func starter(catalog: [RackModule] = RackEngine.descriptors()) -> RackScene {
         let osc = catalog.first { $0.name == "Sine oscillator" }!
         let output = catalog.first { $0.name == "Stereo monitor" }!
         return RackScene(nodes:[
-            SceneNode(id:1,module:osc,point:SIMD2(0.07,0.22)),
-            SceneNode(id:2,module:output,point:SIMD2(0.55,0.22))
+            SceneNode(id:1,module:osc,point:SIMD2(0.07,0.13)),
+            SceneNode(id:2,module:output,point:SIMD2(0.55,0.13))
         ],cables:[
             SceneCable(from:1,output:0,to:2,input:0),
             SceneCable(from:1,output:0,to:2,input:1)
@@ -33,6 +34,57 @@ public struct RackScene: Equatable {
               index < (output ? node.module.outputs : node.module.inputs) else { return nil }
         return node.point + SIMD2(output ? Self.width-0.02 : 0.02, 0.12+Float(index)*0.035)
     }
+    public func makeEngine(rate:UInt32=48000)->RackEngine? {
+        guard let engine=RackEngine(sampleRate:rate),engine.clear() else{return nil}
+        var ids=[UInt32:UInt32]()
+        for node in nodes {
+            guard ids[node.id]==nil,let id=engine.add(node.module.id) else{return nil}
+            ids[node.id]=id
+        }
+        for edge in cables {
+            guard let from=ids[edge.from],let to=ids[edge.to],
+                  engine.connect(from,edge.output,to,edge.input) else{return nil}
+        }
+        return engine
+    }
+    public mutating func add(_ module:RackModule)->Bool {
+        guard nodes.count<6,nextId<UInt32.max else{return false}
+        let candidates=(0..<6).map{ i in SIMD2<Float>(i%2==0 ? 0.07:0.55,0.13+Float(i/2)*0.29)}
+        guard let point=candidates.first(where:{p in nodes.allSatisfy{node in abs(node.point.x-p.x)>=Self.width||abs(node.point.y-p.y)>=Self.height}}) else{return false}
+        var draft=self
+        draft.nodes.append(SceneNode(id:nextId,module:module,point:point))
+        draft.selected=nextId;draft.nextId+=1
+        guard draft.makeEngine() != nil else{return false}
+        self=draft;return true
+    }
+    public mutating func remove(_ id:UInt32)->Bool {
+        guard nodes.contains(where:{$0.id==id}) else{return false}
+        var draft=self;draft.nodes.removeAll{$0.id==id};draft.cables.removeAll{$0.from==id||$0.to==id}
+        if draft.selected==id {draft.selected=nil}
+        guard draft.makeEngine() != nil else{return false}
+        self=draft;return true
+    }
+    public mutating func connect(_ edge:SceneCable)->Bool {
+        guard cables.count<64,!cables.contains(edge),
+              port(edge.from,index:edge.output,output:true) != nil,
+              port(edge.to,index:edge.input,output:false) != nil else{return false}
+        var draft=self;draft.cables.append(edge)
+        guard draft.makeEngine() != nil else{return false}
+        self=draft;return true
+    }
+    public mutating func disconnect(_ edge:SceneCable)->Bool {
+        guard cables.contains(edge) else{return false}
+        var draft=self;draft.cables.removeAll{$0==edge}
+        guard draft.makeEngine() != nil else{return false}
+        self=draft;return true
+    }
+    public mutating func move(_ id:UInt32,to point:SIMD2<Float>)->Bool {
+        guard point.x.isFinite,point.y.isFinite,let index=nodes.firstIndex(where:{$0.id==id}) else{return false}
+        nodes[index].point=SIMD2(min(1-Self.width-0.02,max(0.02,point.x)),min(1-Self.height-0.02,max(0.12,point.y)))
+        selected=id
+        return true
+    }
+
 }
 public struct RackVertex {
     public var position: SIMD2<Float>
