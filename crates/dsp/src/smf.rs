@@ -653,3 +653,84 @@ mod export_rounding_tests {
         );
     }
 }
+
+#[cfg(test)]
+mod interop_tests {
+    use super::*;
+    #[test]
+    fn independent_standard_bytes_and_vlq_boundaries_are_exact() {
+        let time = |n| SmfTime::from_micros_ratio(n, 30000).unwrap();
+        let packet = |t, b| TimedPacket {
+            packet: Packet {
+                track: 0,
+                tick: 0,
+                status: 0xb2,
+                a: 7,
+                b,
+                length: 3,
+            },
+            time: t,
+        };
+        let events = [packet(time(0), 40), packet(time(64_000_000), 0)];
+        let expected = [
+            77, 84, 104, 100, 0, 0, 0, 6, 0, 0, 0, 1, 117, 48, 77, 84, 114, 107, 0, 0, 0, 20, 0,
+            255, 81, 3, 7, 161, 32, 0, 178, 7, 40, 129, 0, 178, 7, 0, 0, 255, 47, 0,
+        ];
+        assert_eq!(export_smf_type0(&events).unwrap(), expected);
+        let m = parse_smf(&expected).unwrap();
+        assert_eq!(m.ppq, 30000);
+        assert_eq!(m.packets[1].tick, 128);
+        assert_eq!(m.timed().unwrap().packets[1].time.numerator(), 64_000_000);
+        for (n, expected) in [
+            (0, vec![0]),
+            (127, vec![127]),
+            (128, vec![129, 0]),
+            (16383, vec![255, 127]),
+            (16384, vec![129, 128, 0]),
+            (0x0fff_ffff, vec![255, 255, 255, 127]),
+        ] {
+            let mut b = Vec::new();
+            assert!(write_vlq(&mut b, n).is_some());
+            assert_eq!(b, expected);
+            let mut part = b.as_slice();
+            assert_eq!(vlq(&mut part), Ok(n));
+            assert!(part.is_empty());
+        }
+        let mut b = Vec::new();
+        assert!(write_vlq(&mut b, 0x1000_0000).is_none());
+        assert!(b.is_empty());
+    }
+    #[test]
+    fn two_byte_channel_pressure_and_velocity_zero_note_release_are_retained() {
+        let time = SmfTime::from_micros_ratio(0, 1).unwrap();
+        let events = [
+            TimedPacket {
+                packet: Packet {
+                    track: 0,
+                    tick: 0,
+                    status: 0xd5,
+                    a: 42,
+                    b: 0,
+                    length: 2,
+                },
+                time,
+            },
+            TimedPacket {
+                packet: Packet {
+                    track: 0,
+                    tick: 0,
+                    status: 0x95,
+                    a: 60,
+                    b: 0,
+                    length: 3,
+                },
+                time,
+            },
+        ];
+        let decoded = parse_smf(&export_smf_type0(&events).unwrap()).unwrap();
+        assert_eq!(decoded.packets, events.map(|e| e.packet));
+        let mut invalid = events;
+        invalid[0].packet.b = 1;
+        assert!(export_smf_type0(&invalid).is_none());
+    }
+}

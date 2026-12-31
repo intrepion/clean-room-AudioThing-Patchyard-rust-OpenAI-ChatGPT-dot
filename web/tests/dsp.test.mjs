@@ -3762,3 +3762,16 @@ test('authored MIDI export rejects malformed targets packets and buffer outcomes
  const fake={memory:new WebAssembly.Memory({initial:1}),smf_export_begin:()=>16,smf_export_commit:()=>10,smf_export_ptr:()=>0};
  assert.throws(()=>exportAuthoredSmf(fake,model,4),/export rejected/);
 });
+
+test('exact imported rational MIDI time dispatches at the correct frame rather than the legacy floor millisecond',async()=>{
+ const module=await WebAssembly.compile(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url))),dsp=new WebAssembly.Instance(module).exports,code=name=>catalog(dsp).find(m=>m.name===name).code;
+ const {midiFrame}=await import('../public/midi-timing.js');
+ const events=[{id:1,ms:1,status:0x90,a:69,b:100,length:3,time:{numerator:500000,ppq:480}},{id:1,ms:1,status:0x80,a:69,b:0,length:3,time:{numerator:520000,ppq:480}}];
+ const model={nodes:[{id:1,code:code('MIDI note / gate')},{id:2,code:code('Stereo monitor')}],cables:[{from:1,out:1,to:2,in:0}],midi:events};
+ for(const rate of [44100,48000,96000]){
+  const a=midiFrame(events[0],rate),b=midiFrame(events[1],rate);assert.ok(a>Math.round(rate/1000)&&b>a);
+  compilePatch(dsp,model,rate);dsp.patch_level(.1);
+  for(let frame=0;frame<b+3;frame++)assert.ok(Math.abs(dsp.patch_left()-(frame>=a&&frame<b?.1*(1-Math.pow(1-1/(rate*.005),frame+1)):0))<1e-7,rate+':'+frame);
+ }
+ const legacy={...model,midi:[{id:1,ms:1,status:0x90,a:69,b:100,length:3},{id:1,ms:2,status:0x80,a:69,b:0,length:3}]};compilePatch(dsp,legacy,48000);dsp.patch_level(.1);for(let frame=0;frame<100;frame++)assert.ok(Math.abs(dsp.patch_left()-(frame>=48&&frame<96?.1*(1-Math.pow(239/240,frame+1)):0))<1e-7);
+});
