@@ -149,6 +149,7 @@ impl RenderPlan {
             .iter()
             .map(|&id| {
                 let state = match rack.kind(id).ok_or(RackError::UnknownNode)? {
+                    ModuleKind::HardSync => State::Oscillator(Oscillator::new(Waveform::HardSync)),
                     ModuleKind::Wavetable => {
                         State::Oscillator(Oscillator::new(Waveform::Wavetable))
                     }
@@ -1135,6 +1136,7 @@ impl RenderPlan {
                     } else {
                         1.0
                     };
+                    osc.sync_gate(inputs[2]);
                     osc.sample(self.rate, input) * amplitude
                 }
                 State::Constant(value) => value.tick(),

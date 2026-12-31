@@ -507,3 +507,19 @@ test('wavetable morph controls are validated and smoothly reach phase-matched si
  for(let i=0;i<240;i++){a.patch_left();b.patch_left();}
  for(let i=0;i<1024;i++)assert.equal(a.patch_left(),b.patch_left());
 });
+
+test('hard sync module uses its third input for rising-edge reset with bounded continuity',async()=>{
+ const module=await WebAssembly.compile(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url)));
+ const a=new WebAssembly.Instance(module).exports,b=new WebAssembly.Instance(module).exports;
+ const modules=catalog(a),code=name=>modules.find(m=>m.name===name).code;
+ assert.equal(code('Hard sync oscillator'),58);assert.equal(modules[58].inputs,3);
+ const model={nodes:[{id:1,code:58,controls:{0:1440}},{id:2,code:code('Constant control'),controls:{4:0}},{id:3,code:code('Stereo monitor')}],cables:[{from:2,out:0,to:1,in:2},{from:1,out:0,to:3,in:0}]};
+ const ids=compilePatch(a,model,48000);compilePatch(b,model,48000);a.patch_level(.1);b.patch_level(.1);
+ let previous;
+ for(let i=0;i<2048;i++){previous=a.patch_left();assert.equal(previous,b.patch_left());}
+ assert.equal(a.patch_control(ids.get(2),4,1),1);
+ assert.ok(Math.abs(a.patch_left()-previous)<1e-5);
+ let differs=false;
+ for(let i=0;i<128;i++){const x=a.patch_left();assert.ok(Number.isFinite(x)&&Math.abs(x)<=.1);if(Math.abs(x-b.patch_left())>.001)differs=true;}
+ assert.ok(differs);
+});

@@ -73,6 +73,7 @@ pub enum ModuleKind {
     StereoWidth,
     SamplePlayer,
     Wavetable,
+    HardSync,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -142,6 +143,7 @@ impl ModuleKind {
         Self::StereoWidth,
         Self::SamplePlayer,
         Self::Wavetable,
+        Self::HardSync,
     ];
     /// Only true left/right audio pairs qualify; pitch/gate and M/S sockets do not.
     pub const fn stereo_inputs(self) -> bool {
@@ -171,6 +173,11 @@ impl ModuleKind {
     }
     pub const fn descriptor(self) -> Descriptor {
         match self {
+            Self::HardSync => Descriptor {
+                name: "Hard sync oscillator",
+                inputs: 3,
+                outputs: 1,
+            },
             Self::Wavetable => Descriptor {
                 name: "Wavetable oscillator",
                 inputs: 2,

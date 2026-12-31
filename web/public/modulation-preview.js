@@ -27,6 +27,7 @@ export function previews(model,modules,id,rate=48000){
  if(meta.name.endsWith('oscillator')){
   row(0,'Pitch','Hz',v=>clamp(control(0)*2**clamp(v,-10,10),0,.45*rate));
   row(1,'Amplitude','×',(v,count)=>count?clamp(v,0,1):1);
+  if(meta.name==='Hard sync oscillator')row(2,'Sync threshold','',v=>v>=.5?1:0);
  }else if(meta.name.endsWith('pass filter')){
   row(1,'Cutoff','Hz',v=>clamp(control(6)*2**clamp(v,-10,10),5,.45*rate));
  }else if(meta.name==='Voltage-controlled amplifier'){

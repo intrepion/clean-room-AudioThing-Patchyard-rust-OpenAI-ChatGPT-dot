@@ -9,6 +9,45 @@ pub(crate) enum Waveform {
     Triangle,
     Pulse,
     Wavetable,
+    HardSync,
+}
+
+#[derive(Debug, Clone, Default)]
+struct SyncState {
+    high: bool,
+    reset: bool,
+    previous: f64,
+    offset: f64,
+    remaining: u32,
+    total: u32,
+}
+
+impl SyncState {
+    fn gate(&mut self, gate: f64) {
+        let high = gate >= 0.5;
+        self.reset = high && !self.high;
+        self.high = high;
+    }
+
+    fn correct(&mut self, raw: f64, rate: f64) -> f64 {
+        if self.reset {
+            self.offset = self.previous - raw;
+            self.total = (rate * 0.00015).round().clamp(2.0, 64.0) as u32;
+            self.remaining = self.total;
+            self.reset = false;
+        }
+        let x = if self.remaining > 0 {
+            let t = f64::from(self.remaining) / f64::from(self.total);
+            self.remaining -= 1;
+            // Compact cubic transition: exact starting value and zero slope
+            // at either end. Retriggers use the actual preceding output.
+            raw + self.offset * t * t * (3.0 - 2.0 * t)
+        } else {
+            raw
+        };
+        self.previous = x.clamp(-1.0, 1.0);
+        self.previous
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -18,6 +57,7 @@ pub(crate) struct Oscillator {
     frequency: Ramp,
     width: Ramp,
     morph: Ramp,
+    sync: Option<SyncState>,
     tables: Option<&'static crate::wavetable::Bank>,
 }
 
@@ -29,6 +69,7 @@ impl Oscillator {
             frequency: Ramp::new(220.0),
             width: Ramp::new(0.5),
             morph: Ramp::new(0.0),
+            sync: (waveform == Waveform::HardSync).then(SyncState::default),
             tables: (waveform == Waveform::Wavetable).then(crate::wavetable::tables),
         }
     }
@@ -77,6 +118,15 @@ impl Oscillator {
         true
     }
 
+    pub(crate) fn sync_gate(&mut self, gate: f64) {
+        if let Some(state) = &mut self.sync {
+            state.gate(gate);
+            if state.reset {
+                self.phase = 0.0;
+            }
+        }
+    }
+
     pub(crate) fn sample(&mut self, rate: f64, pitch_cv: f64) -> f64 {
         let frequency = self.frequency.tick();
         let width = self.width.tick();
@@ -102,10 +152,16 @@ impl Oscillator {
                 step,
                 self.morph.tick(),
             ),
-            Waveform::Saw => 2.0 * self.phase - 1.0 - correction(self.phase, step),
+            Waveform::Saw | Waveform::HardSync => {
+                2.0 * self.phase - 1.0 - correction(self.phase, step)
+            }
         };
         self.phase = (self.phase + step).fract();
-        value
+        if let Some(state) = &mut self.sync {
+            state.correct(value, rate)
+        } else {
+            value
+        }
     }
 }
 
@@ -262,6 +318,50 @@ mod tests {
         assert!(wave.set_morph(0.5, Some(rate)));
         wave.sample(rate, 0.0);
         assert!((wave.morph.current() - (before + (0.5 - before) / 40.0)).abs() < 1e-12);
+    }
+
+    #[test]
+    fn hard_sync_rising_edge_resets_phase_without_a_step_and_rearms() {
+        for rate in [8000.0, 48000.0, 384000.0] {
+            let mut osc = Oscillator::new(Waveform::HardSync);
+            let mut reference = Oscillator::new(Waveform::Saw);
+            assert!(osc.set_frequency(rate * 0.037, rate));
+            assert!(reference.set_frequency(rate * 0.037, rate));
+            let mut previous = 0.0;
+            for _ in 0..13 {
+                previous = osc.sample(rate, 0.0);
+                assert_eq!(previous, reference.sample(rate, 0.0));
+            }
+            osc.sync_gate(1.0);
+            assert_eq!(osc.phase, 0.0);
+            assert_eq!(osc.sample(rate, 0.0), previous);
+            reference.phase = 0.0;
+            reference.sample(rate, 0.0);
+            for i in 1..100 {
+                osc.sync_gate(1.0);
+                let actual = osc.sample(rate, 0.0);
+                let expected = reference.sample(rate, 0.0);
+                assert!(actual.is_finite() && actual.abs() <= 1.0);
+                assert_eq!(osc.phase, reference.phase);
+                if i >= (rate * 0.00015).round().clamp(2.0, 64.0) as u32 {
+                    assert_eq!(actual, expected);
+                }
+            }
+            osc.sync_gate(0.0);
+            previous = osc.sample(rate, 0.0);
+            osc.sync_gate(1.0);
+            assert_eq!(osc.sample(rate, 0.0), previous);
+            osc.sync_gate(0.0);
+            previous = osc.sample(rate, 0.0);
+            // Retrigger during the previous transition.
+            osc.sync_gate(1.0);
+            assert_eq!(osc.sample(rate, 0.0), previous);
+        }
+        let mut sine = Oscillator::new(Waveform::Sine);
+        sine.sample(48000.0, 0.0);
+        let phase = sine.phase;
+        sine.sync_gate(1.0);
+        assert_eq!(sine.phase, phase);
     }
 
     #[test]
