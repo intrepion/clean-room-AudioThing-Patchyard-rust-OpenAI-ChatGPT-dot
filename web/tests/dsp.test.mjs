@@ -1369,6 +1369,8 @@ test('session media library deduplicates actual PCM, bounds memory, and supports
  assert.deepEqual(lib.search('SECOND'),[second]);
  assert.deepEqual(lib.search(ar.sha256.slice(0,12)),[first]);
  assert.throws(()=>lib.add(c,'third.wav',cr),/limit/);
+ const byteBound=createSampleLibrary({maxEntries:3,maxBytes:a.length+b.length-1});byteBound.add(a,'first.wav',ar);
+ assert.throws(()=>byteBound.add(b,'second.wav',br),/limit/);assert.equal(byteBound.stats().bytes,a.length);
  assert.throws(()=>lib.add(b,'bad.wav',ar),/fingerprint/);
  assert.equal(lib.remove(ar.sha256,[ar.sha256]),false);
  assert.equal(lib.remove(ar.sha256,[]),true);

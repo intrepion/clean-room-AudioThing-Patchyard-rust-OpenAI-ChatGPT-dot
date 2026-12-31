@@ -88,3 +88,14 @@ Omarchy ARM64, uninstrumented release, serial and otherwise idle. Run `cargo bui
 | Quarter-frame cubic estimate | 22.875 µs | 24.334 µs | 46.999 µs | 50.541 µs | 234.941 ms |
 
 Estimator p99 used 1.76% of a 2.667 ms block deadline; median cost grew 13.0%. Both configurations together used 0.455 s process CPU, 0.467 s elapsed, and 10,848 KiB peak RSS. Benchmark executable 478,104 bytes, not a distribution package or device-latency measurement.
+
+### Polyphonic sample slicing (v0.192.0)
+
+Omarchy ARM64, uninstrumented release, serial with no concurrent build or browser workload. Run `cargo build --locked --release -p signalweft-dsp --example sampler_bench && target/release/examples/sampler_bench`. A mathematical PCM ramp (16,384 stereo source frames), 500 Hz pulse gate, eight equal slices, and stereo monitor exercise frequent retriggers and voice stealing. 512-block warmup then 10,000 blocks at 48 kHz/128 frames per configuration. No user recording or audio device.
+
+| Voice limit | p50 | p95 | p99 | Maximum | Measured total |
+|---|---:|---:|---:|---:|---:|
+| 1 | 3.709 µs | 3.875 µs | 4.208 µs | 30.374 µs | 38.417 ms |
+| 16 | 7.291 µs | 7.458 µs | 12.291 µs | 32.124 µs | 74.992 ms |
+
+16-voice p99 was 0.46% of the 2.667 ms block deadline. Combined process CPU 0.117 s, elapsed 0.121 s, and peak RSS 10,416 KiB. This is synthetic graph-render cost, not device latency or a worst-case realtime guarantee.

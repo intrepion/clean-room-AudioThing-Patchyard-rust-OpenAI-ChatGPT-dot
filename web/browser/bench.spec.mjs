@@ -711,6 +711,10 @@ test('pinned sample reference survives reload, rejects altered WAV, and can be f
  await expect(page.locator('#draft-status')).toHaveText('Draft saved locally.');
  await page.reload();await page.locator('#sample-player summary').click();
  await expect(page.locator('#asset-reference-status')).toContainText('Expected WAV missing');
+ await page.getByRole('button',{name:'Enable audio'}).click();
+ await expect(page.locator('#status')).toHaveText('Audio unavailable');
+ await expect(page.locator('#notice')).toContainText('Expected sample missing');
+
  const altered=Buffer.from(bytes);altered[44]=1;await attach(altered);
  await expect(page.locator('#sample-status')).toContainText('fingerprint mismatch');
  await attach(bytes);await expect(page.locator('#asset-reference-status')).toHaveText('Pinned WAV reference verified.');
