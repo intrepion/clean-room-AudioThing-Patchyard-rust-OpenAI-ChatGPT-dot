@@ -23,6 +23,17 @@
         precondition(scene.makeEngine() != nil)
         precondition(scene.remove(id) && scene.cables.count==2)
         precondition(scene.disconnect(scene.cables[0]) && scene.cables.count==1)
+        // Scene IDs can have holes, while a freshly compiled engine assigns
+        // new IDs. Inspection must use the graph's explicit mapping.
+        var inspect=RackScene.starter()
+        precondition(inspect.add(catalog.first{$0.name=="Gain / mute"}!))
+        let removed=inspect.selected!;precondition(inspect.remove(removed))
+        precondition(inspect.add(catalog.first{$0.name=="Stereo spectral band"}!))
+        let band=inspect.selected!;precondition(band>removed)
+        precondition(inspect.inspectBuffering(band) == .disconnected)
+        precondition(inspect.connect(SceneCable(from:1,output:0,to:band,input:0)))
+        precondition(inspect.inspectBuffering(band) == .known(earliest:1024,latest:1024))
+        precondition(inspect.inspectBuffering(removed) == .unavailable)
         print("Swift rack geometry and transactional touch editor verified: \(initial.count) vertices, ports, cables, selection, and GPU layout")
     }
 }

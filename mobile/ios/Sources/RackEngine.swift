@@ -8,6 +8,28 @@ public struct RackModule: Equatable, Identifiable {
     public let inputs: UInt8
     public let outputs: UInt8
 }
+public enum DeclaredBuffering: Equatable {
+    case known(earliest: UInt32, latest: UInt32)
+    case unknown, disconnected, unavailable
+    public init(packed: Int64) {
+        switch packed {
+        case -1: self = .unknown
+        case -2: self = .disconnected
+        case 0...Int64.max:
+            let value=UInt64(packed)
+            self = .known(earliest:UInt32(value >> 32),latest:UInt32(value & 0xffffffff))
+        default: self = .unavailable
+        }
+    }
+    public func description(rate:UInt32)->String {
+        switch self {
+        case let .known(earliest,latest):return "Declared \(earliest)–\(latest) frames at \(rate) Hz"
+        case .unknown:return "Declared buffering unknown"
+        case .disconnected:return "No connected audio path"
+        case .unavailable:return "Buffering unavailable"
+        }
+    }
+}
 public final class RackEngine {
     private let handle: OpaquePointer
     public let sampleRate: UInt32
@@ -25,6 +47,13 @@ public final class RackEngine {
     }
     public static func descriptors() -> [RackModule] {
         catalog().enumerated().map { i,name in let code=UInt32(i); return RackModule(id:code,name:name,inputs:sw_module_inputs(code),outputs:sw_module_outputs(code)) }
+    }
+    public static func moduleDeclaredLatency(_ code:UInt32,rate:UInt32)->UInt32? {
+        let value=sw_module_declared_latency_frames(code,rate);return value<0 ? nil : UInt32(value)
+    }
+    /// The owner must stop and join rendering before querying the graph.
+    public func declaredBuffering(_ id:UInt32)->DeclaredBuffering {
+        DeclaredBuffering(packed:sw_declared_path_latency(handle,id))
     }
     public func clear() -> Bool { sw_clear(handle) != 0 }
     public func add(_ code: UInt32) -> UInt32? { let id=sw_add(handle,code); return id == 0 ? nil : id }

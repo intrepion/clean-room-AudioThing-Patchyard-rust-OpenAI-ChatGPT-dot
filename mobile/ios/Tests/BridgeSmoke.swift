@@ -2,6 +2,19 @@
     static func main() {
         precondition(RackEngine(sampleRate: 1) == nil)
         let engine = RackEngine(sampleRate: 48000)!
+        let descriptors=RackEngine.descriptors()
+        let limiter=descriptors.first{$0.name=="Lookahead limiter"}!
+        precondition(RackEngine.moduleDeclaredLatency(limiter.id,rate:44100)==221)
+        precondition(RackEngine.moduleDeclaredLatency(limiter.id,rate:96000)==480)
+        precondition(engine.declaredBuffering(2) == .known(earliest:0,latest:0))
+        precondition(engine.declaredBuffering(0) == .unavailable)
+        let band=descriptors.first{$0.name=="Stereo spectral band"}!
+        let node=engine.add(band.id)!
+        precondition(engine.declaredBuffering(node) == .disconnected)
+        precondition(engine.connect(1,0,node,0))
+        precondition(engine.connect(node,0,2,0))
+        precondition(engine.declaredBuffering(2) == .known(earliest:0,latest:1024))
+        precondition(engine.remove(node))
         var left = [Float](repeating: 0, count: 777)
         var right = left
         func render() {

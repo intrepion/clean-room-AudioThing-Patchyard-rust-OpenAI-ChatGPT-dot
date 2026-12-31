@@ -34,7 +34,12 @@ public struct RackScene: Equatable {
               index < (output ? node.module.outputs : node.module.inputs) else { return nil }
         return node.point + SIMD2(output ? Self.width-0.02 : 0.02, 0.12+Float(index)*0.035)
     }
-    public func makeEngine(rate:UInt32=48000)->RackEngine? {
+    public func makeEngine(rate:UInt32=48000)->RackEngine? { buildEngine(rate:rate)?.engine }
+    public func inspectBuffering(_ sceneId:UInt32,rate:UInt32=48000)->DeclaredBuffering {
+        guard let built=buildEngine(rate:rate),let id=built.ids[sceneId] else{return .unavailable}
+        return built.engine.declaredBuffering(id)
+    }
+    private func buildEngine(rate:UInt32)->(engine:RackEngine,ids:[UInt32:UInt32])? {
         guard let engine=RackEngine(sampleRate:rate),engine.clear() else{return nil}
         var ids=[UInt32:UInt32]()
         for node in nodes {
@@ -45,7 +50,7 @@ public struct RackScene: Equatable {
             guard let from=ids[edge.from],let to=ids[edge.to],
                   engine.connect(from,edge.output,to,edge.input) else{return nil}
         }
-        return engine
+        return (engine,ids)
     }
     public mutating func add(_ module:RackModule)->Bool {
         guard nodes.count<6,nextId<UInt32.max else{return false}
