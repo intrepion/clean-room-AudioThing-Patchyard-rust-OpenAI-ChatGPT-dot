@@ -142,6 +142,7 @@ pub enum ModuleKind {
     TunedComb,
     StereoPhaser,
     StereoFilterMorph,
+    StereoTiltEq,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -280,6 +281,7 @@ impl ModuleKind {
         Self::TunedComb,
         Self::StereoPhaser,
         Self::StereoFilterMorph,
+        Self::StereoTiltEq,
     ];
     /// Dry bypass paths, independent of modulation/sidechain sockets. A unit
     /// feedback delay, source, sink, recorder, or channel-format converter
@@ -337,6 +339,7 @@ impl ModuleKind {
             | Self::StereoTremoloPan
             | Self::StereoPhaser
             | Self::StereoFilterMorph
+            | Self::StereoTiltEq
             | Self::Reverb
             | Self::StereoWidth
             | Self::StereoMatrix
@@ -366,6 +369,7 @@ impl ModuleKind {
                 | Self::StereoTremoloPan
                 | Self::StereoPhaser
                 | Self::StereoFilterMorph
+                | Self::StereoTiltEq
                 | Self::Reverb
                 | Self::Spring
                 | Self::StereoCompressor
@@ -395,6 +399,7 @@ impl ModuleKind {
                 | Self::StereoTremoloPan
                 | Self::StereoPhaser
                 | Self::StereoFilterMorph
+                | Self::StereoTiltEq
                 | Self::Reverb
                 | Self::Spring
                 | Self::StereoCompressor
@@ -423,6 +428,11 @@ impl ModuleKind {
     }
     pub const fn descriptor(self) -> Descriptor {
         match self {
+            Self::StereoTiltEq => Descriptor {
+                name: "Stereo tilt equalizer",
+                inputs: 3,
+                outputs: 2,
+            },
             Self::StereoFilterMorph => Descriptor {
                 name: "Stereo variable-slope filter",
                 inputs: 3,

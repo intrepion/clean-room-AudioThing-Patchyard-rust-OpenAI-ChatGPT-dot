@@ -419,6 +419,11 @@ fn recent_module_control_dispatch_validates_native_plan_targets_and_live_policy(
             &[(344, -0.5, false), (345, 19., false)],
         ),
         (
+            StereoTiltEq,
+            RenderPlan::set_stereo_tilt_eq_control,
+            &[(474, 1600., true), (475, 12., true), (476, 0.8, true)],
+        ),
+        (
             StereoFilterMorph,
             RenderPlan::set_stereo_filter_morph_control,
             &[

@@ -113,6 +113,149 @@ impl Filter {
     }
 }
 
+/// Complementary one-pole shelves. A common normalization gives unity
+/// magnitude at the pivot; the signed control is the shelf gain difference.
+#[derive(Debug, Clone)]
+pub(crate) struct StereoTiltEq {
+    state: [f64; 2],
+    rate: f64,
+    pivot: Ramp,
+    tilt: Ramp,
+    mix: Ramp,
+    effective_hz: f64,
+    effective_tilt: f64,
+    pole: f64,
+    gains: [f64; 2],
+}
+impl StereoTiltEq {
+    pub(crate) fn new(rate: u32) -> Self {
+        Self {
+            state: [0.; 2],
+            rate: f64::from(rate),
+            pivot: Ramp::new(1000.),
+            tilt: Ramp::new(0.),
+            mix: Ramp::new(1.),
+            effective_hz: 0.,
+            effective_tilt: 0.,
+            pole: 0.,
+            gains: [1.; 2],
+        }
+    }
+    pub(crate) fn control(&mut self, id: u32, value: f64, live: bool) -> bool {
+        let ramp = match id {
+            474 if (20. ..=12000.).contains(&value) => &mut self.pivot,
+            475 if (-24. ..=24.).contains(&value) => &mut self.tilt,
+            476 if (0. ..=1.).contains(&value) => &mut self.mix,
+            _ => return false,
+        };
+        if live {
+            ramp.target(value, self.rate);
+        } else {
+            ramp.set_now(value);
+        }
+        true
+    }
+    pub(crate) fn sample(&mut self, input: [f64; 2], cv: f64) -> [f64; 2] {
+        let base = self.pivot.tick();
+        let hz = (if cv == 0. {
+            base
+        } else {
+            base * cv.clamp(-10., 10.).exp2()
+        })
+        .clamp(5., self.rate * 0.45);
+        let tilt = self.tilt.tick();
+        let mix = self.mix.tick();
+        if hz != self.effective_hz {
+            self.effective_hz = hz;
+            let g = (PI * hz / self.rate).tan();
+            self.pole = g / (1. + g);
+        }
+        if tilt != self.effective_tilt {
+            self.effective_tilt = tilt;
+            let high = 10_f64.powf(tilt / 40.);
+            let low = 1. / high;
+            let norm = ((low * low + high * high) * 0.5).sqrt();
+            self.gains = [low / norm, high / norm];
+        }
+        std::array::from_fn(|i| {
+            let dry = input[i].clamp(-16., 16.);
+            let v = (dry - self.state[i]) * self.pole;
+            let low = v + self.state[i];
+            self.state[i] = (low + v).clamp(-32., 32.);
+            // Exact neutral and dry endpoints; filter history is still advanced.
+            if tilt == 0. || mix == 0. {
+                return dry;
+            }
+            let wet = self.gains[0] * low + self.gains[1] * (dry - low);
+            (dry * (1. - mix) + wet * mix).clamp(-16., 16.)
+        })
+    }
+}
+#[cfg(test)]
+mod stereo_tilt_tests {
+    use super::*;
+    #[test]
+    fn pivot_magnitude_is_unity_and_shelf_difference_matches_authored_db() {
+        for tilt in [-24., -12., 12., 24.] {
+            let mut e = StereoTiltEq::new(48000);
+            assert!(e.control(474, 1000., false));
+            assert!(e.control(475, tilt, false));
+            let mut input_energy = 0.;
+            let mut output_energy = 0.;
+            for i in 0..9600 {
+                let x = 0.2 * (std::f64::consts::TAU * 1000. * f64::from(i) / 48000.).sin();
+                let y = e.sample([x, 0.], 0.);
+                assert_eq!(y[1], 0.);
+                if i >= 4800 {
+                    input_energy += x * x;
+                    output_energy += y[0] * y[0];
+                }
+            }
+            assert!((output_energy / input_energy - 1.).abs() < 1e-10);
+            assert!((20. * (e.gains[1] / e.gains[0]).log10() - tilt).abs() < 1e-12);
+            for _ in 0..4800 {
+                e.sample([0.25, -0.125], 0.);
+            }
+            let y = e.sample([0.25, -0.125], 0.);
+            assert!(
+                (y[0] - 0.25 * e.gains[0]).abs() < 1e-10
+                    && (y[1] + 0.125 * e.gains[0]).abs() < 1e-10
+            );
+            for i in 0..4800 {
+                e.sample([if i % 2 == 0 { 0.25 } else { -0.25 }, 0.], 0.);
+            }
+            let y = e.sample([0.25, 0.], 0.);
+            assert!((y[0] - 0.25 * e.gains[1]).abs() < 1e-10);
+        }
+    }
+    #[test]
+    fn neutral_and_dry_endpoints_are_exact_even_after_live_tilt() {
+        for rate in [8000, 48000, 96000, 384000] {
+            let mut e = StereoTiltEq::new(rate);
+            assert_eq!(e.sample([0.3, -0.1], 0.), [0.3, -0.1]);
+            assert!(e.control(475, 24., true));
+            assert!(e.control(474, 12000., true));
+            for _ in 0..rate / 200 {
+                assert!(
+                    e.sample([100., -100.], 10.)
+                        .iter()
+                        .all(|x| x.is_finite() && x.abs() <= 16.)
+                );
+            }
+            assert_eq!(e.tilt.current(), 24.);
+            assert_eq!(e.effective_hz, f64::from(rate) * 0.45);
+            assert!(e.control(476, 0., false));
+            assert_eq!(e.sample([0.3, -0.1], 0.), [0.3, -0.1]);
+            assert!(e.control(475, 0., false));
+            assert!(e.control(476, 1., false));
+            assert_eq!(e.sample([0.2, -0.4], 0.), [0.2, -0.4]);
+            for (id, v) in [(474, 19.), (475, 24.1), (476, 1.1), (999, 0.)] {
+                assert!(!e.control(id, v, true));
+                assert!(!e.control(id, f64::NAN, false));
+            }
+        }
+    }
+}
 /// Shared TPT coefficients; each stereo path retains independent state for
 /// one dual-output stage and two second-stage branches.
 #[derive(Debug, Clone, Copy, Default)]

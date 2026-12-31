@@ -22,6 +22,7 @@ const midiRoute=[{...slider(341,"Input channel bitmask",0,65535,1,65535),integer
 const noteRange=[{...slider(346,"Note range endpoint A",0,127,1,0),integer:true,restart:true},{...slider(347,"Note range endpoint B",0,127,1,127),integer:true,restart:true}];
 const tuningControls=[{...slider(344,"Fractional scale degree offset",-12,12,.01,0),restart:true},{...slider(345,"Equal octave divisions",1,128,1,12),integer:true,restart:true}];
 const panels={
+ "Stereo tilt equalizer":[slider(474,"Pivot frequency",20,12000,1,1000," Hz"),slider(475,"Shelf difference",-24,24,.5,0," dB"),slider(476,"Wet mix",0,1,.01,1)],
  "Stereo variable-slope filter":[slider(469,"Cutoff frequency",20,16000,1,1000," Hz"),slider(470,"Stage resonance Q",.5,4,.01,Math.SQRT1_2),slider(471,"Response (0 low-pass, 1 high-pass)",0,1,.01,0),slider(472,"Slope (0 12 dB, 1 24 dB)",0,1,.01,0),slider(473,"Wet mix",0,1,.01,1)],
  "Stereo four-stage phaser":[slider(463,"Modulation rate",.01,10,.01,.3," Hz"),slider(464,"Center frequency",100,4000,1,1000," Hz"),slider(465,"Sweep depth",0,3,.01,1.4," oct"),slider(466,"Phase spread",0,1,.01,.5," cycles"),slider(467,"Feedback",-.85,.85,.01,.2),slider(468,"Wet mix",0,1,.01,.5)],
  "Tuned comb filter":[slider(458,"Comb frequency",20,4000,1,440," Hz"),slider(459,"Feedforward",-1,1,.01,-.5),slider(460,"Feedback",-.95,.95,.01,.5),slider(461,"Loop damping",0,.99,.01,.1),slider(462,"Wet mix",0,1,.01,1)],

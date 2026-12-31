@@ -2236,3 +2236,14 @@ test('variable-slope stereo filter cascades provide additional stopband rejectio
  let e=[0,0];for(let i=0;i<8192;i++){const x=.3*Math.sin(2*Math.PI*8000*i/48000);for(let j=0;j<2;j++){const y=dsps[j].patch_input_frame(x,0);assert.equal(dsps[j].patch_right(),0);if(i>4096)e[j]+=y*y;}}
  assert.ok(e[1]<e[0]*.05);assert.equal(dsps[0].patch_control_live(ids[0],472,1),1);assert.equal(dsps[0].patch_control_live(ids[0],472,1.01),0);
 });
+
+test('stereo tilt EQ normalizes pivot magnitude and preserves neutral dry response',async()=>{
+ const {instance}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url))),dsp=instance.exports;
+ const modules=catalog(dsp),code=name=>modules.find(m=>m.name===name).code;assert.equal(code('Stereo tilt equalizer'),127);
+ const patch={nodes:[{id:1,code:code('Stereo audio input')},{id:2,code:127,controls:{474:1000,475:24,476:1}},{id:3,code:code('Stereo monitor')}],cables:[{from:1,out:0,to:2,in:0},{from:1,out:1,to:2,in:1},{from:2,out:0,to:3,in:0},{from:2,out:1,to:3,in:1}]};
+ const ids=compilePatch(dsp,patch,48000);dsp.patch_level(.1);
+ let input=0,output=0;for(let i=0;i<12000;i++){const x=.2*Math.sin(2*Math.PI*1000*i/48000),y=dsp.patch_input_frame(x,0);assert.equal(dsp.patch_right(),0);if(i>=9600){input+=x*x;output+=y*y;}}
+ assert.ok(Math.abs(output/(input*.01)-1)<1e-6);
+ const id=ids.get(2);assert.equal(dsp.patch_control_live(id,475,0),1);for(let i=0;i<240;i++)dsp.patch_input_frame(.2,-.1);
+ assert.ok(Math.abs(dsp.patch_input_frame(.2,-.1)-.02)<1e-7);assert.ok(Math.abs(dsp.patch_right()+.01)<1e-7);assert.equal(dsp.patch_control(id,475,-24.1),0);
+});

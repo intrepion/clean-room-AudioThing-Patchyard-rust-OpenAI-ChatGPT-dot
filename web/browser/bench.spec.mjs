@@ -1511,3 +1511,18 @@ test('stereo variable-slope filter response and slope roundtrip without playback
  await page.getByRole('button',{name:'Import patch'}).click();await expect(page.locator('#file-status')).toContainText('Patch imported');
  await expect(page.getByRole('slider',{name:'Stereo variable-slope filter slope (0 12 dB, 1 24 dB)'})).toHaveValue('1');await expect(page.locator('#status')).toHaveText('Silent');
 });
+
+test('stereo tilt EQ signed shelf difference roundtrips without playback',async({page})=>{
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Silent');
+ await page.getByRole('searchbox',{name:'Search modules'}).fill('Stereo tilt equalizer');
+ await page.getByRole('button',{name:'Add Stereo tilt equalizer',exact:true}).click();
+ await page.getByRole('slider',{name:'Stereo tilt equalizer pivot frequency'}).fill('1500');
+ await page.getByRole('slider',{name:'Stereo tilt equalizer shelf difference'}).fill('-12');
+ await page.locator('#patch-file summary').click();const downloaded=page.waitForEvent('download');await page.getByRole('button',{name:'Download patch'}).click();
+ const file=await downloaded,stream=await file.createReadStream();let data='';for await(const c of stream)data+=c.toString();
+ expect(JSON.parse(data).patch.nodes.find(n=>n.code===127).controls).toMatchObject({474:1500,475:-12});
+ await page.getByRole('slider',{name:'Stereo tilt equalizer shelf difference'}).fill('0');
+ await page.getByLabel('Choose patch file').setInputFiles({name:'tilt.json',mimeType:'application/json',buffer:Buffer.from(data)});
+ await page.getByRole('button',{name:'Import patch'}).click();await expect(page.locator('#file-status')).toContainText('Patch imported');
+ await expect(page.getByRole('slider',{name:'Stereo tilt equalizer shelf difference'})).toHaveValue('-12');await expect(page.locator('#status')).toHaveText('Silent');
+});

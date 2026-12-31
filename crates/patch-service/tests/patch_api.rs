@@ -1350,3 +1350,22 @@ fn variable_slope_filter_controls_and_mapping_respect_response_ranges() {
     base["patch"]["macros"][0]["mappings"] = json!([{"id":1,"parameter":472,"from":0,"to":1}]);
     assert!(validate(&base.to_string()).is_ok());
 }
+
+#[test]
+fn stereo_tilt_eq_accepts_signed_live_shelf_difference() {
+    let mut base = patch("Tilt EQ");
+    base["patch"]["nodes"][0]["code"] = json!(code(ModuleKind::StereoTiltEq));
+    base["patch"]["nodes"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("hz");
+    base["patch"]["nodes"][0]["controls"] = json!({"474":1000,"475":-12,"476":1});
+    assert!(validate(&base.to_string()).is_ok());
+    for (id, v) in [("474", 19.), ("475", 24.1), ("476", 1.1)] {
+        let mut invalid = base.clone();
+        invalid["patch"]["nodes"][0]["controls"][id] = json!(v);
+        assert!(validate(&invalid.to_string()).is_err(), "{id}");
+    }
+    base["patch"]["macros"][0]["mappings"] = json!([{"id":1,"parameter":475,"from":-24,"to":24}]);
+    assert!(validate(&base.to_string()).is_ok());
+}
