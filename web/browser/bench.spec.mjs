@@ -902,3 +902,17 @@ test('collapsed subrack retains boundary sockets and restores authored cards',as
  await page.getByRole('button',{name:'Dissolve subrack Voice chain'}).click();await expect(page.locator('.module-card[data-id="3"]')).toBeVisible();
  await expect(page.locator('#status')).toHaveText('Silent');
 });
+
+test('validated subgraph clipboard previews text and pastes without disturbing the original',async({page})=>{
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Silent');
+ await page.locator('#group summary').click();await page.getByLabel('Modules to duplicate').selectOption(['1','2']);
+ await page.getByRole('button',{name:'Copy selected group to text',exact:true}).click();
+ const field=page.getByLabel('Subgraph clipboard text');const valid=await field.inputValue();
+ expect(JSON.parse(valid).schema).toBe('signalweft.subgraph');
+ const bad=JSON.parse(valid);bad.fragment.cables[0].to=99;
+ await field.fill(JSON.stringify(bad));await page.getByRole('button',{name:'Paste validated group',exact:true}).click();
+ await expect(page.locator('#group-status')).toContainText('Invalid cable');await expect(page.locator('#summary')).toHaveText('2 modules · 2 cables');
+ await field.fill(valid);await page.getByRole('button',{name:'Paste validated group',exact:true}).click();
+ await expect(page.locator('#group-status')).toContainText('Pasted 2 modules');await expect(page.locator('#summary')).toHaveText('4 modules · 4 cables');
+ await page.getByRole('button',{name:'Undo',exact:true}).click();await expect(page.locator('#summary')).toHaveText('2 modules · 2 cables');
+});

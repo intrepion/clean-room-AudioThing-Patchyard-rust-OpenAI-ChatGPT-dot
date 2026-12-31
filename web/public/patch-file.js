@@ -93,3 +93,22 @@ export function decodePatch(text,modules,validate){
  validate(patch);
  return {metadata,patch};
 }
+
+// Portable clipboard data, distinct from whole patches. No file paths,
+// session assets, permissions, history, or external connections are accepted.
+export function encodeSubgraph(fragment){
+ const text=JSON.stringify({schema:'signalweft.subgraph',version:1,fragment},null,2)+'\n';
+ requireShape(new TextEncoder().encode(text).length<=MAX_PATCH_BYTES,'Subgraph exceeds size limit');
+ return text;
+}
+export function decodeSubgraph(text,modules,validate){
+ requireShape(typeof text==='string'&&text.length<=MAX_PATCH_BYTES&&new TextEncoder().encode(text).length<=MAX_PATCH_BYTES,'Subgraph exceeds size limit');
+ const doc=JSON.parse(text);
+ requireShape(object(doc,['schema','version','fragment'])&&doc.schema==='signalweft.subgraph'&&doc.version===1,'Unsupported subgraph schema');
+ const f=doc.fragment;
+ requireShape(object(f,['nodes','cables','midi'])&&Array.isArray(f.nodes)&&f.nodes.length>0&&f.nodes.length<=256&&Array.isArray(f.cables)&&f.cables.length<=1024&&Array.isArray(f.midi)&&f.midi.length<=128,'Invalid subgraph');
+ requireShape(f.nodes.every(n=>object(n,['id','code','x','y','hz','controls'],['id','code','x','y'])&&integer(n.id,1,999_999_999)),'Invalid subgraph module');
+ const patch={next:Math.max(...f.nodes.map(n=>n.id))+1,nodes:f.nodes,cables:f.cables,midi:f.midi,macros:newMacros(),automation:[]};
+ const accepted=decodePatch(JSON.stringify({schema:SCHEMA,version:VERSION,metadata:{name:'Subgraph',tags:[]},patch}),modules,validate).patch;
+ return {nodes:accepted.nodes,cables:accepted.cables,midi:accepted.midi};
+}

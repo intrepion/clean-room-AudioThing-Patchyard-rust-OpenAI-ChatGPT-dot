@@ -159,3 +159,7 @@ Duplicating selected modules creates a detached subgraph and searches for one fr
 ## Visual subrack encapsulation (v0.213)
 
 Named, disjoint groups of at least two modules can collapse into a compact subrack card. Boundary sockets retain their original module/port identities; internal-only sockets and cables hide while externally connected or unconnected sockets remain accessible. Expansion restores original layout and controls, moving a collapsed group translates its members rigidly, and dissolution changes only presentation. Patch import, server validation, history, snapshots, and draft recovery preserve a bounded group list; removing a member prunes undersized groups. The actual DSP graph is identical.
+
+## Portable validated subgraph clipboard (v0.214)
+
+The group panel copies selected internal modules and cables (optionally their authored MIDI events) into bounded, versioned, human-readable subgraph text. Copying to the system clipboard is an explicit action; pasting uses a user-supplied text field and never reads the clipboard automatically. A pasted fragment is checked using the same strict patch decoder and render-plan compiler, then placed into a detached candidate with fresh IDs and a shared translation. Invalid references, malformed data, unsupported controls, excess capacity, media attachments, and invalid topology cannot partially modify the active patch. No device or session state is copied.

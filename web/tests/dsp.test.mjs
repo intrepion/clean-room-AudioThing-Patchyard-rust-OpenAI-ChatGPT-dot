@@ -1592,3 +1592,25 @@ test('subrack groups roundtrip and expose only boundary sockets without changing
  }
  removeModule(m,3);assert.deepEqual(m.groups,[]);
 });
+
+import {encodeSubgraph,decodeSubgraph} from '../public/patch-file.js';
+import {extractSubgraph,appendSubgraph} from '../src/lib/rack.mjs';
+test('portable subgraph clipboard is strict and pastes atomically with fresh module IDs',async()=>{
+ const {instance}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url)));
+ const dsp=instance.exports,modules=catalog(dsp),m=newRack(modules);
+ const validate=p=>compilePatch(dsp,p,48000),f=extractSubgraph(m,[1,2]);f.cables[0].label='copy gate';
+ const text=encodeSubgraph(f);assert.deepEqual(decodeSubgraph(text,modules,validate),f);
+ const before=structuredClone(m);
+ for(const mutate of [
+  d=>d.version=2,d=>d.fragment.nodes[0].asset={sha256:'0'.repeat(64),bytes:12},
+  d=>d.fragment.nodes[0].controls={0:99999},d=>d.fragment.nodes[0].x=-1,
+  d=>d.fragment.cables[0].to=999,d=>d.fragment.cables.push({...d.fragment.cables[0]}),
+  d=>d.fragment.nodes[0].session='bad',d=>d.fragment.midi=[{id:999,ms:0,status:144,a:69,b:1,length:3}],
+ ]){
+  const bad=JSON.parse(text);mutate(bad);assert.throws(()=>decodeSubgraph(JSON.stringify(bad),modules,validate));assert.deepEqual(m,before);
+ }
+ assert.throws(()=>decodeSubgraph(' '.repeat(524289),modules,validate),/size limit/);
+ assert.equal(appendSubgraph(m,f,modules,()=>{throw Error('rejected');}),null);assert.deepEqual(m,before);
+ assert.deepEqual(appendSubgraph(m,decodeSubgraph(text,modules,validate),modules,validate),[3,4]);
+ assert.equal(m.cables[2].label,'copy gate');assert.deepEqual(m.cables[2],{...f.cables[0],from:3,to:4});
+});
