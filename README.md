@@ -15,4 +15,4 @@ The browser now uses the shared Rust graph engine and searchable module library.
 
 The optional [local patch service](docs/patch-service.md) supports authenticated versioned patch storage and non-destructive sync planning without requiring a server for offline use.
 
-[Architecture](docs/architecture.md) · [1024-milestone roadmap](docs/roadmap.md)
+[Architecture](docs/architecture.md) · [1024-milestone roadmap](docs/roadmap.md) · [Internal checkpoint 128](docs/checkpoint-128.md) · [DSP coverage](docs/coverage.md) · [Benchmarks](docs/benchmarks.md) · [Local WAV sample player](docs/sample-player.md)
