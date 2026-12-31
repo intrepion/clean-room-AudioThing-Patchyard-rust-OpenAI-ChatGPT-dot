@@ -8,7 +8,7 @@ use crate::filter::{Eq3, Filter, FilterMode};
 use crate::granular::Granular;
 use crate::lfo::Lfo;
 use crate::meter::{Meter, MeterReading};
-use crate::midi::{MidiEvent, MidiMono, PolySynth};
+use crate::midi::{MidiEvent, MidiMono, NoteId, PolySynth, VoiceModulation};
 use crate::mixer::Mixer;
 use crate::modulation::{CHORUS_SECONDS, Chorus, FLANGER_SECONDS, Flanger, Phaser, RingMod};
 use crate::noise::Noise;
@@ -803,6 +803,21 @@ impl RenderPlan {
             return None;
         };
         Some(poly.active())
+    }
+
+    pub fn set_voice_modulation(
+        &mut self,
+        id: NodeId,
+        key: NoteId,
+        modulation: VoiceModulation,
+    ) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        let State::PolySynth(poly) = &mut self.steps[i].state else {
+            return false;
+        };
+        poly.set_voice_modulation(key, modulation)
     }
 
     pub fn set_noise_seed(&mut self, id: NodeId, seed: u64) -> bool {

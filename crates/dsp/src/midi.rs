@@ -175,11 +175,42 @@ mod tests {
 }
 
 pub const MAX_VOICES: usize = 16;
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct VoiceModulation {
+    pub pitch_octaves: f64,
+    pub level: f64,
+    pub vibrato_hz: f64,
+    pub vibrato_depth: f64,
+}
+impl Default for VoiceModulation {
+    fn default() -> Self {
+        Self {
+            pitch_octaves: 0.0,
+            level: 1.0,
+            vibrato_hz: 5.0,
+            vibrato_depth: 0.0,
+        }
+    }
+}
+impl VoiceModulation {
+    fn valid(self) -> bool {
+        self.pitch_octaves.is_finite()
+            && (-4.0..=4.0).contains(&self.pitch_octaves)
+            && self.level.is_finite()
+            && (0.0..=1.0).contains(&self.level)
+            && self.vibrato_hz.is_finite()
+            && (0.01..=40.0).contains(&self.vibrato_hz)
+            && self.vibrato_depth.is_finite()
+            && (0.0..=1.0).contains(&self.vibrato_depth)
+    }
+}
 #[derive(Debug, Clone, Copy, Default)]
 struct PolyVoice {
     key: Option<NoteId>,
     phase: f64,
     frequency: f64,
+    modulation: VoiceModulation,
+    lfo_phase: f64,
 }
 #[derive(Debug, Clone)]
 pub(crate) struct PolySynth {
@@ -227,6 +258,8 @@ impl PolySynth {
                     key: Some(key),
                     phase: 0.0,
                     frequency: 440.0 * key.octave_cv().exp2(),
+                    modulation: VoiceModulation::default(),
+                    lfo_phase: 0.0,
                 };
                 true
             }
@@ -242,12 +275,38 @@ impl PolySynth {
             }
         }
     }
+    pub(crate) fn set_voice_modulation(
+        &mut self,
+        key: NoteId,
+        modulation: VoiceModulation,
+    ) -> bool {
+        if !key.valid() || !modulation.valid() {
+            return false;
+        }
+        let Some(voice) = self.voices[..self.limit]
+            .iter_mut()
+            .find(|v| v.key == Some(key))
+        else {
+            return false;
+        };
+        voice.modulation = modulation;
+        true
+    }
     pub(crate) fn sample(&mut self) -> f64 {
         let mut sum = 0.0;
         for voice in &mut self.voices[..self.limit] {
             if voice.key.is_some() {
-                sum += (voice.phase * std::f64::consts::TAU).sin();
-                voice.phase = (voice.phase + (voice.frequency / self.rate).min(0.45)).fract();
+                let m = voice.modulation;
+                sum += (voice.phase * std::f64::consts::TAU).sin() * m.level;
+                let pitch = m.pitch_octaves
+                    + (voice.lfo_phase * std::f64::consts::TAU).sin() * m.vibrato_depth;
+                let frequency = if pitch == 0.0 {
+                    voice.frequency
+                } else {
+                    voice.frequency * pitch.exp2()
+                };
+                voice.phase = (voice.phase + (frequency / self.rate).min(0.45)).fract();
+                voice.lfo_phase = (voice.lfo_phase + m.vibrato_hz / self.rate).fract();
             }
         }
         sum / self.limit as f64
@@ -268,6 +327,58 @@ mod poly_tests {
             velocity: 0,
         }
     }
+    #[test]
+    fn per_note_pitch_level_and_vibrato_are_independent() {
+        let mut p = PolySynth::new(48000);
+        p.set_count(2);
+        p.event(on(0, 69));
+        p.event(on(1, 69));
+        let a = NoteId {
+            channel: 0,
+            note: 69,
+        };
+        let b = NoteId {
+            channel: 1,
+            note: 69,
+        };
+        assert!(p.set_voice_modulation(
+            a,
+            VoiceModulation {
+                pitch_octaves: 1.0,
+                ..VoiceModulation::default()
+            }
+        ));
+        assert!(p.set_voice_modulation(
+            b,
+            VoiceModulation {
+                level: 0.0,
+                ..VoiceModulation::default()
+            }
+        ));
+        assert!(!p.set_voice_modulation(
+            a,
+            VoiceModulation {
+                vibrato_depth: f64::NAN,
+                ..VoiceModulation::default()
+            }
+        ));
+        p.sample();
+        assert!((p.sample() - 0.5 * (880.0 / 48000.0 * std::f64::consts::TAU).sin()).abs() < 1e-12);
+        assert!(p.set_voice_modulation(
+            a,
+            VoiceModulation {
+                vibrato_hz: 7.0,
+                vibrato_depth: 0.5,
+                ..VoiceModulation::default()
+            }
+        ));
+        let mut twin = p.clone();
+        for _ in 0..4096 {
+            assert_eq!(p.sample(), twin.sample());
+        }
+        assert_ne!(p.voices[0].lfo_phase, p.voices[1].lfo_phase);
+    }
+
     #[test]
     fn allocation_and_independent_note_release() {
         let mut p = PolySynth::new(48000);

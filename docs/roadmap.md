@@ -60,7 +60,7 @@ One implementation branch, one PR only after v0.1024. Each numbered item is a te
 - [x] v0.56.0 — pattern management
 - [x] v0.57.0 — MIDI note/gate representation
 - [x] v0.58.0 — voice allocation
-- [ ] v0.59.0 — polyphonic per-voice modulation
+- [x] v0.59.0 — polyphonic per-voice modulation
 - [ ] v0.60.0 — voice stealing and release
 - [ ] v0.61.0 — velocity and aftertouch
 - [ ] v0.62.0 — pitch bend
