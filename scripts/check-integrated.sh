@@ -10,6 +10,7 @@ cargo fmt --all --check
 cargo clippy --locked --workspace --all-targets -- -D warnings
 cargo clippy --locked -p signalweft-plugin --features clap --all-targets -- -D warnings
 cargo test --locked --workspace
+cargo run --locked --release -p signalweft-dsp --example wide_alloc
 cargo test --locked -p signalweft-plugin --features clap
 scripts/check-clap-abi.sh
 cargo build --locked -p signalweft-patch-service
