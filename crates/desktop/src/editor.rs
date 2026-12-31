@@ -121,19 +121,54 @@ impl Editor {
         self.status = "MODULE REMOVED".into();
         true
     }
-    pub fn cycle(&mut self) {
+    pub fn cycle(&mut self, reverse: bool) {
         let mut ids = self.positions.keys().copied();
-        self.selected = self
-            .selected
-            .and_then(|s| ids.find(|&id| id > s))
-            .or_else(|| self.positions.keys().next().copied());
+        self.selected = if reverse {
+            self.selected
+                .and_then(|s| ids.rev().find(|&id| id < s))
+                .or_else(|| self.positions.keys().next_back().copied())
+        } else {
+            self.selected
+                .and_then(|s| ids.find(|&id| id > s))
+                .or_else(|| self.positions.keys().next().copied())
+        };
+        self.selection_changed();
+    }
+    pub fn select_edge(&mut self, last: bool) {
+        self.selected = if last {
+            self.positions.keys().next_back().copied()
+        } else {
+            self.positions.keys().next().copied()
+        };
+        self.selection_changed();
+    }
+    fn selection_changed(&mut self) {
         self.input_cursor = 0;
         self.output_cursor = 0;
-        if let Some(id) = self.selected
-            && let Some(kind) = self.rack.kind(id)
-        {
-            self.status = format!("SELECTED #{} {}", id.get(), kind.descriptor().name);
-        }
+        self.status = self.focus_description();
+    }
+    pub fn focus_description(&self) -> String {
+        let Some(id) = self.selected else {
+            return "No module selected".into();
+        };
+        let Some(kind) = self.rack.kind(id) else {
+            return "No module selected".into();
+        };
+        let d = kind.descriptor();
+        let input = if d.inputs == 0 {
+            "no inputs".into()
+        } else {
+            format!("input {} of {}", self.input_cursor + 1, d.inputs)
+        };
+        let output = if d.outputs == 0 {
+            "no outputs".into()
+        } else {
+            format!("output {} of {}", self.output_cursor + 1, d.outputs)
+        };
+        let pending = self.pending.map_or(String::new(), |p| {
+            format!("; pending module {} output {}", p.node.get(), p.index + 1)
+        });
+        format!("#{} {}: {input}, {output}{pending}", id.get(), d.name)
     }
     /// Cycle any valid socket without a pointer. Both cursors reset on selecting a module.
     pub fn cycle_socket(&mut self, output: bool) {
@@ -561,7 +596,7 @@ impl Mesh {
         self.text(
             15.,
             612.,
-            "TAB SELECT  ARROWS MOVE  I INPUT  O OUTPUT  C CONNECT  X CANCEL  DEL REMOVE",
+            "TAB / SHIFT TAB SELECT  HOME END  ARROWS MOVE  I INPUT  O OUTPUT  C CONNECT  X CANCEL",
             1.4,
             TEXT,
         );
@@ -569,9 +604,9 @@ impl Mesh {
             15.,
             634.,
             if editor.link_stereo {
-                "BACKSPACE DISCONNECT   L STEREO LINK ON"
+                "DEL REMOVE   BACKSPACE DISCONNECT   L STEREO LINK ON"
             } else {
-                "BACKSPACE DISCONNECT   L STEREO LINK OFF"
+                "DEL REMOVE   BACKSPACE DISCONNECT   L STEREO LINK OFF"
             },
             1.4,
             TEXT,
@@ -751,6 +786,45 @@ mod pointer_tests {
 mod keyboard_socket_tests {
     use super::*;
     #[test]
+    fn reverse_and_edge_selection_wrap_and_describe_actual_ports_and_pending_cable() {
+        let mut e = Editor::default();
+        e.cycle(true);
+        let last = e.selected.unwrap();
+        assert!(
+            e.focus_description()
+                .contains("Stereo monitor: input 1 of 2, no outputs")
+        );
+        e.cycle_socket(false);
+        assert!(e.focus_description().contains("input 2 of 2"));
+        e.cycle(true);
+        let first = e.selected.unwrap();
+        assert_ne!(first, last);
+        assert!(
+            e.focus_description()
+                .contains("input 1 of 3, output 1 of 1")
+        );
+        e.connect_key();
+        e.select_edge(true);
+        assert_eq!(e.selected, Some(last));
+        assert!(
+            e.focus_description()
+                .contains(&format!("pending module {} output 1", first.get()))
+        );
+        e.cancel_pending();
+        assert!(!e.focus_description().contains("pending"));
+        e.cycle(false);
+        assert_eq!(e.selected, Some(first));
+        e.select_edge(true);
+        assert_eq!(e.selected, Some(last));
+        e.remove_selected();
+        e.select_edge(false);
+        assert_eq!(e.selected, Some(first));
+        e.remove_selected();
+        e.cycle(true);
+        e.select_edge(true);
+        assert_eq!(e.focus_description(), "No module selected");
+    }
+    #[test]
     fn keyboard_can_connect_second_stereo_ports_and_cancel() {
         let mut e = Editor {
             catalog: ModuleKind::ALL
@@ -771,8 +845,8 @@ mod keyboard_socket_tests {
                 index: 1
             })
         );
-        e.cycle();
-        e.cycle();
+        e.cycle(false);
+        e.cycle(false);
         let dest = e.selected.unwrap();
         assert_eq!(e.rack.kind(dest), Some(ModuleKind::StereoOutput));
         e.cycle_socket(false);
@@ -812,7 +886,7 @@ mod keyboard_socket_tests {
                 .count(),
             left_before
         );
-        e.cycle();
+        e.cycle(false);
         assert!(!e.connect_key());
         assert!(e.pending.is_some());
         e.cancel_pending();

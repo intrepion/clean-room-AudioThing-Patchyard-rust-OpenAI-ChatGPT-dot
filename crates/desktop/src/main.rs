@@ -16,7 +16,7 @@ use winit::{
     dpi::{LogicalSize, PhysicalSize},
     event::{ElementState, MouseButton, WindowEvent},
     event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy},
-    keyboard::{Key, NamedKey},
+    keyboard::{Key, ModifiersState, NamedKey},
     window::{Window, WindowId},
 };
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
@@ -223,6 +223,7 @@ struct App {
     audio_buffer: Option<u32>,
     editor: Editor,
     cursor: Point,
+    modifiers: ModifiersState,
     last_meter_draw: std::time::Instant,
     last_processor_title: std::time::Instant,
 }
@@ -432,7 +433,11 @@ impl ApplicationHandler<UserEvent> for App {
                 }
                 g.window.request_redraw();
             }
+            WindowEvent::ModifiersChanged(modifiers) => {
+                self.modifiers = modifiers.state();
+            }
             WindowEvent::Focused(false) => {
+                self.modifiers = ModifiersState::empty();
                 self.editor.cancel_pointer();
                 self.editor.cancel_pending();
                 self.audio_generation = self.audio_generation.wrapping_add(1);
@@ -526,7 +531,19 @@ impl ApplicationHandler<UserEvent> for App {
             WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed => {
                 let changed = match event.logical_key {
                     Key::Named(NamedKey::Tab) => {
-                        self.editor.cycle();
+                        self.editor.cycle(self.modifiers.shift_key());
+                        false
+                    }
+                    Key::Named(NamedKey::Home) => {
+                        self.editor.select_edge(false);
+                        false
+                    }
+                    Key::Named(NamedKey::End) => {
+                        self.editor.select_edge(true);
+                        false
+                    }
+                    Key::Named(NamedKey::F1) => {
+                        self.editor.status="Tab/Shift-Tab select, Home/End first/last, arrows move, I/O sockets, C connect, X cancel, L stereo, Delete remove, Backspace disconnect".into();
                         false
                     }
                     Key::Named(NamedKey::ArrowLeft) => {
@@ -545,8 +562,10 @@ impl ApplicationHandler<UserEvent> for App {
                         self.editor.move_selected(0., 10.);
                         false
                     }
-                    Key::Named(NamedKey::Delete) => self.editor.remove_selected(),
-                    Key::Named(NamedKey::Backspace) => self.editor.disconnect_selected(),
+                    Key::Named(NamedKey::Delete) if !event.repeat => self.editor.remove_selected(),
+                    Key::Named(NamedKey::Backspace) if !event.repeat => {
+                        self.editor.disconnect_selected()
+                    }
                     Key::Character(ref key) if key.as_str() == "[" => {
                         self.editor.choose(-1);
                         false
@@ -555,10 +574,14 @@ impl ApplicationHandler<UserEvent> for App {
                         self.editor.choose(1);
                         false
                     }
-                    Key::Character(ref key) if key.as_str().eq_ignore_ascii_case("a") => {
+                    Key::Character(ref key)
+                        if !event.repeat && key.as_str().eq_ignore_ascii_case("a") =>
+                    {
                         self.editor.add()
                     }
-                    Key::Character(ref key) if key.as_str().eq_ignore_ascii_case("c") => {
+                    Key::Character(ref key)
+                        if !event.repeat && key.as_str().eq_ignore_ascii_case("c") =>
+                    {
                         self.editor.connect_key()
                     }
                     Key::Character(ref key) if key.as_str().eq_ignore_ascii_case("i") => {
@@ -588,8 +611,9 @@ impl ApplicationHandler<UserEvent> for App {
                     g.window.set_title("Signalweft • patch changed • audio off");
                 } else {
                     g.window.set_title(&format!(
-                        "Signalweft • {} • audio {}",
+                        "Signalweft • {} • {} • audio {}",
                         self.editor.status,
+                        self.editor.focus_description(),
                         if self.audio.is_some() { "on" } else { "off" }
                     ));
                 }
@@ -623,8 +647,9 @@ impl ApplicationHandler<UserEvent> for App {
                         .and_then(audio::AudioOutput::processor_metrics)
                 {
                     g.window.set_title(&format!(
-                        "Signalweft • {} • {} • {} frames / {} blocks • {}–{} actual frames/block • load {:.1}%",
+                        "Signalweft • {} • {} • {} • {} frames / {} blocks • {}–{} actual frames/block • load {:.1}%",
                         self.audio.as_ref().map_or("audio on",|a|if a.input_enabled(){if a.input_monitor(){"input monitoring ON (V mute)"}else{"input muted (V listen)"}}else{"audio on"}),
+                        self.editor.focus_description(),
                         self.audio.as_ref().map_or("",|a|a.buffer_description.as_str()),
                         m.frames, m.blocks, m.min_block_frames, m.max_block_frames,
                         if m.timed_budget_ns>0 {100.0*m.elapsed_ns as f64/m.timed_budget_ns as f64}else{0.0}
@@ -838,6 +863,7 @@ fn main() -> Result<()> {
         audio_buffer,
         editor: Editor::default(),
         cursor: Point::new(0., 0.),
+        modifiers: ModifiersState::empty(),
         last_meter_draw: std::time::Instant::now(),
         last_processor_title: std::time::Instant::now(),
     };

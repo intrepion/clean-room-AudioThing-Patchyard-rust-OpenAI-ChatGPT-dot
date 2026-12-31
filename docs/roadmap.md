@@ -244,7 +244,7 @@ The first 128 milestones remain an internal checkpoint. Use documented capabilit
 - [x] v0.235.0 — native sample rate change and hotplug recovery
 - [x] v0.236.0 — native MIDI reconnect and port selectors
 - [x] v0.237.0 — native drag/cable editor parity regression
-- [ ] v0.238.0 — native keyboard and assistive-control regression
+- [x] v0.238.0 — native keyboard and assistive-control regression
 - [ ] v0.239.0 — native iOS audio interruption and route change handling
 - [ ] v0.240.0 — native Android audio focus and route change handling
 - [ ] v0.241.0 — open plugin parameter descriptor compatibility
