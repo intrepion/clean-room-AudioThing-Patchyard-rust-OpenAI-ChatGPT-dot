@@ -320,3 +320,12 @@ test('autosave restores latest and safely falls back to a valid older draft',asy
  await page.evaluate(()=>localStorage.setItem('signalweft.draft.v1.b','{truncated'));
  await page.reload();await expect(page.locator('#pitch')).toHaveValue('330');await expect(page.locator('#draft-status')).toContainText('Recovered last valid draft');
 });
+test('installed offline cache reloads the exact app, restores a draft, and runs muted audio without network',async({page,context})=>{
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Silent');await expect(page.locator('#offline-status')).toHaveText('Offline ready.');
+ await page.locator('#pitch').fill('770');await page.locator('#patch-file summary').click();await expect(page.locator('#draft-status')).toHaveText('Draft saved locally.');
+ await context.setOffline(true);
+ await page.reload();await expect(page.locator('#status')).toHaveText('Silent');await expect(page.locator('#pitch')).toHaveValue('770');
+ await page.getByRole('button',{name:'Enable audio'}).click();await expect(page.locator('#status')).toHaveText('Monitoring');
+ await page.getByRole('button',{name:'Stop audio'}).click();await expect(page.locator('#status')).toHaveText('Silent');
+ await context.setOffline(false);
+});

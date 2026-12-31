@@ -1,0 +1,10 @@
+{
+  "name": "Signalweft Modular Rack",
+  "short_name": "Signalweft",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#10171c",
+  "theme_color": "#182328",
+  "icons": [{"src":"icon.svg","sizes":"any","type":"image/svg+xml","purpose":"any"}]
+}

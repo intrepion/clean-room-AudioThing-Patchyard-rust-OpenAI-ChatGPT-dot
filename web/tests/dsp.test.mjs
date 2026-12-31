@@ -291,3 +291,11 @@ test('alternating autosave slots recover the latest valid patch and preserve a p
  assert.equal(readDrafts(storage,modules,validate).current.patch.nodes[0].hz,330);
  map.set(DRAFT_KEYS[state.current.slot],'{broken');read=readDrafts(storage,modules,validate);assert.equal(read.current.patch.nodes[0].hz,220);assert.equal(read.invalid.length,1);
 });
+test('offline shell contains a deterministic manifest of exact local app assets',async()=>{
+ const worker=await readFile(new URL('../dist/sw.js',import.meta.url),'utf8');
+ const digest=worker.match(/const BUILD="([0-9a-f]{64})";/);assert.ok(digest);
+ const paths=JSON.parse(worker.match(/const PATHS=(\[.*\]);/)[1]);
+ for(const required of ['index.html','generated/dsp.wasm','worklet.js','draft.js','patch-file.js','manifest.webmanifest','icon.svg'])assert.ok(paths.includes(required));
+ assert.ok(paths.some(p=>p.startsWith('_astro/')&&p.endsWith('.js')));
+ assert.ok(paths.every(p=>!p.includes('://')&&p!=='sw.js'));
+});
