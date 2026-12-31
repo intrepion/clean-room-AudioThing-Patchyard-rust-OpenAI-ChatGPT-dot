@@ -433,7 +433,7 @@ The first 128 milestones remain an internal checkpoint. Use documented capabilit
 - [x] v0.418.0 — seeded no-replacement shuffle per active bank cycle, preserve old default direction, held random seed and repeat boundaries
 - [x] v0.419.0 — explicit per-step rest mask (separate from probability and pitch lane), portable bank copy/swap/clear, exact gate/pitch semantics
 - [x] v0.420.0 — per-step nonnegative micro-delay bounded by rate and next-clock cancellation, gate only after scheduled delay, deterministic reset/overlap behavior; never anticipate clock
-- [ ] v0.421.0 — original sample-clock swing division module or control; alternation avoids accumulated rounding and returns to exact two-step duration
+- [x] v0.421.0 — original sample-clock swing division module or control; alternation avoids accumulated rounding and returns to exact two-step duration
 - [ ] v0.422.0 — explicit reference subdivision phase offset/reset, bounded offset and deterministic scrub/tempo change, default prior behavior
 - [ ] v0.423.0 — bar-length aware control counter with configurable pulses per phrase; explicit clock/reset inputs, independent beat/bar outputs
 - [ ] v0.424.0 — bounded Euclidean pulse module using existing pure mask function, clock/reset, 1–64 steps and 0–steps pulses, exact count and rotation

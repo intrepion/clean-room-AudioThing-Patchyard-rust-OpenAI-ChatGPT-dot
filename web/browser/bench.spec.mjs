@@ -2725,3 +2725,10 @@ test('per-step positive gate delay is authorable without playback',async({page})
  await page.locator('#patch-file summary').click();const pending=page.waitForEvent('download');await page.getByRole('button',{name:'Download patch',exact:true}).click();const d=await pending,stream=await d.createReadStream();let raw='';for await(const c of stream)raw+=c.toString();
  expect(JSON.parse(raw).patch.nodes.some(n=>n.controls?.[704]===.025)).toBe(true);await expect(page.locator('#status')).toHaveText('Silent');
 });
+
+test('clock ratio and swing settings are explicit local controls while silent',async({page})=>{
+ await page.goto('./');await page.getByLabel('Search modules').fill('Clock divide / multiply');await page.getByRole('button',{name:'Add Clock divide / multiply',exact:true}).click();
+ await page.getByRole('slider',{name:'Clock divide / multiply clock numerator',exact:true}).fill('2');await page.getByRole('slider',{name:'Clock divide / multiply swing first interval (permille)',exact:true}).fill('625');
+ await page.locator('#patch-file summary').click();const pending=page.waitForEvent('download');await page.getByRole('button',{name:'Download patch',exact:true}).click();const stream=await (await pending).createReadStream();let raw='';for await(const c of stream)raw+=c.toString();
+ expect(JSON.parse(raw).patch.nodes.some(n=>n.controls?.[720]===2&&n.controls?.[722]===625)).toBe(true);await expect(page.locator('#status')).toHaveText('Silent');
+});

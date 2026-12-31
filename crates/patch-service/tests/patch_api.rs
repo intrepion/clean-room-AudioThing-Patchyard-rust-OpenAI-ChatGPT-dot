@@ -2244,3 +2244,17 @@ fn pattern_directions_are_bounded_integer_restart_controls() {
     base["patch"]["nodes"][0]["controls"] = json!({"700":1.5});
     assert!(validate(&base.to_string()).is_err());
 }
+
+#[test]
+fn rational_clock_swing_controls_require_integer_bounded_configuration() {
+    let mut base = patch("Swing clock");
+    base["patch"]["nodes"][0]["code"] = json!(code(ModuleKind::ClockDivision));
+    base["patch"]["nodes"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("hz");
+    base["patch"]["nodes"][0]["controls"] = json!({"720":2,"721":1,"722":625});
+    assert!(validate(&base.to_string()).is_ok());
+    base["patch"]["nodes"][0]["controls"] = json!({"722":499});
+    assert!(validate(&base.to_string()).is_err());
+}

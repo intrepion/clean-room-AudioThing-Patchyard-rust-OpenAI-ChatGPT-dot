@@ -2762,6 +2762,15 @@ impl RenderPlan {
         granular.set_frozen(frozen);
         true
     }
+    pub fn set_clock_division_control(&mut self, id: NodeId, parameter: u32, value: f64) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        let State::Division(d) = &mut self.steps[i].state else {
+            return false;
+        };
+        d.control(parameter, value)
+    }
     pub fn set_clock_division(&mut self, id: NodeId, numerator: u8, denominator: u8) -> bool {
         let Some(&i) = self.index.get(&id) else {
             return false;

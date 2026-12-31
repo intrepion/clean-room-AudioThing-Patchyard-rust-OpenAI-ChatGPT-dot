@@ -3531,3 +3531,9 @@ test('authored pattern micro-delay shifts a gate by exact numerical frames in WA
  const ids=compilePatch(dsp,model,48000);dsp.patch_level(.1);for(let j=0;j<4096;j++)dsp.patch_input_frame(0,0);for(let i=0;i<120;i++){const y=dsp.patch_input_frame(i===0?1:0,0);assert.ok(Math.abs(y-(i>=48&&i<96?.1:0))<1e-6);}
  assert.equal(dsp.patch_control(ids.get(2),704,.501),0);
 });
+
+test('actual WASM swung clock emits exact pair-aligned sample pulses',async()=>{
+ const {instance}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url))),dsp=instance.exports,code=name=>catalog(dsp).find(m=>m.name===name).code;
+ const model={nodes:[{id:1,code:code('Clock divide / multiply'),controls:{720:2,721:1,722:625}},{id:2,code:code('Stereo monitor')}],cables:[{from:1,out:0,to:2,in:0}],transport:{bpm:120,playing:true,changes:[]}};
+ compilePatch(dsp,model,8000);dsp.patch_level(.1);const pulses=[];for(let i=0;i<8001;i++)if(dsp.patch_left()>0)pulses.push(i);assert.deepEqual(pulses,[0,2500,4000,6500,8000]);
+});

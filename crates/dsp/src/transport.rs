@@ -218,6 +218,7 @@ mod tests {
 pub(crate) struct Division {
     numerator: u8,
     denominator: u8,
+    swing: u16,
     last: Option<(u64, u128)>,
 }
 impl Default for Division {
@@ -225,6 +226,7 @@ impl Default for Division {
         Self {
             numerator: 1,
             denominator: 1,
+            swing: 500,
             last: None,
         }
     }
@@ -239,6 +241,19 @@ impl Division {
         self.last = None;
         true
     }
+    pub(crate) fn control(&mut self, id: u32, value: f64) -> bool {
+        if !value.is_finite() || value.fract() != 0. {
+            return false;
+        }
+        match id {
+            720 if (1.0..=64.).contains(&value) => self.numerator = value as u8,
+            721 if (1.0..=64.).contains(&value) => self.denominator = value as u8,
+            722 if (500.0..=750.).contains(&value) => self.swing = value as u16,
+            _ => return false,
+        }
+        self.last = None;
+        true
+    }
     pub(crate) fn sample(&mut self, frame: ClockFrame) -> [f64; 2] {
         if !frame.position.playing {
             return [0.0; 2];
@@ -248,11 +263,26 @@ impl Division {
             + u128::from(p.phase_numerator))
             * u128::from(self.numerator);
         let bottom = u128::from(p.phase_denominator) * u128::from(self.denominator);
-        let index = top / bottom;
+        let (index, phase) = if self.swing == 500 {
+            (top / bottom, (top % bottom) as f64 / bottom as f64)
+        } else {
+            let span = 2 * bottom;
+            let pair = top / span;
+            let scaled = (top % span) * 1000;
+            let boundary = span * u128::from(self.swing);
+            if scaled < boundary {
+                (pair * 2, scaled as f64 / boundary as f64)
+            } else {
+                (
+                    pair * 2 + 1,
+                    (scaled - boundary) as f64 / (span * 1000 - boundary) as f64,
+                )
+            }
+        };
         let key = (frame.epoch, index);
         let pulse = self.last != Some(key);
         self.last = Some(key);
-        [f64::from(pulse), (top % bottom) as f64 / bottom as f64]
+        [f64::from(pulse), phase]
     }
 }
 #[cfg(test)]
@@ -310,5 +340,44 @@ mod host_sync_tests {
         assert_eq!(t.position().beat, 0);
         assert!(!t.position().playing);
         assert_eq!(t.position().rendered_frames, frame);
+    }
+}
+
+#[cfg(test)]
+mod swing_tests {
+    use super::*;
+    #[test]
+    fn rational_swing_preserves_pair_duration_and_exact_neutral() {
+        let mut t = Transport::new(8000);
+        let mut straight = Division::default();
+        let mut swung = Division::default();
+        assert!(straight.configure(2, 1));
+        assert!(swung.control(720, 2.));
+        assert!(swung.control(722, 625.));
+        assert!(!swung.control(722, 499.));
+        assert!(!swung.control(721, 0.));
+        t.play(true);
+        let mut a = Vec::new();
+        let mut b = Vec::new();
+        for i in 0..8001 {
+            let frame = t.tick();
+            let x = straight.sample(frame);
+            let y = swung.sample(frame);
+            assert!((0.0..1.).contains(&y[1]));
+            if x[0] == 1. {
+                a.push(i);
+            }
+            if y[0] == 1. {
+                b.push(i);
+            }
+        }
+        assert_eq!(a, [0, 2000, 4000, 6000, 8000]);
+        assert_eq!(b, [0, 2500, 4000, 6500, 8000]);
+        t.reset();
+        assert!(swung.control(722, 500.));
+        for _ in 0..8001 {
+            let frame = t.tick();
+            assert_eq!(straight.sample(frame), swung.sample(frame));
+        }
     }
 }
