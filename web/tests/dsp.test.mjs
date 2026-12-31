@@ -2438,3 +2438,12 @@ test('stereo precedence delay exact signed impulse and mono anchor',async()=>{
  for(let i=0;i<=96;i++){const x=dsp.patch_input_frame(i===0?.25:0,i===0?-.5:0);assert.ok(Math.abs(x-(i===0?.025:0))<1e-7);assert.ok(Math.abs(dsp.patch_right()-(i===48?-.05:0))<1e-7);}
  assert.equal(dsp.patch_control_live(ids.get(2),538,1),1);for(let i=0;i<240;i++)dsp.patch_input_frame(.25,-.5);assert.ok(Math.abs(dsp.patch_input_frame(.25,-.5)+.0125)<1e-7);assert.equal(dsp.patch_right(),dsp.patch_input_frame(.25,-.5));
 });
+
+test('stereo comb flanger independent channels and signed short feedback taps',async()=>{
+ const {instance}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url))),dsp=instance.exports;
+ const modules=catalog(dsp),code=name=>modules.find(m=>m.name===name).code;assert.equal(code('Stereo comb flanger'),146);
+ const patch={nodes:[{id:1,code:code('Stereo audio input')},{id:2,code:146,controls:{539:.25,540:2,541:0,542:.5,543:-.5,544:1,545:0}},{id:3,code:code('Stereo monitor')}],cables:[{from:1,out:0,to:2,in:0},{from:1,out:1,to:2,in:1},{from:2,out:0,to:3,in:0},{from:2,out:1,to:3,in:1}]};
+ const ids=compilePatch(dsp,patch,48000);dsp.patch_level(.1);for(let i=0;i<8192;i++)dsp.patch_input_frame(0,0);
+ for(let i=0;i<=480;i++){const want=start=>i>start&&(i-start)%96===0?.1*(-.5)**((i-start)/96-1):0;const x=dsp.patch_input_frame(i===0?1:0,i===3?.5:0);assert.ok(Math.abs(x-want(0))<1e-7);assert.ok(Math.abs(dsp.patch_right()-.5*want(3))<1e-7);}
+ assert.equal(dsp.patch_control_live(ids.get(2),543,.25),1);assert.equal(dsp.patch_control_live(ids.get(2),545,1),0);
+});

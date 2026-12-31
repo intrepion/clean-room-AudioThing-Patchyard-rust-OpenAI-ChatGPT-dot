@@ -1742,3 +1742,31 @@ fn stereo_precedence_delay_signed_offset_and_live_anchor_validate() {
     base["patch"]["macros"][0]["mappings"] = json!([{"id":1,"parameter":536,"from":-40,"to":40}]);
     assert!(validate(&base.to_string()).is_ok());
 }
+
+#[test]
+fn stereo_flanger_relative_depth_and_external_sweep_bounds() {
+    let mut base = patch("Stereo comb flanger");
+    base["patch"]["nodes"][0]["code"] = json!(code(ModuleKind::StereoFlanger));
+    base["patch"]["nodes"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("hz");
+    base["patch"]["nodes"][0]["controls"] =
+        json!({"539":0.25,"540":2,"541":0.5,"542":0.5,"543":-0.5,"544":1,"545":1});
+    assert!(validate(&base.to_string()).is_ok());
+    for (id, v) in [
+        ("539", 0.),
+        ("540", 0.4),
+        ("541", 0.8),
+        ("542", 1.1),
+        ("543", -1.),
+        ("544", 1.1),
+        ("545", 0.5),
+    ] {
+        let mut invalid = base.clone();
+        invalid["patch"]["nodes"][0]["controls"][id] = json!(v);
+        assert!(validate(&invalid.to_string()).is_err(), "{id}");
+    }
+    base["patch"]["macros"][0]["mappings"] = json!([{"id":1,"parameter":543,"from":-0.9,"to":0.9}]);
+    assert!(validate(&base.to_string()).is_ok());
+}

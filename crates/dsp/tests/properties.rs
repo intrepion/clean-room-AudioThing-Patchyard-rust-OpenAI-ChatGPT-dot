@@ -419,6 +419,19 @@ fn recent_module_control_dispatch_validates_native_plan_targets_and_live_policy(
             &[(344, -0.5, false), (345, 19., false)],
         ),
         (
+            StereoFlanger,
+            RenderPlan::set_stereo_flanger_control,
+            &[
+                (539, 2., true),
+                (540, 3., true),
+                (541, 0.7, true),
+                (542, 0.25, true),
+                (543, -0.6, true),
+                (544, 0.8, true),
+                (545, 1., false),
+            ],
+        ),
+        (
             StereoPrecedence,
             RenderPlan::set_stereo_precedence_control,
             &[(536, -15., true), (537, 0.8, true), (538, 0.2, true)],
@@ -1536,6 +1549,19 @@ fn stereo_precedence_delay_charges_exact_bounded_storage() {
         assert_eq!(
             p.graph_budget().bounded_state_bytes,
             2 * ((f64::from(rate) * 0.04).ceil() as usize + 2) * 4
+        );
+    }
+}
+
+#[test]
+fn stereo_flanger_charges_both_short_delay_lines() {
+    let mut rack = Rack::default();
+    rack.add(ModuleKind::StereoFlanger).unwrap();
+    for rate in [8000, 48000, 96000, 384000] {
+        let p = RenderPlan::compile(&rack, rate).unwrap();
+        assert_eq!(
+            p.graph_budget().bounded_state_bytes,
+            2 * ((f64::from(rate) * 0.01).ceil() as usize + 2) * 4
         );
     }
 }

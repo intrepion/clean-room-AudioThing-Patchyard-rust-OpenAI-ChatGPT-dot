@@ -161,6 +161,7 @@ pub enum ModuleKind {
     AhrEnvelope,
     RandomWalk,
     StereoPrecedence,
+    StereoFlanger,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -318,6 +319,7 @@ impl ModuleKind {
         Self::AhrEnvelope,
         Self::RandomWalk,
         Self::StereoPrecedence,
+        Self::StereoFlanger,
     ];
     /// Dry bypass paths, independent of modulation/sidechain sockets. A unit
     /// feedback delay, source, sink, recorder, or channel-format converter
@@ -381,6 +383,7 @@ impl ModuleKind {
             | Self::StereoRmsGate
             | Self::StereoCrossfade
             | Self::StereoPrecedence
+            | Self::StereoFlanger
             | Self::Reverb
             | Self::StereoWidth
             | Self::StereoMatrix
@@ -415,6 +418,7 @@ impl ModuleKind {
                 | Self::StereoRmsGate
                 | Self::StereoCrossfade
                 | Self::StereoPrecedence
+                | Self::StereoFlanger
                 | Self::StereoPeakRms
                 | Self::Reverb
                 | Self::Spring
@@ -450,6 +454,7 @@ impl ModuleKind {
                 | Self::StereoRmsGate
                 | Self::StereoCrossfade
                 | Self::StereoPrecedence
+                | Self::StereoFlanger
                 | Self::Reverb
                 | Self::Spring
                 | Self::StereoCompressor
@@ -478,6 +483,11 @@ impl ModuleKind {
     }
     pub const fn descriptor(self) -> Descriptor {
         match self {
+            Self::StereoFlanger => Descriptor {
+                name: "Stereo comb flanger",
+                inputs: 3,
+                outputs: 2,
+            },
             Self::StereoPrecedence => Descriptor {
                 name: "Stereo precedence microdelay",
                 inputs: 2,

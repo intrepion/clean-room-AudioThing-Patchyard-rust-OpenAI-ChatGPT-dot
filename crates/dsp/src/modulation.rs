@@ -1216,3 +1216,136 @@ mod frequency_shift_tests {
         }
     }
 }
+
+/// Short stereo comb modulation. Relative depth bounds both delay taps to
+/// one sample or more and under 10 ms at all supported rates.
+#[derive(Debug, Clone)]
+pub(crate) struct StereoFlanger {
+    rate: f64,
+    phase: f64,
+    lines: [DelayLine; 2],
+    speed: crate::ramp::Ramp,
+    center: crate::ramp::Ramp,
+    depth: crate::ramp::Ramp,
+    spread: crate::ramp::Ramp,
+    feedback: crate::ramp::Ramp,
+    mix: crate::ramp::Ramp,
+    external: bool,
+}
+impl StereoFlanger {
+    pub(crate) fn new(rate: u32) -> Self {
+        use crate::ramp::Ramp;
+        Self {
+            rate: f64::from(rate),
+            phase: 0.,
+            lines: std::array::from_fn(|_| DelayLine::new(rate, FLANGER_SECONDS)),
+            speed: Ramp::new(0.25),
+            center: Ramp::new(2.),
+            depth: Ramp::new(0.5),
+            spread: Ramp::new(0.5),
+            feedback: Ramp::new(0.2),
+            mix: Ramp::new(0.5),
+            external: false,
+        }
+    }
+    pub(crate) fn control(&mut self, id: u32, value: f64, live: bool) -> bool {
+        let ramp = match id {
+            539 if (0.01..=10.).contains(&value) => &mut self.speed,
+            540 if (0.5..=5.).contains(&value) => &mut self.center,
+            541 if (0. ..=0.75).contains(&value) => &mut self.depth,
+            542 if (0. ..=1.).contains(&value) => &mut self.spread,
+            543 if (-0.9..=0.9).contains(&value) => &mut self.feedback,
+            544 if (0. ..=1.).contains(&value) => &mut self.mix,
+            545 if !live && (value == 0. || value == 1.) => {
+                self.external = value == 1.;
+                return true;
+            }
+            _ => return false,
+        };
+        if live {
+            ramp.target(value, self.rate);
+        } else {
+            ramp.set_now(value);
+        }
+        true
+    }
+    pub(crate) fn sample(&mut self, input: [f64; 2], cv: f64) -> [f64; 2] {
+        let speed = self.speed.tick();
+        let center = self.center.tick() * self.rate / 1000.;
+        let depth = self.depth.tick();
+        let spread = self.spread.tick();
+        let waves = if self.external {
+            [cv.clamp(-1., 1.); 2]
+        } else {
+            [
+                (self.phase * TAU).sin(),
+                ((self.phase + spread) * TAU).sin(),
+            ]
+        };
+        let feedback = self.feedback.tick();
+        let mix = self.mix.tick();
+        self.phase = (self.phase + speed / self.rate).fract();
+        std::array::from_fn(|i| {
+            let dry = input[i].clamp(-16., 16.);
+            let wet = self.lines[i].read(center * (1. + depth * waves[i]));
+            self.lines[i].write(dry + feedback * wet);
+            if mix == 0. {
+                dry
+            } else {
+                (dry + (wet - dry) * mix).clamp(-16., 16.)
+            }
+        })
+    }
+}
+#[cfg(test)]
+mod stereo_flanger_tests {
+    use super::*;
+    #[test]
+    fn short_fixed_tap_negative_feedback_external_sweep_and_dry_endpoint() {
+        let mut s = StereoFlanger::new(8000);
+        for (id, v) in [(540, 2.), (541, 0.), (543, -0.5), (544, 1.)] {
+            assert!(s.control(id, v, false));
+        }
+        for i in 0..=96 {
+            let input = [if i == 0 { 1. } else { 0. }, if i == 3 { 0.5 } else { 0. }];
+            let expected = |start: usize| {
+                if i > start && (i - start) % 16 == 0 {
+                    (-0.5_f64).powi(((i - start) / 16 - 1) as i32)
+                } else {
+                    0.
+                }
+            };
+            assert_eq!(s.sample(input, 0.), [expected(0), 0.5 * expected(3)]);
+        }
+        let mut s = StereoFlanger::new(8000);
+        for (id, v) in [(540, 2.), (541, 0.5), (543, 0.), (544, 1.), (545, 1.)] {
+            assert!(s.control(id, v, false));
+        }
+        for i in 0..40 {
+            let x = if i == 0 { 0.25 } else { 0. };
+            assert_eq!(
+                s.sample([x, -x], 0.5),
+                if i == 20 { [0.25, -0.25] } else { [0., 0.] }
+            );
+        }
+        assert!(s.control(544, 0., true));
+        for _ in 0..40 {
+            s.sample([0.25, -0.125], 1.);
+        }
+        assert_eq!(s.sample([0.25, -0.125], 1.), [0.25, -0.125]);
+        for (id, v) in [
+            (539, 0.),
+            (540, 0.4),
+            (541, 0.8),
+            (542, 1.1),
+            (543, -1.),
+            (544, 1.1),
+            (545, 0.5),
+            (999, 0.),
+        ] {
+            assert!(!s.control(id, v, false));
+            assert!(!s.control(id, f64::NAN, true));
+        }
+        assert!(!s.control(545, 0., true));
+    }
+}

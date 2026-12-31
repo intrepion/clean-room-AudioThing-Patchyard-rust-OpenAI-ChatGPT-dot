@@ -1808,3 +1808,20 @@ test('stereo precedence signed delay mix and mono anchor roundtrip silently',asy
  await page.getByRole('button',{name:'Import patch'}).click();await expect(page.locator('#file-status')).toContainText('Patch imported');
  await expect(page.getByRole('slider',{name:'Stereo precedence microdelay signed channel delay'})).toHaveValue('-10');await expect(page.locator('#status')).toHaveText('Silent');
 });
+
+test('stereo comb flanger sweep feedback and external mode roundtrip silently',async({page})=>{
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Silent');
+ await page.getByRole('searchbox',{name:'Search modules'}).fill('Stereo comb flanger');
+ await page.getByRole('button',{name:'Add Stereo comb flanger',exact:true}).click();
+ await page.getByRole('slider',{name:'Stereo comb flanger feedback'}).fill('-.6');
+ await page.getByRole('slider',{name:'Stereo comb flanger relative sweep depth'}).fill('.7');
+ await page.getByRole('checkbox',{name:'Stereo comb flanger external bipolar sweep (input 3)'}).check();
+ await page.locator('#patch-file summary').click();const downloaded=page.waitForEvent('download');await page.getByRole('button',{name:'Download patch'}).click();
+ const file=await downloaded,stream=await file.createReadStream();let data='';for await(const c of stream)data+=c.toString();
+ expect(JSON.parse(data).patch.nodes.find(n=>n.code===146).controls).toMatchObject({541:.7,543:-.6,545:1});
+ await page.getByRole('checkbox',{name:'Stereo comb flanger external bipolar sweep (input 3)'}).uncheck();
+ await page.getByLabel('Choose patch file').setInputFiles({name:'stereo-flanger.json',mimeType:'application/json',buffer:Buffer.from(data)});
+ await page.getByRole('button',{name:'Import patch'}).click();await expect(page.locator('#file-status')).toContainText('Patch imported');
+ await expect(page.getByRole('checkbox',{name:'Stereo comb flanger external bipolar sweep (input 3)'})).toBeChecked();
+ await expect(page.locator('#status')).toHaveText('Silent');
+});

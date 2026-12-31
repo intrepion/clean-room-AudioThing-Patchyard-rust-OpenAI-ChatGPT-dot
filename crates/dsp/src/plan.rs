@@ -34,8 +34,8 @@ use crate::mixer::Mixer;
 use crate::modal::ModalPercussion;
 use crate::modulation::{
     CHORUS_SECONDS, Chorus, FLANGER_SECONDS, Flanger, FrequencyShift, PITCH_SECONDS, Phaser,
-    PitchShift, ROTARY_SECONDS, RingMod, Rotary, StereoChorus, StereoPhaser, StereoTremoloPan,
-    WOW_FLUTTER_SECONDS, WowFlutter,
+    PitchShift, ROTARY_SECONDS, RingMod, Rotary, StereoChorus, StereoFlanger, StereoPhaser,
+    StereoTremoloPan, WOW_FLUTTER_SECONDS, WowFlutter,
 };
 use crate::noise::{Noise, PinkNoise, RandomScaleStep, RandomTrigger, RandomVoltage, RandomWalk};
 use crate::nonlinear::{Amp, Crusher, ShapeMode, Shaper, StereoExciter, Tape};
@@ -175,6 +175,7 @@ enum State {
     AhrEnvelope(AhrEnvelope),
     RandomWalk(RandomWalk),
     StereoPrecedence(StereoPrecedence),
+    StereoFlanger(StereoFlanger),
     Limiter(Limiter),
     MultibandLimiter(Box<MultibandLimiter>),
     NoiseGate(NoiseGate),
@@ -285,6 +286,7 @@ impl RenderPlan {
                 ModuleKind::StereoChorus => 2 * DelayLine::capacity(sample_rate, CHORUS_SECONDS),
                 ModuleKind::Chorus => DelayLine::capacity(sample_rate, CHORUS_SECONDS),
                 ModuleKind::Flanger => DelayLine::capacity(sample_rate, FLANGER_SECONDS),
+                ModuleKind::StereoFlanger => 2 * DelayLine::capacity(sample_rate, FLANGER_SECONDS),
                 ModuleKind::PitchShift => 2 * DelayLine::capacity(sample_rate, PITCH_SECONDS),
                 ModuleKind::WowFlutter => DelayLine::capacity(sample_rate, WOW_FLUTTER_SECONDS),
                 ModuleKind::Rotary => DelayLine::capacity(sample_rate, ROTARY_SECONDS),
@@ -502,6 +504,9 @@ impl RenderPlan {
                     ModuleKind::RingMod => State::RingMod(RingMod::default()),
                     ModuleKind::DcBlock => State::DcBlock(DcBlock::new(sample_rate)),
                     ModuleKind::Math => State::Math(MathMode::default()),
+                    ModuleKind::StereoFlanger => {
+                        State::StereoFlanger(StereoFlanger::new(sample_rate))
+                    }
                     ModuleKind::StereoPrecedence => {
                         State::StereoPrecedence(StereoPrecedence::new(sample_rate))
                     }
@@ -1230,6 +1235,15 @@ impl RenderPlan {
         };
         spring.control(parameter, value, false)
     }
+    pub fn set_stereo_flanger_control(&mut self, id: NodeId, parameter: u32, value: f64) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        let State::StereoFlanger(c) = &mut self.steps[i].state else {
+            return false;
+        };
+        c.control(parameter, value, false)
+    }
     pub fn set_stereo_precedence_control(
         &mut self,
         id: NodeId,
@@ -1754,6 +1768,7 @@ impl RenderPlan {
             (State::Oscillator(o), 0) => o.smooth_frequency(value, self.rate),
             (State::Oscillator(o), 1) => o.smooth_width(value, self.rate),
             (State::Oscillator(o), 12) => o.set_morph(value, Some(self.rate)),
+            (State::StereoFlanger(c), 539..=545) => c.control(parameter, value, true),
             (State::StereoPrecedence(c), 536..=538) => c.control(parameter, value, true),
             (State::RandomWalk(c), 532..=535) => c.control(parameter, value, true),
             (State::VoltageSelector(c), 521..=522) => c.control(parameter, value, true),
@@ -2988,6 +3003,11 @@ impl RenderPlan {
                 }
                 State::Reverb(reverb) => {
                     let [l, r] = reverb.sample([input, inputs[1]]);
+                    self.secondary[index] = r;
+                    l
+                }
+                State::StereoFlanger(c) => {
+                    let [l, r] = c.sample([input, inputs[1]], inputs[2]);
                     self.secondary[index] = r;
                     l
                 }
