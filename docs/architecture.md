@@ -179,3 +179,7 @@ The local preset browser indexes only known catalog module names and explicitly 
 ## Portable preset library (v0.218)
 
 An explicit versioned bundle transfers local preset files, their tags, favorite flags, and bounded recent names between browsers/devices. No remote synchronization or account is required. Import checks byte/count limits, exact bundle fields, every embedded patch and its graph, duplicate names, and recent references. Identical presets merge favorite flags; conflicting named presets reject the entire import rather than overwrite local work. Imported libraries are committed only after validation and capacity checks; the current patch, audio state, and session sample bytes remain untouched.
+
+## Snapshot interpolation (v0.219)
+
+Two session snapshots can produce an explicitly applied, validated intermediate patch. Continuous live control values, signed cable gains, and macro knob values interpolate linearly. Intermediate points require matching node identities, cable endpoints, bypass/sample references, macro mappings, automation, transport, and MIDI timelines; differing toggle, integer, or restart-only controls are rejected instead of silently switching. Exact endpoints recall the complete corresponding snapshot. Intermediate presentation uses the first snapshot's layout and labels, and application stops monitoring and creates one undo entry.

@@ -984,3 +984,13 @@ test('portable preset library transfers tags and favorites after local storage r
  await page.getByLabel('Show presets').selectOption('favorites');await expect(page.locator('#preset-list')).toContainText('Portable');await expect(page.locator('#preset-list')).toContainText('transfer');
  await expect(page.locator('#status')).toHaveText('Silent');
 });
+
+test('snapshot blend applies continuous midpoint and undo without starting sound',async({page})=>{
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Silent');await page.locator('#snapshots summary').click();
+ await page.getByLabel('Snapshot name').fill('Low');await page.getByRole('button',{name:'Capture snapshot'}).click();
+ await page.locator('#pitch').fill('440');await page.getByLabel('Snapshot name').fill('High');await page.getByRole('button',{name:'Capture snapshot'}).click();
+ await page.getByLabel('From snapshot',{exact:true}).selectOption({label:'Low'});await page.getByLabel('To snapshot',{exact:true}).selectOption({label:'High'});
+ await page.locator('#snapshot-blend').fill('50');await page.getByRole('button',{name:'Apply snapshot blend'}).click();
+ await expect(page.locator('#pitch')).toHaveValue('330');await expect(page.locator('#snapshot-status')).toContainText('Applied 50% blend');
+ await page.getByRole('button',{name:'Undo',exact:true}).click();await expect(page.locator('#pitch')).toHaveValue('440');await expect(page.locator('#status')).toHaveText('Silent');
+});

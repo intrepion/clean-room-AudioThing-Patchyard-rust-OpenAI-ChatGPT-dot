@@ -1704,3 +1704,22 @@ test('portable preset bundles preserve tags, favorites, and recent history witho
   const bad=JSON.parse(raw);mutate(bad);assert.throws(()=>mergePresetBundle(merged,JSON.stringify(bad),modules,p=>compilePatch(dsp,p,48000)));assert.deepEqual(merged,before);
  }
 });
+
+import {blendSnapshots} from '../public/snapshots.js';
+test('snapshot blend interpolates compatible controls, signed cables and macro values, rejects discrete changes',async()=>{
+ const {instance}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url)));
+ const dsp=instance.exports,modules=catalog(dsp),a=newRack(modules);a.macros=newMacros();a.automation=[];
+ const b=structuredClone(a);b.nodes[0].hz=440;b.cables[0].gain=-1;b.macros[0].value=1;
+ const validate=p=>compilePatch(dsp,p,48000),left={patch:a},right={patch:b},before=structuredClone(a);
+ const blend=blendSnapshots(left,right,.5,modules,validate);assert.equal(blend.nodes[0].controls[0],330);assert.equal(blend.cables[0].gain,0);assert.equal(blend.macros[0].value,.5);assert.deepEqual(a,before);
+ assert.deepEqual(blendSnapshots(left,right,0,modules,validate),a);assert.deepEqual(blendSnapshots(left,right,1,modules,validate),b);
+ assert.throws(()=>blendSnapshots(left,right,-1,modules,validate),/blend/);assert.throws(()=>blendSnapshots(null,right,.5,modules,validate),/snapshots/);
+ const topology=structuredClone(b);topology.cables.pop();assert.throws(()=>blendSnapshots(left,{patch:topology},.5,modules,validate),/topology/);
+ const changed=structuredClone(b);changed.cables[0].in=1;changed.cables[1].in=0;assert.throws(()=>blendSnapshots(left,{patch:changed},.5,modules,validate),/endpoints/);
+ const identity=structuredClone(b);identity.nodes[0].code=modules.find(m=>m.name==='Triangle oscillator').code;
+ assert.throws(()=>blendSnapshots(left,{patch:identity},.5,modules,()=>{}),/identity/);
+ const c=structuredClone(a);c.nodes[0]={id:1,code:modules.find(m=>m.name==='Soft waveshaper').code,x:32,y:64,controls:{17:0}};
+ const d=structuredClone(c);d.nodes[0].controls[17]=1;
+ assert.throws(()=>blendSnapshots({patch:c},{patch:d},.5,modules,validate),/Non-interpolable control/);
+ assert.throws(()=>blendSnapshots(left,right,.5,modules,()=>{throw Error('validation rejected');}),/validation rejected/);
+});
