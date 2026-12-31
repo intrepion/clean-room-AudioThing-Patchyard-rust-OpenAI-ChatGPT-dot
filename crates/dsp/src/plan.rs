@@ -15,7 +15,9 @@ use crate::lfo::Lfo;
 use crate::meter::{Meter, MeterReading};
 use crate::midi::{MidiEvent, MidiMono, MpeZone, NoteId, PolySynth, VoiceModulation};
 use crate::mixer::Mixer;
-use crate::modulation::{CHORUS_SECONDS, Chorus, FLANGER_SECONDS, Flanger, Phaser, RingMod};
+use crate::modulation::{
+    CHORUS_SECONDS, Chorus, FLANGER_SECONDS, Flanger, Phaser, ROTARY_SECONDS, RingMod, Rotary,
+};
 use crate::noise::{Noise, PinkNoise, RandomTrigger, RandomVoltage};
 use crate::nonlinear::{Amp, Crusher, ShapeMode, Shaper, Tape};
 use crate::oscillator::{Oscillator, Waveform};
@@ -96,6 +98,7 @@ enum State {
     Amp(Box<Amp>),
     Convolver(Convolver),
     Cabinet(Box<Cabinet>),
+    Rotary(Rotary),
     Crusher(Crusher),
     RingMod(RingMod),
     DcBlock(DcBlock),
@@ -146,6 +149,7 @@ impl RenderPlan {
                 ModuleKind::StereoDelay => 2 * DelayLine::capacity(sample_rate, MAX_DELAY_SECONDS),
                 ModuleKind::Chorus => DelayLine::capacity(sample_rate, CHORUS_SECONDS),
                 ModuleKind::Flanger => DelayLine::capacity(sample_rate, FLANGER_SECONDS),
+                ModuleKind::Rotary => DelayLine::capacity(sample_rate, ROTARY_SECONDS),
                 _ => 0,
             })
             .sum::<usize>()
@@ -280,6 +284,7 @@ impl RenderPlan {
                     ModuleKind::Chorus => State::Chorus(Chorus::new(sample_rate)),
                     ModuleKind::Flanger => State::Flanger(Flanger::new(sample_rate)),
                     ModuleKind::Phaser => State::Phaser(Phaser::new(sample_rate)),
+                    ModuleKind::Rotary => State::Rotary(Rotary::new(sample_rate)),
                     ModuleKind::Cabinet => {
                         State::Cabinet(Box::new(Cabinet::new(f64::from(sample_rate))))
                     }
@@ -709,6 +714,16 @@ impl RenderPlan {
         cabinet.control(parameter, value, false)
     }
 
+    pub fn set_rotary_control(&mut self, id: NodeId, parameter: u32, value: f64) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        let State::Rotary(rotary) = &mut self.steps[i].state else {
+            return false;
+        };
+        rotary.control(parameter, value, false)
+    }
+
     /// Live automation ramps continuous controls for 5 ms. Initial patch setup can
     /// still use the immediate setters. Gain and mute already smooth the output.
     pub fn smooth_control(&mut self, id: NodeId, parameter: u32, value: f64) -> bool {
@@ -756,6 +771,7 @@ impl RenderPlan {
             (State::Amp(amp), 105..=110) => amp.control(parameter, value, true),
             (State::Convolver(c), 111) => c.control(value, Some(self.rate)),
             (State::Cabinet(cabinet), 112..=116) => cabinet.control(parameter, value, true),
+            (State::Rotary(rotary), 117..=119) => rotary.control(parameter, value, true),
             (State::Constant(r), 4) if (-10.0..=10.0).contains(&value) => {
                 r.target(value, self.rate);
                 true
@@ -1628,6 +1644,11 @@ impl RenderPlan {
                 State::Shaper(shaper) => shaper.sample(input),
                 State::Tape(tape) => tape.sample(input),
                 State::Amp(amp) => amp.sample(input),
+                State::Rotary(rotary) => {
+                    let [l, r] = rotary.sample(input);
+                    self.secondary[index] = r;
+                    l
+                }
                 State::Cabinet(cabinet) => {
                     let [l, r] = cabinet.sample([input, inputs[1]]);
                     self.secondary[index] = r;

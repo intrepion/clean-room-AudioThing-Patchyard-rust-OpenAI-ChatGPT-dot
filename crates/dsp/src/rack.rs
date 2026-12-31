@@ -104,6 +104,7 @@ pub enum ModuleKind {
     Amp,
     Convolver,
     Cabinet,
+    Rotary,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -204,6 +205,7 @@ impl ModuleKind {
         Self::Amp,
         Self::Convolver,
         Self::Cabinet,
+        Self::Rotary,
     ];
     /// Only true left/right audio pairs qualify; pitch/gate and M/S sockets do not.
     pub const fn stereo_inputs(self) -> bool {
@@ -234,11 +236,17 @@ impl ModuleKind {
                 | Self::StereoMatrix
                 | Self::Convolver
                 | Self::Cabinet
+                | Self::Rotary
                 | Self::SamplePlayer
         )
     }
     pub const fn descriptor(self) -> Descriptor {
         match self {
+            Self::Rotary => Descriptor {
+                name: "Rotary stereo modulation",
+                inputs: 1,
+                outputs: 2,
+            },
             Self::Cabinet => Descriptor {
                 name: "Stereo cabinet filter",
                 inputs: 2,

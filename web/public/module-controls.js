@@ -10,6 +10,7 @@ const envelopeControls=[{id:41,label:"Loop while gate held",value:0,toggle:true,
 const adsrControls=[slider(43,"Attack curve",0,1,.01,0),slider(44,"Release curve",0,1,.01,0),slider(45,"Attack",0,30,.001,.01," s"),slider(46,"Decay",0,30,.001,.2," s"),slider(47,"Sustain",0,1,.01,.65),slider(48,"Release",0,30,.001,.3," s")].map(c=>({...c,restart:true}));
 const gateControls=[{...slider(55,"Gate threshold",.01,1,.01,.5),restart:true},{...slider(56,"Gate hysteresis",0,1,.01,0),restart:true}];
 const panels={
+ "Rotary stereo modulation":[slider(117,"Speed",.1,12,.01,2," Hz"),slider(118,"Depth",0,1,.01,.75),slider(119,"Mix",0,1,.01,1)],
  "Stereo cabinet filter":[slider(112,"Low cut",20,300,1,80," Hz"),slider(113,"High cut",1000,3200,1,2800," Hz"),slider(114,"Body frequency",100,800,1,180," Hz"),slider(115,"Body",0,1,.01,.25),slider(116,"Mix",0,1,.01,1)],
  "WAV impulse convolver":[slider(111,"Mix",0,1,.01,1)],
  "Amplifier tone stack":[slider(105,"Drive",.1,20,.1,2,"×"),slider(106,"Bass",0,2,.01,1,"×"),slider(107,"Mid",0,2,.01,1,"×"),slider(108,"Treble",0,2,.01,1,"×"),slider(109,"Level",0,2,.01,1,"×"),slider(110,"Mix",0,1,.01,1)],

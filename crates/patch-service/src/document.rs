@@ -90,6 +90,8 @@ fn control(kind: ModuleKind, id: u32) -> Option<(f64, f64, bool)> {
             | PhaseModulation | Additive | Sub | Unison,
             0,
         ) => Some((40.0, 2000.0, true)),
+        (Rotary, 117) => Some((0.1, 12.0, true)),
+        (Rotary, 118..=119) => Some((0.0, 1.0, true)),
         (Cabinet, 112) => Some((20.0, 300.0, true)),
         (Cabinet, 113) => Some((1000.0, 3200.0, true)),
         (Cabinet, 114) => Some((100.0, 800.0, true)),

@@ -293,3 +293,115 @@ mod ring_tests {
         assert!(!r.configure(f64::NAN, false));
     }
 }
+
+/// Original rotating-source approximation: complementary amplitude shading
+/// and opposing fractional-delay modulation, with no speaker-specific IR.
+pub(crate) const ROTARY_SECONDS: f64 = 0.006;
+#[derive(Debug, Clone)]
+pub(crate) struct Rotary {
+    line: crate::delay::DelayLine,
+    rate: f64,
+    phase: f64,
+    speed: crate::ramp::Ramp,
+    depth: crate::ramp::Ramp,
+    mix: crate::ramp::Ramp,
+}
+impl Rotary {
+    pub(crate) fn new(rate: u32) -> Self {
+        use crate::ramp::Ramp;
+        Self {
+            line: crate::delay::DelayLine::new(rate, ROTARY_SECONDS),
+            rate: f64::from(rate),
+            phase: 0.0,
+            speed: Ramp::new(2.0),
+            depth: Ramp::new(0.75),
+            mix: Ramp::new(1.0),
+        }
+    }
+    pub(crate) fn control(&mut self, id: u32, value: f64, live: bool) -> bool {
+        let ramp = match id {
+            117 if (0.1..=12.0).contains(&value) => &mut self.speed,
+            118 if (0.0..=1.0).contains(&value) => &mut self.depth,
+            119 if (0.0..=1.0).contains(&value) => &mut self.mix,
+            _ => return false,
+        };
+        if live {
+            ramp.target(value, self.rate);
+        } else {
+            ramp.set_now(value);
+        }
+        true
+    }
+    pub(crate) fn sample(&mut self, input: f64) -> [f64; 2] {
+        let x = if input.is_finite() {
+            input.clamp(-16.0, 16.0)
+        } else {
+            0.0
+        };
+        let depth = self.depth.tick();
+        let mix = self.mix.tick();
+        let (sin, cos) = (self.phase * std::f64::consts::TAU).sin_cos();
+        let left = self.line.read((0.003 + 0.0015 * depth * sin) * self.rate)
+            * (0.75 + 0.25 * depth * cos);
+        let right = self.line.read((0.003 - 0.0015 * depth * sin) * self.rate)
+            * (0.75 - 0.25 * depth * cos);
+        self.line.write(x);
+        self.phase = (self.phase + self.speed.tick() / self.rate).fract();
+        [left, right].map(|v| x * (1.0 - mix) + v * mix)
+    }
+}
+#[cfg(test)]
+mod rotary_tests {
+    use super::*;
+    #[test]
+    fn rotary_dc_shading_has_known_phase_and_exact_complement() {
+        let rate = 8000;
+        let mut r = Rotary::new(rate);
+        assert!(r.control(118, 1.0, false));
+        for _ in 0..rate {
+            r.sample(1.0);
+        }
+        for i in 0..4000 {
+            let [l, right] = r.sample(1.0);
+            let expected = 0.75 + 0.25 * (std::f64::consts::TAU * f64::from(i) / 4000.0).cos();
+            assert!((l - expected).abs() < 1e-10);
+            assert!((l + right - 1.5).abs() < 1e-12);
+        }
+        let phase = r.phase;
+        assert!(r.control(117, 12.0, true));
+        assert_eq!(r.phase, phase);
+        for _ in 0..40 {
+            r.sample(0.0);
+        }
+        assert_eq!(r.speed.current(), 12.0);
+    }
+    #[test]
+    fn rotary_delay_is_bounded_and_dry_mix_reaches_identity() {
+        let mut r = Rotary::new(8000);
+        assert!(r.control(118, 1.0, false));
+        let mut left = 0.0;
+        let mut right = 0.0;
+        for i in 0..1000 {
+            let [a, b] = r.sample(if i == 500 { 1.0 } else { 0.0 });
+            left += a.abs();
+            right += b.abs();
+        }
+        assert!(left > 0.0 && right > 0.0);
+        assert!((left - right).abs() > 0.01);
+        for (id, bad) in [
+            (117, 0.0),
+            (117, 13.0),
+            (118, -0.1),
+            (119, 1.1),
+            (119, f64::NAN),
+            (120, 0.0),
+        ] {
+            assert!(!r.control(id, bad, false));
+        }
+        assert!(r.control(119, 0.0, true));
+        for _ in 0..40 {
+            r.sample(0.1);
+        }
+        assert_eq!(r.sample(-0.25), [-0.25; 2]);
+    }
+}
