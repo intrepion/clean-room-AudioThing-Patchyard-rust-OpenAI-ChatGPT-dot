@@ -32,6 +32,8 @@ struct Patch {
     automation: Vec<Point>,
     #[serde(default, deserialize_with = "present")]
     transport: Option<TransportConfig>,
+    #[serde(default, deserialize_with = "present")]
+    midi: Option<Vec<MidiPoint>>,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -45,6 +47,16 @@ struct TransportConfig {
 struct TempoChange {
     ms: u32,
     bpm: f64,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct MidiPoint {
+    id: u32,
+    ms: u32,
+    status: u8,
+    a: u8,
+    b: u8,
+    length: u8,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -419,6 +431,32 @@ pub fn validate(raw: &str) -> Result<Metadata, &'static str> {
                 return Err("invalid tempo change");
             }
             prior = Some(event.ms);
+        }
+    }
+    if let Some(events) = p.midi {
+        if events.len() > 128 {
+            return Err("MIDI timeline limit");
+        }
+        let mut prior = 0;
+        for e in events {
+            let kind = nodes.get(&e.id).map(|(_, kind)| *kind);
+            if !matches!(
+                kind,
+                Some(ModuleKind::MidiMono | ModuleKind::PolySynth | ModuleKind::MidiCc)
+            ) || e.ms > 600000
+                || e.ms < prior
+                || !(2..=3).contains(&e.length)
+                || e.a >= 128
+                || e.b >= 128
+                || (e.length == 2 && e.b != 0)
+                || signalweft_dsp::midi::MidiEvent::parse(
+                    &[e.status, e.a, e.b][..e.length as usize],
+                )
+                .is_none()
+            {
+                return Err("invalid MIDI timeline event");
+            }
+            prior = e.ms;
         }
     }
     for point in p.automation {

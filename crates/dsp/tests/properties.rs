@@ -784,3 +784,38 @@ fn explicit_graph_capture_is_inactive_until_armed_and_budgeted() {
     }
     assert!(RenderPlan::compile(&many, 384000).is_err());
 }
+
+#[test]
+fn timestamped_midi_routes_before_render_and_preserves_equal_frame_order() {
+    use signalweft_dsp::midi::MidiEvent;
+    let mut rack = Rack::default();
+    let poly = rack.add(ModuleKind::PolySynth).unwrap();
+    let out = rack.add(ModuleKind::StereoOutput).unwrap();
+    rack.connect(edge(poly, 0, out, 0)).unwrap();
+    let mut plan = RenderPlan::compile(&rack, 8000).unwrap();
+    let on = MidiEvent::parse(&[0x93, 69, 100]).unwrap();
+    let off = MidiEvent::parse(&[0x83, 69, 0]).unwrap();
+    assert!(plan.set_midi_route_control(poly, 341, 8.));
+    assert!(plan.set_midi_route_control(poly, 342, 0.));
+    assert!(plan.schedule_midi_event(poly, 8, on));
+    assert!(plan.schedule_midi_event(poly, 8, MidiEvent::parse(&[0xa3, 69, 127]).unwrap()));
+    assert!(plan.schedule_midi_event(poly, 16, off));
+    assert!(!plan.schedule_midi_event(out, 8, on));
+    for _ in 0..8 {
+        plan.sample_stereo();
+        assert_eq!(plan.active_voices(poly), Some(0));
+    }
+    plan.sample_stereo();
+    assert_eq!(plan.active_voices(poly), Some(1));
+    assert!(!plan.schedule_midi_event(poly, 7, on));
+    for _ in 9..16 {
+        plan.sample_stereo();
+    }
+    plan.sample_stereo();
+    assert_eq!(plan.active_voices(poly), Some(0));
+    assert!(plan.midi_event(poly, on));
+    assert_eq!(plan.active_voices(poly), Some(1));
+    assert!(plan.set_midi_route_control(poly, 341, 1.));
+    assert_eq!(plan.active_voices(poly), Some(0));
+    assert!(!plan.midi_event(poly, on));
+}

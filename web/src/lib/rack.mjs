@@ -43,6 +43,7 @@ export function removeModule(model,id){
   if(!model.nodes.some(n=>n.id===id))return false;
   model.nodes=model.nodes.filter(n=>n.id!==id);
   model.cables=model.cables.filter(c=>c.from!==id&&c.to!==id);
+  if(model.midi)model.midi=model.midi.filter(e=>e.id!==id);
   return true;
 }
 export function searchModules(catalog,query){

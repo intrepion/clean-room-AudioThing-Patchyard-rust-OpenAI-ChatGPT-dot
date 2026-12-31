@@ -33,6 +33,9 @@ mutants=[
  ("pattern.rs","if elapsed - start < (end - start).div_ceil(2) {","if elapsed - start < end - start {","ratchet low interval"),
  ("pattern.rs","self.bank = 1 - self.bank;","self.bank = 0;","pattern bank chain"),
  ("cellular.rs","neighbors == 3 || (neighbors == 2 && cell(board, x, y, wrap))","neighbors == 4 || (neighbors == 2 && cell(board, x, y, wrap))","cellular birth rule"),
+ ("transport.rs","self.events[0].0 == self.position.rendered_frames","self.events[0].0 < self.position.rendered_frames","absolute tempo timing"),
+ ("plan.rs","if event.frame != frame {","if event.frame >= frame {","timestamped MIDI event timing"),
+ ("midi.rs","self.mask & (1u16 << source) == 0","self.mask & (1u16 << source) != 0","MIDI channel filter"),
 ]
 with tempfile.TemporaryDirectory(prefix="signalweft-dsp-mutations-") as tmp:
     path=Path(tmp)

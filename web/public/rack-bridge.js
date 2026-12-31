@@ -17,6 +17,18 @@ export function validateTransport(transport){
   prior=change.ms;
  }
 }
+export function validateMidiTimeline(model,modules){
+ if(model.midi===undefined)return;
+ if(!Array.isArray(model.midi)||model.midi.length>128)throw Error('MIDI timeline limit exceeded');
+ let prior=-1;
+ const targets=new Set(model.nodes.filter(n=>["MIDI note / gate","Polyphonic voice bank","MIDI CC mapping"].includes(modules[n.code]?.name)).map(n=>n.id));
+ for(const e of model.midi){
+  if(!e||Object.getPrototypeOf(e)!==Object.prototype||Object.keys(e).length!==6||!targets.has(e.id)||!Number.isInteger(e.ms)||e.ms<0||e.ms>600000||e.ms<prior||!Number.isInteger(e.status)||e.status<128||e.status>239||!Number.isInteger(e.a)||e.a<0||e.a>127||!Number.isInteger(e.b)||e.b<0||e.b>127)throw Error('Invalid MIDI timeline event');
+  const type=e.status&240;
+  if(![128,144,160,176,208,224].includes(type)||e.length!==(type===208?2:3)||(type===176&&e.a>=120)||(type===208&&e.b!==0))throw Error('Invalid MIDI packet');
+  prior=e.ms;
+ }
+}
 export function compilePatch(dsp,model,rate){
   if(!dsp.patch_reset(rate))throw Error('Unsupported sample rate');
   const ids=new Map();
@@ -45,6 +57,10 @@ export function compilePatch(dsp,model,rate){
   if(model.transport){
    if(!dsp.patch_transport_tempo(model.transport.bpm)||!dsp.patch_transport_play(Number(model.transport.playing)))throw Error('Invalid transport controls');
    for(const change of model.transport.changes)if(!dsp.patch_transport_schedule(Math.round(change.ms*rate/1000),change.bpm))throw Error('Invalid tempo event');
+  }
+  if(model.midi!==undefined){
+   validateMidiTimeline(model,catalog(dsp));
+   for(const e of model.midi)if(!dsp.patch_midi_schedule(ids.get(e.id),Math.round(e.ms*rate/1000),e.status,e.a,e.b,e.length))throw Error('Invalid scheduled MIDI event');
   }
   return ids;
 }

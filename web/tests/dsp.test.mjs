@@ -1429,3 +1429,41 @@ test('pattern bank copy swap and clear are reversible pure edits preserving chai
  for(const id of [205,206,214,266,267,270])assert.equal(restored[id],node.controls[id]);
  const cleared=editPatternBanks(node,'clear');assert.equal(cleared[270],0);assert.equal(cleared[266],8);assert.equal(cleared[206],.25);
 });
+
+test('transport timeline and MIDI expression packets are sample-accurate in real WASM',async()=>{
+ const {instance}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url)));
+ const dsp=instance.exports,modules=catalog(dsp),code=name=>modules.find(m=>m.name===name).code;
+ const model={next:3,nodes:[{id:1,code:code('MIDI note / gate'),x:0,y:0,controls:{341:8,342:0,343:0}},{id:2,code:code('Stereo monitor'),x:1,y:0}],cables:[{from:1,out:0,to:2,in:0},{from:1,out:1,to:2,in:1}],macros:newMacros(),automation:[],transport:{bpm:120,playing:true,changes:[{ms:10,bpm:180},{ms:20,bpm:90}]},midi:[{id:1,ms:10,status:0x93,a:69,b:100,length:3},{id:1,ms:20,status:0x83,a:69,b:0,length:3}]};
+ const ids=compilePatch(dsp,model,8000);dsp.patch_level(.1);
+ for(let i=0;i<240;i++){
+  dsp.patch_left();
+  assert.equal(dsp.patch_transport_current_tempo(),i<80?120:i<160?180:90);
+  if(i<80||i>=160)assert.equal(dsp.patch_right(),0);
+  else assert.ok(dsp.patch_right()>0);
+ }
+ assert.equal(dsp.patch_midi_schedule(ids.get(1),10,0x90,69,100,3),0);
+ const text=encodePatch(model,{name:'Expression',tags:[]}),decoded=decodePatch(text,modules,()=>{}).patch;
+ assert.deepEqual(decoded.transport,model.transport);assert.deepEqual(decoded.midi,model.midi);
+ const invalid=structuredClone(model);invalid.transport.changes.push({ms:20,bpm:60});assert.throws(()=>compilePatch(dsp,invalid,8000),/tempo/);
+});
+
+test('MIDI realtime and explicit one-shot CC learn dispatch without devices',async()=>{
+ const {instance}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url)));
+ const dsp=instance.exports,code=name=>catalog(dsp).find(m=>m.name===name).code;
+ assert.equal(code('MIDI realtime clock'),105);assert.equal(code('MIDI CC mapping'),106);
+ const model={nodes:[{id:1,code:105},{id:2,code:code('Stereo monitor')}],cables:[{from:1,out:0,to:2,in:0},{from:1,out:1,to:2,in:1}]};
+ let ids=compilePatch(dsp,model,8000);dsp.patch_level(.1);for(let i=0;i<1000;i++)dsp.patch_left();
+ assert.equal(dsp.patch_midi_realtime(ids.get(1),0xfa),1);assert.equal(dsp.patch_midi_realtime(ids.get(1),0xf8),1);
+ assert.ok(Math.abs(dsp.patch_left()-.1)<1e-7);assert.ok(Math.abs(dsp.patch_right()-.1/24)<1e-7);
+ assert.equal(dsp.patch_left(),0);assert.equal(dsp.patch_midi_realtime(ids.get(1),0xfc),1);assert.equal(dsp.patch_midi_realtime(ids.get(1),0xfe),0);
+ model.nodes[0]={id:1,code:106,controls:{339:-1,340:1}};
+ ids=compilePatch(dsp,model,8000);dsp.patch_level(.1);for(let i=0;i<1000;i++)dsp.patch_left();
+ assert.equal(dsp.patch_midi_short(ids.get(1),0xb3,7,127,3),0);
+ assert.equal(dsp.patch_midi_cc_learn(ids.get(1),1),1);
+ assert.equal(dsp.patch_midi_short(ids.get(1),0xb3,7,127,3),1);
+ assert.equal(dsp.patch_midi_cc_assignment(ids.get(1)),391);
+ assert.ok(Math.abs(dsp.patch_left()-.1)<1e-7);
+ assert.ok(Math.abs(dsp.patch_right()-.1)<1e-7);
+ assert.equal(dsp.patch_midi_short(ids.get(1),0xb2,7,0,3),0);
+ dsp.patch_left();assert.equal(dsp.patch_right(),0);
+});

@@ -1,7 +1,7 @@
 const MAX_SNAPSHOTS=16;
 // Only patch data; never include device permission, active audio, history, or UI selection.
 export function copyPatch(model){
- return structuredClone({next:model.next,nodes:model.nodes,cables:model.cables,macros:model.macros,automation:model.automation??[],...(model.transport===undefined?{}:{transport:model.transport})});
+ return structuredClone({next:model.next,nodes:model.nodes,cables:model.cables,macros:model.macros,automation:model.automation??[],...(model.transport===undefined?{}:{transport:model.transport}),...(model.midi===undefined?{}:{midi:model.midi})});
 }
 function freezeTree(value){
  if(value&&typeof value==='object'){for(const v of Object.values(value))freezeTree(v);Object.freeze(value);}

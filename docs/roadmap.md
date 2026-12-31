@@ -210,7 +210,7 @@ The first 128 milestones remain an internal checkpoint. Use documented capabilit
 - [x] v0.201.0 — MIDI clock/start/stop/continue decode
 - [x] v0.202.0 — MIDI CC learn and parameter assignment
 - [x] v0.203.0 — MIDI channel filtering and mapping
-- [ ] v0.204.0 — polyphonic expression lane editor
+- [x] v0.204.0 — polyphonic expression lane editor
 - [ ] v0.205.0 — microtonal tuning pitch interpolation
 - [ ] v0.206.0 — note range split and layer routing
 - [ ] v0.207.0 — MIDI event output scheduling

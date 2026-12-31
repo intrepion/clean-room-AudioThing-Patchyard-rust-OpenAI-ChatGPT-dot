@@ -563,3 +563,40 @@ fn authored_pattern_and_cellular_control_ranges_and_macro_policy() {
         assert!(validate(&p.to_string()).is_err(), "{kind:?} {id}");
     }
 }
+
+#[test]
+fn transport_and_midi_expression_timeline_schema_and_routes_are_strict() {
+    let mut p = patch("MIDI timeline");
+    p["patch"]["nodes"][0]["code"] = json!(code(ModuleKind::MidiMono));
+    p["patch"]["nodes"][0].as_object_mut().unwrap().remove("hz");
+    p["patch"]["nodes"][0]["controls"] = json!({"341":8,"342":0,"343":0});
+    p["patch"]["transport"] =
+        json!({"bpm":120.0,"playing":true,"changes":[{"ms":100,"bpm":180.0}]});
+    p["patch"]["midi"] = json!([{"id":1,"ms":10,"status":147,"a":69,"b":100,"length":3},{"id":1,"ms":10,"status":163,"a":69,"b":127,"length":3}]);
+    assert!(validate(&p.to_string()).is_ok());
+    for (key, bad) in [
+        (
+            "transport",
+            json!({"bpm":120,"playing":true,"changes":[{"ms":100,"bpm":120},{"ms":100,"bpm":160}]}),
+        ),
+        ("transport", json!({"bpm":301,"playing":true,"changes":[]})),
+        (
+            "midi",
+            json!([{"id":2,"ms":10,"status":147,"a":69,"b":100,"length":3}]),
+        ),
+        (
+            "midi",
+            json!([{"id":1,"ms":10,"status":248,"a":0,"b":0,"length":2}]),
+        ),
+        (
+            "midi",
+            json!([{"id":1,"ms":10,"status":176,"a":123,"b":0,"length":3}]),
+        ),
+    ] {
+        let mut bad_patch = p.clone();
+        bad_patch["patch"][key] = bad;
+        assert!(validate(&bad_patch.to_string()).is_err(), "{key}");
+    }
+    p["patch"]["nodes"][0]["controls"]["342"] = json!(2.5);
+    assert!(validate(&p.to_string()).is_err());
+}

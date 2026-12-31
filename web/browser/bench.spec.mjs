@@ -785,3 +785,33 @@ test('pattern bank edits undo and redo and cellular grid exports an authored see
  expect(nodes.find(n=>n.code===104).controls).toMatchObject({328:8,329:8,330:8});
  await expect(page.locator('#status')).toHaveText('Silent');
 });
+
+test('tempo timeline and typed MIDI CC learn and expression authoring roundtrip without devices',async({page})=>{
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Silent');
+ const search=page.getByRole('searchbox',{name:'Search modules'});
+ for(const name of ['MIDI CC mapping','Polyphonic voice bank']){await search.fill(name);await page.getByRole('button',{name:'Add '+name,exact:true}).click();}
+ await page.getByText('Transport and tempo timeline',{exact:true}).click();
+ await page.getByLabel('Run master transport on playback',{exact:true}).check();
+ await page.getByLabel('Tempo change position (ms)',{exact:true}).fill('125');
+ await page.getByLabel('New tempo (BPM)',{exact:true}).fill('140');
+ await page.getByRole('button',{name:'Add tempo change',exact:true}).click();
+ await expect(page.locator('#tempo-list')).toContainText('125 ms: 140 BPM');
+ await page.getByText('MIDI CC assignment',{exact:true}).click();
+ await page.getByLabel('Test CC channel (0–15)',{exact:true}).fill('3');
+ await page.getByLabel('Test CC controller (0–119)',{exact:true}).fill('7');
+ await page.getByRole('button',{name:'Learn from test CC',exact:true}).click();
+ await expect(page.locator('#midi-learn-status')).toContainText('Assigned channel 3, controller 7');
+ await page.getByText('MIDI expression timeline',{exact:true}).click();
+ await page.getByLabel('Expression target',{exact:true}).selectOption('4');
+ await page.getByLabel('Event position (ms)',{exact:true}).fill('20');
+ await page.getByRole('button',{name:'Add expression event',exact:true}).click();
+ await expect(page.locator('#expression-list')).toContainText('20 ms · module 4');
+ await page.locator('#patch-file summary').click();
+ const downloaded=page.waitForEvent('download');await page.getByRole('button',{name:'Download patch'}).click();
+ const file=await downloaded,stream=await file.createReadStream();let data='';for await(const c of stream)data+=c.toString();
+ const patch=JSON.parse(data).patch;
+ expect(patch.transport).toEqual({bpm:120,playing:true,changes:[{ms:125,bpm:140}]});
+ expect(patch.nodes.find(n=>n.code===106).controls).toMatchObject({337:3,338:7});
+ expect(patch.midi).toEqual([{id:4,ms:20,status:144,a:69,b:100,length:3}]);
+ await expect(page.locator('#status')).toHaveText('Silent');
+});

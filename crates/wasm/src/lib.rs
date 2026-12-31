@@ -453,6 +453,39 @@ pub extern "C" fn patch_midi_short(id: u32, status: u32, a: u32, b: u32, length:
     })
 }
 #[unsafe(no_mangle)]
+pub extern "C" fn patch_midi_schedule(
+    id: u32,
+    frame: u32,
+    status: u32,
+    a: u32,
+    b: u32,
+    length: u32,
+) -> u32 {
+    let (Some(id), Ok(status), Ok(a), Ok(b)) = (
+        NodeId::from_raw(id),
+        u8::try_from(status),
+        u8::try_from(a),
+        u8::try_from(b),
+    ) else {
+        return 0;
+    };
+    if !(2..=3).contains(&length) {
+        return 0;
+    }
+    let packet = [status, a, b];
+    let Some(event) = signalweft_dsp::midi::MidiEvent::parse(&packet[..length as usize]) else {
+        return 0;
+    };
+    PATCH.with(|p| {
+        u32::from(
+            p.borrow_mut()
+                .plan
+                .as_mut()
+                .is_some_and(|v| v.schedule_midi_event(id, u64::from(frame), event)),
+        )
+    })
+}
+#[unsafe(no_mangle)]
 pub extern "C" fn patch_midi_cc_learn(id: u32, armed: u32) -> u32 {
     let Some(id) = NodeId::from_raw(id) else {
         return 0;

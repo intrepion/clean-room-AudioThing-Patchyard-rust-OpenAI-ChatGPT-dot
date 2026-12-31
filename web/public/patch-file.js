@@ -1,5 +1,5 @@
 import {copyPatch} from './snapshots.js';
-import {validateTransport} from './rack-bridge.js';
+import {validateTransport,validateMidiTimeline} from './rack-bridge.js';
 import {validSampleReference,acceptsSampleKind} from './sample-file.js';
 export const SCHEMA='signalweft.patch';
 export const VERSION=1;
@@ -35,7 +35,7 @@ export function decodePatch(text,modules,validate){
  requireShape(object(doc,['schema','version','metadata','patch'])&&doc.schema===SCHEMA&&doc.version===VERSION,'Unsupported patch schema or version');
  requireShape(object(doc.metadata,['name','tags'])&&typeof doc.metadata.name==='string'&&Array.isArray(doc.metadata.tags)&&doc.metadata.tags.length<=12&&doc.metadata.tags.every(t=>typeof t==='string'),'Invalid patch metadata');
  const metadata=patchMetadata(doc.metadata.name,doc.metadata.tags),p=doc.patch;
- requireShape(object(p,['next','nodes','cables','macros','automation','transport'],['next','nodes','cables','macros','automation'])&&integer(p.next,1,1_000_000_000)&&Array.isArray(p.nodes)&&p.nodes.length<=256&&Array.isArray(p.cables)&&p.cables.length<=1024,'Invalid rack size or structure');
+ requireShape(object(p,['next','nodes','cables','macros','automation','transport','midi'],['next','nodes','cables','macros','automation'])&&integer(p.next,1,1_000_000_000)&&Array.isArray(p.nodes)&&p.nodes.length<=256&&Array.isArray(p.cables)&&p.cables.length<=1024,'Invalid rack size or structure');
  const patch={next:p.next,nodes:[],cables:[],macros:newMacros(),automation:[]};
  if(Object.hasOwn(p,'transport')){validateTransport(p.transport);patch.transport=structuredClone(p.transport);}
  const ids=new Map();
@@ -75,6 +75,7 @@ export function decodePatch(text,modules,validate){
  }
  requireShape(Array.isArray(p.automation)&&p.automation.length<=128,'Invalid automation');
  for(const point of p.automation)requireShape(object(point,['slot','seconds','value'])&&addPoint(patch,point),'Invalid or duplicate automation point');
+ if(Object.hasOwn(p,'midi')){patch.midi=structuredClone(p.midi);validateMidiTimeline(patch,modules);}
  validate(patch);
  return {metadata,patch};
 }

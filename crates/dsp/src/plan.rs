@@ -153,6 +153,13 @@ struct Step {
     midi_route: MidiRoute,
 }
 
+pub const MAX_MIDI_EVENTS: usize = 128;
+#[derive(Debug, Clone, Copy)]
+struct TimedMidi {
+    frame: u64,
+    id: NodeId,
+    event: MidiEvent,
+}
 #[derive(Debug, Clone)]
 pub struct RenderPlan {
     steps: Vec<Step>,
@@ -161,6 +168,8 @@ pub struct RenderPlan {
     secondary: Vec<f64>,
     rate: f64,
     transport: Transport,
+    midi_events: [Option<TimedMidi>; MAX_MIDI_EVENTS],
+    midi_count: usize,
     monitor: f64,
     target: f64,
     meter: Meter,
@@ -450,6 +459,8 @@ impl RenderPlan {
             index,
             rate: f64::from(sample_rate),
             transport: Transport::new(sample_rate),
+            midi_events: [None; MAX_MIDI_EVENTS],
+            midi_count: 0,
             monitor: 0.0,
             target: 0.0,
             meter: Meter::default(),
@@ -469,6 +480,7 @@ impl RenderPlan {
         self.values.fill(0.0);
         self.secondary.fill(0.0);
         self.transport = Transport::new(self.rate as u32);
+        self.midi_count = 0;
         self.monitor = 0.0;
         self.meter = Meter::default();
         true
@@ -1721,6 +1733,47 @@ impl RenderPlan {
         }
         true
     }
+    /// Stable same-frame event order; bounded and allocation-free render dispatch.
+    pub fn schedule_midi_event(&mut self, id: NodeId, frame: u64, event: MidiEvent) -> bool {
+        let Some(&index) = self.index.get(&id) else {
+            return false;
+        };
+        if !event.valid()
+            || frame < self.transport.position().rendered_frames
+            || self.midi_count == MAX_MIDI_EVENTS
+            || !matches!(
+                self.steps[index].state,
+                State::MidiMono(_) | State::PolySynth(_) | State::MidiCc(_)
+            )
+        {
+            return false;
+        }
+        let position = self.midi_events[..self.midi_count]
+            .partition_point(|e| e.is_some_and(|e| e.frame <= frame));
+        self.midi_events
+            .copy_within(position..self.midi_count, position + 1);
+        self.midi_events[position] = Some(TimedMidi { frame, id, event });
+        self.midi_count += 1;
+        true
+    }
+    fn apply_scheduled_midi(&mut self) {
+        let frame = self.transport.position().rendered_frames;
+        let mut consumed = 0;
+        while consumed < self.midi_count {
+            let Some(event) = self.midi_events[consumed] else {
+                break;
+            };
+            if event.frame != frame {
+                break;
+            }
+            self.midi_event(event.id, event.event);
+            consumed += 1;
+        }
+        if consumed > 0 {
+            self.midi_events.copy_within(consumed..self.midi_count, 0);
+            self.midi_count -= consumed;
+        }
+    }
     pub fn midi_realtime_event(&mut self, id: NodeId, event: MidiRealtime) -> bool {
         let Some(&i) = self.index.get(&id) else {
             return false;
@@ -1938,6 +1991,7 @@ impl RenderPlan {
             }
         });
         let mut output = [0.0; 2];
+        self.apply_scheduled_midi();
         let clock = self.transport.tick();
         let bpm = self.transport.tempo();
         for (index, step) in self.steps.iter_mut().enumerate() {

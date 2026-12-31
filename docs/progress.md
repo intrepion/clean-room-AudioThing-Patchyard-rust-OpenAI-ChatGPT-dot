@@ -2,6 +2,6 @@
 
 Target: v0.1024.0. Branch: dev/v0.128. No PR before all 1024 milestones are implemented and verified. Work on Omarchy, serial builds, bounded disk. No cloud resources, system installs, or publication without authorization.
 
-Current: v0.203.0 — MIDI channel filtering and mapping. Per-node incoming channel bitmask and preserve/remap destination, including note, pressure, bend, timbre, and CC packets. Route changes silence old held voices and reset CC state; existing mono channel explicitly editable. Incoming panic maps through the same route. Exact event-family mapping native tests passed.
+Current: v0.204.0 — polyphonic expression lane editor. Polyphonic MIDI expression timeline: bounded 128 ordered absolute-frame note, pressure, bend, and CC packets with stable same-frame order and per-node routing, optional strictly validated patch timeline, offline browser expression editor. Native timed onset/release, real WASM dispatch, and silent tempo/learn/expression browser authoring passed. No MIDI device opened.
 
-Next: v0.204.0 — polyphonic expression lane editor.
+Next: v0.205.0 — microtonal tuning pitch interpolation.
