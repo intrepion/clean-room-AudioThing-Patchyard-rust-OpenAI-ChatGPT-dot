@@ -2418,3 +2418,14 @@ test('attack hold release envelope exact curved segments and active gate',async(
  }
  assert.equal(dsp.patch_control_live(ids.get(2),529,3),0);
 });
+
+test('bounded random walk freezes its phase while held and replays after reset',async()=>{
+ const {instance}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url))),dsp=instance.exports;
+ const modules=catalog(dsp),code=name=>modules.find(m=>m.name===name).code;assert.equal(code('Bounded random walk'),144);
+ const patch={nodes:[{id:1,code:code('Stereo audio input')},{id:2,code:144,controls:{532:40,533:1,534:0,535:42}},{id:3,code:code('Stereo monitor')}],cables:[{from:1,out:0,to:2,in:0},{from:1,out:1,to:2,in:1},{from:2,out:0,to:3,in:0},{from:2,out:1,to:3,in:1}]};
+ const ids=compilePatch(dsp,patch,48000);dsp.patch_level(.1);for(let i=0;i<8192;i++)dsp.patch_input_frame(0,1);
+ const read=()=>Array.from({length:8},()=>{for(let i=0;i<1199;i++)dsp.patch_input_frame(0,0);const x=dsp.patch_input_frame(0,0);assert.equal(x,dsp.patch_right());assert.ok(Math.abs(x)<=.10000001);return x;});
+ const first=read();for(let i=0;i<2000;i++)assert.equal(dsp.patch_input_frame(0,1),first.at(-1));
+ assert.equal(dsp.patch_input_frame(1,0),0);assert.deepEqual(read(),first);
+ assert.equal(dsp.patch_control_live(ids.get(2),533,.2),1);assert.equal(dsp.patch_control_live(ids.get(2),535,7),0);
+});

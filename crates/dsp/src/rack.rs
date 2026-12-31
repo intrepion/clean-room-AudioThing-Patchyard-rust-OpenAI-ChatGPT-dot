@@ -159,6 +159,7 @@ pub enum ModuleKind {
     VoltageSelector,
     SequentialSwitch,
     AhrEnvelope,
+    RandomWalk,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -314,6 +315,7 @@ impl ModuleKind {
         Self::VoltageSelector,
         Self::SequentialSwitch,
         Self::AhrEnvelope,
+        Self::RandomWalk,
     ];
     /// Dry bypass paths, independent of modulation/sidechain sockets. A unit
     /// feedback delay, source, sink, recorder, or channel-format converter
@@ -471,6 +473,11 @@ impl ModuleKind {
     }
     pub const fn descriptor(self) -> Descriptor {
         match self {
+            Self::RandomWalk => Descriptor {
+                name: "Bounded random walk",
+                inputs: 2,
+                outputs: 2,
+            },
             Self::AhrEnvelope => Descriptor {
                 name: "Attack hold release envelope",
                 inputs: 2,

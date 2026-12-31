@@ -36,7 +36,7 @@ use crate::modulation::{
     PitchShift, ROTARY_SECONDS, RingMod, Rotary, StereoChorus, StereoPhaser, StereoTremoloPan,
     WOW_FLUTTER_SECONDS, WowFlutter,
 };
-use crate::noise::{Noise, PinkNoise, RandomScaleStep, RandomTrigger, RandomVoltage};
+use crate::noise::{Noise, PinkNoise, RandomScaleStep, RandomTrigger, RandomVoltage, RandomWalk};
 use crate::nonlinear::{Amp, Crusher, ShapeMode, Shaper, StereoExciter, Tape};
 use crate::oscillator::{AnalyticMorph, Oscillator, QuadratureOscillator, Waveform};
 use crate::pattern::PatternSequencer;
@@ -172,6 +172,7 @@ enum State {
     VoltageSelector(VoltageSelector),
     SequentialSwitch(SequentialSwitch),
     AhrEnvelope(AhrEnvelope),
+    RandomWalk(RandomWalk),
     Limiter(Limiter),
     MultibandLimiter(Box<MultibandLimiter>),
     NoiseGate(NoiseGate),
@@ -496,6 +497,7 @@ impl RenderPlan {
                     ModuleKind::RingMod => State::RingMod(RingMod::default()),
                     ModuleKind::DcBlock => State::DcBlock(DcBlock::new(sample_rate)),
                     ModuleKind::Math => State::Math(MathMode::default()),
+                    ModuleKind::RandomWalk => State::RandomWalk(RandomWalk::new(sample_rate)),
                     ModuleKind::AhrEnvelope => State::AhrEnvelope(AhrEnvelope::new(sample_rate)),
                     ModuleKind::SequentialSwitch => {
                         State::SequentialSwitch(SequentialSwitch::new(sample_rate))
@@ -1220,6 +1222,15 @@ impl RenderPlan {
         };
         spring.control(parameter, value, false)
     }
+    pub fn set_random_walk_control(&mut self, id: NodeId, parameter: u32, value: f64) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        let State::RandomWalk(c) = &mut self.steps[i].state else {
+            return false;
+        };
+        c.control(parameter, value, false)
+    }
     pub fn set_ahr_envelope_control(&mut self, id: NodeId, parameter: u32, value: f64) -> bool {
         let Some(&i) = self.index.get(&id) else {
             return false;
@@ -1721,6 +1732,7 @@ impl RenderPlan {
             (State::Oscillator(o), 0) => o.smooth_frequency(value, self.rate),
             (State::Oscillator(o), 1) => o.smooth_width(value, self.rate),
             (State::Oscillator(o), 12) => o.set_morph(value, Some(self.rate)),
+            (State::RandomWalk(c), 532..=535) => c.control(parameter, value, true),
             (State::VoltageSelector(c), 521..=522) => c.control(parameter, value, true),
             (State::StereoPeakRms(c), 511..=514) => c.control(parameter, value, true),
             (State::BipolarLogic(c), 508..=510) => c.control(parameter, value, true),
@@ -2955,6 +2967,11 @@ impl RenderPlan {
                     let [l, r] = reverb.sample([input, inputs[1]]);
                     self.secondary[index] = r;
                     l
+                }
+                State::RandomWalk(c) => {
+                    let [value, target] = c.sample(input, inputs[1]);
+                    self.secondary[index] = target;
+                    value
                 }
                 State::AhrEnvelope(c) => {
                     let [level, active] = c.sample(input, inputs[1]);

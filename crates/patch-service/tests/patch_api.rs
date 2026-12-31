@@ -1704,3 +1704,22 @@ fn ahr_envelope_validates_times_curve_gate_and_retrigger() {
     base["patch"]["macros"][0]["mappings"] = json!([{"id":1,"parameter":529,"from":0.25,"to":4}]);
     assert!(validate(&base.to_string()).is_err());
 }
+
+#[test]
+fn random_walk_rate_amount_slew_and_seed_bounds_validate() {
+    let mut base = patch("Random walk");
+    base["patch"]["nodes"][0]["code"] = json!(code(ModuleKind::RandomWalk));
+    base["patch"]["nodes"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("hz");
+    base["patch"]["nodes"][0]["controls"] = json!({"532":40,"533":0.5,"534":0.1,"535":42});
+    assert!(validate(&base.to_string()).is_ok());
+    for (id, v) in [("532", 0.), ("533", 1.1), ("534", 10.1), ("535", 1.5)] {
+        let mut invalid = base.clone();
+        invalid["patch"]["nodes"][0]["controls"][id] = json!(v);
+        assert!(validate(&invalid.to_string()).is_err(), "{id}");
+    }
+    base["patch"]["macros"][0]["mappings"] = json!([{"id":1,"parameter":533,"from":0,"to":1}]);
+    assert!(validate(&base.to_string()).is_ok());
+}

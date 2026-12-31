@@ -1776,3 +1776,19 @@ test('attack hold release envelope curve gate and retrigger roundtrip silently',
  await page.getByRole('button',{name:'Import patch'}).click();await expect(page.locator('#file-status')).toContainText('Patch imported');
  await expect(page.getByRole('checkbox',{name:'Attack hold release envelope hold while gate high'})).not.toBeChecked();await expect(page.locator('#status')).toHaveText('Silent');
 });
+
+test('bounded random walk seed amount and slew roundtrip silently',async({page})=>{
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Silent');
+ await page.getByRole('searchbox',{name:'Search modules'}).fill('Bounded random walk');
+ await page.getByRole('button',{name:'Add Bounded random walk',exact:true}).click();
+ await page.getByRole('slider',{name:'Bounded random walk seed'}).fill('42');
+ await page.getByRole('slider',{name:'Bounded random walk step amount'}).fill('.5');
+ await page.getByRole('slider',{name:'Bounded random walk slew time'}).fill('.2');
+ await page.locator('#patch-file summary').click();const downloaded=page.waitForEvent('download');await page.getByRole('button',{name:'Download patch'}).click();
+ const file=await downloaded,stream=await file.createReadStream();let data='';for await(const c of stream)data+=c.toString();
+ expect(JSON.parse(data).patch.nodes.find(n=>n.code===144).controls).toMatchObject({533:.5,534:.2,535:42});
+ await page.getByRole('slider',{name:'Bounded random walk seed'}).fill('7');
+ await page.getByLabel('Choose patch file').setInputFiles({name:'random-walk.json',mimeType:'application/json',buffer:Buffer.from(data)});
+ await page.getByRole('button',{name:'Import patch'}).click();await expect(page.locator('#file-status')).toContainText('Patch imported');
+ await expect(page.getByRole('slider',{name:'Bounded random walk seed'})).toHaveValue('42');await expect(page.locator('#status')).toHaveText('Silent');
+});

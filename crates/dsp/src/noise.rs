@@ -580,3 +580,159 @@ mod random_scale_step_tests {
         assert_eq!(s.sample(1., 0.), [-1. / 12., 1.]);
     }
 }
+
+/// Seeded bounded drift with reflecting boundaries, separate phase clock and
+/// smoothing. A held gate pauses phase and random draws, not output settling.
+#[derive(Debug, Clone)]
+pub(crate) struct RandomWalk {
+    rate: f64,
+    seed: u16,
+    noise: Noise,
+    phase: f64,
+    target: f64,
+    current: f64,
+    step_rate: crate::ramp::Ramp,
+    amount: crate::ramp::Ramp,
+    coefficient: f64,
+    reset: crate::control::Edge,
+    hold: crate::control::Edge,
+}
+impl RandomWalk {
+    pub(crate) fn new(rate: u32) -> Self {
+        let rate = f64::from(rate);
+        Self {
+            rate,
+            seed: 1,
+            noise: Noise::new(authored_seed(1)),
+            phase: 0.,
+            target: 0.,
+            current: 0.,
+            step_rate: crate::ramp::Ramp::new(2.),
+            amount: crate::ramp::Ramp::new(0.2),
+            coefficient: -(-1. / (rate * 0.1)).exp_m1(),
+            reset: Default::default(),
+            hold: Default::default(),
+        }
+    }
+    fn restart(&mut self) {
+        self.noise = Noise::new(authored_seed(self.seed));
+        self.phase = 0.;
+        self.target = 0.;
+        self.current = 0.;
+    }
+    pub(crate) fn control(&mut self, id: u32, value: f64, live: bool) -> bool {
+        match id {
+            532 if (0.01..=50.).contains(&value) => {
+                if live {
+                    self.step_rate.target(value, self.rate);
+                } else {
+                    self.step_rate.set_now(value);
+                }
+            }
+            533 if (0. ..=1.).contains(&value) => {
+                if live {
+                    self.amount.target(value, self.rate);
+                } else {
+                    self.amount.set_now(value);
+                }
+            }
+            534 if (0. ..=10.).contains(&value) => {
+                self.coefficient = if value == 0. {
+                    1.
+                } else {
+                    -(-1. / (self.rate * value)).exp_m1()
+                }
+            }
+            535 if !live && (0. ..=65535.).contains(&value) && value.fract() == 0. => {
+                self.seed = value as u16;
+                self.restart();
+            }
+            _ => return false,
+        }
+        true
+    }
+    pub(crate) fn sample(&mut self, reset: f64, hold: f64) -> [f64; 2] {
+        let restart = self.reset.update(reset);
+        self.hold.update(hold);
+        let rate = self.step_rate.tick();
+        let amount = self.amount.tick();
+        if restart {
+            self.restart();
+            return [0., 0.];
+        }
+        if !self.hold.high() {
+            self.phase += rate;
+            if self.phase >= self.rate {
+                self.phase -= self.rate;
+                let next = self.target + self.noise.sample() * amount;
+                self.target = if next > 1. {
+                    2. - next
+                } else if next < -1. {
+                    -2. - next
+                } else {
+                    next
+                };
+            }
+        }
+        if self.coefficient == 1. {
+            self.current = self.target;
+        } else {
+            self.current += (self.target - self.current) * self.coefficient;
+        }
+        [self.current, self.target]
+    }
+}
+#[cfg(test)]
+mod random_walk_tests {
+    use super::*;
+    #[test]
+    fn exact_phase_reflection_hold_and_seeded_restart() {
+        let mut w = RandomWalk::new(8000);
+        for (id, v) in [(532, 40.), (533, 1.), (534, 0.), (535, 42.)] {
+            assert!(w.control(id, v, false));
+        }
+        let mut noise = Noise::new(authored_seed(42));
+        let mut reference = 0.;
+        let mut sequence = Vec::new();
+        let mut reflected = false;
+        for k in 0..128 {
+            for _ in 1..200 {
+                assert_eq!(w.sample(0., 0.), [reference, reference]);
+            }
+            if k == 1 {
+                for _ in 0..320 {
+                    assert_eq!(w.sample(0., 1.), [reference, reference]);
+                }
+            }
+            let next = reference + noise.sample();
+            reflected |= next.abs() > 1.;
+            reference = 1. - ((next + 1.).rem_euclid(4.) - 2.).abs();
+            let y = w.sample(0., 0.);
+            assert!((y[0] - reference).abs() < 1e-12);
+            assert!((y[1] - reference).abs() < 1e-12);
+            reference = y[1];
+            sequence.push(y);
+        }
+        assert!(reflected);
+        assert_eq!(w.sample(1., 0.), [0., 0.]);
+        for want in sequence {
+            for _ in 1..200 {
+                w.sample(0., 0.);
+            }
+            assert_eq!(w.sample(0., 0.), want);
+        }
+        for (id, v) in [(532, 0.), (533, 1.1), (534, 11.), (535, 0.5), (999, 0.)] {
+            assert!(!w.control(id, v, false));
+            assert!(!w.control(id, f64::NAN, true));
+        }
+        assert!(!w.control(535, 1., true));
+        assert!(w.control(534, 0.1, true));
+        let before = w.current;
+        let target = w.target;
+        assert!(
+            (w.sample(0., 0.)[0] - (before + (target - before) * (1. - (-1_f64 / 800.).exp())))
+                .abs()
+                < 1e-12
+        );
+    }
+}

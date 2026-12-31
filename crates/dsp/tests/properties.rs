@@ -419,6 +419,16 @@ fn recent_module_control_dispatch_validates_native_plan_targets_and_live_policy(
             &[(344, -0.5, false), (345, 19., false)],
         ),
         (
+            RandomWalk,
+            RenderPlan::set_random_walk_control,
+            &[
+                (532, 5., true),
+                (533, 0.5, true),
+                (534, 0.2, true),
+                (535, 42., false),
+            ],
+        ),
+        (
             AhrEnvelope,
             RenderPlan::set_ahr_envelope_control,
             &[
