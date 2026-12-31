@@ -1819,3 +1819,12 @@ test('offline render receipt binds exact engine, authored patch, settings, attac
  const changed=await renderWavWithReceipt(module,hash,patch,meta,{...options,gain:.05});assert.notEqual(changed.receipt.wavSha256,a.receipt.wavSha256);
  await assert.rejects(()=>renderWavWithReceipt(module,'bad',patch,meta,options),/fingerprint/);
 });
+
+import {createWaveformReader} from '../public/scope.js';
+test('waveform reader measures original synthetic cycle frequency and rejects unstable or nonfinite samples',async()=>{
+ const {instance}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url)));
+ const dsp=instance.exports,reader=createWaveformReader(dsp),size=dsp.spectrum_fft_size();
+ const l=Float32Array.from({length:size},(_,i)=>.125+.5*Math.sin(2*Math.PI*16*i/size)),r=new Float32Array(size).fill(.25);
+ const [a,b]=reader.analyze([l,r],48000);assert.ok(Math.abs(a.frequency-375)<1e-5);assert.ok(Math.abs(a.mean-.125)<1e-8);assert.equal(b.frequency,null);assert.equal(b.mean,.25);
+ r[0]=NaN;assert.equal(reader.analyze([r],48000)[0],null);assert.throws(()=>reader.analyze([new Float32Array(3)],48000),/window/);
+});

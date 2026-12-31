@@ -35,6 +35,7 @@ mod spring;
 pub mod transport;
 pub mod tuning;
 pub mod utility;
+pub mod waveform;
 mod wavetable;
 
 /// A bounded, phase-continuous test oscillator with smoothed output gain.

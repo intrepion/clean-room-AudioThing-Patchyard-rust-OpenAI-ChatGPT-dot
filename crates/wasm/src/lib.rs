@@ -814,9 +814,10 @@ struct Analyzer {
     input: Box<[f32; FFT_SIZE]>,
     fft: Spectrum,
     peak: Option<SpectralPeak>,
+    waveform: Option<signalweft_dsp::waveform::WaveformReading>,
 }
 thread_local! {
- static ANALYZER: RefCell<Analyzer> = RefCell::new(Analyzer{input:Box::new([0.0;FFT_SIZE]),fft:Spectrum::default(),peak:None});
+ static ANALYZER: RefCell<Analyzer> = RefCell::new(Analyzer{input:Box::new([0.0;FFT_SIZE]),fft:Spectrum::default(),peak:None,waveform:None});
 }
 #[unsafe(no_mangle)]
 pub extern "C" fn spectrum_input_ptr() -> usize {
@@ -834,7 +835,9 @@ pub extern "C" fn spectrum_bins() -> usize {
 pub extern "C" fn spectrum_analyze() -> usize {
     ANALYZER.with(|a| {
         let mut a = a.borrow_mut();
-        let Analyzer { input, fft, peak } = &mut *a;
+        let Analyzer {
+            input, fft, peak, ..
+        } = &mut *a;
         let Some(bins) = fft.analyze(input.as_slice()) else {
             return 0;
         };
@@ -843,6 +846,29 @@ pub extern "C" fn spectrum_analyze() -> usize {
     })
 }
 
+#[unsafe(no_mangle)]
+pub extern "C" fn waveform_analyze(rate: u32) -> u32 {
+    ANALYZER.with(|a| {
+        let mut a = a.borrow_mut();
+        a.waveform = signalweft_dsp::waveform::analyze_waveform(a.input.as_slice(), rate);
+        u32::from(a.waveform.is_some())
+    })
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn waveform_metric(index: u32) -> f64 {
+    ANALYZER.with(|a| {
+        a.borrow().waveform.map_or(0., |r| match index {
+            0 => r.minimum,
+            1 => r.maximum,
+            2 => r.mean,
+            3 => r.rms,
+            4 => r.peak,
+            5 => r.frequency.unwrap_or(-1.),
+            6 => f64::from(r.periods),
+            _ => 0.,
+        })
+    })
+}
 #[unsafe(no_mangle)]
 pub extern "C" fn spectrum_peak_bin() -> f64 {
     ANALYZER.with(|a| a.borrow().peak.map_or(-1.0, |p| p.bin))

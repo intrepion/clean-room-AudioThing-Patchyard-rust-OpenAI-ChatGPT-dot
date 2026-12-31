@@ -215,3 +215,7 @@ The render plan exposes its actual node/cable counts, exact storage category cha
 ## Offline reproducibility receipts (v0.227)
 
 An optional, separately downloadable deterministic receipt identifies the exact WASM bytes loaded by the browser, canonical authored patch, rendered WAV, settings, actual frame count, channel/encoding format, and sorted fingerprints of user-attached media. SHA-256 is computed locally; the receipt contains neither filenames nor sample bytes nor timestamps. Rendering preserves sample-clock behavior, cancellation, and no device input. The regular local WAV export does not require a receipt.
+
+## Waveform analysis and cycle counter (v0.228)
+
+An opt-in measurement reads the existing in-memory stereo window, independently reporting extrema, peak, DC mean, and RMS. A mean-centered, hysteretic rising-crossing estimator interpolates crossings, requires at least three consistent periods, rejects too-short/noisy/nonfinite windows and near-Nyquist estimates, and reports no reliable cycle when uncertain. It is a cycle-frequency estimate for periodic signals, not polyphonic pitch recognition. Shared Rust/WASM code performs no allocation or recording.

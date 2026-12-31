@@ -1079,3 +1079,10 @@ test('offline render receipt is an explicit deterministic local download tied to
  const receipt=JSON.parse(raw),{createHash}=await import('node:crypto');expect(receipt.wavSha256).toBe(createHash('sha256').update(data).digest('hex'));expect(receipt.settings.frames).toBe(960);expect(receipt.engineSha256).toMatch(/^[a-f0-9]{64}$/);
  await expect(page.locator('#status')).toHaveText('Silent');
 });
+
+test('waveform analysis estimates the original 220 Hz test oscillator and clears on stop',async({page})=>{
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Silent');await page.locator('#measure summary').click();
+ await page.getByLabel('Waveform statistics and frequency counter',{exact:true}).check();await page.getByRole('button',{name:'Enable audio'}).click();
+ await expect(page.locator('#waveform-status')).toContainText(/21[89]\.\d+ Hz|220\.\d+ Hz|221\.\d+ Hz/);
+ await page.getByRole('button',{name:'Stop audio'}).click();await expect(page.locator('#waveform-status')).toHaveText('Silent');
+});

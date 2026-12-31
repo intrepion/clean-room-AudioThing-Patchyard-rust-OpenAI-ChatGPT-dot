@@ -30,6 +30,16 @@ export function drawScope(canvas,channels){
  }
 }
 // Rust/WASM FFT buffers are allocated once; re-create views after potential WASM memory growth.
+export function createWaveformReader(dsp){
+ const size=dsp.spectrum_fft_size(),ptr=dsp.spectrum_input_ptr();
+ return {analyze(channels,rate){return channels.map(channel=>{
+  if(channel.length!==size)throw Error('Invalid waveform window');
+  new Float32Array(dsp.memory.buffer,ptr,size).set(channel);
+  if(!dsp.waveform_analyze(rate))return null;
+  const [min,max,mean,rms,peak,frequency,periods]=Array.from({length:7},(_,i)=>dsp.waveform_metric(i));
+  return {min,max,mean,rms,peak,frequency:frequency>=0?frequency:null,periods};
+ });}};
+}
 export function createSpectrumReader(dsp){
  const size=dsp.spectrum_fft_size(),count=dsp.spectrum_bins();
  const input=dsp.spectrum_input_ptr(),bins=[new Float32Array(count),new Float32Array(count)];
