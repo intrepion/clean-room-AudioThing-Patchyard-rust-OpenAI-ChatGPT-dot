@@ -569,6 +569,26 @@ impl RenderPlan {
         reverb.configure(decay, damping, mix)
     }
 
+    pub fn set_reverb_diffusion(&mut self, id: NodeId, value: f64) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        let State::Reverb(reverb) = &mut self.steps[i].state else {
+            return false;
+        };
+        reverb.set_diffusion(value)
+    }
+    pub fn freeze_reverb(&mut self, id: NodeId, frozen: bool) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        let State::Reverb(reverb) = &mut self.steps[i].state else {
+            return false;
+        };
+        reverb.set_frozen(frozen);
+        true
+    }
+
     pub fn set_noise_seed(&mut self, id: NodeId, seed: u64) -> bool {
         let Some(&i) = self.index.get(&id) else {
             return false;
