@@ -32,6 +32,7 @@ mod ramp;
 mod reverb;
 pub mod sample;
 pub mod sequencer;
+pub mod spectral;
 pub mod spectrum;
 mod spring;
 pub mod transport;

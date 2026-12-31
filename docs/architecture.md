@@ -385,3 +385,5 @@ The fixed 2,048-sample spectrum supports periodic Hann, rectangular, Hamming, an
 - Slice audition is a bounded, explicitly prepared local PCM16 copy with conservative attenuation and its own opt-in player. Rendering, audition playback, downloading, and graph attachment are distinct actions; automated QA never plays the audition or uses audio hardware.
 
 - The integrated sample workflow rehearsal independently verifies exact transformed PCM24 bytes after reverse, mono averaging, and rate reduction, plus distinct local scrub/cloud attachments and explicit marker-file identity after bundle restore. The benchmark compares the actual render paths with a deterministic fixture, not audible monitoring.
+
+- The reusable spectral core uses a fixed 1,024-point real-input transform, periodic square-root Hann windows, and 512-frame overlap-add hops. Identity reconstruction has an explicitly measured 1,024-frame latency, with preallocated transform, history, and output buffers. Future spectral processors must align dry/wet latency and account for bounded graph storage before shipping; this core is not yet a new rack module or a claim of end-to-end latency compensation.

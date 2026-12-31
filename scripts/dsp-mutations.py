@@ -8,6 +8,7 @@ import os
 
 root=Path(__file__).resolve().parent.parent/"crates/dsp"
 mutants=[
+ ('spectral.rs', 'self.output[i] = self.bins[i].re * self.window[i] + self.overlap[i];', 'self.output[i] = self.bins[i].re * self.window[i];', 'spectral overlap-add identity reconstruction'),
  ('sample.rs', 'result.last().is_none_or(|last| frame - *last >= min_gap)', 'result.last().is_none_or(|last| frame - *last >= 1)', 'sample onset minimum separation'),
  ('sample.rs', 'if rms - previous >= threshold {', 'if rms - previous >= threshold * 0.5 {', 'sample onset RMS rise threshold'),
  ('sample.rs', 'for sample in audio.chunks_exact(usize::from(bits / 8)) {\n        out.extend(sample.iter().rev().copied());', 'for sample in audio.chunks_exact(usize::from(bits / 8)) {\n        out.extend(sample.iter().copied());', 'AIFF edited copy endian conversion'),
