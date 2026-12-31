@@ -46,6 +46,8 @@ pub(crate) struct PluckedString {
     distance: f64,
     feedback: f64,
     previous: f64,
+    pickup_position: f64,
+    pickup_amount: f64,
 }
 impl PluckedString {
     pub(crate) fn new(rate: u32) -> Self {
@@ -63,6 +65,8 @@ impl PluckedString {
             distance: 1.,
             feedback: 0.,
             previous: 0.,
+            pickup_position: 0.5,
+            pickup_amount: 0.,
         }
     }
     pub(crate) fn control(&mut self, id: u32, value: f64) -> bool {
@@ -71,6 +75,8 @@ impl PluckedString {
             379 if (0.05..=10.).contains(&value) => self.decay = value,
             380 if (0. ..=0.99).contains(&value) => self.damping = value,
             381 if (0. ..=1.).contains(&value) => self.excitation = value,
+            642 if (0.05..=0.95).contains(&value) => self.pickup_position = value,
+            643 if (0.0..=1.).contains(&value) => self.pickup_amount = value,
             382 if (0. ..=65535.).contains(&value) && value.fract() == 0. => {
                 self.noise = crate::noise::Noise::new(value as u64)
             }
@@ -102,11 +108,16 @@ impl PluckedString {
             0.
         };
         let delayed = self.line.read(self.distance);
+        let pickup = if self.pickup_amount == 0. {
+            delayed
+        } else {
+            delayed - self.pickup_amount * self.line.read(self.distance * self.pickup_position)
+        };
         let damped = delayed * (1. - self.damping) + self.previous * self.damping;
         self.previous = delayed;
         self.line
             .write(external.clamp(-16., 16.) + excitation + damped * self.feedback);
-        delayed
+        pickup
     }
 }
 #[cfg(test)]
@@ -1481,6 +1492,38 @@ mod stereo_precedence_tests {
         for (id, v) in [(536, -40.1), (537, 1.1), (538, -0.1), (999, 0.)] {
             assert!(!s.control(id, v, false));
             assert!(!s.control(id, f64::NAN, true));
+        }
+    }
+}
+
+#[cfg(test)]
+mod pickup_tests {
+    use super::*;
+    #[test]
+    fn differential_pickup_changes_output_but_never_the_string_loop() {
+        let mut a = PluckedString::new(8000);
+        for (id, v) in [(378, 1000.), (379, 0.1), (380, 0.), (381, 0.)] {
+            assert!(a.control(id, v));
+        }
+        let mut b = a.clone();
+        assert!(b.control(642, 0.5));
+        assert!(b.control(643, 1.));
+        assert!(!b.control(642, 0.));
+        assert!(!b.control(643, 1.1));
+        assert!(!b.control(643, f64::NAN));
+        let feedback = 10_f64.powf(-3. / 100.);
+        for i in 0..32 {
+            let input = if i == 0 { 1. } else { 0. };
+            let dry = a.sample(input, 0., 0.);
+            let color = b.sample(input, 0., 0.);
+            let difference = if i >= 4 && (i - 4) % 8 == 0 {
+                -feedback.powi((i - 4) / 8)
+            } else {
+                0.
+            };
+            assert!((color - dry - difference).abs() < 2e-7);
+            assert_eq!(a.line.buffer, b.line.buffer);
+            assert_eq!(a.line.cursor, b.line.cursor);
         }
     }
 }

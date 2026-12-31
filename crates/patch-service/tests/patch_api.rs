@@ -947,7 +947,7 @@ fn plucked_string_controls_include_integral_seed_and_safe_ranges() {
         .unwrap()
         .remove("hz");
     base["patch"]["nodes"][0]["controls"] =
-        json!({"378":220,"379":1.5,"380":0.5,"381":0.2,"382":0});
+        json!({"378":220,"379":1.5,"380":0.5,"381":0.2,"382":0,"642":0.25,"643":0.75});
     assert!(validate(&base.to_string()).is_ok());
     for (id, value) in [
         ("378", 19.),
@@ -956,6 +956,8 @@ fn plucked_string_controls_include_integral_seed_and_safe_ranges() {
         ("381", -0.1),
         ("382", 0.5),
         ("382", 65536.),
+        ("642", 0.),
+        ("643", 1.1),
     ] {
         let mut invalid = base.clone();
         invalid["patch"]["nodes"][0]["controls"][id] = json!(value);

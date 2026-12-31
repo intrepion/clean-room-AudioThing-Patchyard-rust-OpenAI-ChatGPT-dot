@@ -2320,3 +2320,9 @@ test('spectral processing chain preserves exact offline WAV and receipt after of
  await context.setOffline(true);await page.reload();await expect(page.locator('#status')).toHaveText('Silent');await load();const second=await render();
  expect(second.wav).toEqual(first.wav);expect(second.receipt).toEqual(first.receipt);await expect(page.locator('#status')).toHaveText('Silent');await context.setOffline(false);
 });
+
+test('plucked string differential pickup settings roundtrip without enabling monitoring',async({page})=>{
+ await page.goto('./');await page.getByRole('searchbox',{name:'Search modules'}).fill('Plucked string resonator');await page.getByRole('button',{name:'Add Plucked string resonator',exact:true}).click();
+ await page.getByRole('slider',{name:'Plucked string resonator pickup position'}).fill('.3');await page.getByRole('slider',{name:'Plucked string resonator differential pickup amount'}).fill('.75');
+ await page.locator('#patch-file summary').click();const pending=page.waitForEvent('download');await page.getByRole('button',{name:'Download patch'}).click();const f=await pending,stream=await f.createReadStream();let data='';for await(const c of stream)data+=c.toString();expect(JSON.parse(data).patch.nodes.some(n=>n.controls?.[642]===.3&&n.controls?.[643]===.75)).toBe(true);await expect(page.locator('#status')).toHaveText('Silent');
+});

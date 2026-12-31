@@ -77,7 +77,7 @@ const panels={
  slider(383,"Frequency",20,4000,1,220," Hz"),slider(384,"Loop reflection",0,.98,.01,.9),slider(385,"Loop damping",0,.99,.01,.25),slider(386,"Junction drive",.1,8,.1,3,"×"),slider(387,"Pressure amount",0,1,.01,.5)
  ].map(c=>({...c,restart:true})),{id:388,label:"Reed-like polarity",value:0,toggle:true,restart:true}],
  "Plucked string resonator":[...[
- slider(378,"Frequency",20,4000,1,220," Hz"),slider(379,"Decay T60",.05,10,.01,1.5," s"),slider(380,"Loop damping",0,.99,.01,.5),slider(381,"Gate excitation",0,1,.01,.2)
+ slider(378,"Frequency",20,4000,1,220," Hz"),slider(379,"Decay T60",.05,10,.01,1.5," s"),slider(380,"Loop damping",0,.99,.01,.5),slider(381,"Gate excitation",0,1,.01,.2),slider(642,"Pickup position",.05,.95,.01,.5),slider(643,"Differential pickup amount",0,1,.01,0)
  ].map(c=>({...c,restart:true})),{...slider(382,"Noise seed",0,65535,1,1),integer:true,restart:true}],
  "Stereo allpass diffusion":[...[
  slider(374,"Delay scale",.25,2,.01,1,"×"),slider(375,"Allpass coefficient",-.85,.85,.01,.55),slider(377,"Wet mix",0,1,.01,.5)

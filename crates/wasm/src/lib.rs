@@ -1109,7 +1109,7 @@ pub extern "C" fn patch_control(id: u32, parameter: u32, value: f64) -> u32 {
             403..=408 => plan.set_stereo_exciter_control(id, parameter, value),
             389..=402 => plan.set_modal_percussion_control(id, parameter, value),
             383..=388 => plan.set_driven_waveguide_control(id, parameter, value),
-            378..=382 => plan.set_plucked_string_control(id, parameter, value),
+            378..=382 | 642..=643 => plan.set_plucked_string_control(id, parameter, value),
             374..=377 => plan.set_stereo_diffusion_control(id, parameter, value),
             367..=373 => plan.set_dynamic_eq_control(id, parameter, value),
             361..=366 => plan.set_stereo_deesser_control(id, parameter, value),

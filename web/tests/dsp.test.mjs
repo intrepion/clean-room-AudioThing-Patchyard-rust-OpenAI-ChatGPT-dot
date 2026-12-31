@@ -3020,3 +3020,12 @@ test('spectral inspection boundaries reject malformed channels and inconsistent 
  for(const c of [null,{...left,peakAmplitude:Infinity},{...left,peakAmplitude:-1},{...left,sumSquaredAmplitude:NaN},{...left,sumSquaredAmplitude:.1},{...right,peakHz:1},{...right,peakAmplitude:1,sumSquaredAmplitude:1},{...right,sumSquaredAmplitude:1},{...left,peakBin:1.1},{...left,peakBin:-1},{...left,peakBin:5},{...left,peakHz:123},{...left,peakAmplitude:0}])assert.equal(report({channels:[c,right]}),null);
  assert.ok(report());assert.ok(report({channels:[right,right]}));
 });
+
+test('string differential pickup exact half-period impulse does not alter loop feedback',async()=>{
+ const {instance}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url))),dsp=instance.exports,modules=catalog(dsp),code=name=>modules.find(m=>m.name===name).code;
+ const patch={nodes:[{id:1,code:code('Stereo audio input')},{id:2,code:code('Plucked string resonator'),controls:{378:1000,379:.1,380:0,381:0,642:.5,643:1}},{id:3,code:code('Stereo monitor')}],cables:[{from:1,out:0,to:2,in:0},{from:2,out:0,to:3,in:0}]};
+ const ids=compilePatch(dsp,patch,48000);dsp.patch_level(.1);for(let i=0;i<8192;i++)dsp.patch_input_frame(0,0);
+ const feedback=10**(-3/100);
+ for(let i=0;i<192;i++){const got=dsp.patch_input_frame(i===0?1:0,0),want=i>=24&&(i-24)%48===0?-.1*feedback**((i-24)/48):i>0&&i%48===0?.1*feedback**(i/48-1):0;assert.ok(Math.abs(got-want)<1e-7);}
+ assert.equal(dsp.patch_control(ids.get(2),642,0),0);assert.equal(dsp.patch_control_live(ids.get(2),643,.5),0);
+});
