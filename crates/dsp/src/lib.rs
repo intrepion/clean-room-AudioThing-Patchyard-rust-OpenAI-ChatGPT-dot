@@ -6,6 +6,7 @@ pub mod control;
 mod delay;
 pub mod dynamics;
 mod filter;
+mod granular;
 mod lfo;
 pub mod meter;
 mod mixer;

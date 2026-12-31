@@ -56,6 +56,7 @@ pub enum ModuleKind {
     Limiter,
     Equalizer,
     Reverb,
+    Granular,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -277,6 +278,11 @@ impl ModuleKind {
                 name: "Stereo network reverb",
                 inputs: 2,
                 outputs: 2,
+            },
+            Self::Granular => Descriptor {
+                name: "Granular history",
+                inputs: 1,
+                outputs: 1,
             },
             Self::StereoOutput => Descriptor {
                 name: "Stereo monitor",

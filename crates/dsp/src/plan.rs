@@ -5,6 +5,7 @@ use crate::control::{
 use crate::delay::{Delay, DelayLine, MAX_DELAY_SECONDS};
 use crate::dynamics::{Compressor, CompressorSettings, Limiter};
 use crate::filter::{Eq3, Filter, FilterMode};
+use crate::granular::Granular;
 use crate::lfo::Lfo;
 use crate::meter::{Meter, MeterReading};
 use crate::mixer::Mixer;
@@ -65,6 +66,7 @@ enum State {
     Limiter(Limiter),
     Equalizer(Eq3),
     Reverb(Box<Reverb>),
+    Granular(Box<Granular>),
 }
 
 #[derive(Debug, Clone)]
@@ -113,7 +115,12 @@ impl RenderPlan {
             .filter(|(_, kind)| *kind == ModuleKind::Reverb)
             .count()
             * Reverb::storage_bytes(sample_rate);
-        if delay_bytes + limiter_bytes + reverb_bytes > 32 * 1024 * 1024 {
+        let granular_bytes = rack
+            .nodes()
+            .filter(|(_, kind)| *kind == ModuleKind::Granular)
+            .count()
+            * Granular::storage_bytes(sample_rate);
+        if delay_bytes + limiter_bytes + reverb_bytes + granular_bytes > 32 * 1024 * 1024 {
             return Err(RackError::ResourceLimit);
         }
         let order = rack.order()?;
@@ -172,6 +179,7 @@ impl RenderPlan {
                     ModuleKind::Limiter => State::Limiter(Limiter::new(sample_rate)),
                     ModuleKind::Equalizer => State::Equalizer(Eq3::new(sample_rate)),
                     ModuleKind::Reverb => State::Reverb(Box::new(Reverb::new(sample_rate))),
+                    ModuleKind::Granular => State::Granular(Box::new(Granular::new(sample_rate))),
                     ModuleKind::Mixer => State::Mixer(Mixer::default()),
                     ModuleKind::MonoSplit => State::MonoSplit,
                     ModuleKind::MonoMerge => State::MonoMerge,
@@ -589,6 +597,25 @@ impl RenderPlan {
         true
     }
 
+    pub fn set_granular(&mut self, id: NodeId, seconds: f64, ratio: f64, mix: f64) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        let State::Granular(granular) = &mut self.steps[i].state else {
+            return false;
+        };
+        granular.configure(seconds, ratio, mix)
+    }
+    pub fn freeze_granular(&mut self, id: NodeId, frozen: bool) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        let State::Granular(granular) = &mut self.steps[i].state else {
+            return false;
+        };
+        granular.set_frozen(frozen);
+        true
+    }
     pub fn set_noise_seed(&mut self, id: NodeId, seed: u64) -> bool {
         let Some(&i) = self.index.get(&id) else {
             return false;
@@ -692,6 +719,7 @@ impl RenderPlan {
                 State::Math(mode) => mode.sample(input, inputs[1]),
                 State::Limiter(limiter) => limiter.sample(input),
                 State::Equalizer(eq) => eq.sample(input),
+                State::Granular(granular) => granular.sample(input),
                 State::Reverb(reverb) => {
                     let [l, r] = reverb.sample([input, inputs[1]]);
                     self.secondary[index] = r;
@@ -1850,6 +1878,32 @@ mod tests {
         }
         assert_eq!(a, b);
         assert!(a.iter().flatten().any(|v| v.abs() > 0.01));
+    }
+
+    #[test]
+    fn granular_graph_freeze_has_deterministic_partitioned_output() {
+        let mut rack = Rack::default();
+        let s = rack.add(ModuleKind::Sine).unwrap();
+        let g = rack.add(ModuleKind::Granular).unwrap();
+        let out = rack.add(ModuleKind::Output).unwrap();
+        connect(&mut rack, s, g);
+        connect(&mut rack, g, out);
+        let mut plan = RenderPlan::compile(&rack, 8000).unwrap();
+        assert!(plan.set_granular(g, 0.02, 1.5, 1.0));
+        plan.set_monitor(0.2);
+        let mut warmup = [0.0; 2048];
+        plan.render(&mut warmup);
+        assert!(plan.freeze_granular(g, true));
+        let mut twin = plan.clone();
+        let mut a = [0.0; 2048];
+        let mut b = [0.0; 2048];
+        plan.render(&mut a);
+        for block in b.chunks_mut(89) {
+            twin.render(block);
+        }
+        assert_eq!(a, b);
+        assert!(a.iter().any(|v| v.abs() > 0.08));
+        assert!(a.iter().all(|v| v.abs() <= 0.2));
     }
 
     #[test]
