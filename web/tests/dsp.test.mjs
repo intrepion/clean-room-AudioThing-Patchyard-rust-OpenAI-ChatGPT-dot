@@ -1094,3 +1094,15 @@ test('rotary modulation has opposed stereo shading with exact dry endpoint',asyn
  for(let i=0;i<240;i++)dsp.patch_left();
  assert.ok(Math.abs(dsp.patch_left()-.05)<1e-7&&Math.abs(dsp.patch_right()-.05)<1e-7);
 });
+
+test('multi-tap delay preserves signed overlapping echoes with a transparent dry endpoint',async()=>{
+ const {instance}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url)));
+ const dsp=instance.exports,modules=catalog(dsp),code=name=>modules.find(m=>m.name===name).code;
+ assert.equal(code('Multi-tap delay'),90);
+ const model={nodes:[{id:1,code:code('Stereo audio input')},{id:2,code:90,controls:{120:1,121:.5,122:2,123:-.25,124:2,125:.125,126:3,127:.5}},{id:3,code:code('Stereo monitor')}],cables:[{from:1,out:0,to:2,in:0},{from:2,out:0,to:3,in:0}]};
+ const ids=compilePatch(dsp,model,48000);dsp.patch_level(.1);for(let i=0;i<8192;i++)dsp.patch_input_frame(0,0);
+ for(let i=0;i<200;i++){const x=dsp.patch_input_frame(i===0?1:0,0);assert.ok(Math.abs(x-(i===48?.05:i===96?-.0125:i===144?.05:0))<1e-7);}
+ assert.equal(dsp.patch_control_live(ids.get(2),128,0),1);
+ for(let i=0;i<240;i++)dsp.patch_input_frame(.25,0);
+ assert.ok(Math.abs(dsp.patch_input_frame(.25,0)-.025)<1e-7);
+});

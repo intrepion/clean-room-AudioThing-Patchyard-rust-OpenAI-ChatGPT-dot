@@ -175,7 +175,7 @@ The first 128 milestones remain an internal checkpoint. Use documented capabilit
 - [x] v0.166.0 — partitioned convolution performance
 - [x] v0.167.0 — stereo cabinet-style filtering without proprietary IR
 - [x] v0.168.0 — rotary stereo modulation
-- [ ] v0.169.0 — multi-tap delay with independent tap levels
+- [x] v0.169.0 — multi-tap delay with independent tap levels
 - [ ] v0.170.0 — tempo-synced delay subdivisions
 - [ ] v0.171.0 — reverse-buffer echo
 - [ ] v0.172.0 — modulated delay wow and flutter

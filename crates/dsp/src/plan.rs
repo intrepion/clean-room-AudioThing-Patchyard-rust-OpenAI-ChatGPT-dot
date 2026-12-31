@@ -3,7 +3,7 @@ use crate::control::{
     Adsr, AdsrSettings, Affine, Edge, Follower, Quantizer, SampleHold, Slew, Trigger,
 };
 use crate::convolution::{Convolver, MAX_PLAN_IR_TAPS};
-use crate::delay::{Delay, DelayLine, MAX_DELAY_SECONDS};
+use crate::delay::{Delay, DelayLine, MAX_DELAY_SECONDS, MultiTap};
 use crate::detector::{LevelDetector, TransientDetector};
 use crate::dynamics::{Compressor, CompressorSettings, Limiter, Multiband, TransientShaper};
 use crate::envelope::SegmentEnvelope;
@@ -99,6 +99,7 @@ enum State {
     Convolver(Convolver),
     Cabinet(Box<Cabinet>),
     Rotary(Rotary),
+    MultiTap(MultiTap),
     Crusher(Crusher),
     RingMod(RingMod),
     DcBlock(DcBlock),
@@ -145,7 +146,9 @@ impl RenderPlan {
         let delay_bytes = rack
             .nodes()
             .map(|(_, kind)| match kind {
-                ModuleKind::Delay => DelayLine::capacity(sample_rate, MAX_DELAY_SECONDS),
+                ModuleKind::Delay | ModuleKind::MultiTap => {
+                    DelayLine::capacity(sample_rate, MAX_DELAY_SECONDS)
+                }
                 ModuleKind::StereoDelay => 2 * DelayLine::capacity(sample_rate, MAX_DELAY_SECONDS),
                 ModuleKind::Chorus => DelayLine::capacity(sample_rate, CHORUS_SECONDS),
                 ModuleKind::Flanger => DelayLine::capacity(sample_rate, FLANGER_SECONDS),
@@ -284,6 +287,7 @@ impl RenderPlan {
                     ModuleKind::Chorus => State::Chorus(Chorus::new(sample_rate)),
                     ModuleKind::Flanger => State::Flanger(Flanger::new(sample_rate)),
                     ModuleKind::Phaser => State::Phaser(Phaser::new(sample_rate)),
+                    ModuleKind::MultiTap => State::MultiTap(MultiTap::new(sample_rate)),
                     ModuleKind::Rotary => State::Rotary(Rotary::new(sample_rate)),
                     ModuleKind::Cabinet => {
                         State::Cabinet(Box::new(Cabinet::new(f64::from(sample_rate))))
@@ -724,6 +728,16 @@ impl RenderPlan {
         rotary.control(parameter, value, false)
     }
 
+    pub fn set_multi_tap_control(&mut self, id: NodeId, parameter: u32, value: f64) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        let State::MultiTap(delay) = &mut self.steps[i].state else {
+            return false;
+        };
+        delay.control(parameter, value, false)
+    }
+
     /// Live automation ramps continuous controls for 5 ms. Initial patch setup can
     /// still use the immediate setters. Gain and mute already smooth the output.
     pub fn smooth_control(&mut self, id: NodeId, parameter: u32, value: f64) -> bool {
@@ -772,6 +786,7 @@ impl RenderPlan {
             (State::Convolver(c), 111) => c.control(value, Some(self.rate)),
             (State::Cabinet(cabinet), 112..=116) => cabinet.control(parameter, value, true),
             (State::Rotary(rotary), 117..=119) => rotary.control(parameter, value, true),
+            (State::MultiTap(delay), 120..=128) => delay.control(parameter, value, true),
             (State::Constant(r), 4) if (-10.0..=10.0).contains(&value) => {
                 r.target(value, self.rate);
                 true
@@ -1644,6 +1659,7 @@ impl RenderPlan {
                 State::Shaper(shaper) => shaper.sample(input),
                 State::Tape(tape) => tape.sample(input),
                 State::Amp(amp) => amp.sample(input),
+                State::MultiTap(delay) => delay.sample(input),
                 State::Rotary(rotary) => {
                     let [l, r] = rotary.sample(input);
                     self.secondary[index] = r;

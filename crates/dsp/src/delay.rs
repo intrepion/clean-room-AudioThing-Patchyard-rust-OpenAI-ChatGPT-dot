@@ -142,3 +142,109 @@ mod tests {
         }
     }
 }
+
+/// Four feedforward taps share one fractional delay line. Independent signed
+/// gains preserve authored polarity; only the final output is bounded.
+#[derive(Debug, Clone)]
+pub(crate) struct MultiTap {
+    line: DelayLine,
+    rate: f64,
+    times: [crate::ramp::Ramp; 4],
+    levels: [crate::ramp::Ramp; 4],
+    mix: crate::ramp::Ramp,
+}
+impl MultiTap {
+    pub(crate) fn new(rate: u32) -> Self {
+        use crate::ramp::Ramp;
+        Self {
+            line: DelayLine::new(rate, MAX_DELAY_SECONDS),
+            rate: f64::from(rate),
+            times: [125., 250., 375., 500.].map(Ramp::new),
+            levels: [0.5, 0.35, 0.25, 0.15].map(Ramp::new),
+            mix: Ramp::new(1.0),
+        }
+    }
+    pub(crate) fn control(&mut self, id: u32, value: f64, live: bool) -> bool {
+        let ramp = match id {
+            120..=127 if id.is_multiple_of(2) && (1.0..=2000.0).contains(&value) => {
+                &mut self.times[((id - 120) / 2) as usize]
+            }
+            120..=127 if !id.is_multiple_of(2) && (-1.0..=1.0).contains(&value) => {
+                &mut self.levels[((id - 120) / 2) as usize]
+            }
+            128 if (0.0..=1.0).contains(&value) => &mut self.mix,
+            _ => return false,
+        };
+        if live {
+            ramp.target(value, self.rate);
+        } else {
+            ramp.set_now(value);
+        }
+        true
+    }
+    pub(crate) fn sample(&mut self, input: f64) -> f64 {
+        let dry = if input.is_finite() {
+            input.clamp(-16.0, 16.0)
+        } else {
+            0.0
+        };
+        let wet = self
+            .times
+            .iter_mut()
+            .zip(&mut self.levels)
+            .map(|(time, gain)| self.line.read(time.tick() * self.rate / 1000.0) * gain.tick())
+            .sum::<f64>();
+        self.line.write(dry);
+        let mix = self.mix.tick();
+        (dry * (1.0 - mix) + wet * mix).clamp(-16.0, 16.0)
+    }
+}
+#[cfg(test)]
+mod multi_tap_tests {
+    use super::*;
+    #[test]
+    fn multi_tap_signed_impulses_overlap_and_fractional_times_are_exact() {
+        let mut d = MultiTap::new(8000);
+        for (id, value) in [
+            (120, 1.0),
+            (121, 0.5),
+            (122, 2.0),
+            (123, -0.25),
+            (124, 2.0),
+            (125, 0.125),
+            (126, 3.0625),
+            (127, 0.5),
+        ] {
+            assert!(d.control(id, value, false));
+        }
+        for i in 0..48 {
+            let expected = match i {
+                8 => 0.5,
+                16 => -0.125,
+                24 | 25 => 0.25,
+                _ => 0.0,
+            };
+            assert_eq!(d.sample(if i == 0 { 1.0 } else { 0.0 }), expected);
+        }
+        for (id, bad) in [
+            (119, 1.0),
+            (120, 0.0),
+            (120, 2001.0),
+            (121, 1.1),
+            (123, -1.1),
+            (128, f64::NAN),
+            (129, 0.0),
+        ] {
+            assert!(!d.control(id, bad, false));
+        }
+        assert!(d.control(120, 1000.0, true));
+        assert!(d.control(121, -1.0, true));
+        assert!(d.control(128, 0.0, true));
+        for _ in 0..40 {
+            d.sample(0.25);
+        }
+        assert_eq!(d.times[0].current(), 1000.0);
+        assert_eq!(d.levels[0].current(), -1.0);
+        assert_eq!(d.sample(0.125), 0.125);
+    }
+}

@@ -105,6 +105,7 @@ pub enum ModuleKind {
     Convolver,
     Cabinet,
     Rotary,
+    MultiTap,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -206,6 +207,7 @@ impl ModuleKind {
         Self::Convolver,
         Self::Cabinet,
         Self::Rotary,
+        Self::MultiTap,
     ];
     /// Only true left/right audio pairs qualify; pitch/gate and M/S sockets do not.
     pub const fn stereo_inputs(self) -> bool {
@@ -242,6 +244,11 @@ impl ModuleKind {
     }
     pub const fn descriptor(self) -> Descriptor {
         match self {
+            Self::MultiTap => Descriptor {
+                name: "Multi-tap delay",
+                inputs: 1,
+                outputs: 1,
+            },
             Self::Rotary => Descriptor {
                 name: "Rotary stereo modulation",
                 inputs: 1,
