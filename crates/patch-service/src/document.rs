@@ -419,6 +419,7 @@ fn control(kind: ModuleKind, id: u32) -> Option<(f64, f64, bool)> {
         (Cellular, 336) => Some((0., 1., false)),
         (PatternSequencer, 700 | 701) => Some((0., 3., false)),
         (PatternSequencer, 702 | 703) => Some((0., 255., false)),
+        (PatternSequencer, 704..=719) => Some((0., 0.5, false)),
         (PatternSequencer, 266 | 268 | 269) => Some((1., 8., false)),
         (PatternSequencer, 267) => Some((0., 3., false)),
         (PatternSequencer, 270..=277) => Some((-4., 4., false)),

@@ -10,6 +10,7 @@ struct Step {
     ratchets: u32,
     probability: u8,
     condition: u8,
+    delay: f64,
 }
 impl Default for Step {
     fn default() -> Self {
@@ -21,6 +22,7 @@ impl Default for Step {
             ratchets: 1,
             probability: 100,
             condition: 0,
+            delay: 0.,
         }
     }
 }
@@ -43,6 +45,7 @@ pub(crate) struct PatternSequencer {
     pitch: f64,
     accent: f64,
     remaining: u32,
+    gate_wait: u32,
     total: u32,
     ratchets: u32,
     pitch_target: f64,
@@ -80,6 +83,7 @@ impl Default for PatternSequencer {
             pitch: 0.,
             accent: 0.,
             remaining: 0,
+            gate_wait: 0,
             total: 0,
             ratchets: 1,
             pitch_target: 0.,
@@ -124,6 +128,18 @@ impl PatternSequencer {
     pub(crate) fn control(&mut self, id: u32, value: f64) -> bool {
         if (206..=261).contains(&id) {
             return Self::edit_step(&mut self.steps, id, value);
+        }
+        if (704..=719).contains(&id) {
+            if !(0.0..=0.5).contains(&value) {
+                return false;
+            }
+            let steps = if id < 712 {
+                &mut self.steps
+            } else {
+                &mut self.bank_b
+            };
+            steps[((id - 704) % 8) as usize].delay = value;
+            return true;
         }
         if (270..=325).contains(&id) {
             return Self::edit_step(&mut self.bank_b, id - 64, value);
@@ -225,6 +241,7 @@ impl PatternSequencer {
         self.pitch = 0.;
         self.accent = 0.;
         self.remaining = 0;
+        self.gate_wait = 0;
         self.total = 0;
         self.ratchets = 1;
         self.pitch_remaining = 0;
@@ -281,6 +298,11 @@ impl PatternSequencer {
         } else {
             0
         };
+        self.gate_wait = if accepted {
+            (step.delay * rate).round() as u32
+        } else {
+            0
+        };
         self.total = self.remaining;
         self.ratchets = step.ratchets.min((self.total / 2).max(1));
     }
@@ -329,7 +351,10 @@ impl PatternSequencer {
                 self.pitch += self.pitch_delta;
             }
         }
-        let gate = if self.remaining > 0 {
+        let gate = if self.gate_wait > 0 {
+            self.gate_wait -= 1;
+            0.
+        } else if self.remaining > 0 {
             let elapsed = self.total - self.remaining;
             self.remaining -= 1;
             if self.ratchets == 1 {
@@ -682,5 +707,39 @@ mod rest_mask_tests {
         assert_eq!(p.sample(1., 0., 8000.), [0.25, 1.]);
         assert!(!p.control(702, 256.));
         assert!(!p.control(703, 1.5));
+    }
+}
+
+#[cfg(test)]
+mod gate_delay_tests {
+    use super::*;
+    #[test]
+    fn positive_step_gate_delay_is_exact_and_new_gate_clock_cancels_pending_onset() {
+        let mut p = PatternSequencer::default();
+        for (id, v) in [(205, 1.), (214, 1.), (222, 0.001), (704, 0.001)] {
+            assert!(p.control(id, v));
+        }
+        for i in 0..20 {
+            let gate = p.sample(if i == 0 { 1. } else { 0. }, 0., 8000.)[1];
+            assert_eq!(gate, if (8..16).contains(&i) { 1. } else { 0. });
+        }
+        assert!(p.control(205, 2.));
+        assert!(p.control(215, 1.));
+        assert!(p.control(223, 0.001));
+        assert!(p.control(705, 0.));
+        assert_eq!(p.sample(1., 0., 8000.)[1], 0.);
+        p.sample(0., 0., 8000.);
+        assert_eq!(p.sample(1., 0., 8000.)[1], 1.); // the second gate cancels pending first
+        for i in 0..24 {
+            assert_eq!(p.sample(0., 0., 8000.)[1], if i < 7 { 1. } else { 0. });
+        }
+        assert!(p.control(205, 1.));
+        assert_eq!(p.sample(1., 0., 8000.)[1], 0.);
+        p.sample(0., 0., 8000.);
+        for i in 0..20 {
+            assert_eq!(p.sample(0., if i == 0 { 1. } else { 0. }, 8000.)[1], 0.);
+        }
+        assert!(!p.control(704, -0.1));
+        assert!(!p.control(719, 0.501));
     }
 }

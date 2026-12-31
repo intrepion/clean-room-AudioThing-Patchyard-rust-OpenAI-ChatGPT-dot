@@ -1119,7 +1119,7 @@ pub extern "C" fn patch_control(id: u32, parameter: u32, value: f64) -> u32 {
             350..=353 => plan.set_calibration_control(id, parameter, value),
             337..=340 => plan.set_midi_cc_control(id, parameter, value),
             326..=336 => plan.set_cellular_control(id, parameter, value),
-            205..=325 | 700..=703 => plan.set_pattern_control(id, parameter, value),
+            205..=325 | 700..=719 => plan.set_pattern_control(id, parameter, value),
             581 | 592..=596 | 200..=204 => plan.set_poly_sample_control(id, parameter, value),
             580 | 582..=585 | 194..=199 => plan.set_sample_player_control(id, parameter, value),
             191..=193 => plan.set_stereo_balance_control(id, parameter, value),

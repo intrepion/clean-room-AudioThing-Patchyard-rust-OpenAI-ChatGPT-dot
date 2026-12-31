@@ -3524,3 +3524,10 @@ test('rest mask preserves accent fields under pattern bank edits',async()=>{
  const {editPatternBanks}=await import('../public/module-controls.js'),node={controls:{702:2,703:128,214:.5,278:1}};
  const copy=editPatternBanks(node,'copy');assert.equal(copy[703],2);assert.equal(copy[278],.5);assert.equal(editPatternBanks(node,'swap')[702],128);assert.equal(editPatternBanks(node,'clear')[703],0);
 });
+
+test('authored pattern micro-delay shifts a gate by exact numerical frames in WASM',async()=>{
+ const {instance}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url))),dsp=instance.exports,code=name=>catalog(dsp).find(m=>m.name===name).code;
+ const model={nodes:[{id:1,code:code('Stereo audio input')},{id:2,code:code('Accent pattern sequencer'),controls:{205:1,214:1,222:.001,704:.001}},{id:3,code:code('Stereo monitor')}],cables:[{from:1,out:0,to:2,in:0},{from:2,out:1,to:3,in:0}]};
+ const ids=compilePatch(dsp,model,48000);dsp.patch_level(.1);for(let j=0;j<4096;j++)dsp.patch_input_frame(0,0);for(let i=0;i<120;i++){const y=dsp.patch_input_frame(i===0?1:0,0);assert.ok(Math.abs(y-(i>=48&&i<96?.1:0))<1e-6);}
+ assert.equal(dsp.patch_control(ids.get(2),704,.501),0);
+});

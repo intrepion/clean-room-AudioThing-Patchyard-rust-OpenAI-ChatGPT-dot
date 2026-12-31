@@ -8,6 +8,10 @@ import os
 
 root=Path(__file__).resolve().parent.parent/"crates/dsp"
 mutants=[
+ ('pattern.rs', '1 => length - 1 - ordinal,', '1 => ordinal,', 'reverse traversal order'),
+ ('pattern.rs', 'order[ordinal]', 'ordinal', 'seeded shuffle cycle order'),
+ ('pattern.rs', 'let accepted = !rest\n', 'let accepted = rest\n', 'authored rest gate suppression'),
+ ('pattern.rs', '(step.delay * rate).round() as u32', '(step.delay * rate).round() as u32 + 1', 'positive gate onset exact frame'),
  ('plan.rs', 'plan.rate = rate;', 'plan.rate = rate.round();', 'fixed host fractional gain rate'),
  ('transport.rs', '(rate * 60.0 * MICRO as f64).round() as u64', '(rate.round() * 60.0 * MICRO as f64).round() as u64', 'fixed host fractional phase denominator'),
  ('plan.rs', 'earliest: a.min(c),', 'earliest: a.max(c),', 'declared earliest path bound'),
