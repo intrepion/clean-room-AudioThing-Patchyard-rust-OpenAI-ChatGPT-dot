@@ -815,3 +815,24 @@ test('tempo timeline and typed MIDI CC learn and expression authoring roundtrip 
  expect(patch.midi).toEqual([{id:4,ms:20,status:144,a:69,b:100,length:3}]);
  await expect(page.locator('#status')).toHaveText('Silent');
 });
+
+test('MIDI packet preview shows authored note edges without starting audio',async({page})=>{
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Silent');
+ const search=page.getByRole('searchbox',{name:'Search modules'});
+ for(const name of ['MIDI note / gate','MIDI packet output']){await search.fill(name);await page.getByRole('button',{name:'Add '+name,exact:true}).click();}
+ await page.getByText('Keyboard patch manager',{exact:true}).click();
+ for(const port of [1,2]){
+  await page.getByRole('combobox',{name:'From output',exact:true}).selectOption({label:'MIDI note / gate 3 output '+port});
+  await page.getByRole('combobox',{name:'To input',exact:true}).selectOption({label:'MIDI packet output 4 input '+port});
+  await page.getByRole('button',{name:'Connect sockets'}).click();
+ }
+ await page.getByText('MIDI expression timeline',{exact:true}).click();
+ await page.getByLabel('Expression target',{exact:true}).selectOption('3');
+ await page.getByLabel('Event position (ms)',{exact:true}).fill('20');
+ await page.getByRole('button',{name:'Add expression event',exact:true}).click();
+ await page.getByText('MIDI packet preview',{exact:true}).click();
+ await page.getByRole('button',{name:'Preview MIDI packets',exact:true}).click();
+ await expect(page.locator('#midi-output-list')).toContainText('160 frames · 90 45 64');
+ await expect(page.locator('#midi-output-status')).toContainText('1 packets previewed');
+ await expect(page.locator('#status')).toHaveText('Silent');
+});

@@ -453,6 +453,34 @@ pub extern "C" fn patch_midi_short(id: u32, status: u32, a: u32, b: u32, length:
     })
 }
 #[unsafe(no_mangle)]
+pub extern "C" fn patch_midi_output_frame(id: u32) -> u64 {
+    let Some(id) = NodeId::from_raw(id) else {
+        return u64::MAX;
+    };
+    PATCH.with(|p| {
+        p.borrow()
+            .plan
+            .as_ref()
+            .and_then(|plan| plan.peek_midi_output(id))
+            .map_or(u64::MAX, |packet| packet.frame)
+    })
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn patch_midi_output_pop(id: u32) -> u32 {
+    let Some(id) = NodeId::from_raw(id) else {
+        return 0;
+    };
+    PATCH.with(|p| {
+        p.borrow_mut()
+            .plan
+            .as_mut()
+            .and_then(|plan| plan.pop_midi_output(id))
+            .map_or(0, |packet| {
+                u32::from_le_bytes([packet.bytes[0], packet.bytes[1], packet.bytes[2], 0])
+            })
+    })
+}
+#[unsafe(no_mangle)]
 pub extern "C" fn patch_midi_broadcast(status: u32, a: u32, b: u32, length: u32) -> u32 {
     let (Ok(status), Ok(a), Ok(b)) = (u8::try_from(status), u8::try_from(a), u8::try_from(b))
     else {
@@ -602,6 +630,7 @@ pub extern "C" fn patch_control(id: u32, parameter: u32, value: f64) -> u32 {
             147..=149 => plan.set_pitch_shift_control(id, parameter, value),
             341..=343 | 346..=347 => plan.set_midi_route_control(id, parameter, value),
             344..=345 => plan.set_midi_tuning_control(id, parameter, value),
+            348..=349 => plan.set_midi_output_control(id, parameter, value),
             337..=340 => plan.set_midi_cc_control(id, parameter, value),
             326..=336 => plan.set_cellular_control(id, parameter, value),
             205..=325 => plan.set_pattern_control(id, parameter, value),

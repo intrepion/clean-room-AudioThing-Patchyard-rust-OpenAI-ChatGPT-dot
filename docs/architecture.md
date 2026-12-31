@@ -131,3 +131,7 @@ MIDI note/gate and polyphonic banks expose octave divisions (1–128; default 12
 ## Note ranges and layers (v0.206)
 
 Each mono or polyphonic MIDI route has two inclusive note endpoints (0–127), interpreted in ascending order so either endpoint may be edited first. Notes, releases, and poly pressure follow the same filter; channel-wide expression remains routed by channel. An explicit host/WASM broadcast delivers one valid event to independent, possibly overlapping ranges. Changing a range clears prior held notes on that module. No external device is used.
+
+## Timestamped software MIDI output (v0.207)
+
+Module 107 takes octave pitch and gate CV and captures MIDI note packets into a bounded 128-entry ring. Held pitch changes release the former note before the new note at the same absolute render frame. Channel and velocity are configurable only while idle and drained. Overflow atomically replaces queued packets with an all-notes-off packet and blocks new notes until it is consumed and a low gate is observed. The WASM/native host can inspect and drain packets; the browser previews the first second of an authored, media-free, automation-free graph. No output device or transmission is implemented or authorized by the preview.

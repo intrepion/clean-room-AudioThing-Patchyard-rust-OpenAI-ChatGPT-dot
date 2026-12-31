@@ -142,6 +142,7 @@ enum State {
     MidiMono(Box<MidiMono>),
     MidiClock(MidiClock),
     MidiCc(MidiCc),
+    MidiOutput(Box<crate::midi_output::MidiOutput>),
     PolySynth(Box<PolySynth>),
 }
 
@@ -415,6 +416,7 @@ impl RenderPlan {
                     ModuleKind::PatternSequencer => State::PatternSequencer(Box::default()),
                     ModuleKind::PitchSequence => State::PitchSequence(Box::default()),
                     ModuleKind::Arpeggiator => State::Arpeggiator(Arpeggiator::default()),
+                    ModuleKind::MidiOutput => State::MidiOutput(Box::default()),
                     ModuleKind::MidiCc => State::MidiCc(MidiCc::default()),
                     ModuleKind::MidiClock => State::MidiClock(MidiClock::default()),
                     ModuleKind::MidiMono => State::MidiMono(Box::default()),
@@ -1779,6 +1781,29 @@ impl RenderPlan {
             self.midi_count -= consumed;
         }
     }
+    pub fn set_midi_output_control(&mut self, id: NodeId, parameter: u32, value: f64) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        let State::MidiOutput(o) = &mut self.steps[i].state else {
+            return false;
+        };
+        o.control(parameter, value)
+    }
+    pub fn peek_midi_output(&self, id: NodeId) -> Option<crate::midi_output::MidiOutputPacket> {
+        let &i = self.index.get(&id)?;
+        let State::MidiOutput(o) = &self.steps[i].state else {
+            return None;
+        };
+        o.peek()
+    }
+    pub fn pop_midi_output(&mut self, id: NodeId) -> Option<crate::midi_output::MidiOutputPacket> {
+        let &i = self.index.get(&id)?;
+        let State::MidiOutput(o) = &mut self.steps[i].state else {
+            return None;
+        };
+        o.pop()
+    }
     pub fn midi_realtime_event(&mut self, id: NodeId, event: MidiRealtime) -> bool {
         let Some(&i) = self.index.get(&id) else {
             return false;
@@ -2019,6 +2044,7 @@ impl RenderPlan {
         });
         let mut output = [0.0; 2];
         self.apply_scheduled_midi();
+        let frame = self.transport.position().rendered_frames;
         let clock = self.transport.tick();
         let bpm = self.transport.tempo();
         for (index, step) in self.steps.iter_mut().enumerate() {
@@ -2046,6 +2072,10 @@ impl RenderPlan {
                 State::Constant(value) => value.tick(),
                 State::Lfo(lfo) => lfo.sample(self.rate, bpm),
                 State::PolySynth(poly) => poly.sample(),
+                State::MidiOutput(out) => {
+                    out.sample(frame, input, inputs[1]);
+                    0.
+                }
                 State::MidiCc(cc) => {
                     let [cv, pulse] = cc.sample();
                     self.secondary[index] = pulse;

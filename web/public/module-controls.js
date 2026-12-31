@@ -22,6 +22,7 @@ const midiRoute=[{...slider(341,"Input channel bitmask",0,65535,1,65535),integer
 const noteRange=[{...slider(346,"Note range endpoint A",0,127,1,0),integer:true,restart:true},{...slider(347,"Note range endpoint B",0,127,1,127),integer:true,restart:true}];
 const tuningControls=[{...slider(344,"Fractional scale degree offset",-12,12,.01,0),restart:true},{...slider(345,"Equal octave divisions",1,128,1,12),integer:true,restart:true}];
 const panels={
+ "MIDI packet output":[{...slider(348,"Output channel (0–15)",0,15,1,0),integer:true,restart:true},{...slider(349,"Note velocity",1,127,1,100),integer:true,restart:true}],
  "MIDI note / gate":[...midiRoute,...noteRange,...tuningControls,{...slider(343,"Mono channel (0–15)",0,15,1,0),integer:true,restart:true}],
  "Polyphonic voice bank":[...midiRoute,...noteRange,...tuningControls],
  "MIDI CC mapping":[{...slider(337,"Channel (0–15)",0,15,1,0),integer:true,restart:true},{...slider(338,"Controller (0–119)",0,119,1,1),integer:true,restart:true},{...slider(339,"Minimum CV",-10,10,.01,0),restart:true},{...slider(340,"Maximum CV",-10,10,.01,1),restart:true},...midiRoute],

@@ -213,7 +213,7 @@ The first 128 milestones remain an internal checkpoint. Use documented capabilit
 - [x] v0.204.0 — polyphonic expression lane editor
 - [x] v0.205.0 — microtonal tuning pitch interpolation
 - [x] v0.206.0 — note range split and layer routing
-- [ ] v0.207.0 — MIDI event output scheduling
+- [x] v0.207.0 — MIDI event output scheduling
 - [ ] v0.208.0 — all-notes-off and device reconnect recovery
 - [ ] v0.209.0 — cable gain and polarity inline control
 - [ ] v0.210.0 — cable color and readable signal labels

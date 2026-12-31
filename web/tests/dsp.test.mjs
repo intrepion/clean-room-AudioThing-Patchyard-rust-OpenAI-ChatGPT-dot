@@ -1495,3 +1495,21 @@ test('explicit broadcast routes overlapping note ranges to independent MIDI laye
   assert.equal(dsp.patch_left(),0);assert.equal(dsp.patch_right(),0);
  }
 });
+
+test('MIDI packet output has absolute frame stamps and never sends to a device',async()=>{
+ const {instance}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url)));
+ const dsp=instance.exports,code=name=>catalog(dsp).find(m=>m.name===name).code;
+ assert.equal(code('MIDI packet output'),107);
+ const model={nodes:[{id:1,code:code('MIDI note / gate')},{id:2,code:107,controls:{348:3,349:80}}],cables:[{from:1,out:0,to:2,in:0},{from:1,out:1,to:2,in:1}]};
+ const ids=compilePatch(dsp,model,8000),target=ids.get(2);
+ assert.equal(dsp.patch_midi_schedule(ids.get(1),8,0x90,69,100,3),1);
+ assert.equal(dsp.patch_midi_schedule(ids.get(1),16,0x80,69,0,3),1);
+ for(let i=0;i<17;i++){
+  dsp.patch_left();
+  if(i===8||i===16){
+   assert.equal(dsp.patch_midi_output_frame(target),BigInt(i));
+   assert.equal(dsp.patch_midi_output_pop(target),i===8?(0x93|69<<8|80<<16):(0x83|69<<8));
+  }
+  assert.equal(dsp.patch_midi_output_pop(target),0);
+ }
+});

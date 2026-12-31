@@ -368,6 +368,11 @@ fn recent_module_control_dispatch_validates_native_plan_targets_and_live_policy(
             &[(344, -0.5, false), (345, 19., false)],
         ),
         (
+            MidiOutput,
+            RenderPlan::set_midi_output_control,
+            &[(348, 2., false), (349, 80., false)],
+        ),
+        (
             MidiCc,
             RenderPlan::set_midi_cc_control,
             &[
