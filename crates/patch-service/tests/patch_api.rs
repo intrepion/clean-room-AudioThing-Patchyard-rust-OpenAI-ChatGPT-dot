@@ -229,3 +229,115 @@ fn sqlite_restart_retention_and_independent_writers() {
         "preserve"
     );
 }
+
+#[test]
+fn local_first_sync_never_overwrites_both_changed_copies() {
+    use signalweft_patch_service::sync::{Action, plan};
+    let store = MemoryStore::default();
+    let original = patch("Original").to_string();
+    let local = patch("Local edit").to_string();
+    let remote = patch("Remote edit").to_string();
+    assert_eq!(plan(&store, "one", 0, &local).unwrap().action, Action::Push);
+    assert_eq!(
+        plan(&store, "one", 1, &local).unwrap().action,
+        Action::Conflict
+    );
+    store.put("one", 0, &original).unwrap();
+    assert_eq!(
+        plan(&store, "one", 0, &local).unwrap().action,
+        Action::Conflict
+    );
+    assert_eq!(plan(&store, "one", 1, &local).unwrap().action, Action::Push);
+    store.put("one", 1, &remote).unwrap();
+    assert_eq!(
+        plan(&store, "one", 1, &original).unwrap().action,
+        Action::Pull
+    );
+    assert_eq!(
+        plan(&store, "one", 1, &remote).unwrap().action,
+        Action::InSync
+    );
+    assert_eq!(
+        plan(&store, "one", 1, &local).unwrap().action,
+        Action::Conflict
+    );
+    assert_eq!(store.get("one").unwrap().document, remote);
+    store.put("one", 2, &original).unwrap();
+    let proposal = plan(&store, "one", 1, &local).unwrap();
+    assert_eq!(proposal.action, Action::Push);
+    assert_eq!(proposal.remote_revision, 3);
+    store.put("one", 3, &remote).unwrap();
+    assert_eq!(
+        store.put("one", proposal.remote_revision, &local),
+        Err(StoreError::Conflict)
+    );
+    for revision in 4..12 {
+        store.put("one", revision, &remote).unwrap();
+    }
+    assert_eq!(
+        plan(&store, "one", 1, &local).unwrap().action,
+        Action::Conflict
+    );
+    assert_eq!(
+        plan(&store, "one", 99, &remote).unwrap().action,
+        Action::Conflict
+    );
+}
+#[tokio::test]
+async fn read_only_credential_and_sync_plan() {
+    let owner = "0".repeat(64);
+    let reader = "1".repeat(64);
+    let store = Arc::new(MemoryStore::default());
+    assert!(
+        PatchApi::new(store.clone(), &owner)
+            .unwrap()
+            .with_reader(&owner)
+            .is_err()
+    );
+    let service = app(PatchApi::new(store.clone(), &owner)
+        .unwrap()
+        .with_reader(&reader)
+        .unwrap());
+    let request =
+        json!({"id":"one","expectedRevision":"0","documentJson":patch("Initial").to_string()});
+    assert_eq!(
+        rpc(service.clone(), "PutPatch", request.clone(), Some(&reader))
+            .await
+            .0,
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        rpc(service.clone(), "PutPatch", request.clone(), Some(&owner))
+            .await
+            .0,
+        StatusCode::OK
+    );
+    assert_eq!(
+        rpc(
+            service.clone(),
+            "GetPatch",
+            json!({"id":"one"}),
+            Some(&reader)
+        )
+        .await
+        .0,
+        StatusCode::OK
+    );
+    let (status, body) = rpc(
+        service.clone(),
+        "PlanSync",
+        json!({"id":"one","baseRevision":"1","localDocumentJson":patch("Local edit").to_string()}),
+        Some(&reader),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["action"], "push");
+    assert_eq!(body["remoteRevision"], "1");
+    assert_eq!(store.get("one").unwrap().revision, 1);
+    assert_eq!(
+        rpc(service, "ListVersions", json!({"id":"one"}), None)
+            .await
+            .0,
+        StatusCode::UNAUTHORIZED
+    );
+}

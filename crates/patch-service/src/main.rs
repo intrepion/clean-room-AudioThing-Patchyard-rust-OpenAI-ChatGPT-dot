@@ -14,6 +14,19 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     if token.len() != 64 || !token.bytes().all(|b| b.is_ascii_hexdigit()) {
         return Err("64 hexadecimal token characters required".into());
     }
+    let reader = match std::env::var("SIGNALWEFT_PATCH_READ_TOKEN") {
+        Ok(reader) => {
+            if reader.len() != 64
+                || !reader.bytes().all(|b| b.is_ascii_hexdigit())
+                || reader == token
+            {
+                return Err("invalid distinct read credential".into());
+            }
+            Some(reader)
+        }
+        Err(std::env::VarError::NotPresent) => None,
+        Err(_) => return Err("invalid read credential".into()),
+    };
     let store: Arc<dyn Store> = match args.as_slice() {
         [flag] if flag == "--serve-local" => Arc::new(MemoryStore::default()),
         [flag, db, path] if flag == "--serve-local" && db == "--database" => Arc::new(
@@ -26,7 +39,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             );
         }
     };
-    let api = PatchApi::new(store, &token)?;
+    let mut api = PatchApi::new(store, &token)?;
+    if let Some(reader) = reader {
+        api = api.with_reader(&reader)?;
+    }
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
     println!(
         "Local patch service listening on {}",

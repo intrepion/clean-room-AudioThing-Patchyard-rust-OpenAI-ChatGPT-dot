@@ -1,6 +1,7 @@
 pub mod document;
 pub mod sqlite;
 pub mod store;
+pub mod sync;
 pub mod proto {
     connectrpc::include_generated!();
 }
@@ -14,6 +15,7 @@ use subtle::ConstantTimeEq;
 pub struct PatchApi {
     store: Arc<dyn Store>,
     token: [u8; 64],
+    reader: Option<[u8; 64]>,
     slots: Arc<tokio::sync::Semaphore>,
 }
 impl PatchApi {
@@ -26,6 +28,7 @@ impl PatchApi {
         Ok(Self {
             store,
             token: bytes,
+            reader: None,
             slots: Arc::new(tokio::sync::Semaphore::new(4)),
         })
     }
@@ -47,18 +50,41 @@ impl PatchApi {
         .map_err(|_| ConnectError::internal("patch store unavailable"))?
         .map_err(error)
     }
-    fn authorize(&self, ctx: &RequestContext) -> Result<(), ConnectError> {
+    pub fn with_reader(mut self, token: &str) -> Result<Self, &'static str> {
+        if token.len() != 64
+            || !token.bytes().all(|b| b.is_ascii_hexdigit())
+            || bool::from(token.as_bytes().ct_eq(&self.token))
+        {
+            return Err("read credential must be a distinct 64-character hexadecimal token");
+        }
+        let mut bytes = [0; 64];
+        bytes.copy_from_slice(token.as_bytes());
+        self.reader = Some(bytes);
+        Ok(self)
+    }
+    fn authorize(&self, ctx: &RequestContext, write: bool) -> Result<(), ConnectError> {
         let mut headers = ctx.headers().get_all("authorization").iter();
         let supplied = headers
             .next()
             .and_then(|h| h.as_bytes().strip_prefix(b"Bearer "));
-        if headers.next().is_none()
-            && supplied.is_some_and(|s| s.len() == 64 && bool::from(s.ct_eq(&self.token)))
-        {
-            Ok(())
-        } else {
-            Err(ConnectError::unauthenticated("authorization required"))
+        if headers.next().is_some() {
+            return Err(ConnectError::unauthenticated("authorization required"));
         }
+        if let Some(value) = supplied.filter(|s| s.len() == 64) {
+            let owner = bool::from(value.ct_eq(&self.token));
+            let reader = self.reader.is_some_and(|key| bool::from(value.ct_eq(&key)));
+            if owner {
+                return Ok(());
+            }
+            if reader {
+                return if write {
+                    Err(ConnectError::permission_denied("read-only credential"))
+                } else {
+                    Ok(())
+                };
+            }
+        }
+        Err(ConnectError::unauthenticated("authorization required"))
     }
 }
 fn error(error: StoreError) -> ConnectError {
@@ -86,7 +112,7 @@ impl PatchService for PatchApi {
         ctx: RequestContext,
         request: ServiceRequest<'_, PutPatchRequest>,
     ) -> ServiceResult<impl connectrpc::Encodable<PatchRecord> + Send + use<'a>> {
-        self.authorize(&ctx)?;
+        self.authorize(&ctx, true)?;
         let id = request.id.to_owned();
         let expected = request.expected_revision;
         let document = request.document_json.to_owned();
@@ -100,7 +126,7 @@ impl PatchService for PatchApi {
         ctx: RequestContext,
         request: ServiceRequest<'_, GetPatchRequest>,
     ) -> ServiceResult<impl connectrpc::Encodable<PatchRecord> + Send + use<'a>> {
-        self.authorize(&ctx)?;
+        self.authorize(&ctx, false)?;
         let id = request.id.to_owned();
         let revision = request.revision;
         Response::ok(message(
@@ -113,7 +139,7 @@ impl PatchService for PatchApi {
         ctx: RequestContext,
         _request: ServiceRequest<'_, ListPatchesRequest>,
     ) -> ServiceResult<impl connectrpc::Encodable<ListPatchesResponse> + Send + use<'a>> {
-        self.authorize(&ctx)?;
+        self.authorize(&ctx, false)?;
         let patches = self
             .work(|store| store.list())
             .await?
@@ -136,7 +162,7 @@ impl PatchService for PatchApi {
         ctx: RequestContext,
         request: ServiceRequest<'_, ListVersionsRequest>,
     ) -> ServiceResult<impl connectrpc::Encodable<ListVersionsResponse> + Send + use<'a>> {
-        self.authorize(&ctx)?;
+        self.authorize(&ctx, false)?;
         let id = request.id.to_owned();
         let versions = self
             .work(move |store| store.versions(&id))
@@ -152,6 +178,24 @@ impl PatchService for PatchApi {
             .collect();
         Response::ok(ListVersionsResponse {
             versions,
+            ..Default::default()
+        })
+    }
+    async fn plan_sync<'a>(
+        &'a self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, PlanSyncRequest>,
+    ) -> ServiceResult<impl connectrpc::Encodable<PlanSyncResponse> + Send + use<'a>> {
+        self.authorize(&ctx, false)?;
+        let id = request.id.to_owned();
+        let base = request.base_revision;
+        let document = request.local_document_json.to_owned();
+        let proposal = self
+            .work(move |store| sync::plan(store.as_ref(), &id, base, &document))
+            .await?;
+        Response::ok(PlanSyncResponse {
+            action: proposal.action.label().into(),
+            remote_revision: proposal.remote_revision,
             ..Default::default()
         })
     }
@@ -181,6 +225,7 @@ pub fn app(api: PatchApi) -> Router {
             .with_max_request_body_size(4096)
             .with_max_message_size(4096),
     );
+    let service = service.with_route_limits("signalweft.patch.v1.PatchService/PlanSync", limits);
     Router::new()
         .route("/health", get(|| async { "OK" }))
         .fallback_service(service.into_axum_service())

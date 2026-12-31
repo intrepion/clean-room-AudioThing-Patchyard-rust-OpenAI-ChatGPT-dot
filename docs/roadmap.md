@@ -121,7 +121,7 @@ One implementation branch, one PR only after v0.1024. Each numbered item is a te
 - [x] v0.117.0 — opt-in host routing
 - [x] v0.118.0 — optional Axum/ConnectRPC patch service
 - [x] v0.119.0 — SQLite storage and versioned patch sync
-- [ ] v0.120.0 — local-first conflict resolution and permissions
+- [x] v0.120.0 — local-first conflict resolution and permissions
 - [ ] v0.121.0 — additional DSP utility/effect refinement based on gaps
 - [ ] v0.122.0 — sample import and buffer playback
 - [ ] v0.123.0 — advanced graph editing and large rack performance

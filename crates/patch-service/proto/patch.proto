@@ -6,6 +6,7 @@ service PatchService {
   rpc GetPatch(GetPatchRequest) returns (PatchRecord);
   rpc ListPatches(ListPatchesRequest) returns (ListPatchesResponse);
   rpc ListVersions(ListVersionsRequest) returns (ListVersionsResponse);
+  rpc PlanSync(PlanSyncRequest) returns (PlanSyncResponse);
 }
 
 message PutPatchRequest {
@@ -30,3 +31,6 @@ message ListPatchesResponse { repeated PatchSummary patches = 1; }
 
 message ListVersionsRequest { string id = 1; }
 message ListVersionsResponse { repeated PatchSummary versions = 1; }
+
+message PlanSyncRequest { string id = 1; uint64 base_revision = 2; string local_document_json = 3; }
+message PlanSyncResponse { string action = 1; uint64 remote_revision = 2; }

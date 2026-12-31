@@ -17,6 +17,7 @@ target = pathlib.Path(json.loads(subprocess.check_output(
 ))["target_directory"])
 binary = target / "debug/signalweft-patch-service"
 token = secrets.token_hex(32)
+reader = secrets.token_hex(32)
 opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
 @contextlib.contextmanager
@@ -25,17 +26,17 @@ def server(database=None):
     if database is not None:
         args += ["--database", str(database)]
     proc = subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
-                            env={**os.environ, "SIGNALWEFT_PATCH_TOKEN": token})
+                            env={**os.environ, "SIGNALWEFT_PATCH_TOKEN": token, "SIGNALWEFT_PATCH_READ_TOKEN": reader})
     try:
         assert select.select([proc.stdout], [], [], 8)[0], "service startup timed out"
         line = proc.stdout.readline().strip()
         prefix = "Local patch service listening on 127.0.0.1:"
         assert line.startswith(prefix), "expected a loopback listener"
         port = int(line[len(prefix):])
-        def rpc(method, body, authorized=True):
+        def rpc(method, body, authorized=True, read_only=False):
             headers = {"Content-Type": "application/json", "Connect-Protocol-Version": "1"}
             if authorized:
-                headers["Authorization"] = "Bearer " + token
+                headers["Authorization"] = "Bearer " + (reader if read_only else token)
             req = urllib.request.Request(f"http://127.0.0.1:{port}/signalweft.patch.v1.PatchService/{method}",
                                          json.dumps(body).encode(), headers, method="POST")
             try:
@@ -84,3 +85,13 @@ with tempfile.TemporaryDirectory(prefix="signalweft-private-") as scratch:
         assert [v["revision"] for v in rpc("ListVersions", {"id": "test-patch"})[1]["versions"]] == list(map(str, range(10, 2, -1)))
         assert rpc("PutPatch", request)[0] == 409
 print("Actual private SQLite process restart: exact old revision, latest revision, retention, and stale-write rejection passed.")
+
+with server() as rpc:
+    initial(rpc)
+    local = document("Different local edit")
+    assert rpc("PutPatch", {**request, "expectedRevision": "1", "documentJson": local}, read_only=True)[0] == 403
+    assert rpc("PlanSync", {"id": "test-patch", "baseRevision": "1", "localDocumentJson": local}, read_only=True)[1]["action"] == "push"
+    assert rpc("PutPatch", {**request, "expectedRevision": "1", "documentJson": document("Other edit")})[0] == 200
+    assert rpc("PlanSync", {"id": "test-patch", "baseRevision": "1", "localDocumentJson": local}, read_only=True)[1]["action"] == "conflict"
+    assert rpc("GetPatch", {"id": "test-patch"})[1]["revision"] == "2"
+print("Actual loopback read-only credential and local-first plan: denied write, push proposal, divergent conflict, remote unchanged.")
