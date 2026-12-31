@@ -14,6 +14,7 @@ impl NodeId {
 pub enum ModuleKind {
     Sine,
     Through,
+    Gain,
     Output,
 }
 
@@ -34,6 +35,11 @@ impl ModuleKind {
             },
             Self::Through => Descriptor {
                 name: "Through",
+                inputs: 1,
+                outputs: 1,
+            },
+            Self::Gain => Descriptor {
+                name: "Gain / mute",
                 inputs: 1,
                 outputs: 1,
             },

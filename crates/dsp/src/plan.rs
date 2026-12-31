@@ -4,8 +4,15 @@ use std::{collections::BTreeMap, f64::consts::TAU};
 
 #[derive(Debug, Clone)]
 enum State {
-    Sine { phase: f64 },
+    Sine {
+        phase: f64,
+    },
     Through,
+    Gain {
+        current: f64,
+        target: f64,
+        muted: bool,
+    },
     Output,
 }
 
@@ -18,6 +25,7 @@ struct Step {
 #[derive(Debug, Clone)]
 pub struct RenderPlan {
     steps: Vec<Step>,
+    index: BTreeMap<NodeId, usize>,
     values: Vec<f64>,
     rate: f64,
     monitor: f64,
@@ -38,6 +46,11 @@ impl RenderPlan {
                 let state = match rack.kind(id).ok_or(RackError::UnknownNode)? {
                     ModuleKind::Sine => State::Sine { phase: 0.0 },
                     ModuleKind::Through => State::Through,
+                    ModuleKind::Gain => State::Gain {
+                        current: 1.0,
+                        target: 1.0,
+                        muted: false,
+                    },
                     ModuleKind::Output => State::Output,
                 };
                 let sources = rack
@@ -51,6 +64,7 @@ impl RenderPlan {
         Ok(Self {
             values: vec![0.0; steps.len()],
             steps,
+            index,
             rate: f64::from(sample_rate),
             monitor: 0.0,
             target: 0.0,
@@ -66,6 +80,32 @@ impl RenderPlan {
         true
     }
 
+    /// Linear gain from silence through +6 dB, no allocation.
+    pub fn set_gain(&mut self, id: NodeId, value: f64) -> bool {
+        if !value.is_finite() || !(0.0..=2.0).contains(&value) {
+            return false;
+        }
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        let State::Gain { target, .. } = &mut self.steps[i].state else {
+            return false;
+        };
+        *target = value;
+        true
+    }
+
+    pub fn set_muted(&mut self, id: NodeId, value: bool) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        let State::Gain { muted, .. } = &mut self.steps[i].state else {
+            return false;
+        };
+        *muted = value;
+        true
+    }
+
     pub fn sample(&mut self) -> f32 {
         let mut output = 0.0;
         for (index, step) in self.steps.iter_mut().enumerate() {
@@ -77,6 +117,15 @@ impl RenderPlan {
                     value
                 }
                 State::Through => input,
+                State::Gain {
+                    current,
+                    target,
+                    muted,
+                } => {
+                    let goal = if *muted { 0.0 } else { *target };
+                    *current += (goal - *current) / (self.rate * 0.005);
+                    (input * *current).clamp(-16.0, 16.0)
+                }
                 State::Output => {
                     output += input;
                     0.0
@@ -149,6 +198,34 @@ mod tests {
             2.0 * (220.0 / 48000.0 * TAU).sin() * (0.1 / 240.0 + (0.1 - 0.1 / 240.0) / 240.0);
         assert!((f64::from(plan.sample()) - expected).abs() < 1e-9);
         assert!((0..2048).all(|_| plan.sample().abs() <= 0.1));
+    }
+
+    #[test]
+    fn gain_muting_is_smoothed_and_preserves_control() {
+        let mut rack = Rack::default();
+        let sine = rack.add(ModuleKind::Sine).unwrap();
+        let gain = rack.add(ModuleKind::Gain).unwrap();
+        let out = rack.add(ModuleKind::Output).unwrap();
+        connect(&mut rack, sine, gain);
+        connect(&mut rack, gain, out);
+        let mut plan = RenderPlan::compile(&rack, 48000).unwrap();
+        plan.set_monitor(0.2);
+        assert!(!plan.set_gain(gain, f64::INFINITY));
+        assert!(!plan.set_gain(gain, 2.1));
+        assert!(!plan.set_gain(out, 0.5));
+        assert!(!plan.set_muted(out, true));
+        assert!(plan.set_gain(gain, 0.25));
+        let mut buf = [0.0; 4096];
+        plan.render(&mut buf);
+        let peak = buf[3800..].iter().map(|v| v.abs()).fold(0.0, f32::max);
+        assert!((peak - 0.05).abs() < 0.0001);
+        assert!(plan.set_muted(gain, true));
+        plan.render(&mut buf);
+        assert!(buf[3800..].iter().all(|v| v.abs() < 0.0001));
+        assert!(plan.set_muted(gain, false));
+        plan.render(&mut buf);
+        let peak = buf[3800..].iter().map(|v| v.abs()).fold(0.0, f32::max);
+        assert!((peak - 0.05).abs() < 0.0001);
     }
 
     #[test]
