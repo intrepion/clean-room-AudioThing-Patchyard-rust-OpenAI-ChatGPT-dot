@@ -85,9 +85,13 @@ fn text_valid(s: &str, max: usize) -> bool {
 fn control(kind: ModuleKind, id: u32) -> Option<(f64, f64, bool)> {
     use ModuleKind::*;
     match (kind, id) {
-        (Sine | Saw | Triangle | Pulse | Wavetable | HardSync | FrequencyModulation, 0) => {
-            Some((40.0, 2000.0, true))
-        }
+        (
+            Sine | Saw | Triangle | Pulse | Wavetable | HardSync | FrequencyModulation
+            | PhaseModulation,
+            0,
+        ) => Some((40.0, 2000.0, true)),
+        (PhaseModulation, 14) => Some((-1.0, 1.0, true)),
+        (PhaseModulation, 15) => Some((0.0, 4.0, true)),
         (FrequencyModulation, 13) => Some((0.0, 2000.0, true)),
         (Wavetable, 12) => Some((0.0, 1.0, true)),
         (Pulse, 1) => Some((0.01, 0.99, true)),

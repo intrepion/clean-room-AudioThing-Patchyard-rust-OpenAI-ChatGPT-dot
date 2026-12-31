@@ -149,6 +149,9 @@ impl RenderPlan {
             .iter()
             .map(|&id| {
                 let state = match rack.kind(id).ok_or(RackError::UnknownNode)? {
+                    ModuleKind::PhaseModulation => {
+                        State::Oscillator(Oscillator::new(Waveform::PhaseModulation))
+                    }
                     ModuleKind::FrequencyModulation => {
                         State::Oscillator(Oscillator::new(Waveform::FrequencyModulation))
                     }
@@ -391,6 +394,16 @@ impl RenderPlan {
         osc.set_fm_depth(value, None)
     }
 
+    pub fn set_phase_control(&mut self, id: NodeId, parameter: u32, value: f64) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        let State::Oscillator(osc) = &mut self.steps[i].state else {
+            return false;
+        };
+        osc.set_phase_control(parameter, value, None)
+    }
+
     /// Live automation ramps continuous controls for 5 ms. Initial patch setup can
     /// still use the immediate setters. Gain and mute already smooth the output.
     pub fn smooth_control(&mut self, id: NodeId, parameter: u32, value: f64) -> bool {
@@ -408,6 +421,9 @@ impl RenderPlan {
             (State::Oscillator(o), 1) => o.smooth_width(value, self.rate),
             (State::Oscillator(o), 12) => o.set_morph(value, Some(self.rate)),
             (State::Oscillator(o), 13) => o.set_fm_depth(value, Some(self.rate)),
+            (State::Oscillator(o), 14..=15) => {
+                o.set_phase_control(parameter, value, Some(self.rate))
+            }
             (State::Constant(r), 4) if (-10.0..=10.0).contains(&value) => {
                 r.target(value, self.rate);
                 true

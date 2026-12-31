@@ -266,6 +266,7 @@ pub extern "C" fn patch_control(id: u32, parameter: u32, value: f64) -> u32 {
             11 => plan.set_stereo_width(id, value),
             12 => plan.set_wave_morph(id, value),
             13 => plan.set_fm_depth(id, value),
+            14..=15 => plan.set_phase_control(id, parameter, value),
             _ => false,
         })
     })

@@ -341,3 +341,25 @@ async fn read_only_credential_and_sync_plan() {
         StatusCode::UNAUTHORIZED
     );
 }
+
+#[test]
+fn new_oscillator_controls_and_macro_ranges_are_validated() {
+    for (kind, param, low, high) in [
+        (ModuleKind::Wavetable, 12, 0.0, 1.0),
+        (ModuleKind::FrequencyModulation, 13, 0.0, 2000.0),
+        (ModuleKind::PhaseModulation, 14, -1.0, 1.0),
+        (ModuleKind::PhaseModulation, 15, 0.0, 4.0),
+    ] {
+        let mut p = patch("Oscillator controls");
+        p["patch"]["nodes"][0]["code"] = json!(code(kind));
+        p["patch"]["nodes"][0]["controls"] = json!({param.to_string(): high});
+        p["patch"]["macros"][0]["mappings"] =
+            json!([{"id":1,"parameter":param,"from":low,"to":high}]);
+        assert!(validate(&p.to_string()).is_ok());
+        p["patch"]["nodes"][0]["controls"][param.to_string()] = json!(high + 1.0);
+        assert!(validate(&p.to_string()).is_err());
+        p["patch"]["nodes"][0]["controls"][param.to_string()] = json!(low);
+        p["patch"]["nodes"][0]["code"] = json!(code(ModuleKind::Sine));
+        assert!(validate(&p.to_string()).is_err());
+    }
+}

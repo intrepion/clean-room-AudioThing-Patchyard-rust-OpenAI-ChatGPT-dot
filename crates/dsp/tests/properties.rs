@@ -137,6 +137,12 @@ fn wrong_kind_and_unknown_node_controls_leave_the_plan_unchanged() {
         assert!(!plan.set_frequency(id, 330.0));
         assert!(!plan.set_constant(id, 0.2));
         assert!(!plan.set_stereo_width(id, 1.0));
+        assert!(!plan.set_wave_morph(id, 0.5));
+        assert!(!plan.set_fm_depth(id, 100.0));
+        assert!(!plan.set_phase_control(id, 14, 0.25));
+        assert!(!plan.smooth_control(id, 12, 0.5));
+        assert!(!plan.smooth_control(id, 13, 100.0));
+        assert!(!plan.smooth_control(id, 14, 0.25));
         assert!(!plan.smooth_control(id, 0, 220.0));
         assert!(!plan.set_sweep_control(id, 8, 100.0));
         assert!(!plan.sync_lfo(id, 1, 1));

@@ -7,6 +7,7 @@ const panels={
  'Sine oscillator':[frequency],
  'Hard sync oscillator':[frequency],
  'Frequency modulation oscillator':[frequency,slider(13,'FM depth',0,2000,1,100,' Hz')],
+ 'Phase modulation oscillator':[frequency,slider(14,'Phase offset',-1,1,.01,0,' cycles'),slider(15,'PM depth',0,4,.01,.25,' cycles')],
  'Wavetable oscillator':[frequency,slider(12,'Wave morph',0,1,.01,0)],
  'Saw oscillator':[frequency],
  'Triangle oscillator':[frequency],

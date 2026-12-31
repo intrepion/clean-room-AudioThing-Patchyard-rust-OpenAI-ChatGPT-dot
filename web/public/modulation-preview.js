@@ -29,6 +29,7 @@ export function previews(model,modules,id,rate=48000){
   row(1,'Amplitude','×',(v,count)=>count?clamp(v,0,1):1);
   if(meta.name==='Hard sync oscillator')row(2,'Sync threshold','',v=>v>=.5?1:0);
   if(meta.name==='Frequency modulation oscillator')row(2,'Frequency deviation','Hz',v=>clamp(v,-1,1)*control(13));
+  if(meta.name==='Phase modulation oscillator')row(2,'Phase offset','cycles',v=>control(14)+clamp(v,-1,1)*control(15));
  }else if(meta.name.endsWith('pass filter')){
   row(1,'Cutoff','Hz',v=>clamp(control(6)*2**clamp(v,-10,10),5,.45*rate));
  }else if(meta.name==='Voltage-controlled amplifier'){

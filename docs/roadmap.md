@@ -140,7 +140,7 @@ The first 128 milestones remain an internal checkpoint. Use documented capabilit
 - [x] v0.131.0 — wave morphing with phase continuity
 - [x] v0.132.0 — hard sync oscillator and discontinuity smoothing
 - [x] v0.133.0 — frequency modulation with explicit Hz input
-- [ ] v0.134.0 — phase modulation and stable phase offset
+- [x] v0.134.0 — phase modulation and stable phase offset
 - [ ] v0.135.0 — additive partial oscillator with bounded partial count
 - [ ] v0.136.0 — sample-rate-aware oversampling quality mode
 - [ ] v0.137.0 — sub oscillator and octave control

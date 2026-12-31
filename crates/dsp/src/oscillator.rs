@@ -11,6 +11,7 @@ pub(crate) enum Waveform {
     Wavetable,
     HardSync,
     FrequencyModulation,
+    PhaseModulation,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -60,6 +61,8 @@ pub(crate) struct Oscillator {
     morph: Ramp,
     sync: Option<SyncState>,
     fm_depth: Ramp,
+    pm_depth: Ramp,
+    phase_offset: Ramp,
     aux: f64,
     tables: Option<&'static crate::wavetable::Bank>,
 }
@@ -74,6 +77,8 @@ impl Oscillator {
             morph: Ramp::new(0.0),
             sync: (waveform == Waveform::HardSync).then(SyncState::default),
             fm_depth: Ramp::new(100.0),
+            pm_depth: Ramp::new(0.25),
+            phase_offset: Ramp::new(0.0),
             aux: 0.0,
             tables: (waveform == Waveform::Wavetable).then(crate::wavetable::tables),
         }
@@ -135,6 +140,28 @@ impl Oscillator {
         true
     }
 
+    pub(crate) fn set_phase_control(
+        &mut self,
+        parameter: u32,
+        value: f64,
+        rate: Option<f64>,
+    ) -> bool {
+        if self.waveform != Waveform::PhaseModulation {
+            return false;
+        }
+        let ramp = match parameter {
+            14 if (-1.0..=1.0).contains(&value) => &mut self.phase_offset,
+            15 if (0.0..=4.0).contains(&value) => &mut self.pm_depth,
+            _ => return false,
+        };
+        if let Some(rate) = rate {
+            ramp.target(value, rate);
+        } else {
+            ramp.set_now(value);
+        }
+        true
+    }
+
     pub(crate) fn set_aux(&mut self, signal: f64) {
         self.aux = if signal.is_finite() { signal } else { 0.0 };
         if let Some(state) = &mut self.sync {
@@ -162,6 +189,13 @@ impl Oscillator {
         };
         let value = match self.waveform {
             Waveform::Sine | Waveform::FrequencyModulation => (self.phase * TAU).sin(),
+            // Offset changes the read position only; the carrier clock keeps
+            // advancing independently, even with a constant modulation input.
+            Waveform::PhaseModulation => ((self.phase
+                + self.phase_offset.tick()
+                + self.aux.clamp(-1.0, 1.0) * self.pm_depth.tick())
+                * TAU)
+                .sin(),
             // A polynomial band-limited step suppresses the discontinuity at the wrap.
             Waveform::Pulse => {
                 let high = if self.phase < width { 1.0 } else { -1.0 };
@@ -429,6 +463,49 @@ mod tests {
             fm.sample(rate, 0.0);
         }
         assert_eq!(fm.fm_depth.current(), 0.0);
+    }
+
+    #[test]
+    fn phase_modulation_changes_read_phase_not_the_carrier_clock() {
+        let mut pm = Oscillator::new(Waveform::PhaseModulation);
+        let rate = 8000.0;
+        assert!(pm.set_frequency(100.0, rate));
+        assert!(pm.set_phase_control(14, 0.25, None));
+        assert!(pm.set_phase_control(15, 0.5, None));
+        for (code, bad) in [
+            (14, -1.1),
+            (14, 1.1),
+            (15, -0.1),
+            (15, 4.1),
+            (15, f64::NAN),
+            (16, 0.0),
+        ] {
+            assert!(!pm.set_phase_control(code, bad, None));
+        }
+        assert!(!Oscillator::new(Waveform::Sine).set_phase_control(14, 0.25, None));
+        for cv in [0.0, 0.5, -0.5, 2.0, -2.0, f64::INFINITY] {
+            pm.set_aux(cv);
+            let phase = pm.phase;
+            let v = if cv.is_finite() {
+                cv.clamp(-1.0, 1.0)
+            } else {
+                0.0
+            };
+            assert!((pm.sample(rate, 0.0) - ((phase + 0.25 + v * 0.5) * TAU).sin()).abs() < 1e-12);
+            assert_eq!(pm.phase, (phase + 100.0 / rate).fract());
+        }
+        pm.set_aux(0.5);
+        assert!(pm.set_phase_control(14, -0.25, Some(rate)));
+        assert!(pm.set_phase_control(15, 0.0, Some(rate)));
+        for i in 1..=40 {
+            let phase = pm.phase;
+            let t = f64::from(i) / 40.0;
+            let expected = ((phase + 0.25 - 0.5 * t + 0.25 * (1.0 - t)) * TAU).sin();
+            assert!((pm.sample(rate, 0.0) - expected).abs() < 1e-12);
+            assert_eq!(pm.phase, (phase + 100.0 / rate).fract());
+        }
+        assert_eq!(pm.phase_offset.current(), -0.25);
+        assert_eq!(pm.pm_depth.current(), 0.0);
     }
 
     #[test]

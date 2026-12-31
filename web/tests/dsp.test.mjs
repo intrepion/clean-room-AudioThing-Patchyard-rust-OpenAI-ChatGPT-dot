@@ -537,3 +537,22 @@ test('frequency modulation input adds explicit Hz deviation without changing amp
  assert.equal(a.patch_control(ids.get(1),13,2001),0);
  assert.equal(a.patch_control_live(ids.get(1),13,0),1);
 });
+
+test('phase modulation and offset share a phase-matched endpoint and preserve carrier time',async()=>{
+ const module=await WebAssembly.compile(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url)));
+ const a=new WebAssembly.Instance(module).exports,b=new WebAssembly.Instance(module).exports;
+ const modules=catalog(a),code=name=>modules.find(m=>m.name===name).code;
+ assert.equal(code('Phase modulation oscillator'),60);
+ const model={nodes:[{id:1,code:60,controls:{0:640,14:.25,15:.5}},{id:2,code:code('Constant control'),controls:{4:-.5}},{id:3,code:code('Stereo monitor')}],cables:[{from:2,out:0,to:1,in:2},{from:1,out:0,to:3,in:0}]};
+ const ids=compilePatch(a,model,48000);
+ model.nodes[0]={id:1,code:code('Sine oscillator'),controls:{0:640}};model.cables.shift();
+ compilePatch(b,model,48000);a.patch_level(.1);b.patch_level(.1);
+ for(let i=0;i<1024;i++)assert.ok(Math.abs(a.patch_left()-b.patch_left())<1e-7);
+ assert.deepEqual(controlsFor('Phase modulation oscillator').map(c=>c.id),[0,14,15]);
+ assert.equal(a.patch_control(ids.get(1),14,1.1),0);
+ assert.equal(a.patch_control_live(ids.get(1),15,4.1),0);
+ assert.equal(a.patch_control_live(ids.get(1),14,0),1);
+ assert.equal(a.patch_control_live(ids.get(1),15,0),1);
+ for(let i=0;i<240;i++){a.patch_left();b.patch_left();}
+ for(let i=0;i<128;i++)assert.ok(Math.abs(a.patch_left()-b.patch_left())<1e-7);
+});
