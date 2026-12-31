@@ -2037,3 +2037,18 @@ test('plucked-string delay feedback reproduces exact abstract impulse and pitch 
  assert.equal(dsp.patch_control(id,382,.5),0);assert.equal(dsp.patch_control_live(id,379,2),0);assert.equal(dsp.patch_bypass(id,1),1);
  assert.ok(Math.abs(dsp.patch_input_frame(.2,1)-.02)<1e-7);
 });
+
+test('driven waveguide distinguishes reflection polarity and remains silent until explicitly excited',async()=>{
+ const {instance}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url))),dsp=instance.exports;
+ const modules=catalog(dsp),code=name=>modules.find(m=>m.name===name).code;assert.equal(code('Driven waveguide resonator'),114);
+ const patch={nodes:[{id:1,code:code('Stereo audio input')},{id:2,code:114,controls:{383:1000,384:.5,385:0,386:3,387:.5,388:1}},{id:3,code:code('Stereo monitor')}],cables:[{from:1,out:0,to:2,in:0},{from:1,out:1,to:2,in:1},{from:2,out:0,to:3,in:0}]};
+ const ids=compilePatch(dsp,patch,48000);dsp.patch_level(.1);for(let i=0;i<8192;i++)assert.equal(dsp.patch_input_frame(0,0),0);
+ const id=ids.get(2),period=24;
+ for(let i=0;i<period*5;i++){
+   const got=dsp.patch_input_frame(i===0?1:0,0),want=i>0&&i%period===0?.1*(-.5)**(i/period-1):0;
+   assert.ok(Math.abs(got-want)<1e-7);
+ }
+ assert.equal(dsp.patch_control(id,388,.5),0);assert.equal(dsp.patch_control_live(id,386,4),0);
+ let peak=0;for(let i=0;i<1024;i++)peak=Math.max(peak,Math.abs(dsp.patch_input_frame(0,1)));
+ assert.ok(peak>.01&&peak<=.1);
+});

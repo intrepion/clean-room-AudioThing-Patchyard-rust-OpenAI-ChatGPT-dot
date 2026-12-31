@@ -419,6 +419,18 @@ fn recent_module_control_dispatch_validates_native_plan_targets_and_live_policy(
             &[(344, -0.5, false), (345, 19., false)],
         ),
         (
+            DrivenWaveguide,
+            RenderPlan::set_driven_waveguide_control,
+            &[
+                (383, 440., false),
+                (384, 0.8, false),
+                (385, 0.3, false),
+                (386, 4., false),
+                (387, 0.7, false),
+                (388, 1., false),
+            ],
+        ),
+        (
             PluckedString,
             RenderPlan::set_plucked_string_control,
             &[

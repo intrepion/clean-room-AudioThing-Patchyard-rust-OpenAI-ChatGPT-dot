@@ -181,6 +181,12 @@ fn control(kind: ModuleKind, id: u32) -> Option<(f64, f64, bool)> {
         (MidiMono | PolySynth, 344) => Some((-12., 12., false)),
         (MidiMono | PolySynth, 345) => Some((1., 128., false)),
         (MidiMono | PolySynth, 346 | 347) => Some((0., 127., false)),
+        (DrivenWaveguide, 383) => Some((20., 4000., false)),
+        (DrivenWaveguide, 384) => Some((0., 0.98, false)),
+        (DrivenWaveguide, 385) => Some((0., 0.99, false)),
+        (DrivenWaveguide, 386) => Some((0.1, 8., false)),
+        (DrivenWaveguide, 387) => Some((0., 1., false)),
+        (DrivenWaveguide, 388) => Some((0., 1., false)),
         (PluckedString, 378) => Some((20., 4000., false)),
         (PluckedString, 379) => Some((0.05, 10., false)),
         (PluckedString, 380) => Some((0., 0.99, false)),
@@ -455,7 +461,7 @@ pub fn validate(raw: &str) -> Result<Metadata, &'static str> {
                 || !finite(value, min, max)
                 || (matches!(
                     id,
-                    3 | 17 | 41 | 156 | 170 | 176 | 184 | 194 | 198 | 336 | 350 | 360
+                    3 | 17 | 41 | 156 | 170 | 176 | 184 | 194 | 198 | 336 | 350 | 360 | 388
                 ) && value != 0.0
                     && value != 1.0)
                 || (matches!(

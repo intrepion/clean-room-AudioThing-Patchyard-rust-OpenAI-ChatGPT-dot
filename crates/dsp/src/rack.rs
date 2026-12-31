@@ -129,6 +129,7 @@ pub enum ModuleKind {
     DynamicEq,
     StereoDiffusion,
     PluckedString,
+    DrivenWaveguide,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -254,6 +255,7 @@ impl ModuleKind {
         Self::DynamicEq,
         Self::StereoDiffusion,
         Self::PluckedString,
+        Self::DrivenWaveguide,
     ];
     /// Dry bypass paths, independent of modulation/sidechain sockets. A unit
     /// feedback delay, source, sink, recorder, or channel-format converter
@@ -299,6 +301,7 @@ impl ModuleKind {
             | Self::FrequencyShift
             | Self::MultibandLimiter
             | Self::PluckedString
+            | Self::DrivenWaveguide
             | Self::NoiseGate => 1,
             Self::StereoDelay
             | Self::Reverb
@@ -372,6 +375,11 @@ impl ModuleKind {
     }
     pub const fn descriptor(self) -> Descriptor {
         match self {
+            Self::DrivenWaveguide => Descriptor {
+                name: "Driven waveguide resonator",
+                inputs: 3,
+                outputs: 1,
+            },
             Self::PluckedString => Descriptor {
                 name: "Plucked string resonator",
                 inputs: 3,

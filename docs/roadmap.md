@@ -272,7 +272,7 @@ The first 128 milestones remain an internal checkpoint. Use documented capabilit
 - [x] v0.259.0 — envelope-controlled dynamic equalizer with independent attack/release
 - [x] v0.260.0 — adjustable allpass diffusion network with bounded state
 - [x] v0.261.0 — original plucked-string delay-line resonator with damping and excitation
-- [ ] v0.262.0 — bowed/wind-like driven waveguide feedback resonator with bounded nonlinearity
+- [x] v0.262.0 — bowed/wind-like driven waveguide feedback resonator with bounded nonlinearity
 - [ ] v0.263.0 — inharmonic modal percussion resonator with independently tuned decay
 - [ ] v0.264.0 — band-selective harmonic exciter with wet/dry level matching
 - [ ] v0.265.0 — seeded optional dither and bounded error feedback for bit reduction

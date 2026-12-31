@@ -187,6 +187,155 @@ mod string_tests {
     }
 }
 
+/// Driven, lossy waveguide with two abstract boundary polarities.
+/// Pressure explicitly opens a bounded nonlinear junction, independent of
+/// external excitation. Positive/negative reflections suggest bow/reed-like
+/// behavior, without modeling a particular instrument or recording.
+#[derive(Debug, Clone)]
+pub(crate) struct DrivenWaveguide {
+    line: DelayLine,
+    rate: f64,
+    hz: f64,
+    reflection: f64,
+    damping: f64,
+    drive: f64,
+    strength: f64,
+    reed: bool,
+    previous: f64,
+}
+impl DrivenWaveguide {
+    pub(crate) fn new(rate: u32) -> Self {
+        Self {
+            line: DelayLine::new(rate, STRING_SECONDS),
+            rate: f64::from(rate),
+            hz: 220.,
+            reflection: 0.9,
+            damping: 0.25,
+            drive: 3.,
+            strength: 0.5,
+            reed: false,
+            previous: 0.,
+        }
+    }
+    pub(crate) fn control(&mut self, id: u32, value: f64) -> bool {
+        match id {
+            383 if (20. ..=4000.).contains(&value) => self.hz = value,
+            384 if (0. ..=0.98).contains(&value) => self.reflection = value,
+            385 if (0. ..=0.99).contains(&value) => self.damping = value,
+            386 if (0.1..=8.).contains(&value) => self.drive = value,
+            387 if (0. ..=1.).contains(&value) => self.strength = value,
+            388 if value == 0. || value == 1. => self.reed = value == 1.,
+            _ => return false,
+        }
+        true
+    }
+    pub(crate) fn sample(&mut self, excitation: f64, pressure: f64, cv: f64) -> f64 {
+        let hz = (if cv == 0. {
+            self.hz
+        } else {
+            self.hz * cv.clamp(-10., 10.).exp2()
+        })
+        .clamp(20., self.rate * 0.125);
+        // A negative reflection takes two traversals for the same polarity.
+        let period = self.rate / hz * if self.reed { 0.5 } else { 1. };
+        let delayed = self.line.read((period - self.damping).max(1.));
+        let damped = delayed * (1. - self.damping) + self.previous * self.damping;
+        self.previous = delayed;
+        let reflected = if self.reed { -damped } else { damped };
+        let p = pressure.clamp(0., 1.) * self.strength;
+        let junction = p * (self.drive * (p - reflected)).tanh();
+        self.line
+            .write(excitation.clamp(-16., 16.) + self.reflection * reflected + junction);
+        delayed
+    }
+}
+
+#[cfg(test)]
+mod driven_tests {
+    use super::*;
+    #[test]
+    fn boundary_polarity_and_pitch_set_exact_undriven_echoes() {
+        for reed in [false, true] {
+            let mut w = DrivenWaveguide::new(8000);
+            for (id, v) in [
+                (383, 500.),
+                (384, 0.5),
+                (385, 0.),
+                (388, f64::from(u8::from(reed))),
+            ] {
+                assert!(w.control(id, v));
+            }
+            let delay = if reed { 8 } else { 16 };
+            let factor = if reed { -0.5_f64 } else { 0.5 };
+            for i in 0..65 {
+                let out = w.sample(if i == 0 { 1. } else { 0. }, 0., 0.);
+                let expected = if i > 0 && i % delay == 0 {
+                    factor.powi(i / delay - 1)
+                } else {
+                    0.
+                };
+                assert_eq!(out, expected);
+            }
+        }
+    }
+    #[test]
+    fn explicit_pressure_drives_a_bounded_deterministic_junction_and_decays_on_release() {
+        for rate in [8000, 48000, 96000, 384000] {
+            for reed in [0., 1.] {
+                let mut w = DrivenWaveguide::new(rate);
+                for (id, v) in [
+                    (383, 1000.),
+                    (384, 0.85),
+                    (385, 0.25),
+                    (386, 5.),
+                    (387, 0.8),
+                    (388, reed),
+                ] {
+                    assert!(w.control(id, v));
+                }
+                for _ in 0..64 {
+                    assert_eq!(w.sample(0., 0., 0.), 0.);
+                }
+                let mut ref_w = w.clone();
+                let mut nonzero = false;
+                for _ in 0..rate / 10 {
+                    let y = w.sample(0., 1., 0.);
+                    assert_eq!(y, ref_w.sample(0., 1., 0.));
+                    assert!(y.is_finite() && y.abs() <= 16.);
+                    nonzero |= y.abs() > 0.01;
+                }
+                assert!(nonzero);
+                let mut peak = 0_f64;
+                for i in 0..rate / 2 {
+                    let y = w.sample(0., 0., 0.);
+                    if i >= rate / 2 - 64 {
+                        peak = peak.max(y.abs());
+                    }
+                }
+                assert!(peak < 1e-7);
+                for (id, v) in [
+                    (383, 19.),
+                    (384, 1.),
+                    (385, 1.),
+                    (386, 8.1),
+                    (387, 1.1),
+                    (388, 0.5),
+                    (999, 1.),
+                ] {
+                    assert!(!w.control(id, v));
+                    assert!(!w.control(id, f64::NAN));
+                }
+                assert!(w.control(383, 4000.));
+                assert!(w.control(384, 0.98));
+                for _ in 0..1024 {
+                    let y = w.sample(100., 4., 10.);
+                    assert!(y.is_finite() && y.abs() <= 16.);
+                }
+            }
+        }
+    }
+}
+
 /// Independent cascades of integer-delay allpasses. All eight lines are
 /// preallocated for the largest scale; no render-time allocation or resizing.
 const DIFFUSION_TIMES: [f64; 8] = [

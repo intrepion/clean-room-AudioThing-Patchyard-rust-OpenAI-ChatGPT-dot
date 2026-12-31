@@ -5,8 +5,8 @@ use crate::control::{
 };
 use crate::convolution::{Convolver, MAX_PLAN_IR_TAPS};
 use crate::delay::{
-    Delay, DelayLine, MAX_DELAY_SECONDS, MultiTap, PluckedString, ReverseEcho, STRING_SECONDS,
-    StereoDiffusion,
+    Delay, DelayLine, DrivenWaveguide, MAX_DELAY_SECONDS, MultiTap, PluckedString, ReverseEcho,
+    STRING_SECONDS, StereoDiffusion,
 };
 use crate::detector::{LevelDetector, TransientDetector};
 use crate::dynamics::{
@@ -133,6 +133,7 @@ enum State {
     DynamicEq(Box<DynamicEq>),
     StereoDiffusion(Box<StereoDiffusion>),
     PluckedString(Box<PluckedString>),
+    DrivenWaveguide(Box<DrivenWaveguide>),
     Limiter(Limiter),
     MultibandLimiter(Box<MultibandLimiter>),
     NoiseGate(NoiseGate),
@@ -227,7 +228,9 @@ impl RenderPlan {
         let delay_bytes = rack
             .nodes()
             .map(|(_, kind)| match kind {
-                ModuleKind::PluckedString => DelayLine::capacity(sample_rate, STRING_SECONDS),
+                ModuleKind::PluckedString | ModuleKind::DrivenWaveguide => {
+                    DelayLine::capacity(sample_rate, STRING_SECONDS)
+                }
                 ModuleKind::Delay | ModuleKind::MultiTap => {
                     DelayLine::capacity(sample_rate, MAX_DELAY_SECONDS)
                 }
@@ -446,6 +449,9 @@ impl RenderPlan {
                     ModuleKind::RingMod => State::RingMod(RingMod::default()),
                     ModuleKind::DcBlock => State::DcBlock(DcBlock::new(sample_rate)),
                     ModuleKind::Math => State::Math(MathMode::default()),
+                    ModuleKind::DrivenWaveguide => {
+                        State::DrivenWaveguide(Box::new(DrivenWaveguide::new(sample_rate)))
+                    }
                     ModuleKind::PluckedString => {
                         State::PluckedString(Box::new(PluckedString::new(sample_rate)))
                     }
@@ -1051,6 +1057,15 @@ impl RenderPlan {
             return false;
         };
         spring.control(parameter, value, false)
+    }
+    pub fn set_driven_waveguide_control(&mut self, id: NodeId, parameter: u32, value: f64) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        let State::DrivenWaveguide(s) = &mut self.steps[i].state else {
+            return false;
+        };
+        s.control(parameter, value)
     }
     pub fn set_plucked_string_control(&mut self, id: NodeId, parameter: u32, value: f64) -> bool {
         let Some(&i) = self.index.get(&id) else {
@@ -2441,6 +2456,7 @@ impl RenderPlan {
                     self.secondary[index] = r;
                     l
                 }
+                State::DrivenWaveguide(s) => s.sample(input, inputs[1], inputs[2]),
                 State::PluckedString(s) => s.sample(input, inputs[1], inputs[2]),
                 State::StereoDiffusion(e) => {
                     let [l, r] = e.sample([input, inputs[1]]);
