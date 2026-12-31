@@ -2,6 +2,7 @@
 // Branch floors are measured baselines for each component, not shared averages.
 import {spawnSync} from 'node:child_process';
 const gates=[
+ ['public/rack-layout.js',100],
  ['public/rack-selection.js',100],
  ['public/spectral-inspection.js',100],
  ['src/lib/rack.mjs',90],['public/patch-file.js',90],['public/history.js',90],['public/snapshots.js',90],

@@ -3204,3 +3204,18 @@ test('matching module type selection supports explicit replace and extend',()=>{
  for(const seeds of [null,[100],[1,1],Array(257).fill(1)])assert.equal(kindSelection(model,1,seeds,true),null);
  for(const nodes of [null,Array(257).fill({id:1}),[{id:1,code:1},{id:1,code:2}]])assert.equal(kindSelection({nodes},1,[],false),null);
 });
+
+import {alignAnchors} from '../public/rack-layout.js';
+test('layout alignment preserves authored routing and rejects invalid or collapsed selection',()=>{
+ const model={nodes:[{id:3,x:60,y:101},{id:1,x:0,y:300},{id:2,x:8192,y:8192},{id:4,x:121,y:64}],cables:[{from:3,to:1}]};
+ const original=JSON.stringify(model),pick=[3,1,4];
+ assert.deepEqual(alignAnchors(model,pick,'x','low'),[{id:3,x:0,y:101},{id:1,x:0,y:300},{id:4,x:0,y:64}]);
+ assert.deepEqual(alignAnchors(model,[3,4],'x','mid'),[{id:3,x:91,y:101},{id:4,x:91,y:64}]);
+ assert.deepEqual(alignAnchors(model,[1,2],'y','high'),[{id:1,x:0,y:8192},{id:2,x:8192,y:8192}]);
+ assert.equal(JSON.stringify(model),original);
+ assert.equal(alignAnchors(model,pick,'z','low'),null);assert.equal(alignAnchors(model,pick,'x','bad'),null);
+ for(const ids of [null,[],[1],[1,1],[1,100],Array(257).fill(1)])assert.equal(alignAnchors(model,ids,'x','low'),null);
+ for(const nodes of [null,Array(257).fill({id:1}),[{id:1,x:0,y:1},{id:1,x:0,y:1}],[{id:1,x:0,y:1},{id:3,x:-1,y:1}],[{id:1,x:0,y:1},{id:3,x:0,y:8193}],[{id:1,x:0,y:1},{id:3,x:0,y:1.5}]])assert.equal(alignAnchors({...model,nodes},[1,3],'x','low'),null);
+ assert.equal(alignAnchors({...model,groups:[{collapsed:true,nodes:[1,2]}]},pick,'x','low'),null);
+ assert.ok(alignAnchors({...model,groups:[{collapsed:false,nodes:[1,2]},{collapsed:true,nodes:[2]}]},pick,'x','low'));
+});

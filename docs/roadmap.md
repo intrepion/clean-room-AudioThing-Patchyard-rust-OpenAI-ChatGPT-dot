@@ -399,7 +399,7 @@ The first 128 milestones remain an internal checkpoint. Use documented capabilit
 - [x] v0.385.0 — bounded directed graph selection traversal by authored identity
 - [x] v0.386.0 — named keyboard-accessible upstream, downstream, adjacent, and connected selection
 - [x] v0.387.0 — explicit replace or extend selection by module type
-- [ ] v0.388.0 — authored group anchor alignment with one atomic layout undo
+- [x] v0.388.0 — authored group anchor alignment with one atomic layout undo
 - [ ] v0.389.0 — deterministic group anchor distribution preserving endpoints
 - [ ] v0.390.0 — optional symmetric snapped group translation and fine keyboard override
 - [ ] v0.391.0 — dimension-aware bounded signal-flow DAG layout preview

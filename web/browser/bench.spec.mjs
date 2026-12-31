@@ -2432,3 +2432,13 @@ test('module type selection explicitly replaces or extends authored identities',
  await expect(list).toHaveValues(['1','3','4']);await expect(page.locator('#summary')).toHaveText('4 modules · 2 cables');
  await expect(page.locator('#status')).toHaveText('Silent');
 });
+
+test('group anchor alignment is one layout undo without changing signal routing',async({page})=>{
+ await page.goto('./');await page.locator('#group summary').click();
+ const list=page.getByLabel('Modules to duplicate');await list.selectOption(['1','2']);
+ const positions=()=>page.locator('.module-card[data-id]').evaluateAll(cards=>cards.map(c=>[c.style.left,c.style.top]));
+ const before=await positions();await page.getByLabel('Align selected module anchors').selectOption('x:low');
+ await page.getByRole('button',{name:'Align selection'}).click();expect((await positions()).map(p=>p[0])).toEqual([before[0][0],before[0][0]]);
+ await expect(page.locator('#summary')).toHaveText('2 modules · 2 cables');
+ await page.getByRole('button',{name:'Undo',exact:true}).click();expect(await positions()).toEqual(before);await expect(page.locator('#status')).toHaveText('Silent');
+});
