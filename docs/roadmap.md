@@ -151,7 +151,7 @@ The first 128 milestones remain an internal checkpoint. Use documented capabilit
 - [x] v0.142.0 — random stepped voltage with repeatable seed
 - [x] v0.143.0 — random smooth voltage
 - [x] v0.144.0 — random trigger source with rate and reproducibility
-- [ ] v0.145.0 — multi-segment envelopes with bounded authored points
+- [x] v0.145.0 — multi-segment envelopes with bounded authored points
 - [ ] v0.146.0 — loopable envelope and retrigger policy
 - [ ] v0.147.0 — exponential attack and release control
 - [ ] v0.148.0 — dual envelope with independent outputs

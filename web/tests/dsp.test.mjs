@@ -733,3 +733,18 @@ test('random trigger has exact opportunities, repeatable seed, and bounded pulse
  for(let i=0;i<2400;i++)a.patch_left();
  for(let i=0;i<1200;i++)assert.equal(a.patch_left(),0);
 });
+
+test('authored segment envelope renders exact duration and target in WASM',async()=>{
+ const {instance}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url)));
+ const dsp=instance.exports,modules=catalog(dsp),code=name=>modules.find(m=>m.name===name).code;
+ assert.equal(code('Multi-segment envelope'),69);
+ const model={nodes:[{id:1,code:code('Constant control'),controls:{4:0}},{id:2,code:69,controls:{32:2,33:.001,34:1,35:.002,36:0}},{id:3,code:code('Stereo monitor')}],cables:[{from:1,out:0,to:2,in:0},{from:2,out:0,to:3,in:0}]};
+ const ids=compilePatch(dsp,model,48000);dsp.patch_level(.1);
+ for(let i=0;i<8192;i++)assert.equal(dsp.patch_left(),0);
+ assert.equal(dsp.patch_control(ids.get(1),4,1),1);
+ for(let i=1;i<=48;i++)assert.ok(Math.abs(dsp.patch_left()-.1*i/48)<1e-7);
+ for(let i=1;i<=96;i++)assert.ok(Math.abs(dsp.patch_left()-.1*(1-i/96))<1e-7);
+ for(let i=0;i<48;i++)assert.equal(dsp.patch_left(),0);
+ assert.equal(dsp.patch_control(ids.get(2),32,2.5),0);
+ assert.equal(dsp.patch_control_live(ids.get(2),34,.5),0);
+});

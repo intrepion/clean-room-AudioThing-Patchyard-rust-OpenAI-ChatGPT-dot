@@ -4,6 +4,7 @@ use crate::control::{
 };
 use crate::delay::{Delay, DelayLine, MAX_DELAY_SECONDS};
 use crate::dynamics::{Compressor, CompressorSettings, Limiter};
+use crate::envelope::SegmentEnvelope;
 use crate::filter::{Eq3, Filter, FilterMode};
 use crate::granular::Granular;
 use crate::lfo::Lfo;
@@ -32,6 +33,7 @@ enum State {
     PinkNoise(PinkNoise),
     RandomVoltage(RandomVoltage),
     RandomTrigger(RandomTrigger),
+    SegmentEnvelope(SegmentEnvelope),
     Impulse(Impulse),
     Sweep(Sweep),
     Constant(Ramp),
@@ -170,6 +172,9 @@ impl RenderPlan {
                     ModuleKind::Saw => State::Oscillator(Oscillator::new(Waveform::Saw)),
                     ModuleKind::Triangle => State::Oscillator(Oscillator::new(Waveform::Triangle)),
                     ModuleKind::Pulse => State::Oscillator(Oscillator::new(Waveform::Pulse)),
+                    ModuleKind::SegmentEnvelope => {
+                        State::SegmentEnvelope(SegmentEnvelope::default())
+                    }
                     ModuleKind::RandomTrigger => State::RandomTrigger(RandomTrigger::default()),
                     ModuleKind::RandomSmooth => State::RandomVoltage(RandomVoltage::smooth()),
                     ModuleKind::RandomStep => State::RandomVoltage(RandomVoltage::default()),
@@ -477,6 +482,16 @@ impl RenderPlan {
             State::RandomTrigger(trigger) => trigger.control(parameter, value, None),
             _ => false,
         }
+    }
+
+    pub fn set_segment_envelope(&mut self, id: NodeId, parameter: u32, value: f64) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        let State::SegmentEnvelope(envelope) = &mut self.steps[i].state else {
+            return false;
+        };
+        envelope.control(parameter, value)
     }
 
     /// Live automation ramps continuous controls for 5 ms. Initial patch setup can
@@ -1324,6 +1339,7 @@ impl RenderPlan {
                 State::PinkNoise(noise) => noise.sample(),
                 State::RandomVoltage(voltage) => voltage.sample(self.rate),
                 State::RandomTrigger(trigger) => trigger.sample(self.rate),
+                State::SegmentEnvelope(envelope) => envelope.sample(input, self.rate),
                 State::Impulse(impulse) => impulse.sample(self.rate),
                 State::Sweep(sweep) => sweep.sample(self.rate),
                 State::Filter(filter) => filter.sample(input, inputs[1]),
