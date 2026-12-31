@@ -220,3 +220,31 @@ Measured on Omarchy ARM64, December 31, 2026 (uninstrumented release, serial; id
 | granular | 96000 | 7.625 | 7.709 | 12.458 | 34.042 | 32.250 |
 
 The worst p99 was 0.051208 ms per 128-frame block (below 2% of a 48 kHz block interval, and below 4% at 96 kHz). Cubic interpolation costs more than linear, with both well below the block interval in this synthetic fixture. These are not device-latency or process-RSS measurements.
+
+### Spectral render block benchmark
+Run `cargo run --locked --release -p signalweft-dsp --example spectral_bench` serially, without coverage instrumentation or a debugger. It measures actual band, gate, morph, hold, shift, delay, vocoder, flux, and manual alignment graph paths at 48/96 kHz, 128 frames/block, 512 warmup blocks, and 4,096 timed blocks. Report p50/p95/p99/max and wall time, bounded logical state bytes, and the 128-frame processing deadline (2.667 ms at 48 kHz, 1.333 ms at 96 kHz). Numerical inputs are filled outside the measured callback. This measures processing on the tested host only, not physical device latency or total process RSS.
+
+Measured on Omarchy ARM64, Dec 31, 2026, uninstrumented release at source checkpoint v0.347 (a4a78f9), numerical fixture only. Times in microseconds per 128-frame block; memory is logical accounted state, not process RSS.
+
+| Workload | Rate | State bytes | p50 µs | p95 µs | p99 µs | Max µs | Total timed wall ms |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| band | 48000 | 122992 | 3.208 | 39.166 | 49.624 | 68.581 | 52.136 |
+| gate | 48000 | 123016 | 3.208 | 47.874 | 70.956 | 76.790 | 60.918 |
+| morph | 48000 | 213144 | 5.000 | 79.956 | 104.581 | 107.039 | 99.821 |
+| hold | 48000 | 214264 | 4.333 | 43.332 | 53.291 | 69.539 | 58.603 |
+| shift | 48000 | 147552 | 3.250 | 40.458 | 47.499 | 67.540 | 53.415 |
+| delay | 48000 | 680120 | 3.333 | 43.457 | 50.832 | 69.498 | 56.827 |
+| vocoder | 48000 | 6368 | 31.041 | 35.874 | 56.373 | 58.707 | 131.395 |
+| flux | 48000 | 53328 | 2.833 | 15.208 | 16.417 | 39.707 | 25.367 |
+| alignment | 48000 | 262176 | 2.750 | 2.833 | 3.125 | 27.583 | 12.254 |
+| band | 96000 | 122992 | 3.208 | 39.207 | 46.957 | 65.665 | 51.969 |
+| gate | 96000 | 123016 | 3.209 | 47.957 | 59.040 | 76.748 | 60.956 |
+| morph | 96000 | 213144 | 5.000 | 80.873 | 104.580 | 113.413 | 99.837 |
+| hold | 96000 | 214264 | 4.334 | 42.707 | 49.249 | 71.457 | 58.533 |
+| shift | 96000 | 147552 | 3.250 | 40.457 | 46.623 | 66.499 | 53.467 |
+| delay | 96000 | 680120 | 3.333 | 43.457 | 61.290 | 83.289 | 56.863 |
+| vocoder | 96000 | 6368 | 31.041 | 35.791 | 56.331 | 58.624 | 131.279 |
+| flux | 96000 | 53328 | 2.833 | 15.208 | 16.333 | 40.249 | 25.420 |
+| alignment | 96000 | 262176 | 2.750 | 2.792 | 3.083 | 26.791 | 12.224 |
+
+Across all 18 paths, p99 ranged from 3.083 to 104.581 µs; the 96 kHz worst p99 was 104.580 µs (7.84% of the 1.333 ms processing interval). The largest accounted state was 680,120 bytes for the delay path. No physical audio device or OS scheduling/driver latency was measured.
