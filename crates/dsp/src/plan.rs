@@ -18,6 +18,7 @@ use crate::probe::{Impulse, Sweep};
 use crate::rack::{Cable, ModuleKind, NodeId, Rack, RackError};
 use crate::ramp::Ramp;
 use crate::reverb::Reverb;
+use crate::sample::{MAX_SAMPLE_FRAMES, Player, SampleBuffer};
 use crate::sequencer::{ArpMode, Arpeggiator, Sequence, StepOrder, euclidean_mask};
 use crate::transport::{Division, Transport, TransportPosition};
 use crate::tuning::Tuning;
@@ -57,6 +58,7 @@ enum State {
     StereoOutput,
     StereoInput,
     StereoWidth(Ramp),
+    SamplePlayer(Player),
     Mixer(Mixer),
     MonoSplit,
     MonoMerge,
@@ -189,6 +191,7 @@ impl RenderPlan {
                     ModuleKind::StereoOutput => State::StereoOutput,
                     ModuleKind::StereoInput => State::StereoInput,
                     ModuleKind::StereoWidth => State::StereoWidth(Ramp::new(1.0)),
+                    ModuleKind::SamplePlayer => State::SamplePlayer(Player::default()),
                     ModuleKind::Chorus => State::Chorus(Chorus::new(sample_rate)),
                     ModuleKind::Flanger => State::Flanger(Flanger::new(sample_rate)),
                     ModuleKind::Phaser => State::Phaser(Phaser::new(sample_rate)),
@@ -318,6 +321,31 @@ impl RenderPlan {
             return false;
         };
         constant.set_now(value);
+        true
+    }
+
+    /// Install a caller-selected buffer while rendering is stopped. The shared
+    /// per-plan sample budget includes all player nodes, and rejection is atomic.
+    pub fn set_sample_buffer(&mut self, id: NodeId, buffer: SampleBuffer) -> bool {
+        let Some(&index) = self.index.get(&id) else {
+            return false;
+        };
+        let other: usize = self
+            .steps
+            .iter()
+            .enumerate()
+            .filter_map(|(i, step)| match &step.state {
+                State::SamplePlayer(p) if i != index => Some(p.frames()),
+                _ => None,
+            })
+            .sum();
+        if other + buffer.frames() > MAX_SAMPLE_FRAMES {
+            return false;
+        }
+        let State::SamplePlayer(player) = &mut self.steps[index].state else {
+            return false;
+        };
+        player.load(buffer);
         true
     }
 
@@ -1211,6 +1239,11 @@ impl RenderPlan {
                 State::MidSideDecode => {
                     self.secondary[index] = inputs[0] - inputs[1];
                     inputs[0] + inputs[1]
+                }
+                State::SamplePlayer(player) => {
+                    let [l, r] = player.sample(input, !step.sources.is_empty(), self.rate as u32);
+                    self.secondary[index] = r;
+                    l
                 }
                 State::StereoWidth(width) => {
                     let mid = (inputs[0] + inputs[1]) * 0.5;

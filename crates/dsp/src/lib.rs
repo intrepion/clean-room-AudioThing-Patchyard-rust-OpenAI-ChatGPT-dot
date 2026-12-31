@@ -20,6 +20,7 @@ mod probe;
 pub mod rack;
 mod ramp;
 mod reverb;
+pub mod sample;
 pub mod sequencer;
 pub mod spectrum;
 pub mod transport;

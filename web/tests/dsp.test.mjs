@@ -426,3 +426,25 @@ test('stereo width module preserves mid, collapses to mono, and widens the side 
  assert.equal(dsp.patch_control(ids.get(2),11,3),0);
  assert.equal(controlsFor('Stereo width')[0].id,11);
 });
+import {attachSample} from '../public/sample-file.js';
+test('local PCM16 WAV attachment is bounded, deterministic, session-only, and plays once through actual WASM',async()=>{
+ const binary=await readFile(new URL('../public/generated/dsp.wasm',import.meta.url)),module=await WebAssembly.compile(binary),dsp=new WebAssembly.Instance(module).exports;
+ const modules=catalog(dsp),code=name=>modules.find(m=>m.name===name).code;
+ const model={nodes:[{id:1,code:code('WAV sample player')},{id:2,code:code('Stereo monitor')}],cables:[{from:1,out:0,to:2,in:0},{from:1,out:1,to:2,in:1}]};
+ // 960 frames of a mathematical stereo DC fixture, no recording.
+ const bytes=new Uint8Array(44+960*4),view=new DataView(bytes.buffer);
+ for(const [at,s] of [[0,'RIFF'],[8,'WAVE'],[12,'fmt '],[36,'data']])for(let i=0;i<4;i++)bytes[at+i]=s.charCodeAt(i);
+ view.setUint32(4,bytes.length-8,true);view.setUint32(16,16,true);view.setUint16(20,1,true);view.setUint16(22,2,true);
+ view.setUint32(24,48000,true);view.setUint32(28,192000,true);view.setUint16(32,4,true);view.setUint16(34,16,true);view.setUint32(40,960*4,true);
+ for(let i=0;i<960;i++){view.setInt16(44+i*4,16384,true);view.setInt16(46+i*4,-8192,true);}
+ const ids=compilePatch(dsp,model,48000);dsp.patch_level(.1);
+ assert.equal(dsp.patch_left(),0);
+ assert.throws(()=>attachSample(dsp,ids,{id:1,bytes:new Uint8Array(12)}),/Invalid/);
+ attachSample(dsp,ids,{id:1,bytes});
+ let l=0,r=0;
+ for(let i=0;i<960;i++){l=dsp.patch_left();r=dsp.patch_right();assert.ok(l>0&&r<0);assert.ok(Math.abs(l+2*r)<1e-7);}
+ assert.ok(l>.04);
+ assert.equal(dsp.patch_left(),0);assert.equal(dsp.patch_right(),0);
+ compilePatch(dsp,model,48000);dsp.patch_level(.1);
+ for(let i=0;i<10;i++)assert.equal(dsp.patch_left(),0);
+});

@@ -1,9 +1,11 @@
 import {compilePatch} from './rack-bridge.js';
+import {attachSample} from './sample-file.js';
 class SignalVoice extends AudioWorkletProcessor {
   constructor(options) {
     super();
     this.dsp=new WebAssembly.Instance(options.processorOptions.module).exports;
     this.ids=compilePatch(this.dsp,options.processorOptions.patch,sampleRate);
+    attachSample(this.dsp,this.ids,options.processorOptions.sampleAsset);
     this.dsp.patch_level(options.processorOptions.gain);
     // Resolve target IDs and point order once, outside the render loop.
     this.automation=(options.processorOptions.automation??[]).map(e=>({frame:e.frame,controls:e.controls.map(c=>({id:this.ids.get(c.id)||0,parameter:c.parameter,value:c.value}))}));

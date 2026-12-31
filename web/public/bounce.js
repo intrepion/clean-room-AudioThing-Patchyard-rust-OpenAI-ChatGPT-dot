@@ -1,5 +1,6 @@
 import {catalog,compilePatch} from './rack-bridge.js';
 import {compileAutomation} from './automation.js';
+import {attachSample} from './sample-file.js';
 const RATES=[44100,48000,96000];
 export function wavHeader(frames,rate){
  if(!Number.isInteger(frames)||frames<1||frames>30*96000||!RATES.includes(rate))throw Error('Invalid WAV dimensions');
@@ -17,11 +18,12 @@ export function pcm16(sample){
 }
 // A fresh offline engine renders only the stored graph. No AudioContext, capture API,
 // external source, or media permission is involved. Yield between bounded chunks.
-export async function renderWav(module,patch,{seconds=1,rate=48000,gain=.1,signal,onProgress=()=>{}}={}){
+export async function renderWav(module,patch,{seconds=1,rate=48000,gain=.1,signal,sampleAsset,onProgress=()=>{}}={}){
  if(!RATES.includes(rate)||!Number.isFinite(seconds)||seconds<.01||seconds>30||!Number.isFinite(gain)||gain<0||gain>.2)throw Error('Render duration, sample rate, or level is invalid');
  const dsp=new WebAssembly.Instance(module).exports,modules=catalog(dsp);
  if(patch.nodes.some(n=>modules[n.code]?.name==='Stereo audio input'))throw Error('Remove device input modules before offline rendering; no device recording is performed');
  const ids=compilePatch(dsp,patch,rate),events=compileAutomation(patch,modules,rate);
+ attachSample(dsp,ids,sampleAsset);
  if(!dsp.patch_level(gain))throw Error('Invalid monitor level');
  const frames=Math.round(seconds*rate),data=wavHeader(frames,rate),view=new DataView(data.buffer);
  let next=0;

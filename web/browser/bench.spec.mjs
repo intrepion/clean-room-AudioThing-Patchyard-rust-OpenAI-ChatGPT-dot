@@ -466,3 +466,37 @@ test('offline render downloads a genuine stereo PCM WAV while monitor remains si
  expect(data.toString('ascii',0,4)).toBe('RIFF');expect(data.readUInt32LE(24)).toBe(48000);expect(data.readUInt16LE(22)).toBe(2);expect(data.length).toBe(44+960*4);
  expect(data.subarray(44).some(x=>x!==0)).toBe(true);await expect(page.locator('#status')).toHaveText('Silent');
 });
+test('explicit local sample attachment renders a stereo fixture and disappears on reload',async({page})=>{
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Silent');
+ await page.getByRole('button',{name:'Remove Sine oscillator 1'}).click();
+ await page.getByRole('searchbox',{name:'Search modules'}).fill('WAV sample');
+ await page.getByRole('button',{name:'Add WAV sample player',exact:true}).click();
+ await page.getByText('Keyboard patch manager',{exact:true}).click();
+ await page.locator('#manager-source').selectOption('3:0');await page.locator('#manager-dest').selectOption('2:0');
+ await page.locator('#manager-connect').click();
+ await expect(page.locator('#summary')).toHaveText('2 modules · 2 cables');
+ await page.locator('#sample-player summary').click();
+ const frames=960,bytes=Buffer.alloc(44+frames*4);
+ bytes.write('RIFF');bytes.writeUInt32LE(bytes.length-8,4);bytes.write('WAVEfmt ',8);bytes.writeUInt32LE(16,16);
+ bytes.writeUInt16LE(1,20);bytes.writeUInt16LE(2,22);bytes.writeUInt32LE(48000,24);bytes.writeUInt32LE(192000,28);
+ bytes.writeUInt16LE(4,32);bytes.writeUInt16LE(16,34);bytes.write('data',36);bytes.writeUInt32LE(frames*4,40);
+ for(let i=0;i<frames;i++){bytes.writeInt16LE(16384,44+i*4);bytes.writeInt16LE(-8192,46+i*4);}
+ await page.getByLabel('Choose PCM16 WAV').setInputFiles({name:'fixture.wav',mimeType:'audio/wav',buffer:bytes});
+ await page.getByRole('button',{name:'Attach sample'}).click();
+ await expect(page.locator('#sample-status')).toContainText('Attached fixture.wav');
+ await expect(page.locator('#status')).toHaveText('Silent');
+ await page.getByRole('button',{name:'Enable audio'}).click();
+ await expect(page.locator('#status')).toHaveText('Monitoring');
+ await page.getByRole('button',{name:'Stop audio'}).click();
+ await page.locator('#bounce summary').click();await page.getByLabel('Duration (seconds)').fill('.04');
+ const downloaded=page.waitForEvent('download');await page.getByRole('button',{name:'Render WAV'}).click();
+ const file=await downloaded,stream=await file.createReadStream(),chunks=[];for await(const chunk of stream)chunks.push(chunk);
+ const pcm=Buffer.concat(chunks);
+ expect(pcm.readInt16LE(44+900*4)).toBeGreaterThan(1000);
+ expect(pcm.readInt16LE(46+900*4)).toBeLessThan(-500);
+ expect(pcm.readInt16LE(44+1000*4)).toBe(0);
+ await expect(page.locator('#status')).toHaveText('Silent');
+ await expect(page.locator('#draft-status')).toHaveText('Draft saved locally.');
+ await page.reload();await expect(page.locator('#status')).toHaveText('Silent');
+ await page.locator('#sample-player summary').click();await expect(page.locator('#sample-status')).toHaveText('No sample attached.');
+});

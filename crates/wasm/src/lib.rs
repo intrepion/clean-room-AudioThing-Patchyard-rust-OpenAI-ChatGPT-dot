@@ -54,6 +54,7 @@ struct Patch {
     rate: u32,
     right: f32,
     meter: signalweft_dsp::meter::MeterReading,
+    sample_upload: Vec<u8>,
 }
 thread_local! {static PATCH:RefCell<Patch>=RefCell::new(Patch::default());}
 fn kind(code: u32) -> Option<ModuleKind> {
@@ -138,6 +139,37 @@ pub extern "C" fn patch_compile() -> u32 {
         let mut p = p.borrow_mut();
         p.plan = RenderPlan::compile(&p.rack, p.rate).ok();
         u32::from(p.plan.is_some())
+    })
+}
+/// The caller copies a selected WAV into a bounded staging region while stopped.
+#[unsafe(no_mangle)]
+pub extern "C" fn patch_sample_begin(length: usize) -> usize {
+    PATCH.with(|p| {
+        let mut p = p.borrow_mut();
+        p.sample_upload.clear();
+        if !(12..=signalweft_dsp::sample::MAX_WAV_BYTES).contains(&length) {
+            return 0;
+        }
+        p.sample_upload.resize(length, 0);
+        p.sample_upload.as_mut_ptr() as usize
+    })
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn patch_sample_commit(id: u32) -> u32 {
+    PATCH.with(|p| {
+        let mut p = p.borrow_mut();
+        let bytes = std::mem::take(&mut p.sample_upload);
+        let (Some(id), Ok(buffer)) = (
+            NodeId::from_raw(id),
+            signalweft_dsp::sample::SampleBuffer::from_wav(&bytes),
+        ) else {
+            return 0;
+        };
+        u32::from(
+            p.plan
+                .as_mut()
+                .is_some_and(|plan| plan.set_sample_buffer(id, buffer)),
+        )
     })
 }
 #[unsafe(no_mangle)]
