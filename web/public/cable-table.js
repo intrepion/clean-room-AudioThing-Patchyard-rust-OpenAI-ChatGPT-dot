@@ -56,3 +56,8 @@ export function bulkCableGain(model,keys,factor){
  }
  return result;
 }
+
+export function bulkCableRemoval(model,keys){
+ const selected=selectedCableKeys(model,keys);
+ return selected?model.cables.filter(c=>!selected.has(cableKey(c))):null;
+}

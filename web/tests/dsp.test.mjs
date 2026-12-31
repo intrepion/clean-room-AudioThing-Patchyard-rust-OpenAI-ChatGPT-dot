@@ -3267,7 +3267,7 @@ test('minimap geometry is letterboxed, zoom independent, and bounded',()=>{
  assert.equal(centeredScroll(null,1,1,1,1,1),null);assert.equal(centeredScroll(t,1,1,0,1,1),null);assert.equal(centeredScroll(t,1,1,1,Infinity,1),null);
 });
 
-import {cableTable,cableKey,CABLE_PAGE_SIZE,bulkCableMetadata,bulkCableGain} from '../public/cable-table.js';
+import {cableTable,cableKey,CABLE_PAGE_SIZE,bulkCableMetadata,bulkCableGain,bulkCableRemoval} from '../public/cable-table.js';
 test('cable table matches names and labels with stable keys and bounded pages',()=>{
  const catalog=[{code:1,name:'Signal source'},{code:2,name:'Gain stage'}];
  const model={nodes:[{id:1,code:1},...Array.from({length:35},(_,i)=>({id:i+2,code:2}))],cables:Array.from({length:35},(_,i)=>({from:1,out:0,to:i+2,in:0,...(i===30?{label:'Blue pulse'}:{})}))};
@@ -3305,4 +3305,10 @@ test('bulk cable gain scales signed values exactly with atomic bound and canonic
  assert.equal(bulkCableGain(model,keys,2),null);assert.equal(bulkCableGain(model,[],1),null);
  for(const factor of [NaN,Infinity,'1',2.001,-3])assert.equal(bulkCableGain(model,[keys[0]],factor),null);
  assert.equal(bulkCableGain({cables:[{...model.cables[0],gain:Infinity}]},[keys[0]],1),null);
+});
+
+test('bulk cable removal preserves unrelated edges and rejects stale identities',()=>{
+ const model={cables:[{from:1,out:0,to:2,in:0},{from:1,out:0,to:2,in:1,gain:-.5},{from:2,out:0,to:3,in:0,label:'Other'}]},before=JSON.stringify(model);
+ const keys=model.cables.map(cableKey);assert.deepEqual(bulkCableRemoval(model,[keys[1],keys[0]]),[model.cables[2]]);
+ assert.deepEqual(bulkCableRemoval(model,keys),[]);assert.equal(bulkCableRemoval(model,[keys[0],'invalid']),null);assert.equal(bulkCableRemoval(model,[]),null);assert.equal(JSON.stringify(model),before);
 });

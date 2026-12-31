@@ -2544,3 +2544,13 @@ test('bulk signed cable gain rejects out of range without partial edits and supp
  await page.getByRole('button',{name:'Invert selected polarity'}).click();await expect(gainL).toHaveValue('-1');await expect(gainR).toHaveValue('-1.5');
  await page.getByRole('button',{name:'Undo',exact:true}).click();await expect(gainL).toHaveValue('1');await expect(gainR).toHaveValue('1.5');await expect(page.locator('#status')).toHaveText('Silent');
 });
+
+test('bulk cable disconnection requires explicit review and rejects a stale selection',async({page})=>{
+ await page.goto('./');await page.locator('.wire-list summary').click();const left='Sine oscillator 1 output 1 → Stereo monitor 2 input 1',right='Sine oscillator 1 output 1 → Stereo monitor 2 input 2';
+ const a=page.getByRole('checkbox',{name:'Select cable '+left,exact:true}),b=page.getByRole('checkbox',{name:'Select cable '+right,exact:true}),preview=page.getByRole('button',{name:'Preview selected disconnections'}),apply=page.getByRole('button',{name:'Disconnect reviewed cables'});
+ await a.check();await preview.click();await expect(page.locator('#summary')).toHaveText('2 modules · 2 cables');
+ await b.check();await apply.click();await expect(page.locator('#bulk-cable-status')).toContainText('Review again');await expect(page.locator('#summary')).toHaveText('2 modules · 2 cables');
+ await preview.click();await page.getByRole('button',{name:'Cancel disconnections'}).click();await expect(apply).not.toBeVisible();
+ await preview.click();await apply.click();await expect(page.locator('#summary')).toHaveText('2 modules · 0 cables');await expect(page.locator('#cable-selected-count')).toHaveText('0 selected');
+ await page.getByRole('button',{name:'Undo',exact:true}).click();await expect(page.locator('#summary')).toHaveText('2 modules · 2 cables');await expect(page.locator('#status')).toHaveText('Silent');
+});

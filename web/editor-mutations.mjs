@@ -6,6 +6,7 @@ import {join} from 'node:path';
 import {spawnSync} from 'node:child_process';
 const dir=mkdtempSync(join(tmpdir(),'signalweft-editor-mutants-'));
 const cases=[
+ ['cable-table.js','model.cables.filter(c=>!selected.has(cableKey(c)))','model.cables.filter(c=>selected.has(cableKey(c)))','bulk cable removal preserves','bulk removal selection isolation'],
  ['cable-table.js','const gain=(c.gain??1)*factor;','const gain=Math.abs(c.gain??1)*factor;','bulk cable gain scales signed','signed bulk cable gain'],
  ['cable-table.js','if(!selected.has(cableKey(c)))return c;','if(false)return c;','bulk cable metadata is atomic','bulk cable selection isolation'],
  ['cable-table.js','terms.every(t=>search.includes(t))','terms.some(t=>search.includes(t))','cable table matches names','all cable search terms'],

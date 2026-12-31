@@ -410,7 +410,7 @@ The first 128 milestones remain an internal checkpoint. Use documented capabilit
 - [x] v0.396.0 — multi-cable selection and named endpoint focus without graph mutation
 - [x] v0.397.0 — atomic selected cable appearance edits
 - [x] v0.398.0 — validated stopped-only signed bulk cable gain edits
-- [ ] v0.399.0 — explicit reviewed bulk disconnection with stale checks and one undo
+- [x] v0.399.0 — explicit reviewed bulk disconnection with stale checks and one undo
 - [ ] v0.400.0 — actual large rack browser workload and before/after DOM and timing comparison
 - [ ] v0.401.0 — unique preset rename retaining authored content, favorites, and recent references
 - [ ] v0.402.0 — reviewed preset replacement and stale independent writer protection
