@@ -53,6 +53,7 @@ pub enum ModuleKind {
     DcBlock,
     Math,
     Compressor,
+    Limiter,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -258,6 +259,11 @@ impl ModuleKind {
             Self::Compressor => Descriptor {
                 name: "Compressor / sidechain",
                 inputs: 2,
+                outputs: 1,
+            },
+            Self::Limiter => Descriptor {
+                name: "Lookahead limiter",
+                inputs: 1,
                 outputs: 1,
             },
             Self::StereoOutput => Descriptor {

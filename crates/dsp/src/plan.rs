@@ -3,7 +3,7 @@ use crate::control::{
     Adsr, AdsrSettings, Affine, Edge, Follower, Quantizer, SampleHold, Slew, Trigger,
 };
 use crate::delay::{Delay, DelayLine, MAX_DELAY_SECONDS};
-use crate::dynamics::{Compressor, CompressorSettings};
+use crate::dynamics::{Compressor, CompressorSettings, Limiter};
 use crate::filter::{Filter, FilterMode};
 use crate::lfo::Lfo;
 use crate::meter::{Meter, MeterReading};
@@ -61,6 +61,7 @@ enum State {
     DcBlock(DcBlock),
     Math(MathMode),
     Compressor(Compressor),
+    Limiter(Limiter),
 }
 
 #[derive(Debug, Clone)]
@@ -99,7 +100,12 @@ impl RenderPlan {
             })
             .sum::<usize>()
             * std::mem::size_of::<f32>();
-        if delay_bytes > 32 * 1024 * 1024 {
+        let limiter_bytes = rack
+            .nodes()
+            .filter(|(_, kind)| *kind == ModuleKind::Limiter)
+            .count()
+            * Limiter::storage_bytes(sample_rate);
+        if delay_bytes + limiter_bytes > 32 * 1024 * 1024 {
             return Err(RackError::ResourceLimit);
         }
         let order = rack.order()?;
@@ -155,6 +161,7 @@ impl RenderPlan {
                     ModuleKind::DcBlock => State::DcBlock(DcBlock::new(sample_rate)),
                     ModuleKind::Math => State::Math(MathMode::default()),
                     ModuleKind::Compressor => State::Compressor(Compressor::new(sample_rate)),
+                    ModuleKind::Limiter => State::Limiter(Limiter::new(sample_rate)),
                     ModuleKind::Mixer => State::Mixer(Mixer::default()),
                     ModuleKind::MonoSplit => State::MonoSplit,
                     ModuleKind::MonoMerge => State::MonoMerge,
@@ -516,6 +523,16 @@ impl RenderPlan {
         c.configure(settings)
     }
 
+    pub fn set_limiter(&mut self, id: NodeId, ceiling: f64, release: f64) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        let State::Limiter(limiter) = &mut self.steps[i].state else {
+            return false;
+        };
+        limiter.configure(ceiling, release)
+    }
+
     pub fn set_noise_seed(&mut self, id: NodeId, seed: u64) -> bool {
         let Some(&i) = self.index.get(&id) else {
             return false;
@@ -617,6 +634,7 @@ impl RenderPlan {
                 State::RingMod(ring) => ring.sample(input, inputs[1]),
                 State::DcBlock(f) => f.sample(input),
                 State::Math(mode) => mode.sample(input, inputs[1]),
+                State::Limiter(limiter) => limiter.sample(input),
                 State::Compressor(c) => c.sample(
                     input,
                     if step.amplitude_connected {
@@ -1695,6 +1713,29 @@ mod tests {
             plan.sample();
             assert_eq!(plan.values[plan.index[&c]], want);
         }
+    }
+
+    #[test]
+    fn limiter_graph_applies_ceiling_before_monitor() {
+        let mut rack = Rack::default();
+        let source = rack.add(ModuleKind::Constant).unwrap();
+        let limiter = rack.add(ModuleKind::Limiter).unwrap();
+        let out = rack.add(ModuleKind::Output).unwrap();
+        connect(&mut rack, source, limiter);
+        connect(&mut rack, limiter, out);
+        let mut plan = RenderPlan::compile(&rack, 8000).unwrap();
+        assert!(plan.set_limiter(limiter, 0.4, 0.0));
+        plan.set_constant(source, 10.0);
+        plan.set_monitor(0.2);
+        for _ in 0..40 {
+            assert_eq!(plan.sample(), 0.0);
+        }
+        plan.sample();
+        assert!((plan.values[plan.index[&limiter]] - 0.4).abs() < 1e-12);
+        for _ in 0..1024 {
+            assert!(plan.sample().abs() <= 0.081);
+        }
+        assert_eq!(plan.take_meter().clipped, [0, 0]);
     }
 
     #[test]

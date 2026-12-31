@@ -45,7 +45,7 @@ One implementation branch, one PR only after v0.1024. Each numbered item is a te
 - [x] v0.41.0 — ring modulation
 - [x] v0.42.0 — DC blocker and utility math
 - [x] v0.43.0 — compressor
-- [ ] v0.44.0 — limiter
+- [x] v0.44.0 — limiter
 - [ ] v0.45.0 — filtering equalizer
 - [ ] v0.46.0 — reverb
 - [ ] v0.47.0 — diffusion and freeze
