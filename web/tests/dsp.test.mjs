@@ -808,3 +808,19 @@ test('independently set envelope gate hysteresis avoids chatter and releases on 
  assert.equal(dsp.patch_control(ids.get(2),55,0),0);
  assert.equal(dsp.patch_control_live(ids.get(2),55,.5),0);
 });
+
+test('transient detector emits bounded pulse and separate novelty with holdoff',async()=>{
+ const {instance}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url)));
+ const dsp=instance.exports,modules=catalog(dsp),code=name=>modules.find(m=>m.name===name).code;
+ const descriptor=modules[code('Transient detector')];assert.equal(descriptor.code,71);assert.ok(!descriptor.stereoOut);
+ const model={nodes:[{id:1,code:code('Stereo audio input')},{id:2,code:71,controls:{59:.1,60:100,61:2}},{id:3,code:code('Stereo monitor')}],cables:[{from:1,out:0,to:2,in:0},{from:2,out:0,to:3,in:0},{from:2,out:1,to:3,in:1}]};
+ const ids=compilePatch(dsp,model,48000);dsp.patch_level(.1);
+ let triggers=0,prior=false,highFrames=0,novelty=false;
+ for(let i=0;i<12000;i++){
+  const input=[0,2400,7200].some(start=>i>=start&&i<start+240)?1:0;
+  const high=dsp.patch_input_frame(input,0)>0;const n=dsp.patch_right();assert.ok(n>=0&&n<=.1);
+  if(n>.001)novelty=true;if(high&&!prior)triggers++;if(high)highFrames++;prior=high;
+ }
+ assert.equal(triggers,2);assert.equal(highFrames,192);assert.ok(novelty);
+ assert.equal(dsp.patch_control_live(ids.get(2),60,50),1);
+});

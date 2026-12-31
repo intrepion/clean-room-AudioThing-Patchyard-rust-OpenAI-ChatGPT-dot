@@ -86,6 +86,7 @@ pub enum ModuleKind {
     RandomTrigger,
     SegmentEnvelope,
     DualEnvelope,
+    TransientDetector,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -168,6 +169,7 @@ impl ModuleKind {
         Self::RandomTrigger,
         Self::SegmentEnvelope,
         Self::DualEnvelope,
+        Self::TransientDetector,
     ];
     /// Only true left/right audio pairs qualify; pitch/gate and M/S sockets do not.
     pub const fn stereo_inputs(self) -> bool {
@@ -199,6 +201,11 @@ impl ModuleKind {
     }
     pub const fn descriptor(self) -> Descriptor {
         match self {
+            Self::TransientDetector => Descriptor {
+                name: "Transient detector",
+                inputs: 1,
+                outputs: 2,
+            },
             Self::DualEnvelope => Descriptor {
                 name: "Dual ADSR envelope",
                 inputs: 2,

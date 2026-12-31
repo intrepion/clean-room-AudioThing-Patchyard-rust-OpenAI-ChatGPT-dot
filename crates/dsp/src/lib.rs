@@ -4,6 +4,7 @@
 use std::f64::consts::TAU;
 pub mod control;
 mod delay;
+mod detector;
 pub mod dynamics;
 mod envelope;
 mod filter;
