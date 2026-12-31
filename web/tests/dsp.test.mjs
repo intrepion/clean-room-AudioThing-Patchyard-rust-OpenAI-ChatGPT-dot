@@ -1849,3 +1849,18 @@ test('stereo correlation reader distinguishes aligned, inverted, decorrelated, a
  const r=new Float32Array(size);assert.equal(read([l,r]),null);r[0]=NaN;assert.equal(read([l,r]),null);
  assert.throws(()=>read([l]),/window/);assert.throws(()=>read([l,new Float32Array(3)]),/window/);
 });
+
+test('meter history retains bounded aggregate windows, isolates input and output, rejects invalid readings, and clears',async()=>{
+ const {createMeterHistory}=await import('../public/scope.js'),history=createMeterHistory(3);
+ const sample=(v=1)=>({frames:100,peak:[v,.25],rms:[.5,.125],clipped:[v>1?2:0,0]});
+ assert.throws(()=>createMeterHistory(61),/capacity/);assert.throws(()=>createMeterHistory(0),/capacity/);
+ const a=sample();assert.ok(history.push(a));a.peak[0]=99;assert.equal(history.readings()[0].peak[0],1);
+ const read=history.readings();read[0].peak[0]=98;assert.equal(history.readings()[0].peak[0],1);
+ for(const v of [2,3,4])assert.ok(history.push(sample(v)));
+ assert.deepEqual(history.readings().map(r=>r.peak[0]),[2,3,4]);
+ assert.equal(history.push(null),false);assert.equal(history.push({...sample(),frames:0}),false);
+ assert.equal(history.push({...sample(),peak:[NaN,0]}),false);assert.equal(history.push({...sample(),rms:[-1,0]}),false);
+ assert.equal(history.push({...sample(),clipped:[101,0]}),false);assert.equal(history.push({...sample(),clipped:[.1,0]}),false);
+ assert.equal(history.push({...sample(),peak:[1]}),false);assert.equal(history.readings().length,3);
+ history.clear();assert.deepEqual(history.readings(),[]);assert.ok(history.push(sample(.5)));assert.equal(history.readings().length,1);
+});

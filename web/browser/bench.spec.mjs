@@ -1104,3 +1104,13 @@ test('stereo correlation is opt-in, aligned for the default stereo pair, and cle
  await expect(page.locator('#correlation-status')).toHaveText('+1.000');
  await page.getByRole('button',{name:'Stop audio'}).click();await expect(page.locator('#correlation-status')).toHaveText('Silent');await expect(page.locator('#correlation-value')).toBeHidden();
 });
+
+test('meter history is explicit, retains bounded aggregate windows, and resets with clip counts or stop',async({page})=>{
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Silent');await page.locator('#measure summary').click();
+ await expect(page.locator('#meter-history-panel')).toBeHidden();
+ await page.getByLabel('Retain recent meter windows',{exact:true}).check();await page.getByRole('button',{name:'Enable audio'}).click();
+ await expect(page.locator('#meter-history-status')).toContainText(/[1-9]\d*\/60 windows · \d+ clipped windows/);
+ await page.getByRole('button',{name:'Reset clip counts',exact:true}).click();
+ await expect(page.locator('#meter-history-status')).toContainText(/History cleared|1\/60 windows/);
+ await page.getByRole('button',{name:'Stop audio'}).click();await expect(page.locator('#meter-history-status')).toHaveText('Silent');
+});

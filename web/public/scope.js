@@ -120,3 +120,39 @@ export function createSpectrogram(canvas){
 export function peakText(peak,rate,size){
  return peak.bin<0?'No peak':(peak.bin===0?'DC':(peak.bin*rate/size).toFixed(1)+' Hz')+' / '+dbfs(peak.amplitude).toFixed(1)+' dBFS';
 }
+
+// Only aggregate meter windows, never waveform samples. Chronological ring,
+// bounded even if the UI is left open indefinitely.
+export function createMeterHistory(capacity=60){
+ if(!Number.isInteger(capacity)||capacity<1||capacity>60)throw Error('Invalid meter history capacity');
+ const ring=new Array(capacity);let next=0,count=0;
+ return {
+  clear(){ring.fill(undefined);next=0;count=0;},
+  push(m){
+   if(!m||!Number.isSafeInteger(m.frames)||m.frames<1)return false;
+   for(const name of ['peak','rms','clipped']){
+    const values=m[name];if(!Array.isArray(values)||values.length!==2||values.some(v=>!Number.isFinite(v)||v<0))return false;
+   }
+   if(m.clipped.some(v=>!Number.isSafeInteger(v)||v>m.frames))return false;
+   ring[next]={frames:m.frames,peak:[...m.peak],rms:[...m.rms],clipped:[...m.clipped]};
+   next=(next+1)%capacity;count=Math.min(capacity,count+1);return true;
+  },
+  readings(){return Array.from({length:count},(_,i)=>{const v=ring[(next-count+i+capacity)%capacity];return {frames:v.frames,peak:[...v.peak],rms:[...v.rms],clipped:[...v.clipped]};});}
+ };
+}
+export function drawMeterHistory(canvas,readings){
+ const ctx=canvas.getContext('2d');if(!ctx)return;
+ const w=canvas.width,h=canvas.height;ctx.fillStyle='#111b20';ctx.fillRect(0,0,w,h);
+ const scale=Math.max(1,...readings.flatMap(r=>[...r.peak,...r.rms]));
+ for(let channel=0;channel<2;channel++){
+  const bottom=(channel+1)*h/2,span=h/2-6;
+  ctx.strokeStyle='#31464d';ctx.beginPath();ctx.moveTo(0,bottom-span/scale);ctx.lineTo(w,bottom-span/scale);ctx.stroke();
+  for(let i=0;i<readings.length;i++){
+   const value=readings[i],x=w*(60-readings.length+i)/60,width=Math.max(1,w/60-1);
+   const peak=span*value.peak[channel]/scale,rms=span*value.rms[channel]/scale;
+   ctx.fillStyle=channel===0?'#537a72':'#887d5b';ctx.fillRect(x,bottom-peak,width,peak);
+   ctx.fillStyle=channel===0?'#8ae7c3':'#e7d9a2';ctx.fillRect(x,bottom-rms,width,rms);
+   if(value.clipped[channel]){ctx.fillStyle='#ff896d';ctx.fillRect(x,bottom-span-4,width,3);}
+  }
+ }
+}
