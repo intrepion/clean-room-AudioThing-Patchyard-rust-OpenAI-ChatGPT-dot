@@ -367,7 +367,7 @@ impl Mesh {
         self.text(
             18.,
             47.,
-            "SPACE AUDIO   M MIDI   N INPUT   V LISTEN   B BUFFER   ESC CLOSE",
+            "SPACE AUDIO   M MIDI   P PORT   N INPUT   V LISTEN   B BUFFER   ESC CLOSE",
             1.5,
             TEXT,
         );

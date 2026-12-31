@@ -112,43 +112,110 @@ impl MidiReader {
         healthy
     }
 }
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PortChoice {
+    id: String,
+    name: String,
+}
+impl PortChoice {
+    pub fn title(&self) -> String {
+        self.name
+            .chars()
+            .filter(|c| !c.is_control())
+            .take(80)
+            .collect()
+    }
+}
+/// Reconnect to the selected identity, never the same ordinal in a changed list.
+/// Some backends use transient IDs, so both ID and name must still match.
+fn resolve_port(
+    ports: &[PortChoice],
+    selected: Option<&PortChoice>,
+    index: Option<usize>,
+) -> Result<usize> {
+    if ports.len() > 256 {
+        return Err("Too many MIDI inputs (limit 256)".into());
+    }
+    if let Some(selected) = selected {
+        let mut matches = ports.iter().enumerate().filter(|(_, p)| *p == selected);
+        let chosen = matches
+            .next()
+            .ok_or("Selected MIDI input is unavailable; press P to select again")?
+            .0;
+        if matches.next().is_some() {
+            return Err("Ambiguous MIDI identity; select a unique port".into());
+        }
+        return Ok(chosen);
+    }
+    match (index, ports.len()) {
+        (Some(i), len) if i < len => Ok(i),
+        (Some(_), _) => Err("Invalid MIDI port index".into()),
+        (None, 1) => Ok(0),
+        (None, 0) => Err("No MIDI inputs found".into()),
+        _ => Err("Multiple MIDI inputs: press P to select a port".into()),
+    }
+}
+pub fn next_choice(ports: &[PortChoice], previous: Option<&PortChoice>) -> Result<PortChoice> {
+    if ports.is_empty() {
+        return Err("No MIDI inputs found".into());
+    }
+    if ports.len() > 256 {
+        return Err("Too many MIDI inputs (limit 256)".into());
+    }
+    let mut next = previous
+        .and_then(|p| ports.iter().position(|v| v == p))
+        .map_or(0, |i| (i + 1) % ports.len());
+    // An exact duplicate identity cannot be distinguished safely.
+    for _ in 0..ports.len() {
+        let candidate = &ports[next];
+        if ports.iter().filter(|p| *p == candidate).count() == 1 {
+            return Ok(candidate.clone());
+        }
+        next = (next + 1) % ports.len();
+    }
+    Err("No uniquely identifiable MIDI input".into())
+}
 pub struct MidiLease {
     _connection: MidiInputConnection<()>,
-    pub name: String,
+    pub choice: PortChoice,
+}
+fn descriptors(input: &MidiInput, ports: &[midir::MidiInputPort]) -> Result<Vec<PortChoice>> {
+    if ports.len() > 256 {
+        return Err("Too many MIDI inputs (limit 256)".into());
+    }
+    Ok(ports
+        .iter()
+        .map(|p| PortChoice {
+            id: p.id(),
+            name: input
+                .port_name(p)
+                .unwrap_or_else(|_| "Unnamed MIDI port".into()),
+        })
+        .collect())
 }
 impl MidiLease {
-    // Caller must obtain an explicit user action before calling either host method.
-    pub fn list() -> Result<Vec<String>> {
+    // Caller must obtain an explicit user action before enumeration or connection.
+    pub fn choices() -> Result<Vec<PortChoice>> {
         let input = MidiInput::new("Signalweft MIDI")?;
-        Ok(input
-            .ports()
-            .iter()
-            .map(|p| {
-                input
-                    .port_name(p)
-                    .unwrap_or_else(|_| "Unnamed MIDI port".into())
-            })
-            .collect())
+        descriptors(&input, &input.ports())
     }
-    pub fn open(index: Option<usize>) -> Result<(Self, MidiReader)> {
+    pub fn list() -> Result<Vec<String>> {
+        Ok(Self::choices()?.iter().map(PortChoice::title).collect())
+    }
+    pub fn open(selected: Option<&PortChoice>, index: Option<usize>) -> Result<(Self, MidiReader)> {
         let mut input = MidiInput::new("Signalweft MIDI")?;
-        input.ignore(Ignore::All);
+        // Explicitly retain realtime clock messages; unsupported packets are ignored by decode().
+        input.ignore(Ignore::Sysex | Ignore::ActiveSense);
         let ports = input.ports();
-        let chosen = match (index, ports.len()) {
-            (Some(i), _) => ports.get(i).ok_or("Invalid MIDI port index")?,
-            (None, 1) => &ports[0],
-            (None, 0) => return Err("No MIDI inputs found".into()),
-            (None, _) => {
-                return Err(
-                    "Multiple MIDI inputs: run --list-midi and select --midi-port INDEX".into(),
-                );
-            }
-        };
-        let name = input.port_name(chosen)?;
+        let choices = descriptors(&input, &ports)?;
+        let position = resolve_port(&choices, selected, index)?;
+        let choice = choices[position].clone();
+        // Check uniqueness for initial index selection as well as reconnect.
+        resolve_port(&choices, Some(&choice), None)?;
         let (mut writer, reader) = queue();
         let connection = input
             .connect(
-                chosen,
+                &ports[position],
                 "Signalweft input",
                 move |_, bytes, _| {
                     writer.push(bytes);
@@ -159,7 +226,7 @@ impl MidiLease {
         Ok((
             Self {
                 _connection: connection,
-                name,
+                choice,
             },
             reader,
         ))
@@ -169,6 +236,41 @@ impl MidiLease {
 mod tests {
     use super::*;
     use signalweft_dsp::rack::{ModuleKind, Rack};
+    #[test]
+    fn explicit_port_choice_survives_reordering_and_rejects_missing_or_reused_identity() {
+        let port = |id: &str, name: &str| PortChoice {
+            id: id.into(),
+            name: name.into(),
+        };
+        let a = port("1", "Keyboard");
+        let b = port("2", "Keyboard");
+        let c = port("3", "Pad");
+        assert_eq!(
+            resolve_port(&[a.clone(), b.clone()], None, None)
+                .unwrap_err()
+                .to_string(),
+            "Multiple MIDI inputs: press P to select a port"
+        );
+        assert_eq!(
+            resolve_port(&[a.clone(), b.clone()], None, Some(1)).unwrap(),
+            1
+        );
+        assert_eq!(
+            resolve_port(&[b.clone(), a.clone(), c.clone()], Some(&a), None).unwrap(),
+            1
+        );
+        assert!(resolve_port(&[b.clone(), c.clone()], Some(&a), Some(0)).is_err());
+        assert!(resolve_port(&[port("1", "Different device")], Some(&a), None).is_err());
+        assert!(resolve_port(&[a.clone(), a.clone()], Some(&a), None).is_err());
+        assert_eq!(next_choice(&[a.clone(), b.clone()], None).unwrap(), a);
+        assert_eq!(next_choice(&[a.clone(), b.clone()], Some(&a)).unwrap(), b);
+        assert_eq!(next_choice(&[a.clone(), b.clone()], Some(&b)).unwrap(), a);
+        assert_eq!(next_choice(std::slice::from_ref(&b), Some(&a)).unwrap(), b);
+        assert!(next_choice(&[a.clone(), a.clone()], None).is_err());
+        assert!(next_choice(&[], None).is_err());
+        assert!(resolve_port(&[], None, None).is_err());
+        assert_eq!(port("4", "Device\nName").title(), "DeviceName");
+    }
     #[test]
     fn realtime_single_bytes_survive_bounded_queue_without_device() {
         let mut rack = Rack::default();

@@ -2,6 +2,6 @@
 
 Target: v0.1024.0. Branch: dev/v0.128. No PR before all 1024 milestones are implemented and verified. Work on Omarchy, serial builds, bounded disk. No cloud resources, system installs, or publication without authorization.
 
-Current: v0.235.0 — native sample rate change and hotplug recovery. First-fault atomic session latch distinguishes route, invalidated format, device, permission, xrun, and queue failures; silences and closes streams, ignores retired generation events, and directs mode-specific explicit retry with freshly negotiated sample rate. Nineteen synthetic desktop tests and Clippy passed.
+Current: v0.236.0 — native MIDI reconnect and port selectors. User-initiated stopped-state MIDI port cycling and reconnect by exact backend identity plus name, no fallback on missing/reordered/ambiguous devices, realtime clock input not ignored, and synthetic identity selection test. Twenty device-free desktop tests and Clippy passed.
 
-Next: v0.236.0 — native MIDI reconnect and port selectors.
+Next: v0.237.0 — native drag/cable editor parity regression.

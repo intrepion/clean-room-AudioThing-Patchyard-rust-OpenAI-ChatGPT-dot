@@ -219,6 +219,7 @@ struct App {
     audio_generation: u64,
     midi: Option<midi::MidiLease>,
     midi_port: Option<usize>,
+    midi_choice: Option<midi::PortChoice>,
     audio_buffer: Option<u32>,
     editor: Editor,
     cursor: Point,
@@ -404,6 +405,33 @@ impl ApplicationHandler<UserEvent> for App {
                 }
                 g.window.request_redraw();
             }
+            WindowEvent::KeyboardInput { event, .. }
+                if event.state == ElementState::Pressed
+                    && !event.repeat
+                    && event.logical_key == Key::Character("p".into()) =>
+            {
+                if self.audio.is_some() {
+                    g.window
+                        .set_title("Signalweft • stop audio before selecting MIDI input");
+                } else {
+                    match midi::MidiLease::choices()
+                        .and_then(|ports| midi::next_choice(&ports, self.midi_choice.as_ref()))
+                    {
+                        Ok(choice) => {
+                            g.window.set_title(&format!(
+                                "Signalweft • MIDI selected: {} • P cycle, M connect",
+                                choice.title()
+                            ));
+                            self.midi_choice = Some(choice);
+                            self.midi_port = None;
+                        }
+                        Err(error) => g.window.set_title(&format!(
+                            "Signalweft • MIDI selection unavailable: {error}"
+                        )),
+                    }
+                }
+                g.window.request_redraw();
+            }
             WindowEvent::Focused(false) => {
                 self.audio_generation = self.audio_generation.wrapping_add(1);
                 self.audio = None;
@@ -438,7 +466,8 @@ impl ApplicationHandler<UserEvent> for App {
                                     .map(|(id, _)| id)
                             })
                             .ok_or("Add a polyphonic voice bank first")?;
-                        let (lease, reader) = midi::MidiLease::open(self.midi_port)?;
+                        let (lease, reader) =
+                            midi::MidiLease::open(self.midi_choice.as_ref(), self.midi_port)?;
                         let audio = audio::AudioOutput::start_routed(
                             rack,
                             Some((reader, target)),
@@ -453,8 +482,10 @@ impl ApplicationHandler<UserEvent> for App {
                         Ok((lease, audio)) => {
                             g.window.set_title(&format!(
                                 "Signalweft • MIDI {} • M to stop",
-                                lease.name
+                                lease.choice.title()
                             ));
+                            self.midi_choice = Some(lease.choice.clone());
+                            self.midi_port = None;
                             self.midi = Some(lease);
                             self.audio = Some(audio);
                             g.window.request_redraw();
@@ -795,6 +826,7 @@ fn main() -> Result<()> {
         audio_generation: 0,
         midi: None,
         midi_port,
+        midi_choice: None,
         audio_buffer,
         editor: Editor::default(),
         cursor: Point::new(0., 0.),
