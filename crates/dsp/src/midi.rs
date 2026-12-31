@@ -110,12 +110,16 @@ impl MidiEvent {
 pub(crate) struct MidiRoute {
     mask: u16,
     destination: u8,
+    range_a: u8,
+    range_b: u8,
 }
 impl Default for MidiRoute {
     fn default() -> Self {
         Self {
             mask: u16::MAX,
             destination: 16,
+            range_a: 0,
+            range_b: 127,
         }
     }
 }
@@ -127,6 +131,12 @@ impl MidiRoute {
             }
             342 if (0.0..=16.0).contains(&value) && value.fract() == 0. => {
                 self.destination = value as u8
+            }
+            346 if (0.0..=127.0).contains(&value) && value.fract() == 0. => {
+                self.range_a = value as u8
+            }
+            347 if (0.0..=127.0).contains(&value) && value.fract() == 0. => {
+                self.range_b = value as u8
             }
             _ => return false,
         }
@@ -147,6 +157,14 @@ impl MidiRoute {
             return None;
         }
         let channel = self.channel(event.channel())?;
+        if let MidiEvent::NoteOn { key, .. }
+        | MidiEvent::NoteOff { key, .. }
+        | MidiEvent::PolyPressure { key, .. } = event
+            && !(self.range_a.min(self.range_b)..=self.range_a.max(self.range_b))
+                .contains(&key.note)
+        {
+            return None;
+        }
         let key = |key: NoteId| NoteId { channel, ..key };
         Some(match event {
             MidiEvent::NoteOn { key: k, velocity } => MidiEvent::NoteOn {
@@ -179,6 +197,24 @@ impl MidiRoute {
 #[cfg(test)]
 mod route_tests {
     use super::*;
+    #[test]
+    fn note_range_filters_all_key_events_but_not_channel_expression() {
+        let mut r = MidiRoute::default();
+        assert!(r.control(346, 80.));
+        assert!(r.control(347, 60.));
+        assert!(!r.control(346, 1.5));
+        assert!(!r.control(347, 128.));
+        for status in [0x90, 0x80, 0xa0] {
+            for n in [59, 60, 70, 80, 81] {
+                let event = MidiEvent::parse(&[status, n, 100]).unwrap();
+                assert_eq!(r.map(event).is_some(), (60..=80).contains(&n));
+            }
+        }
+        for bytes in [[0xe0, 0, 64], [0xb0, 7, 80]] {
+            let event = MidiEvent::parse(&bytes).unwrap();
+            assert_eq!(r.map(event), Some(event));
+        }
+    }
     #[test]
     fn channel_filter_and_rewrite_cover_every_event_family() {
         let mut r = MidiRoute::default();

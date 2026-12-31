@@ -339,12 +339,23 @@ fn recent_module_control_dispatch_validates_native_plan_targets_and_live_policy(
         (
             MidiMono,
             RenderPlan::set_midi_route_control,
-            &[(341, 3., false), (342, 0., false), (343, 2., false)],
+            &[
+                (341, 3., false),
+                (342, 0., false),
+                (343, 2., false),
+                (346, 40., false),
+                (347, 80., false),
+            ],
         ),
         (
             PolySynth,
             RenderPlan::set_midi_route_control,
-            &[(341, 3., false), (342, 0., false)],
+            &[
+                (341, 3., false),
+                (342, 0., false),
+                (346, 40., false),
+                (347, 80., false),
+            ],
         ),
         (
             MidiMono,
@@ -828,4 +839,33 @@ fn timestamped_midi_routes_before_render_and_preserves_equal_frame_order() {
     assert!(plan.set_midi_route_control(poly, 341, 1.));
     assert_eq!(plan.active_voices(poly), Some(0));
     assert!(!plan.midi_event(poly, on));
+}
+
+#[test]
+fn midi_layers_overlap_and_release_and_changes_clear_old_voices() {
+    use signalweft_dsp::midi::MidiEvent;
+    let mut rack = Rack::default();
+    let a = rack.add(ModuleKind::PolySynth).unwrap();
+    let b = rack.add(ModuleKind::PolySynth).unwrap();
+    let out = rack.add(ModuleKind::StereoOutput).unwrap();
+    rack.connect(edge(a, 0, out, 0)).unwrap();
+    rack.connect(edge(b, 0, out, 1)).unwrap();
+    let mut p = RenderPlan::compile(&rack, 48000).unwrap();
+    assert!(p.set_midi_route_control(a, 347, 69.));
+    assert!(p.set_midi_route_control(b, 346, 69.));
+    for (note, count) in [(68, 1), (69, 2), (70, 1)] {
+        let on = MidiEvent::parse(&[0x90, note, 100]).unwrap();
+        let off = MidiEvent::parse(&[0x80, note, 0]).unwrap();
+        assert_eq!(p.broadcast_midi_event(on), count);
+        assert_eq!(p.broadcast_midi_event(off), count);
+        assert_eq!(p.active_voices(a), Some(0));
+        assert_eq!(p.active_voices(b), Some(0));
+    }
+    assert_eq!(
+        p.broadcast_midi_event(MidiEvent::parse(&[0x90, 69, 100]).unwrap()),
+        2
+    );
+    assert!(p.set_midi_route_control(a, 347, 68.));
+    assert_eq!(p.active_voices(a), Some(0));
+    assert_eq!(p.active_voices(b), Some(1));
 }

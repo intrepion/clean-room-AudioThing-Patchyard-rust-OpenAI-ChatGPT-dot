@@ -1481,3 +1481,17 @@ test('fractional scale degrees retune held MIDI CV in actual WASM',async()=>{
  assert.equal(dsp.patch_midi_short(ids.get(1),0x80,69,0,3),1);
  dsp.patch_left();assert.equal(dsp.patch_right(),0);
 });
+
+test('explicit broadcast routes overlapping note ranges to independent MIDI layers',async()=>{
+ const {instance}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url)));
+ const dsp=instance.exports,code=name=>catalog(dsp).find(m=>m.name===name).code;
+ const model={nodes:[{id:1,code:code('MIDI note / gate'),controls:{347:69}},{id:2,code:code('MIDI note / gate'),controls:{346:69}},{id:3,code:code('Stereo monitor')}],cables:[{from:1,out:1,to:3,in:0},{from:2,out:1,to:3,in:1}]};
+ compilePatch(dsp,model,8000);dsp.patch_level(.1);for(let i=0;i<1000;i++)dsp.patch_left();
+ for(const [note,count,expected] of [[68,1,[.1,0]],[69,2,[.1,.1]],[70,1,[0,.1]]]){
+  assert.equal(dsp.patch_midi_broadcast(0x90,note,100,3),count);
+  assert.ok(Math.abs(dsp.patch_left()-expected[0])<1e-7);
+  assert.ok(Math.abs(dsp.patch_right()-expected[1])<1e-7);
+  assert.equal(dsp.patch_midi_broadcast(0x80,note,0,3),count);
+  assert.equal(dsp.patch_left(),0);assert.equal(dsp.patch_right(),0);
+ }
+});

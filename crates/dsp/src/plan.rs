@@ -1713,6 +1713,11 @@ impl RenderPlan {
         ) {
             return false;
         }
+        if matches!(parameter, 346 | 347)
+            && !matches!(step.state, State::MidiMono(_) | State::PolySynth(_))
+        {
+            return false;
+        }
         if !step.midi_route.control(parameter, value) {
             return false;
         }
@@ -1788,10 +1793,21 @@ impl RenderPlan {
         let Some(&i) = self.index.get(&id) else {
             return false;
         };
-        let Some(event) = self.steps[i].midi_route.map(event) else {
+        Self::dispatch_midi(&mut self.steps[i], event)
+    }
+
+    /// Explicitly route one source event to every compatible input, allowing layered ranges.
+    pub fn broadcast_midi_event(&mut self, event: MidiEvent) -> usize {
+        self.steps
+            .iter_mut()
+            .map(|step| usize::from(Self::dispatch_midi(step, event)))
+            .sum()
+    }
+    fn dispatch_midi(step: &mut Step, event: MidiEvent) -> bool {
+        let Some(event) = step.midi_route.map(event) else {
             return false;
         };
-        match &mut self.steps[i].state {
+        match &mut step.state {
             State::MidiCc(cc) => cc.event(event),
             State::MidiMono(midi) => midi.event(event),
             State::PolySynth(poly) => poly.event(event),

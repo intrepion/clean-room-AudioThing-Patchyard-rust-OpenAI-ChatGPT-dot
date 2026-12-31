@@ -569,7 +569,8 @@ fn transport_and_midi_expression_timeline_schema_and_routes_are_strict() {
     let mut p = patch("MIDI timeline");
     p["patch"]["nodes"][0]["code"] = json!(code(ModuleKind::MidiMono));
     p["patch"]["nodes"][0].as_object_mut().unwrap().remove("hz");
-    p["patch"]["nodes"][0]["controls"] = json!({"341":8,"342":0,"343":0});
+    p["patch"]["nodes"][0]["controls"] =
+        json!({"341":8,"342":0,"343":0,"344":0.5,"345":19,"346":60,"347":80});
     p["patch"]["transport"] =
         json!({"bpm":120.0,"playing":true,"changes":[{"ms":100,"bpm":180.0}]});
     p["patch"]["midi"] = json!([{"id":1,"ms":10,"status":147,"a":69,"b":100,"length":3},{"id":1,"ms":10,"status":163,"a":69,"b":127,"length":3}]);

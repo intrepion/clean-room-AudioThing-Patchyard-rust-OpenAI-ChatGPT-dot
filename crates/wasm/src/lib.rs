@@ -453,6 +453,26 @@ pub extern "C" fn patch_midi_short(id: u32, status: u32, a: u32, b: u32, length:
     })
 }
 #[unsafe(no_mangle)]
+pub extern "C" fn patch_midi_broadcast(status: u32, a: u32, b: u32, length: u32) -> u32 {
+    let (Ok(status), Ok(a), Ok(b)) = (u8::try_from(status), u8::try_from(a), u8::try_from(b))
+    else {
+        return 0;
+    };
+    if !(2..=3).contains(&length) {
+        return 0;
+    }
+    let packet = [status, a, b];
+    let Some(event) = signalweft_dsp::midi::MidiEvent::parse(&packet[..length as usize]) else {
+        return 0;
+    };
+    PATCH.with(|p| {
+        p.borrow_mut()
+            .plan
+            .as_mut()
+            .map_or(0, |plan| plan.broadcast_midi_event(event) as u32)
+    })
+}
+#[unsafe(no_mangle)]
 pub extern "C" fn patch_midi_schedule(
     id: u32,
     frame: u32,
@@ -580,7 +600,7 @@ pub extern "C" fn patch_control(id: u32, parameter: u32, value: f64) -> u32 {
             139..=144 => plan.set_wow_control(id, parameter, value),
             145..=146 => plan.set_freeze_control(id, parameter, value),
             147..=149 => plan.set_pitch_shift_control(id, parameter, value),
-            341..=343 => plan.set_midi_route_control(id, parameter, value),
+            341..=343 | 346..=347 => plan.set_midi_route_control(id, parameter, value),
             344..=345 => plan.set_midi_tuning_control(id, parameter, value),
             337..=340 => plan.set_midi_cc_control(id, parameter, value),
             326..=336 => plan.set_cellular_control(id, parameter, value),

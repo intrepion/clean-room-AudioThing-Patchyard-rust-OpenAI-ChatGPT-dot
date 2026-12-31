@@ -127,3 +127,7 @@ Exact native and WASM synthetic fixtures check tap timing, unity overlap, octave
 ## Fractional MIDI tuning (v0.205)
 
 MIDI note/gate and polyphonic banks expose octave divisions (1–128; default 12) and a fractional scale-degree offset (±12). Adjacent degrees interpolate logarithmic frequency, including Scala nonuniform intervals when a native caller supplies a scale. Degree offsets clamp at the MIDI endpoints; ordinary pitch-bend retains semitone semantics. Changing tuning refreshes held pitches without resetting phase or gates. No scale catalog or external device is required.
+
+## Note ranges and layers (v0.206)
+
+Each mono or polyphonic MIDI route has two inclusive note endpoints (0–127), interpreted in ascending order so either endpoint may be edited first. Notes, releases, and poly pressure follow the same filter; channel-wide expression remains routed by channel. An explicit host/WASM broadcast delivers one valid event to independent, possibly overlapping ranges. Changing a range clears prior held notes on that module. No external device is used.

@@ -132,6 +132,7 @@ fn control(kind: ModuleKind, id: u32) -> Option<(f64, f64, bool)> {
         (MidiMono, 343) => Some((0., 15., false)),
         (MidiMono | PolySynth, 344) => Some((-12., 12., false)),
         (MidiMono | PolySynth, 345) => Some((1., 128., false)),
+        (MidiMono | PolySynth, 346 | 347) => Some((0., 127., false)),
         (MidiCc, 337) => Some((0., 15., false)),
         (MidiCc, 338) => Some((0., 119., false)),
         (MidiCc, 339 | 340) => Some((-10., 10., false)),
@@ -374,7 +375,7 @@ pub fn validate(raw: &str) -> Result<Metadata, &'static str> {
                     && value != 1.0)
                 || (matches!(
                     id,
-                    29 | 32 | 42 | 64 | 69 | 80 | 98 | 130..=134 | 155 | 199 | 200 | 202 | 205 | 238..=269 | 302..=334 | 337 | 338 | 341..=343 | 345
+                    29 | 32 | 42 | 64 | 69 | 80 | 98 | 130..=134 | 155 | 199 | 200 | 202 | 205 | 238..=269 | 302..=334 | 337 | 338 | 341..=343 | 345..=347
                 ) && value.fract() != 0.0)
             {
                 return Err("invalid control");
