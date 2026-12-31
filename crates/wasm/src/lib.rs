@@ -59,6 +59,7 @@ struct Patch {
     sample_preview: Option<signalweft_dsp::sample::SampleBuffer>,
     dc_preview: Option<signalweft_dsp::sample::SampleBuffer>,
     dc_stats: [f32; 3],
+    sample_onsets: Vec<usize>,
     preview_output: Vec<u8>,
 }
 thread_local! {static PATCH:RefCell<Patch>=RefCell::new(Patch::default());}
@@ -256,6 +257,7 @@ pub extern "C" fn sample_preview_commit() -> u32 {
         p.preview_output.clear();
         p.dc_preview = None;
         p.dc_stats = [f32::NAN; 3];
+        p.sample_onsets.clear();
         p.sample_preview = signalweft_dsp::sample::SampleBuffer::from_wav(&bytes).ok();
         u32::from(p.sample_preview.is_some())
     })
@@ -659,6 +661,36 @@ pub extern "C" fn sample_preview_precision_edit(
         };
         p.preview_output = bytes;
         p.preview_output.as_ptr() as usize
+    })
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn sample_preview_suggest_onsets(
+    window: usize,
+    threshold: f64,
+    min_gap: usize,
+) -> i32 {
+    PATCH.with(|p| {
+        let mut p = p.borrow_mut();
+        p.sample_onsets.clear();
+        let Some(result) = p
+            .sample_preview
+            .as_ref()
+            .and_then(|b| b.suggest_onsets(window, threshold, min_gap))
+        else {
+            return -1;
+        };
+        p.sample_onsets = result;
+        p.sample_onsets.len() as i32
+    })
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn sample_preview_onset_at(index: usize) -> usize {
+    PATCH.with(|p| {
+        p.borrow()
+            .sample_onsets
+            .get(index)
+            .copied()
+            .unwrap_or(usize::MAX)
     })
 }
 #[unsafe(no_mangle)]

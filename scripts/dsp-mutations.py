@@ -8,6 +8,8 @@ import os
 
 root=Path(__file__).resolve().parent.parent/"crates/dsp"
 mutants=[
+ ('sample.rs', 'result.last().is_none_or(|last| frame - *last >= min_gap)', 'result.last().is_none_or(|last| frame - *last >= 1)', 'sample onset minimum separation'),
+ ('sample.rs', 'if rms - previous >= threshold {', 'if rms - previous >= threshold * 0.5 {', 'sample onset RMS rise threshold'),
  ('sample.rs', 'for sample in audio.chunks_exact(usize::from(bits / 8)) {\n        out.extend(sample.iter().rev().copied());', 'for sample in audio.chunks_exact(usize::from(bits / 8)) {\n        out.extend(sample.iter().copied());', 'AIFF edited copy endian conversion'),
  ('sample.rs', 'out.extend((frames.len() as u32).to_le_bytes());', 'out.extend((frames.len() as u32 + 1).to_le_bytes());', 'edited float WAV fact frame count'),
  ('sample.rs', 'f64::from(x * fade) * gain * 8388608.', 'f64::from(x * fade) * gain * 32768.', 'edited PCM24 exact quantization scale'),

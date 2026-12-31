@@ -343,7 +343,7 @@ The first 128 milestones remain an internal checkpoint. Use documented capabilit
 - [x] v0.330.0 — explicit float32 edited-copy export with finite and bounded format validation
 - [x] v0.331.0 — local AIFF stereo export with exact endian and extended-rate fields
 - [x] v0.332.0 — bounded authored sample region marker labels and explicit portable preservation
-- [ ] v0.333.0 — transient-derived sample marker suggestions from deterministic numerical onset detection
+- [x] v0.333.0 — transient-derived sample marker suggestions from deterministic numerical onset detection
 - [ ] v0.334.0 — responsive zoomable sample waveform with frame-accurate marker navigation
 - [ ] v0.335.0 — sample slice audition through explicit offline renders, never automatic playback
 - [ ] v0.336.0 — integrated sample workflow CPU and memory benchmark plus exact private bundle rehearsal

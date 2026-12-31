@@ -423,6 +423,52 @@ impl SampleBuffer {
             _ => [l, r],
         }
     }
+    /// Bounded, deterministic offline source onset suggestions. Compare
+    /// consecutive nonoverlapping window RMS, then locate a frame above the
+    /// rise threshold within that window. No recording or render allocation.
+    pub fn suggest_onsets(
+        &self,
+        window: usize,
+        threshold: f64,
+        min_gap: usize,
+    ) -> Option<Vec<usize>> {
+        if !(32..=2048).contains(&window)
+            || !(0.001..=1.).contains(&threshold)
+            || !(1..=MAX_SAMPLE_FRAMES).contains(&min_gap)
+        {
+            return None;
+        }
+        let mut result = Vec::with_capacity(32);
+        let mut previous = 0.0_f64;
+        for (block, frames) in self.frames.chunks(window).enumerate() {
+            let rms = (frames
+                .iter()
+                .map(|[l, r]| {
+                    let l = f64::from(*l);
+                    let r = f64::from(*r);
+                    (l * l + r * r) * 0.5
+                })
+                .sum::<f64>()
+                / frames.len() as f64)
+                .sqrt();
+            if rms - previous >= threshold {
+                let cut = previous + threshold;
+                let offset = frames
+                    .iter()
+                    .position(|[l, r]| f64::from(l.abs().max(r.abs())) >= cut)
+                    .unwrap_or(0);
+                let frame = block * window + offset;
+                if result.last().is_none_or(|last| frame - *last >= min_gap) {
+                    result.push(frame);
+                    if result.len() == 32 {
+                        break;
+                    }
+                }
+            }
+            previous = rms;
+        }
+        Some(result)
+    }
     /// Measure the selected transformed channels without altering source data.
     pub fn range_dc(&self, range: [usize; 2], mode: u32) -> Option<[f32; 2]> {
         let [start, end] = range;
@@ -2999,5 +3045,47 @@ mod aiff_export_tests {
                 .is_err()
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod sample_onset_tests {
+    use super::*;
+    #[test]
+    fn onsets_are_ordered_bounded_and_find_rise_inside_window() {
+        let mut f = vec![[0.; 2]; 256];
+        for x in &mut f[40..64] {
+            *x = [0.5, -0.5];
+        }
+        for x in &mut f[130..160] {
+            *x = [0.75, -0.75];
+        }
+        let b = SampleBuffer {
+            rate: 48000,
+            frames: f.into(),
+        };
+        assert_eq!(b.suggest_onsets(32, 0.2, 1), Some(vec![40, 130]));
+        assert_eq!(b.suggest_onsets(32, 0.2, 100), Some(vec![40]));
+        assert_eq!(b.suggest_onsets(32, 0.9, 1), Some(vec![]));
+        assert!(b.suggest_onsets(31, 0.2, 1).is_none());
+        assert!(b.suggest_onsets(32, f64::NAN, 1).is_none());
+        assert!(b.suggest_onsets(32, 0.2, 0).is_none());
+        let f = (0usize..4096)
+            .map(|i| {
+                if (i / 32).is_multiple_of(2) {
+                    [0.; 2]
+                } else {
+                    [1., -1.]
+                }
+            })
+            .collect::<Vec<_>>();
+        let b = SampleBuffer {
+            rate: 48000,
+            frames: f.into(),
+        };
+        let out = b.suggest_onsets(32, 0.5, 1).unwrap();
+        assert_eq!(out.len(), 32);
+        assert_eq!(out[0], 32);
+        assert_eq!(out[31], 2016);
     }
 }

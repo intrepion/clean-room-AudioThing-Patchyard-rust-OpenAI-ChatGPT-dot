@@ -377,3 +377,5 @@ The fixed 2,048-sample spectrum supports periodic Hann, rectangular, Hamming, an
 - Explicit AIFF export accepts only the canonical locally rendered stereo PCM16/24 WAV layout, validates its complete bounded data, and converts to the standard big-endian AIFF representation with exact rate and frame count. Existing attachment and private-bundle invariants are unchanged.
 
 - The source marker editor uses a separate bounded local document with exact source identity, strict JSON, deterministic ordering, and half-open frame ranges. This deliberately avoids modifying the shared patch schema or serializing original audio. Explicit import/export preserves markers independently of private media bundles.
+
+- Source onset suggestions use bounded nonoverlapping window RMS and exact frame localization in the isolated preview instance, with explicit settings, ordinal list, and no render-side allocation or automatic marker creation.

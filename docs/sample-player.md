@@ -55,3 +55,5 @@ Download edited AIFF explicitly exports the current edit preview as stereo uncom
 Source region markers label exact half-open frame ranges on the selected WAV. Up to 32 per source and 64 source sets remain in the session; saving an edited copy does not silently transfer the original's markers. Explicit marker JSON contains only the source hash/byte count, frame count, authored labels and ranges. A mismatched source is rejected, and original media never enters that file.
 
 The marker component has its own full-line and 96% branch coverage gate, with source identity, frame range, and session capacity mutations.
+
+Suggest onsets is an opt-in numerical analysis of the original source: nonoverlapping windows compare linked stereo RMS, then locate the first frame in a rising window above the authored threshold. Minimum frame separation and a 32-result cap keep it bounded. Suggestions are not beat detection, do not automatically persist, and become markers only when explicitly selected, named, and saved.

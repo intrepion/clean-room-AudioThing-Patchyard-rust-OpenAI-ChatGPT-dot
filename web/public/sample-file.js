@@ -80,6 +80,13 @@ export function openSamplePreview(module,bytes){
   const ptr=dsp.sample_preview_precision_edit(start,end,Number(Boolean(normalize))+(reverse?2:0)+4*channelMode+(prepared?20:0),fadeIn,fadeOut,bits),length=dsp.sample_preview_edit_len();
   if(!ptr||length!==(bits===32?58:44)+(end-start)*(bits/4)||length>MAX_WAV_BYTES)throw Error('Sample edit failed');
   return new Uint8Array(dsp.memory.buffer,ptr,length).slice();
+ },suggestOnsets(window,threshold,minGap){
+  if(!Number.isInteger(window)||window<32||window>2048||!Number.isFinite(threshold)||threshold<.001||threshold>1||!Number.isInteger(minGap)||minGap<1||minGap>262144)throw Error('Invalid onset settings');
+  const count=dsp.sample_preview_suggest_onsets(window,threshold,minGap);
+  if(count<0||count>32)throw Error('Onset analysis failed');
+  const result=Array.from({length:count},(_,i)=>dsp.sample_preview_onset_at(i));
+  if(result.some((n,i)=>!Number.isInteger(n)||n<0||n>=frames||(i>0&&n-result[i-1]<minGap)))throw Error('Invalid onset result');
+  return result;
  },exportAiff(start,end,normalize=false,fadeIn=0,fadeOut=0,reverse=false,channelMode=0,removeDc=false,seam=0,targetRate=rate,bits=16){
   if(![16,24].includes(bits))throw Error("AIFF export supports PCM16 or PCM24.");
   const wav=this.edit(start,end,normalize,fadeIn,fadeOut,reverse,channelMode,removeDc,seam,targetRate,bits);

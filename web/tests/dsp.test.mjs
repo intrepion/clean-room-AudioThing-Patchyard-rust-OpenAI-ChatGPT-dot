@@ -2835,3 +2835,10 @@ test('source marker validation covers exact shapes, Unicode, ordering, and bound
  for(const r of refs.slice(0,64))session.set(r,2,[m]);assert.throws(()=>session.set(refs[64],2,[m]),/full/);assert.deepEqual(session.set(refs[0],2,[]),[]);assert.deepEqual(session.get(refs[0]),[]);
  const returned=session.set(refs[64],2,[m]);returned[0].end=1;assert.equal(session.get(refs[64])[0].end,2);assert.throws(()=>session.get({}),/fingerprint/);
 });
+
+test('source onset suggestions find numerical window rises at exact frames',async()=>{
+ const module=await WebAssembly.compile(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url))),{openSamplePreview}=await import('../public/sample-file.js'),{wavHeader}=await import('../public/bounce.js');
+ const bytes=wavHeader(256,48000),v=new DataView(bytes.buffer);
+ for(const [start,end,x] of [[40,64,16384],[130,160,24576]])for(let i=start;i<end;i++){v.setInt16(44+i*4,x,true);v.setInt16(46+i*4,-x,true);}
+ const preview=openSamplePreview(module,bytes);assert.deepEqual(preview.suggestOnsets(32,.2,1),[40,130]);assert.deepEqual(preview.suggestOnsets(32,.2,100),[40]);assert.deepEqual(preview.suggestOnsets(32,.9,1),[]);assert.throws(()=>preview.suggestOnsets(31,.2,1),/Invalid/);
+});
