@@ -3,7 +3,7 @@
 One implementation branch, one PR only after v0.128. Each numbered item is a tested deliverable, not a version-only bump. Adapt details based on actual behavior, benchmark results and documented capability gaps. Unsupported platforms or features must be described honestly, not simulated as passing.
 
 - [x] v0.1.0 — sample-clock oscillator and safe monitor
-- [ ] v0.2.0 — typed rack nodes and graph storage
+- [x] v0.2.0 — typed rack nodes and graph storage
 - [ ] v0.3.0 — validated port connections
 - [ ] v0.4.0 — deterministic topological execution
 - [ ] v0.5.0 — multiple sources summed per input

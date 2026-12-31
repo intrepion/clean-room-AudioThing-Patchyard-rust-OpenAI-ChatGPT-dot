@@ -1,7 +1,7 @@
 # Development checkpoint
 
-Target: v0.128.0. Branch: dev/v0.128. No PR before all milestones are implemented and verified. Private repository until publication is approved. Work primarily on Omarchy with serial builds and bounded disk consumption. No system installs, cloud services or charges without separate approval.
+Target: v0.128.0. Branch: dev/v0.128. No PR before all milestones are implemented and verified. Work on Omarchy, serial builds, bounded disk. No cloud resources, system installs, or publication without authorization.
 
-Current: v0.1.0 verified locally: 4 Rust tests, 1 exact WASM test, 1 muted Chromium browser test, fmt, Clippy and npm audit. No PR or deployment.
+Current: v0.2.0 — typed rack nodes and graph storage. Stable IDs, descriptors, bounded graph storage; 6 Rust tests pass. Browser remains the v0.1 signal bench.
 
-Next: v0.2 graph storage, beginning with stable typed node IDs and validated module descriptors. Update the checklist and version only after real tests pass. Keep each milestone commit independently reviewable; push the checkpoint branch, not main.
+Next: v0.3.0 — validated port connections.
