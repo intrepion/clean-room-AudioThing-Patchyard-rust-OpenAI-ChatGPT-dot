@@ -8,6 +8,10 @@ import os
 
 root=Path(__file__).resolve().parent.parent/"crates/dsp"
 mutants=[
+ ('transport.rs', 'let boundary = 2 * bottom * u128::from(self.swing);', 'let boundary = 2 * bottom * 500;', 'swing exact odd boundary'),
+ ('transport.rs', '(top % bottom) * 1000 + bottom * u128::from(self.phase_offset)', '(top % bottom) * 1000', 'explicit subdivision phase offset'),
+ ('transport.rs', 'beat && frame.position.beat.is_multiple_of(u64::from(self.beats))', 'beat && !frame.position.beat.is_multiple_of(u64::from(self.beats))', 'transport exact downbeat'),
+ ('sequencer.rs', 'self.mask & (1u64 << self.next) != 0', 'self.mask & (1u64 << self.next) == 0', 'Euclidean mask gate polarity'),
  ('pattern.rs', '1 => length - 1 - ordinal,', '1 => ordinal,', 'reverse traversal order'),
  ('pattern.rs', 'order[ordinal]', 'ordinal', 'seeded shuffle cycle order'),
  ('pattern.rs', 'let accepted = !rest\n', 'let accepted = rest\n', 'authored rest gate suppression'),

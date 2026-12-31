@@ -182,6 +182,7 @@ pub enum ModuleKind {
     StereoLatencyAlign,
     CoupledStrings,
     TransportBar,
+    EuclideanGate,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -360,6 +361,7 @@ impl ModuleKind {
         Self::StereoLatencyAlign,
         Self::CoupledStrings,
         Self::TransportBar,
+        Self::EuclideanGate,
     ];
     /// Dry bypass paths, independent of modulation/sidechain sockets. A unit
     /// feedback delay, source, sink, recorder, or channel-format converter
@@ -1359,6 +1361,11 @@ impl ModuleKind {
                 name: "Master transport",
                 inputs: 0,
                 outputs: 2,
+            },
+            Self::EuclideanGate => Descriptor {
+                name: "Euclidean gate sequencer",
+                inputs: 2,
+                outputs: 1,
             },
             Self::TransportBar => Descriptor {
                 name: "Transport bar counter",

@@ -474,3 +474,105 @@ mod arp_tests {
         assert_eq!(a.sample(1.0, 0.0, 8000.0), [0.2, 1.0]);
     }
 }
+
+/// Procedural pulses over a bounded grid, not an embedded rhythm.
+#[derive(Debug, Clone)]
+pub(crate) struct EuclideanGate {
+    steps: usize,
+    pulses: usize,
+    rotation: usize,
+    width: f64,
+    mask: u64,
+    next: usize,
+    remaining: u32,
+    clock: Edge,
+    reset: Edge,
+}
+impl Default for EuclideanGate {
+    fn default() -> Self {
+        let mut s = Self {
+            steps: 16,
+            pulses: 0,
+            rotation: 0,
+            width: 0.05,
+            mask: 0,
+            next: 0,
+            remaining: 0,
+            clock: Edge::default(),
+            reset: Edge::default(),
+        };
+        s.configure();
+        s
+    }
+}
+impl EuclideanGate {
+    fn configure(&mut self) {
+        self.mask = euclidean_mask(self.steps, self.pulses.min(self.steps), self.rotation).unwrap();
+        self.next = 0;
+        self.remaining = 0;
+    }
+    pub(crate) fn control(&mut self, id: u32, value: f64) -> bool {
+        match id {
+            725 if (1.0..=64.).contains(&value) && value.fract() == 0. => {
+                self.steps = value as usize
+            }
+            726 if (0.0..=64.).contains(&value) && value.fract() == 0. => {
+                self.pulses = value as usize
+            }
+            727 if (0.0..=63.).contains(&value) && value.fract() == 0. => {
+                self.rotation = value as usize
+            }
+            728 if (0.00001..=1.).contains(&value) => self.width = value,
+            _ => return false,
+        }
+        self.configure();
+        true
+    }
+    pub(crate) fn sample(&mut self, clock: f64, reset: f64, rate: f64) -> f64 {
+        if self.reset.update(reset) {
+            self.next = 0;
+            self.remaining = 0;
+        }
+        if self.clock.update(clock) {
+            self.remaining = if self.mask & (1u64 << self.next) != 0 {
+                (rate * self.width).round().max(1.) as u32
+            } else {
+                0
+            };
+            self.next = (self.next + 1) % self.steps;
+        }
+        if self.remaining > 0 {
+            self.remaining -= 1;
+            1.
+        } else {
+            0.
+        }
+    }
+}
+#[cfg(test)]
+mod euclidean_gate_tests {
+    use super::*;
+    #[test]
+    fn authored_euclidean_gate_has_exact_rotated_count_width_and_reset() {
+        let mut e = EuclideanGate::default();
+        assert_eq!(e.sample(1., 0., 8000.), 0.);
+        e.sample(0., 0., 8000.);
+        for (id, v) in [(725, 8.), (726, 3.), (727, 2.), (728, 0.000125)] {
+            assert!(e.control(id, v));
+        }
+        let mask = euclidean_mask(8, 3, 2).unwrap();
+        for i in 0..16 {
+            assert_eq!(
+                e.sample(1., 0., 8000.),
+                f64::from(mask & (1 << (i % 8)) != 0)
+            );
+            assert_eq!(e.sample(0., 0., 8000.), 0.);
+        }
+        assert_eq!(e.sample(1., 1., 8000.), f64::from(mask & 1 != 0));
+        assert!(e.control(725, 1.));
+        assert_eq!(e.mask, 1);
+        assert!(!e.control(725, 0.));
+        assert!(!e.control(726, 65.));
+        assert!(!e.control(727, 1.5));
+    }
+}

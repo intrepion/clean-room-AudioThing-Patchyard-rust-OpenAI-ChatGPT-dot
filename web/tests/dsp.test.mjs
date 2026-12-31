@@ -3549,3 +3549,10 @@ test('transport bar counter emits independent exact beat and downbeat CV pulses 
  const model={nodes:[{id:1,code:code('Transport bar counter'),controls:{724:3}},{id:2,code:code('Stereo monitor')}],cables:[{from:1,out:0,to:2,in:0},{from:1,out:1,to:2,in:1}],transport:{bpm:120,playing:true,changes:[]}};
  compilePatch(dsp,model,8000);dsp.patch_level(.1);const beats=[],bars=[];for(let i=0;i<12001;i++){if(dsp.patch_left()>0)beats.push(i);if(dsp.patch_right()>0)bars.push(i);}assert.deepEqual(beats,[0,4000,8000,12000]);assert.deepEqual(bars,[0,12000]);
 });
+
+test('Euclidean gate WASM clock follows exact rotated numerical mask',async()=>{
+ const {instance}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url))),dsp=instance.exports,code=name=>catalog(dsp).find(m=>m.name===name).code;
+ const model={nodes:[{id:1,code:code('Stereo audio input')},{id:2,code:code('Euclidean gate sequencer'),controls:{725:8,726:3,727:2,728:.000125}},{id:3,code:code('Stereo monitor')}],cables:[{from:1,out:0,to:2,in:0},{from:2,out:0,to:3,in:0}]};
+ compilePatch(dsp,model,8000);dsp.patch_level(.1);for(let j=0;j<4096;j++)dsp.patch_input_frame(0,0);const result=[];for(let i=0;i<8;i++){result.push(dsp.patch_input_frame(1,0)>.05);assert.equal(dsp.patch_input_frame(0,0),0);}
+ const expected=Array(8).fill(false);for(let i=0;i<8;i++)if((i*3)%8<3)expected[(i+2)%8]=true;assert.deepEqual(result,expected);
+});

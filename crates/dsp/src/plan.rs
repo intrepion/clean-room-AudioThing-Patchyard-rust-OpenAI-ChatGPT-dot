@@ -49,6 +49,7 @@ use crate::reverb::Reverb;
 use crate::sample::{
     GraphRecorder, MAX_SAMPLE_FRAMES, Player, PolySample, SampleBuffer, SampleCloud, SampleScrub,
 };
+use crate::sequencer::EuclideanGate;
 use crate::sequencer::{ArpMode, Arpeggiator, Sequence, StepOrder, euclidean_mask};
 use crate::spectral::{
     SpectralFlux, StereoLatencyAlign, StereoSpectralBand, StereoSpectralDelay, StereoSpectralGate,
@@ -213,6 +214,7 @@ enum State {
     Transport,
     Division(Division),
     BarCounter(BarCounter),
+    EuclideanGate(EuclideanGate),
     StepGate(Box<Sequence>),
     PitchSequence(Box<Sequence>),
     PatternSequencer(Box<PatternSequencer>),
@@ -880,6 +882,7 @@ impl RenderPlan {
                     ModuleKind::Transport => State::Transport,
                     ModuleKind::ClockDivision => State::Division(Division::default()),
                     ModuleKind::TransportBar => State::BarCounter(BarCounter::default()),
+                    ModuleKind::EuclideanGate => State::EuclideanGate(EuclideanGate::default()),
                     ModuleKind::StepGate => State::StepGate(Box::default()),
                     ModuleKind::Cellular => State::Cellular(Cellular::default()),
                     ModuleKind::PatternSequencer => State::PatternSequencer(Box::default()),
@@ -2765,6 +2768,15 @@ impl RenderPlan {
         granular.set_frozen(frozen);
         true
     }
+    pub fn set_euclidean_gate_control(&mut self, id: NodeId, parameter: u32, value: f64) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        let State::EuclideanGate(m) = &mut self.steps[i].state else {
+            return false;
+        };
+        m.control(parameter, value)
+    }
     pub fn set_bar_control(&mut self, id: NodeId, parameter: u32, value: f64) -> bool {
         let Some(&i) = self.index.get(&id) else {
             return false;
@@ -3401,6 +3413,7 @@ impl RenderPlan {
                     self.secondary[index] = step;
                     gate
                 }
+                State::EuclideanGate(m) => m.sample(input, inputs[1], self.rate),
                 State::BarCounter(b) => {
                     let [beat, bar] = b.sample(clock);
                     self.secondary[index] = bar;

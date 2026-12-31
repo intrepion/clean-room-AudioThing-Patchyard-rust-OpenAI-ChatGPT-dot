@@ -422,6 +422,10 @@ fn control(kind: ModuleKind, id: u32) -> Option<(f64, f64, bool)> {
         (ClockDivision, 722) => Some((500., 750., false)),
         (ClockDivision, 723) => Some((0., 999., false)),
         (TransportBar, 724) => Some((1., 32., false)),
+        (EuclideanGate, 725) => Some((1., 64., false)),
+        (EuclideanGate, 726) => Some((0., 64., false)),
+        (EuclideanGate, 727) => Some((0., 63., false)),
+        (EuclideanGate, 728) => Some((0.00001, 1., false)),
         (PatternSequencer, 702 | 703) => Some((0., 255., false)),
         (PatternSequencer, 704..=719) => Some((0., 0.5, false)),
         (PatternSequencer, 266 | 268 | 269) => Some((1., 8., false)),
@@ -715,7 +719,7 @@ pub fn validate(raw: &str) -> Result<Metadata, &'static str> {
                     && value != 1.0)
                 || (matches!(
                     id,
-                    29 | 32 | 42 | 64 | 69 | 80 | 98 | 130..=134 | 155 | 199 | 200 | 202 | 205 | 238..=269 | 302..=334 | 337 | 338 | 341..=343 | 345..=349 | 353 | 376 | 382 | 409 | 410 | 413 | 415 | 455 | 456 | 502..=505 | 506..=507 | 508 | 514 | 515 | 525 | 531 | 535 | 562 | 566 | 603 | 628 | 632..=634 | 641 | 700..=703 | 720..=724
+                    29 | 32 | 42 | 64 | 69 | 80 | 98 | 130..=134 | 155 | 199 | 200 | 202 | 205 | 238..=269 | 302..=334 | 337 | 338 | 341..=343 | 345..=349 | 353 | 376 | 382 | 409 | 410 | 413 | 415 | 455 | 456 | 502..=505 | 506..=507 | 508 | 514 | 515 | 525 | 531 | 535 | 562 | 566 | 603 | 628 | 632..=634 | 641 | 700..=703 | 720..=727
                 ) && value.fract() != 0.0)
             {
                 return Err("invalid control");
