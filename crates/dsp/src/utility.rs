@@ -171,6 +171,102 @@ mod matrix_tests {
     }
 }
 
+/// Stereo balance and first-order low-side removal. Mono sum is preserved
+/// before applying balance, except at the shared overload clamp.
+#[derive(Debug, Clone)]
+pub(crate) struct StereoBalance {
+    rate: f64,
+    low_side: crate::filter::Crossover,
+    balance: crate::ramp::Ramp,
+    amount: crate::ramp::Ramp,
+}
+impl StereoBalance {
+    pub(crate) fn new(rate: u32) -> Self {
+        let hz = f64::from(rate);
+        Self {
+            rate: hz,
+            low_side: crate::filter::Crossover::new(hz, 120.),
+            balance: crate::ramp::Ramp::new(0.),
+            amount: crate::ramp::Ramp::new(0.),
+        }
+    }
+    pub(crate) fn control(&mut self, id: u32, value: f64, live: bool) -> bool {
+        let ramp = match id {
+            191 if (-1.0..=1.0).contains(&value) => &mut self.balance,
+            192 if (20.0..=400.0).contains(&value) => return self.low_side.control(value, live),
+            193 if (0.0..=1.0).contains(&value) => &mut self.amount,
+            _ => return false,
+        };
+        if live {
+            ramp.target(value, self.rate);
+        } else {
+            ramp.set_now(value);
+        }
+        true
+    }
+    pub(crate) fn sample(&mut self, [l, r]: [f64; 2]) -> [f64; 2] {
+        let [l, r] = [l, r].map(|v| v.clamp(-16., 16.));
+        let side = (l - r) * 0.5;
+        let removed = self.low_side.sample(side, 0.)[0] * self.amount.tick();
+        let balance = self.balance.tick();
+        [
+            ((l - removed) * (1. - balance.max(0.))).clamp(-16., 16.),
+            ((r + removed) * (1. + balance.min(0.))).clamp(-16., 16.),
+        ]
+    }
+}
+#[cfg(test)]
+mod balance_tests {
+    use super::*;
+    #[test]
+    fn balance_is_not_pan_and_ramps_exactly() {
+        let mut b = StereoBalance::new(8000);
+        assert_eq!(b.sample([0.5, -0.25]), [0.5, -0.25]);
+        assert!(b.control(191, 1., true));
+        for i in 1..=40 {
+            let [l, r] = b.sample([0.5, -0.25]);
+            assert!((l - 0.5 * (1. - f64::from(i) / 40.)).abs() < 1e-12);
+            assert_eq!(r, -0.25);
+        }
+        assert!(b.control(191, -1., false));
+        assert_eq!(b.sample([0.5, -0.25]), [0.5, 0.]);
+        assert!(!b.control(191, 1.1, false));
+    }
+    #[test]
+    fn low_side_suppression_preserves_mono_sum_and_high_frequency_energy() {
+        let mut b = StereoBalance::new(8000);
+        assert!(b.control(192, 120., false));
+        assert!(b.control(193, 1., false));
+        let energy = |hz: f64| {
+            let mut b = b.clone();
+            let mut total = 0.;
+            for i in 0..8000 {
+                let side = 0.25 * (TAU * hz * f64::from(i) / 8000.).sin();
+                let [l, r] = b.sample([0.2 + side, 0.2 - side]);
+                assert!((l + r - 0.4).abs() < 1e-12);
+                if i >= 4000 {
+                    total += (l - r).powi(2);
+                }
+            }
+            total
+        };
+        let low = energy(20.);
+        let high = energy(1500.);
+        assert!(low < 15.);
+        assert!(high > 490.);
+        assert!(high > 20. * low);
+        for _ in 0..1000 {
+            b.sample([0.5, -0.5]);
+        }
+        assert!(b.sample([0.5, -0.5]).iter().all(|v| v.abs() < 1e-10));
+        assert!(b.control(193, 0., true));
+        for _ in 0..40 {
+            b.sample([0.5, -0.5]);
+        }
+        assert_eq!(b.sample([0.5, -0.5]), [0.5, -0.5]);
+    }
+}
+
 /// Full-wave or polarity-specific half-wave rectification of a control voltage.
 #[derive(Debug, Clone, Copy, Default)]
 pub(crate) struct Rectifier(u8);

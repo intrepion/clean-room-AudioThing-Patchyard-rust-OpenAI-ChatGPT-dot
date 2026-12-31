@@ -10,6 +10,7 @@ const envelopeControls=[{id:41,label:"Loop while gate held",value:0,toggle:true,
 const adsrControls=[slider(43,"Attack curve",0,1,.01,0),slider(44,"Release curve",0,1,.01,0),slider(45,"Attack",0,30,.001,.01," s"),slider(46,"Decay",0,30,.001,.2," s"),slider(47,"Sustain",0,1,.01,.65),slider(48,"Release",0,30,.001,.3," s")].map(c=>({...c,restart:true}));
 const gateControls=[{...slider(55,"Gate threshold",.01,1,.01,.5),restart:true},{...slider(56,"Gate hysteresis",0,1,.01,0),restart:true}];
 const panels={
+ "Stereo balance / bass mono":[slider(191,"Balance",-1,1,.01,0),slider(192,"Bass crossover",20,400,1,120," Hz"),slider(193,"Bass mono",0,1,.01,0)],
  "Noise gate / hold":[slider(185,"Threshold",.001,1,.001,.05),slider(186,"Hysteresis",0,.95,.01,.2),{...slider(187,"Hold",0,1,.001,.05," s"),restart:true},{...slider(188,"Attack",0,2,.001,.005," s"),restart:true},{...slider(189,"Release",0,2,.001,.1," s"),restart:true},slider(190,"Closed gain",0,1,.01,0)],
  "Multiband lookahead limiter":[slider(177,"Low crossover",20,800,1,250," Hz"),slider(178,"High crossover",1200,3200,1,2000," Hz"),...["Low","Mid","High","Output"].map((n,i)=>({...slider(179+i,n+" ceiling",.01,1,.01,i===3?.95:1),restart:true})),{...slider(183,"Release",0,2,.001,.08," s"),restart:true},{id:184,label:"Intersample peak estimate",value:1,toggle:true,restart:true}],
  "Linked stereo compressor":[...[

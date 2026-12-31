@@ -115,6 +115,7 @@ pub enum ModuleKind {
     StereoCompressor,
     MultibandLimiter,
     NoiseGate,
+    StereoBalance,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -226,6 +227,7 @@ impl ModuleKind {
         Self::StereoCompressor,
         Self::MultibandLimiter,
         Self::NoiseGate,
+        Self::StereoBalance,
     ];
     /// Only true left/right audio pairs qualify; pitch/gate and M/S sockets do not.
     pub const fn stereo_inputs(self) -> bool {
@@ -236,6 +238,7 @@ impl ModuleKind {
                 | Self::Reverb
                 | Self::Spring
                 | Self::StereoCompressor
+                | Self::StereoBalance
                 | Self::MonoMerge
                 | Self::MidSideEncode
                 | Self::StereoWidth
@@ -252,6 +255,7 @@ impl ModuleKind {
                 | Self::Reverb
                 | Self::Spring
                 | Self::StereoCompressor
+                | Self::StereoBalance
                 | Self::Mixer
                 | Self::Chorus
                 | Self::MonoSplit
@@ -268,6 +272,11 @@ impl ModuleKind {
     }
     pub const fn descriptor(self) -> Descriptor {
         match self {
+            Self::StereoBalance => Descriptor {
+                name: "Stereo balance / bass mono",
+                inputs: 2,
+                outputs: 2,
+            },
             Self::NoiseGate => Descriptor {
                 name: "Noise gate / hold",
                 inputs: 1,

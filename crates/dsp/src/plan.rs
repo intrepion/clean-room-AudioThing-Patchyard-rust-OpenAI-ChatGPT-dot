@@ -35,7 +35,7 @@ use crate::sequencer::{ArpMode, Arpeggiator, Sequence, StepOrder, euclidean_mask
 use crate::spring::Spring;
 use crate::transport::{Division, Transport, TransportPosition};
 use crate::tuning::Tuning;
-use crate::utility::{Comparator, DcBlock, MathMode, Rectifier, StereoMatrix};
+use crate::utility::{Comparator, DcBlock, MathMode, Rectifier, StereoBalance, StereoMatrix};
 use std::collections::BTreeMap;
 
 #[derive(Debug, Clone)]
@@ -88,6 +88,7 @@ enum State {
     StereoInput,
     StereoWidth(Ramp),
     StereoMatrix(StereoMatrix),
+    StereoBalance(StereoBalance),
     SamplePlayer(Player),
     Mixer(Mixer),
     MonoSplit,
@@ -328,6 +329,9 @@ impl RenderPlan {
                     ModuleKind::Output => State::Output,
                     ModuleKind::StereoOutput => State::StereoOutput,
                     ModuleKind::StereoInput => State::StereoInput,
+                    ModuleKind::StereoBalance => {
+                        State::StereoBalance(StereoBalance::new(sample_rate))
+                    }
                     ModuleKind::StereoMatrix => State::StereoMatrix(StereoMatrix::default()),
                     ModuleKind::StereoWidth => State::StereoWidth(Ramp::new(1.0)),
                     ModuleKind::SamplePlayer => State::SamplePlayer(Player::default()),
@@ -918,6 +922,15 @@ impl RenderPlan {
         };
         gate.control(parameter, value, false)
     }
+    pub fn set_stereo_balance_control(&mut self, id: NodeId, parameter: u32, value: f64) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        let State::StereoBalance(balance) = &mut self.steps[i].state else {
+            return false;
+        };
+        balance.control(parameter, value, false)
+    }
     /// Live automation ramps continuous controls for 5 ms. Initial patch setup can
     /// still use the immediate setters. Gain and mute already smooth the output.
     pub fn smooth_control(&mut self, id: NodeId, parameter: u32, value: f64) -> bool {
@@ -942,6 +955,7 @@ impl RenderPlan {
             (State::Oscillator(o), 20) => o.set_sub_octaves(value, Some(self.rate)),
             (State::Oscillator(o), 21) => o.set_reset_phase(value),
             (State::Oscillator(o), 22..=23) => o.set_unison(parameter, value, Some(self.rate)),
+            (State::StereoBalance(balance), 191..=193) => balance.control(parameter, value, true),
             (State::StereoMatrix(matrix), 24..=27) => {
                 matrix.control(parameter, value, Some(self.rate))
             }
@@ -1937,6 +1951,11 @@ impl RenderPlan {
                 }
                 State::SamplePlayer(player) => {
                     let [l, r] = player.sample(input, !step.sources.is_empty(), self.rate as u32);
+                    self.secondary[index] = r;
+                    l
+                }
+                State::StereoBalance(balance) => {
+                    let [l, r] = balance.sample([input, inputs[1]]);
                     self.secondary[index] = r;
                     l
                 }
