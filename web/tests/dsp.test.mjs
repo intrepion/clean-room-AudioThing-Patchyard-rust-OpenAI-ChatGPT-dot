@@ -1876,3 +1876,26 @@ test('calibration probe is silent until enabled and routes an original analytic 
  assert.ok(Math.abs(peak-.025)<1e-7);assert.equal(dsp.patch_control_live(ids.get(1),350,0),0);
  assert.equal(dsp.patch_control(ids.get(1),353,1.5),0);
 });
+
+test('portable transfer review rejects unknown fields, noncanonical revisions, and changed local drafts or media',async()=>{
+ const {instance}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url))),dsp=instance.exports;
+ const modules=catalog(dsp),patch=newRack(modules);patch.macros=newMacros();patch.automation=[];
+ const metadata={name:'Remote synthetic rack',tags:[]},doc=encodePatch(patch,metadata),validate=p=>compilePatch(dsp,p,48000);
+ const envelope={schema:'signalweft.patch-transfer',version:1,sourceId:'client-a',sourceRevision:'9223372036854775807',documentJson:doc};
+ const {prepareReview,reviewedPatch,inspectTransfer}=await import('../public/transfer-review.js');
+ const local={document:doc,drafts:[null,null],attachmentGeneration:1};
+ const reviewed=prepareReview(JSON.stringify(envelope),local,modules,validate);
+ assert.equal(reviewed.sourceId,'client-a');assert.equal(reviewed.sourceRevision,'9223372036854775807');
+ assert.equal(reviewedPatch(reviewed,local,modules,validate).metadata.name,metadata.name);
+ for(const update of [{document:doc+' '},{drafts:['changed',null]},{attachmentGeneration:2}])assert.throws(()=>reviewedPatch(reviewed,{...local,...update},modules,validate),/changed/);
+ for(const update of [{token:'extra'},{sourceRevision:'0'},{sourceRevision:'01'},{sourceRevision:'9223372036854775808'},{sourceId:'../x'},{documentJson:'{}'},{version:2}])assert.throws(()=>inspectTransfer(JSON.stringify({...envelope,...update}),modules,validate));
+});
+test('stale separate draft writers cannot override an observed newer saved patch',async()=>{
+ const {instance}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url))),dsp=instance.exports;
+ const modules=catalog(dsp),patch=newRack(modules);patch.macros=newMacros();patch.automation=[];
+ const map=new Map(),storage={getItem:k=>map.get(k)??null,setItem:(k,v)=>map.set(k,v)},validate=p=>compilePatch(dsp,p,48000),metadata={name:'Local synthetic rack',tags:[]};
+ const a=readDrafts(storage,modules,validate),b=readDrafts(storage,modules,validate);
+ writeDraft(storage,a,patch,metadata);
+ patch.nodes[0].hz=330;assert.throws(()=>writeDraft(storage,b,patch,metadata),/another tab/);
+ assert.equal(readDrafts(storage,modules,validate).current.patch.nodes[0].hz,220);
+});

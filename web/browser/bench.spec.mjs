@@ -1131,3 +1131,30 @@ test('calibration tone module stays disabled until authored and yields inverted 
  await expect(page.locator('#meter-status')).toContainText('peak 0.100');
  await page.getByRole('button',{name:'Stop audio'}).click();
 });
+
+test('portable transfer review works offline and refuses a locally edited patch before explicit apply',async({page,context})=>{
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Silent');await expect(page.locator('#offline-status')).toHaveText('Offline ready.');
+ await page.locator('#patch-file summary').click();
+ const documentJson=await page.evaluate(async()=>{const base=document.body.dataset.base;const {catalog}=await import(base+'rack-bridge.js');const {encodePatch}=await import(base+'patch-file.js');const d=new WebAssembly.Instance(await WebAssembly.compileStreaming(fetch(base+'generated/dsp.wasm'))).exports;const modules=catalog(d);return encodePatch({next:2,nodes:[{id:1,code:modules.find(m=>m.name==='Sine oscillator').code,x:32,y:64,hz:880}],cables:[],macros:Array.from({length:4},()=>({value:0,mappings:[]})),automation:[]},{name:'Remote synthetic rack',tags:[]});});
+ const file={name:'transfer.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({schema:'signalweft.patch-transfer',version:1,sourceId:'client-a',sourceRevision:'5',documentJson}))};
+ await context.setOffline(true);
+ await page.getByLabel('Portable patch transfer',{exact:true}).setInputFiles(file);await page.getByRole('button',{name:'Review transfer',exact:true}).click();
+ await expect(page.locator('#transfer-status')).toContainText('Current patch unchanged');
+ await page.locator('#pitch').fill('330');await page.getByRole('button',{name:'Apply reviewed transfer',exact:true}).click();
+ await expect(page.locator('#transfer-status')).toContainText('Apply rejected');await expect(page.locator('#pitch')).toHaveValue('330');
+ await page.getByRole('button',{name:'Review transfer',exact:true}).click();await expect(page.locator('#transfer-status')).toContainText('Current patch unchanged');
+ await page.getByRole('button',{name:'Apply reviewed transfer',exact:true}).click();await expect(page.locator('#transfer-status')).toContainText('applied locally');
+ await expect(page.locator('#pitch')).toHaveValue('880');await expect(page.locator('#status')).toHaveText('Silent');
+ await context.setOffline(false);
+});
+
+test('two offline client tabs preserve newer shared draft and do not silently merge stale edits',async({page,context})=>{
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Silent');await page.locator('#patch-file summary').click();
+ await page.locator('#pitch').fill('330');await expect(page.locator('#draft-status')).toHaveText('Draft saved locally.');
+ const peer=await context.newPage();await peer.goto(page.url());await expect(peer.locator('#pitch')).toHaveValue('330');await peer.locator('#patch-file summary').click();
+ await peer.locator('#pitch').fill('550');await expect(peer.locator('#draft-status')).toHaveText('Draft saved locally.');
+ await expect(page.locator('#draft-status')).toContainText('Autosave paused');
+ await page.locator('#pitch').fill('770');await expect(page.locator('#pitch')).toHaveValue('770');
+ await expect.poll(()=>peer.evaluate(()=>['signalweft.draft.v1.a','signalweft.draft.v1.b'].map(k=>JSON.parse(localStorage.getItem(k)||'null')).filter(Boolean).sort((a,b)=>b.revision-a.revision)[0].file)).toContain('"0": 550');
+ await peer.close();
+});

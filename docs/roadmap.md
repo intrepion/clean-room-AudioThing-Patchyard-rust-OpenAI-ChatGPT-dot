@@ -254,7 +254,7 @@ The first 128 milestones remain an internal checkpoint. Use documented capabilit
 - [x] v0.245.0 — host latency reporting and bounded compensation
 - [x] v0.246.0 — plugin sandbox/failure containment verification with synthetic fixtures
 - [x] v0.247.0 — portable patch service import/export conflicts and validation
-- [ ] v0.248.0 — offline multi-client sync and privacy boundary regression
+- [x] v0.248.0 — offline multi-client sync and privacy boundary regression
 - [ ] v0.249.0 — compiled graph memory/allocation regression at wide fan-out
 - [ ] v0.250.0 — large patch performance on at least two sample rates
 - [ ] v0.251.0 — numerical DSP regression and sample-block partition invariance for all modules
