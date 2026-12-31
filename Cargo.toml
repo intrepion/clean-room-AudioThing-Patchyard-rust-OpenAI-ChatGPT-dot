@@ -1,16 +1,17 @@
 [workspace]
 resolver = "3"
-members = ["crates/dsp", "crates/wasm", "crates/desktop", "crates/mobile-ffi", "crates/plugin", "crates/patch-service"]
+members = ["crates/dsp", "crates/wasm", "crates/desktop", "crates/mobile-ffi", "crates/plugin", "crates/patch-service", "crates/patch-format"]
 default-members = ["crates/dsp", "crates/wasm"]
 
 [workspace.package]
-version = "0.448.0"
+version = "0.449.0"
 edition = "2024"
 rust-version = "1.100"
 license = "MIT"
 
 [workspace.dependencies]
 signalweft-dsp = { path = "crates/dsp" }
+signalweft-patch-format = { path = "crates/patch-format" }
 
 [profile.release]
 lto = true
