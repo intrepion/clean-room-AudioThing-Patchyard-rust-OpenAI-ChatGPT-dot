@@ -2511,3 +2511,17 @@ test('cable search keeps exact endpoint identity when disconnecting a filtered r
  await search.fill('');await expect(page.getByRole('slider',{name:'Cable gain '+left,exact:true})).toBeVisible();await expect(page.locator('#summary')).toHaveText('2 modules · 1 cables');
  await page.getByRole('button',{name:'Undo',exact:true}).click();await expect(page.locator('#cables li')).toHaveCount(2);await expect(page.locator('#status')).toHaveText('Silent');
 });
+
+test('cable selection survives search and named endpoint focus is nonmutating',async({page})=>{
+ await page.goto('./');await page.locator('.wire-list summary').click();
+ const left='Sine oscillator 1 output 1 → Stereo monitor 2 input 1',right='Sine oscillator 1 output 1 → Stereo monitor 2 input 2';
+ const pick=page.getByRole('checkbox',{name:'Select cable '+right,exact:true}),search=page.getByRole('searchbox',{name:'Search patch cables'});
+ await pick.check();await expect(page.locator('#cable-selected-count')).toHaveText('1 selected');
+ await search.fill('no matching cable');await expect(pick).toHaveCount(0);await expect(page.locator('#cable-selected-count')).toHaveText('1 selected');
+ await search.fill('');await expect(pick).toBeChecked();
+ await page.getByRole('button',{name:'Focus source of '+left,exact:true}).click();await expect(page.getByRole('button',{name:'Select Sine oscillator 1',exact:true})).toBeFocused();
+ await search.fill('');await expect(pick).toBeChecked();await page.getByRole('button',{name:'Focus destination of '+right,exact:true}).click();
+ await expect(page.getByRole('button',{name:'Select Stereo monitor 2',exact:true})).toBeFocused();
+ await page.getByRole('button',{name:'Clear cable selection',exact:true}).click();await expect(pick).not.toBeChecked();
+ await expect(page.getByRole('button',{name:'Undo',exact:true})).toBeDisabled();await expect(page.locator('#status')).toHaveText('Silent');
+});
