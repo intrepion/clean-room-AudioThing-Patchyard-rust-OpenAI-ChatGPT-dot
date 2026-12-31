@@ -1,7 +1,10 @@
 //! Optional CLAP adapter. Host-owned pointers must meet the CLAP ABI contract.
 //! Only the documented exclusive lifecycle/audio callbacks access the core;
 //! concurrent parameter queries use atomic bits. No native plugin host here.
-use crate::{GAIN_ID, HostTransport, MAX_GAIN, PluginCore};
+use crate::{
+    GAIN_ID, HostTransport, PluginCore,
+    parameter::{self, PARAMETERS},
+};
 use clap_sys::{
     audio_buffer::clap_audio_buffer,
     entry::clap_plugin_entry,
@@ -294,7 +297,7 @@ unsafe fn read_events(
         {
             continue;
         }
-        if !change.value.is_finite() || !(0.0..=MAX_GAIN).contains(&change.value) {
+        if !parameter::descriptor(change.param_id).is_some_and(|p| p.accepts(change.value)) {
             return None;
         }
         scratch[count] = TimedEvent {
@@ -431,34 +434,44 @@ static PORTS: clap_plugin_audio_ports = clap_plugin_audio_ports {
     get: Some(port_info),
 };
 unsafe extern "C" fn param_count(_: *const clap_plugin) -> u32 {
-    1
+    PARAMETERS.len() as u32
 }
 unsafe extern "C" fn param_info(
     _: *const clap_plugin,
     index: u32,
     info: *mut clap_param_info,
 ) -> bool {
-    if index != 0 || info.is_null() {
+    let Some(p) = PARAMETERS.get(index as usize) else {
+        return false;
+    };
+    if info.is_null() {
         return false;
     }
     let mut name = [0; clap_sys::string_sizes::CLAP_NAME_SIZE];
-    copy_text(&mut name, b"Output gain");
+    let mut module = [0; clap_sys::string_sizes::CLAP_PATH_SIZE];
+    copy_text(&mut name, p.name.as_bytes());
+    copy_text(&mut module, p.module.as_bytes());
     unsafe {
         info.write(clap_param_info {
-            id: GAIN_ID,
-            flags: CLAP_PARAM_IS_AUTOMATABLE | CLAP_PARAM_REQUIRES_PROCESS,
+            id: p.id,
+            flags: (if p.automatable {
+                CLAP_PARAM_IS_AUTOMATABLE
+            } else {
+                0
+            }) | (if p.requires_process {
+                CLAP_PARAM_REQUIRES_PROCESS
+            } else {
+                0
+            }),
             cookie: null_mut(),
             name,
-            module: [0; clap_sys::string_sizes::CLAP_PATH_SIZE],
-            min_value: 0.0,
-            max_value: MAX_GAIN,
-            default_value: 0.0,
+            module,
+            min_value: p.min,
+            max_value: p.max,
+            default_value: p.default,
         });
     }
     true
-}
-fn valid_gain(id: u32, gain: f64) -> bool {
-    id == GAIN_ID && gain.is_finite() && (0.0..=MAX_GAIN).contains(&gain)
 }
 unsafe extern "C" fn get_value(p: *const clap_plugin, id: u32, out: *mut f64) -> bool {
     let Some(i) = (unsafe { instance(p) }) else {
@@ -479,10 +492,12 @@ unsafe extern "C" fn value_text(
     out: *mut c_char,
     capacity: u32,
 ) -> bool {
-    if !valid_gain(id, gain) || out.is_null() {
+    if out.is_null() {
         return false;
     }
-    let text = format!("{gain:.4}");
+    let Some(text) = parameter::descriptor(id).and_then(|p| p.format(gain)) else {
+        return false;
+    };
     if text.len() >= capacity as usize {
         return false;
     }
@@ -504,13 +519,10 @@ unsafe extern "C" fn text_value(
     let Some(gain) = (unsafe { CStr::from_ptr(text) })
         .to_str()
         .ok()
-        .and_then(|s| s.parse::<f64>().ok())
+        .and_then(|s| parameter::descriptor(id).and_then(|p| p.parse(s)))
     else {
         return false;
     };
-    if !valid_gain(id, gain) {
-        return false;
-    }
     unsafe {
         out.write(gain);
     }

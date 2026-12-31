@@ -7,6 +7,7 @@ use signalweft_dsp::{
 
 pub mod discovery;
 pub mod host_route;
+pub mod parameter;
 
 pub const MAX_FRAMES: u32 = 16384;
 pub const GAIN_ID: u32 = 1;
@@ -134,7 +135,8 @@ impl PluginCore {
         }
     }
     pub fn set_gain(&mut self, value: f64) -> bool {
-        if self.phase == Phase::Created || !value.is_finite() || !(0.0..=MAX_GAIN).contains(&value)
+        if self.phase == Phase::Created
+            || !parameter::descriptor(GAIN_ID).is_some_and(|p| p.accepts(value))
         {
             return false;
         }

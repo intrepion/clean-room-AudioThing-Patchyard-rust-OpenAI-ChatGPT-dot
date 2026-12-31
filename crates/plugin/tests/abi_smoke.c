@@ -63,11 +63,22 @@ int main(int argc,char **argv) {
     assert(!ports->get(p,1,true,&in_info));
     clap_param_info_t info;
     assert(params->count(p)==1 && params->get_info(p,0,&info));
-    assert(info.id==1 && info.default_value==0 && info.max_value==0.2);
+    assert(info.id==1 && info.default_value==0 && info.min_value==0 && info.max_value==0.2);
+    assert(strcmp(info.name,"Output gain")==0 && info.module[0]==0);
+    assert(info.flags==(CLAP_PARAM_IS_AUTOMATABLE|CLAP_PARAM_REQUIRES_PROCESS));
+    assert(!params->get_info(p,1,&info) && !params->get_info(p,0,NULL));
     char text[32]; double value;
     assert(params->value_to_text(p,1,.1234,text,sizeof text));
     assert(params->text_to_value(p,1,text,&value) && value==.1234);
+    const double exact[]={0.,.12345678901234567,1e-15,0.2};
+    for(unsigned j=0;j<sizeof exact/sizeof exact[0];j++){
+        assert(params->value_to_text(p,1,exact[j],text,sizeof text));
+        assert(params->text_to_value(p,1,text,&value) && value==exact[j]);
+    }
     assert(!params->text_to_value(p,1,"nan",&value));
+    assert(!params->text_to_value(p,2,"0.1",&value));
+    assert(!params->value_to_text(p,2,.1,text,sizeof text));
+    assert(!params->value_to_text(p,1,.1,NULL,sizeof text));
     assert(!params->value_to_text(p,1,.1,text,2));
     assert(!p->activate(p,0,1,1024) && !p->start_processing(p));
     assert(p->activate(p,48000,1,1024) && p->start_processing(p));
