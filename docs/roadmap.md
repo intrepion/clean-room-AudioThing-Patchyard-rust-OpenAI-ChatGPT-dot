@@ -110,7 +110,7 @@ One implementation branch, one PR only after v0.1024. Each numbered item is a te
 - [x] v0.106.0 — iOS audio session
 - [x] v0.107.0 — iOS Metal rack UI
 - [x] v0.108.0 — iOS touch editing and accessibility
-- [ ] v0.109.0 — native Kotlin bridge
+- [x] v0.109.0 — native Kotlin bridge
 - [ ] v0.110.0 — Android low-latency audio adapter
 - [ ] v0.111.0 — Android rack UI
 - [ ] v0.112.0 — mobile lifecycle and package verification
