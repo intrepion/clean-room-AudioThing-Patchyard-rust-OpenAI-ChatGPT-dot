@@ -256,3 +256,135 @@ mod euclidean_tests {
         assert_eq!(euclidean_mask(64, 65, 0), None);
     }
 }
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum ArpMode {
+    #[default]
+    Up,
+    Down,
+    Pendulum,
+}
+#[derive(Debug, Clone)]
+pub(crate) struct Arpeggiator {
+    notes: [f64; 16],
+    count: usize,
+    octaves: usize,
+    mode: ArpMode,
+    width: f64,
+    next: usize,
+    pitch: f64,
+    remaining: u32,
+    clock: Edge,
+    reset: Edge,
+}
+impl Default for Arpeggiator {
+    fn default() -> Self {
+        Self {
+            notes: [0.0; 16],
+            count: 0,
+            octaves: 1,
+            mode: ArpMode::Up,
+            width: 0.05,
+            next: 0,
+            pitch: 0.0,
+            remaining: 0,
+            clock: Edge::default(),
+            reset: Edge::default(),
+        }
+    }
+}
+impl Arpeggiator {
+    pub(crate) fn configure(
+        &mut self,
+        notes: &[f64],
+        octaves: usize,
+        mode: ArpMode,
+        width: f64,
+    ) -> bool {
+        if notes.len() > 16
+            || !(1..=4).contains(&octaves)
+            || !width.is_finite()
+            || !(0.00001..=1.0).contains(&width)
+            || !notes
+                .iter()
+                .all(|&n| n.is_finite() && (-10.0..=10.0 - (octaves - 1) as f64).contains(&n))
+        {
+            return false;
+        }
+        let mut sorted = [0.0; 16];
+        sorted[..notes.len()].copy_from_slice(notes);
+        sorted[..notes.len()].sort_unstable_by(f64::total_cmp);
+        let mut count = 0;
+        for &note in &sorted[..notes.len()] {
+            if count == 0 || self.notes[count - 1] != note {
+                self.notes[count] = note;
+                count += 1;
+            }
+        }
+        self.count = count;
+        self.octaves = octaves;
+        self.mode = mode;
+        self.width = width;
+        self.restart();
+        true
+    }
+    fn restart(&mut self) {
+        self.next = 0;
+        self.pitch = 0.0;
+        self.remaining = 0;
+    }
+    pub(crate) fn sample(&mut self, clock: f64, reset: f64, rate: f64) -> [f64; 2] {
+        if self.reset.update(reset) {
+            self.restart();
+        }
+        if self.clock.update(clock) && self.count > 0 {
+            let total = self.count * self.octaves;
+            let cycle = if self.mode == ArpMode::Pendulum && total > 1 {
+                2 * total - 2
+            } else {
+                total
+            };
+            let index = match self.mode {
+                ArpMode::Up => self.next,
+                ArpMode::Down => total - 1 - self.next,
+                ArpMode::Pendulum => {
+                    if self.next < total {
+                        self.next
+                    } else {
+                        cycle - self.next
+                    }
+                }
+            };
+            self.next = (self.next + 1) % cycle;
+            self.pitch = self.notes[index % self.count] + (index / self.count) as f64;
+            self.remaining = (self.width * rate).round().max(1.0) as u32;
+        }
+        let gate = if self.remaining > 0 {
+            self.remaining -= 1;
+            1.0
+        } else {
+            0.0
+        };
+        [self.pitch, gate]
+    }
+}
+#[cfg(test)]
+mod arp_tests {
+    use super::*;
+    #[test]
+    fn sorted_deduplicated_notes_and_pendulum_direction() {
+        let mut a = Arpeggiator::default();
+        assert_eq!(a.sample(1.0, 0.0, 8000.0), [0.0, 0.0]);
+        a.sample(0.0, 0.0, 8000.0);
+        assert!(a.configure(&[0.7, -0.2, 0.7], 2, ArpMode::Pendulum, 0.000125));
+        assert!(!a.configure(&[f64::NAN], 1, ArpMode::Up, 0.01));
+        for want in [-0.2, 0.7, 0.8, 1.7, 0.8, 0.7, -0.2] {
+            assert_eq!(a.sample(1.0, 0.0, 8000.0), [want, 1.0]);
+            assert_eq!(a.sample(0.0, 0.0, 8000.0), [want, 0.0]);
+        }
+        assert!(a.configure(&[0.2, 0.8], 1, ArpMode::Down, 0.01));
+        assert_eq!(a.sample(1.0, 0.0, 8000.0), [0.8, 1.0]);
+        a.sample(0.0, 0.0, 8000.0);
+        assert_eq!(a.sample(1.0, 0.0, 8000.0), [0.2, 1.0]);
+    }
+}

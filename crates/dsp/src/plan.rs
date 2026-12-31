@@ -15,7 +15,7 @@ use crate::nonlinear::{Crusher, ShapeMode, Shaper};
 use crate::oscillator::{Oscillator, Waveform};
 use crate::rack::{ModuleKind, NodeId, Rack, RackError};
 use crate::reverb::Reverb;
-use crate::sequencer::{Sequence, StepOrder, euclidean_mask};
+use crate::sequencer::{ArpMode, Arpeggiator, Sequence, StepOrder, euclidean_mask};
 use crate::transport::{Division, Transport, TransportPosition};
 use crate::utility::{DcBlock, MathMode};
 use std::collections::BTreeMap;
@@ -73,6 +73,7 @@ enum State {
     Division(Division),
     StepGate(Box<Sequence>),
     PitchSequence(Box<Sequence>),
+    Arpeggiator(Arpeggiator),
 }
 
 #[derive(Debug, Clone)]
@@ -190,6 +191,7 @@ impl RenderPlan {
                     ModuleKind::ClockDivision => State::Division(Division::default()),
                     ModuleKind::StepGate => State::StepGate(Box::default()),
                     ModuleKind::PitchSequence => State::PitchSequence(Box::default()),
+                    ModuleKind::Arpeggiator => State::Arpeggiator(Arpeggiator::default()),
                     ModuleKind::Mixer => State::Mixer(Mixer::default()),
                     ModuleKind::MonoSplit => State::MonoSplit,
                     ModuleKind::MonoMerge => State::MonoMerge,
@@ -706,6 +708,23 @@ impl RenderPlan {
         self.set_step_order(id, StepOrder::Forward, 0)
     }
 
+    pub fn set_arpeggiator(
+        &mut self,
+        id: NodeId,
+        notes: &[f64],
+        octaves: usize,
+        mode: ArpMode,
+        width: f64,
+    ) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        let State::Arpeggiator(arp) = &mut self.steps[i].state else {
+            return false;
+        };
+        arp.configure(notes, octaves, mode, width)
+    }
+
     pub fn set_noise_seed(&mut self, id: NodeId, seed: u64) -> bool {
         let Some(&i) = self.index.get(&id) else {
             return false;
@@ -765,6 +784,11 @@ impl RenderPlan {
                 }
                 State::Constant(value) => *value,
                 State::Lfo(lfo) => lfo.sample(self.rate, bpm),
+                State::Arpeggiator(arp) => {
+                    let [pitch, gate] = arp.sample(input, inputs[1], self.rate);
+                    self.secondary[index] = gate;
+                    pitch
+                }
                 State::PitchSequence(sequence) => {
                     let [pitch, gate] = sequence.sample_pitch(input, inputs[1], self.rate);
                     self.secondary[index] = gate;
@@ -2155,6 +2179,24 @@ mod tests {
             pulses += plan.values[plan.index[&seq]] as usize;
         }
         assert_eq!(pulses, 3);
+    }
+
+    #[test]
+    fn arpeggiator_clocked_graph_emits_sorted_control_values() {
+        let mut rack = Rack::default();
+        let c = rack.add(ModuleKind::ClockDivision).unwrap();
+        let arp = rack.add(ModuleKind::Arpeggiator).unwrap();
+        connect(&mut rack, c, arp);
+        let mut plan = RenderPlan::compile(&rack, 8000).unwrap();
+        assert!(plan.set_clock_division(c, 4, 1));
+        assert!(plan.set_arpeggiator(arp, &[0.5, 0.0], 1, ArpMode::Up, 0.001));
+        plan.play_transport(true);
+        for i in 0..2001 {
+            plan.sample();
+            let k = plan.index[&arp];
+            assert_eq!(plan.values[k], if (i / 1000) % 2 == 0 { 0.0 } else { 0.5 });
+            assert_eq!(plan.secondary[k], f64::from(i % 1000 < 8));
+        }
     }
 
     #[test]

@@ -61,6 +61,7 @@ pub enum ModuleKind {
     ClockDivision,
     StepGate,
     PitchSequence,
+    Arpeggiator,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -305,6 +306,11 @@ impl ModuleKind {
             },
             Self::PitchSequence => Descriptor {
                 name: "Pitch + gate sequencer",
+                inputs: 2,
+                outputs: 2,
+            },
+            Self::Arpeggiator => Descriptor {
+                name: "Clocked arpeggiator",
                 inputs: 2,
                 outputs: 2,
             },
