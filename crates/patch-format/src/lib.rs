@@ -1180,3 +1180,104 @@ mod topology_tests {
         assert_eq!(doc.nodes()[0].hz, Some(440.));
     }
 }
+
+/// Canonical topology-only portable export. Do not call for an authored document
+/// with optional features not preserved by the caller.
+pub fn encode_topology(
+    rack: &Rack,
+    positions: &BTreeMap<NodeId, (u32, u32)>,
+    ids: &BTreeMap<u32, NodeId>,
+    next: u32,
+    metadata: &Metadata,
+) -> Result<String, &'static str> {
+    let mut reverse = BTreeMap::new();
+    for (&authored, &runtime) in ids {
+        if authored == 0
+            || authored >= next
+            || rack.kind(runtime).is_none()
+            || reverse.insert(runtime, authored).is_some()
+        {
+            return Err("invalid authored identity");
+        }
+    }
+    if reverse.len() != rack.nodes().count() || positions.len() != reverse.len() {
+        return Err("incomplete authored identity or positions");
+    }
+    let mut nodes = Vec::with_capacity(ids.len());
+    let mut cables = Vec::new();
+    for (&authored, &runtime) in ids {
+        let kind = rack.kind(runtime).ok_or("unknown runtime node")?;
+        let code = ModuleKind::ALL
+            .iter()
+            .position(|k| *k == kind)
+            .ok_or("unknown module")?;
+        let &(x, y) = positions.get(&runtime).ok_or("missing authored position")?;
+        nodes.push(serde_json::json!({"id":authored,"code":code,"x":x,"y":y}));
+    }
+    for cable in rack.cables() {
+        let from = reverse
+            .get(&cable.source.node)
+            .ok_or("unknown authored source")?;
+        let to = reverse
+            .get(&cable.destination.node)
+            .ok_or("unknown authored destination")?;
+        let gain = rack.cable_gain(cable).ok_or("missing gain")?;
+        cables.push(serde_json::json!({"from":from,"out":cable.source.index,"to":to,"in":cable.destination.index,"gain":gain}));
+    }
+    cables.sort_by_key(|c| {
+        (
+            c["from"].as_u64().unwrap(),
+            c["out"].as_u64().unwrap(),
+            c["to"].as_u64().unwrap(),
+            c["in"].as_u64().unwrap(),
+        )
+    });
+    let macros = vec![serde_json::json!({"value":0,"mappings":[]}); 4];
+    let text=serde_json::to_string_pretty(&serde_json::json!({"schema":"signalweft.patch","version":1,"metadata":{"name":metadata.name,"tags":metadata.tags},"patch":{"next":next,"nodes":nodes,"cables":cables,"macros":macros,"automation":[]}})).map_err(|_|"cannot encode topology")?+"\n";
+    validate(&text)?;
+    Ok(text)
+}
+#[cfg(test)]
+mod topology_export_tests {
+    use super::*;
+    #[test]
+    fn export_is_deterministic_and_reimports_nonsequential_identity_and_gain() {
+        let mut rack = Rack::default();
+        let a = rack.add(ModuleKind::Sine).unwrap();
+        let b = rack.add(ModuleKind::StereoOutput).unwrap();
+        let edge = Cable {
+            source: Port { node: a, index: 0 },
+            destination: Port { node: b, index: 1 },
+        };
+        rack.connect(edge).unwrap();
+        assert!(rack.set_cable_gain(edge, -0.75).is_ok());
+        let pos = BTreeMap::from([(a, (12, 34)), (b, (56, 78))]);
+        let ids = BTreeMap::from([(17, a), (9, b)]);
+        let meta = Metadata {
+            name: "Numeric topology".into(),
+            tags: vec!["local".into()],
+        };
+        let text = encode_topology(&rack, &pos, &ids, 99, &meta).unwrap();
+        assert_eq!(text, encode_topology(&rack, &pos, &ids, 99, &meta).unwrap());
+        let doc = decode(&text).unwrap();
+        assert_eq!(doc.metadata(), &meta);
+        assert!(doc.features().is_empty());
+        assert_eq!(doc.next(), 99);
+        assert_eq!(
+            doc.nodes().iter().map(|n| n.id).collect::<Vec<_>>(),
+            [9, 17]
+        );
+        assert_eq!(doc.cables()[0].gain, Some(-0.75));
+        let p = doc.build_topology(16, &[]).unwrap();
+        assert_eq!(p.positions[&p.ids[&17]], (12, 34));
+        assert_eq!(
+            encode_topology(&p.rack, &p.positions, &p.ids, 99, &meta).unwrap(),
+            text
+        );
+        assert!(
+            encode_topology(&rack, &pos, &BTreeMap::from([(17, a), (9, a)]), 99, &meta).is_err()
+        );
+        assert!(encode_topology(&rack, &pos, &ids, 17, &meta).is_err());
+        assert!(encode_topology(&rack, &BTreeMap::new(), &ids, 99, &meta).is_err());
+    }
+}
