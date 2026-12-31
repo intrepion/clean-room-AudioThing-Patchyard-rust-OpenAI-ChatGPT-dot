@@ -535,6 +535,38 @@ impl Rack {
         Ok(())
     }
 
+    /// Validate a complete cable transaction and run topology ordering once.
+    /// Preserve every existing cable and gain if any edge or cycle is invalid.
+    pub fn connect_batch(&mut self, edges: &[(Cable, f64)]) -> Result<(), RackError> {
+        if edges.len() > MAX_CABLES - self.cables.len() {
+            return Err(RackError::Full);
+        }
+        let mut draft = self.cables.clone();
+        for &(cable, gain) in edges {
+            let source = self.kind(cable.source.node).ok_or(RackError::UnknownNode)?;
+            let destination = self
+                .kind(cable.destination.node)
+                .ok_or(RackError::UnknownNode)?;
+            if cable.source.index >= source.descriptor().outputs
+                || cable.destination.index >= destination.descriptor().inputs
+            {
+                return Err(RackError::InvalidPort);
+            }
+            if !(-2.0..=2.0).contains(&gain) {
+                return Err(RackError::InvalidValue);
+            }
+            if draft.insert(cable, gain).is_some() {
+                return Err(RackError::DuplicateCable);
+            }
+        }
+        let original = std::mem::replace(&mut self.cables, draft);
+        if self.order().is_err() {
+            self.cables = original;
+            return Err(RackError::Cycle);
+        }
+        Ok(())
+    }
+
     /// Stable Kahn ordering; deterministic even when multiple sources are ready.
     pub fn order(&self) -> Result<Vec<NodeId>, RackError> {
         let mut degree: BTreeMap<_, usize> = self.nodes.keys().map(|&id| (id, 0)).collect();
@@ -731,5 +763,54 @@ mod tests {
         };
         assert_eq!(exhausted.add(ModuleKind::Output), Err(RackError::Full));
         assert_eq!(exhausted.nodes().count(), 0);
+    }
+}
+
+#[cfg(test)]
+mod batch_tests {
+    use super::*;
+    fn edge(a: NodeId, b: NodeId, i: u8) -> Cable {
+        Cable {
+            source: Port { node: a, index: 0 },
+            destination: Port { node: b, index: i },
+        }
+    }
+    #[test]
+    fn batch_matches_sequential_and_rolls_back_cycles_duplicates_and_bad_gains() {
+        let mut base = Rack::default();
+        let a = base.add(ModuleKind::Through).unwrap();
+        let b = base.add(ModuleKind::Through).unwrap();
+        let c = base.add(ModuleKind::Mixer).unwrap();
+        let edges = [
+            (edge(a, b, 0), -0.5),
+            (edge(a, c, 0), 1.0),
+            (edge(b, c, 1), 0.25),
+        ];
+        let mut sequential = base.clone();
+        for (cable, gain) in edges {
+            sequential.connect(cable).unwrap();
+            sequential.set_cable_gain(cable, gain).unwrap();
+        }
+        base.connect_batch(&edges).unwrap();
+        assert_eq!(base.order(), sequential.order());
+        assert_eq!(
+            base.cables().collect::<Vec<_>>(),
+            sequential.cables().collect::<Vec<_>>()
+        );
+        assert_eq!(base.cable_gain(edges[0].0), Some(-0.5));
+        let old = base.cables().collect::<Vec<_>>();
+        assert_eq!(
+            base.connect_batch(&[(edge(c, a, 0), 1.0)]),
+            Err(RackError::Cycle)
+        );
+        assert_eq!(
+            base.connect_batch(&[(edge(a, c, 2), 1.0), (edge(a, c, 0), 1.0)]),
+            Err(RackError::DuplicateCable)
+        );
+        assert_eq!(
+            base.connect_batch(&[(edge(a, c, 2), f64::NAN)]),
+            Err(RackError::InvalidValue)
+        );
+        assert_eq!(base.cables().collect::<Vec<_>>(), old);
     }
 }

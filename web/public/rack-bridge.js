@@ -16,9 +16,18 @@ export function compilePatch(dsp,model,rate){
     if(!id)throw Error('Module limit or invalid module');
     ids.set(n.id,id);
   }
-  for(const c of model.cables){
-    if(!dsp.patch_connect(ids.get(c.from)||0,c.out,ids.get(c.to)||0,c.in))throw Error('Invalid connection or feedback without delay');
-    if(!dsp.patch_gain(ids.get(c.from),c.out,ids.get(c.to),c.in,c.gain??1))throw Error('Invalid cable gain');
+  if(model.cables.length){
+    const ptr=dsp.patch_batch_begin(model.cables.length);
+    if(!ptr)throw Error('Cable limit exceeded');
+    const view=new DataView(dsp.memory.buffer,ptr,model.cables.length*24);
+    for(const [i,c] of model.cables.entries()){
+      if(!Number.isInteger(c.out)||c.out<0||c.out>255||!Number.isInteger(c.in)||c.in<0||c.in>255)
+        throw Error('Invalid connection or feedback without delay');
+      view.setUint32(i*24,ids.get(c.from)||0,true);view.setUint32(i*24+4,c.out,true);
+      view.setUint32(i*24+8,ids.get(c.to)||0,true);view.setUint32(i*24+12,c.in,true);
+      view.setFloat64(i*24+16,c.gain??1,true);
+    }
+    if(!dsp.patch_batch_commit())throw Error('Invalid connection or feedback without delay, or invalid cable gain');
   }
   if(!dsp.patch_compile())throw Error('Patch exceeds engine resource limits');
   for(const n of model.nodes)applyNodeControls(dsp,ids.get(n.id),n);

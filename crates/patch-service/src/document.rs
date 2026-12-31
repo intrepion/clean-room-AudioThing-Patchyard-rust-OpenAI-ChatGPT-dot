@@ -155,6 +155,7 @@ pub fn validate(raw: &str) -> Result<Metadata, &'static str> {
         let id = rack.add(kind).map_err(|_| "rack full")?;
         nodes.insert(n.id, (id, kind));
     }
+    let mut edges = Vec::with_capacity(p.cables.len());
     for edge in p.cables {
         let from = nodes.get(&edge.from).ok_or("unknown source")?.0;
         let to = nodes.get(&edge.to).ok_or("unknown destination")?.0;
@@ -168,10 +169,9 @@ pub fn validate(raw: &str) -> Result<Metadata, &'static str> {
                 index: edge.input,
             },
         };
-        rack.connect(cable).map_err(|_| "invalid cable")?;
-        rack.set_cable_gain(cable, edge.gain.unwrap_or(1.0))
-            .map_err(|_| "invalid cable gain")?;
+        edges.push((cable, edge.gain.unwrap_or(1.0)));
     }
+    rack.connect_batch(&edges).map_err(|_| "invalid cable")?;
     let mut mappings = BTreeSet::new();
     for bank in p.macros {
         if !finite(bank.value, 0.0, 1.0) || bank.mappings.len() > 64 {

@@ -448,3 +448,32 @@ test('local PCM16 WAV attachment is bounded, deterministic, session-only, and pl
  compilePatch(dsp,model,48000);dsp.patch_level(.1);
  for(let i=0;i<10;i++)assert.equal(dsp.patch_left(),0);
 });
+import {duplicateSubgraph} from '../src/lib/rack.mjs';
+test('group duplication preserves internal signed cables and controls, rejects invalid drafts, and places cards without overlap',async()=>{
+ const {instance}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url)));
+ const dsp=instance.exports,modules=catalog(dsp),model=newRack(modules);
+ model.cables[0].gain=-.7;
+ model.nodes[0].controls={0:330};
+ const unchanged=structuredClone(model);
+ assert.equal(duplicateSubgraph(model,[1,2],modules,()=>{throw Error('reject');}),null);
+ assert.deepEqual(model,unchanged);
+ const ids=duplicateSubgraph(model,[1,2],modules,m=>compilePatch(dsp,m,48000));
+ assert.deepEqual(ids,[3,4]);assert.equal(model.nodes.length,4);assert.equal(model.cables.length,4);
+ assert.deepEqual(model.cables[2],{from:3,out:0,to:4,in:0,gain:-.7});
+ assert.deepEqual(model.nodes[2].controls,{0:330});model.nodes[2].controls[0]=220;assert.equal(model.nodes[0].controls[0],330);
+ const after=structuredClone(model);
+ assert.equal(duplicateSubgraph(model,[1,99],modules,()=>{}),null);assert.deepEqual(model,after);
+ removeModule(model,1);assert.ok(addModule(model,modules.find(m=>m.name==='Gain / mute').code,modules));
+ const last=model.nodes.at(-1);assert.ok(model.nodes.slice(0,-1).every(n=>Math.abs(n.x-last.x)>=235||Math.abs(n.y-last.y)>=320));
+});
+test('large WASM cable batch is atomic and compiles 256 nodes and 1014 edges',async()=>{
+ const {instance}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url)));
+ const dsp=instance.exports,code=catalog(dsp).find(m=>m.name==='Four-channel stereo mixer').code;
+ const model={nodes:[],cables:[]};
+ for(let i=1;i<=256;i++){model.nodes.push({id:i,code});for(let offset=1;offset<=Math.min(i-1,4);offset++)model.cables.push({from:i-offset,out:0,to:i,in:offset-1,gain:.25});}
+ assert.equal(model.cables.length,1014);assert.equal(compilePatch(dsp,model,48000).size,256);
+ // Attempt a duplicate on the existing graph, then prove it still compiles.
+ const ptr=dsp.patch_batch_begin(1),view=new DataView(dsp.memory.buffer,ptr,24);
+ view.setUint32(0,1,true);view.setUint32(4,0,true);view.setUint32(8,2,true);view.setUint32(12,0,true);view.setFloat64(16,1,true);
+ assert.equal(dsp.patch_batch_commit(),0);assert.equal(dsp.patch_compile(),1);
+});

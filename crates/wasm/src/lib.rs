@@ -55,6 +55,7 @@ struct Patch {
     right: f32,
     meter: signalweft_dsp::meter::MeterReading,
     sample_upload: Vec<u8>,
+    cable_upload: Vec<u8>,
 }
 thread_local! {static PATCH:RefCell<Patch>=RefCell::new(Patch::default());}
 fn kind(code: u32) -> Option<ModuleKind> {
@@ -131,6 +132,61 @@ pub extern "C" fn patch_connect(source: u32, source_port: u32, dest: u32, dest_p
         } else {
             0
         }
+    })
+}
+/// Staged 24-byte little-endian cable records: four u32 fields then f64 gain.
+#[unsafe(no_mangle)]
+pub extern "C" fn patch_batch_begin(count: usize) -> usize {
+    PATCH.with(|p| {
+        let mut p = p.borrow_mut();
+        p.cable_upload.clear();
+        if !(1..=signalweft_dsp::rack::MAX_CABLES).contains(&count) {
+            return 0;
+        }
+        p.cable_upload.resize(count * 24, 0);
+        p.cable_upload.as_mut_ptr() as usize
+    })
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn patch_batch_commit() -> u32 {
+    PATCH.with(|p| {
+        let mut p = p.borrow_mut();
+        let bytes = std::mem::take(&mut p.cable_upload);
+        if bytes.is_empty() || !bytes.len().is_multiple_of(24) {
+            return 0;
+        }
+        let mut edges = Vec::with_capacity(bytes.len() / 24);
+        for chunk in bytes.as_chunks::<24>().0 {
+            let field =
+                |at| u32::from_le_bytes(chunk[at..at + 4].try_into().expect("bounded record"));
+            let (Some(source), Ok(out), Some(dest), Ok(input)) = (
+                NodeId::from_raw(field(0)),
+                u8::try_from(field(4)),
+                NodeId::from_raw(field(8)),
+                u8::try_from(field(12)),
+            ) else {
+                return 0;
+            };
+            let gain = f64::from_le_bytes(chunk[16..24].try_into().expect("bounded record"));
+            edges.push((
+                Cable {
+                    source: Port {
+                        node: source,
+                        index: out,
+                    },
+                    destination: Port {
+                        node: dest,
+                        index: input,
+                    },
+                },
+                gain,
+            ));
+        }
+        if p.rack.connect_batch(&edges).is_err() {
+            return 0;
+        }
+        p.plan = None;
+        1
     })
 }
 #[unsafe(no_mangle)]

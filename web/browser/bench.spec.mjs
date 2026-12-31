@@ -500,3 +500,15 @@ test('explicit local sample attachment renders a stereo fixture and disappears o
  await page.reload();await expect(page.locator('#status')).toHaveText('Silent');
  await page.locator('#sample-player summary').click();await expect(page.locator('#sample-status')).toHaveText('No sample attached.');
 });
+test('keyboard-accessible group duplication copies internal stereo cables, leaves originals, and is undoable',async({page})=>{
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Silent');
+ await page.locator('#group summary').click();
+ await page.getByLabel('Modules to duplicate').selectOption(['1','2']);
+ await page.getByRole('button',{name:'Duplicate group'}).click();
+ await expect(page.locator('#summary')).toHaveText('4 modules · 4 cables');
+ await expect(page.locator('#group-status')).toContainText('Duplicated 2 modules');
+ await expect(page.locator('.wires path[data-cable="3-0-4-0"]')).toHaveCount(1);
+ await expect(page.locator('.wires path[data-cable="1-0-2-0"]')).toHaveCount(1);
+ await page.getByRole('button',{name:'Undo',exact:true}).click();
+ await expect(page.locator('#summary')).toHaveText('2 modules · 2 cables');
+});

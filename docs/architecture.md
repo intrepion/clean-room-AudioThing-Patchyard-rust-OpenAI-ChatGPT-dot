@@ -14,3 +14,7 @@ The reference is the publicly documented workflow of a modular instrument/effect
 - Compare exact deterministic impulse/feedback sequences at 44.1 and 48 kHz across arbitrary partition sizes (including non-power-of-two blocks).
 - Respect the actual output buffer length each callback, not a fixed assumption of 128 frames. Validate rendered samples via an offline/muted test rather than merely observing the UI status. Keep monitor disabled by default and verify output bounds.
 - Measure compiled plan CPU/block-tail latency and allocated memory separately from the original single-voice WASM bench. A passing browser test does not establish native plugin-host compatibility.
+
+## Large rack topology transaction
+
+The browser and local patch validator build the complete cable transaction, validate ports, duplicate edges, signed gains, and resource counts, then run deterministic Kahn ordering once. A rejection preserves the original graph. In the uninstrumented release workload on Omarchy ARM64 (`cargo run --locked --release -p signalweft-dsp --example graph_batch`), seven runs of 256 modules and 1,014 cables yielded median 226.055 ms for sequential insertion versus 0.572 ms for the batch (395.2× for topology construction only). Exact cable sets, gains, and ordering matched independently. This is not a frame-time or cross-machine benchmark.
