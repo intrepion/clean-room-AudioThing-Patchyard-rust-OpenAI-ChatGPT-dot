@@ -1,0 +1,132 @@
+# v0.1–v0.128 roadmap
+
+One implementation branch, one PR only after v0.128. Each numbered item is a tested deliverable, not a version-only bump. Adapt details based on actual behavior, benchmark results and documented capability gaps. Unsupported platforms or features must be described honestly, not simulated as passing.
+
+- [x] v0.1.0 — sample-clock oscillator and safe monitor
+- [ ] v0.2.0 — typed rack nodes and graph storage
+- [ ] v0.3.0 — validated port connections
+- [ ] v0.4.0 — deterministic topological execution
+- [ ] v0.5.0 — multiple sources summed per input
+- [ ] v0.6.0 — fan-out and disconnect
+- [ ] v0.7.0 — gain and mute nodes
+- [ ] v0.8.0 — explicit delay feedback cycle
+- [ ] v0.9.0 — saw oscillator
+- [ ] v0.10.0 — triangle oscillator
+- [ ] v0.11.0 — pulse oscillator and width
+- [ ] v0.12.0 — deterministic noise generator
+- [ ] v0.13.0 — frequency control voltage
+- [ ] v0.14.0 — amplitude control voltage
+- [ ] v0.15.0 — sine LFO
+- [ ] v0.16.0 — tempo-synced LFO
+- [ ] v0.17.0 — ADSR envelope
+- [ ] v0.18.0 — trigger and gate
+- [ ] v0.19.0 — envelope follower
+- [ ] v0.20.0 — sample and hold
+- [ ] v0.21.0 — slew limiter
+- [ ] v0.22.0 — attenuverter and offset
+- [ ] v0.23.0 — quantizer
+- [ ] v0.24.0 — voltage-controlled amplifier
+- [ ] v0.25.0 — low-pass filter
+- [ ] v0.26.0 — high-pass and band-pass filters
+- [ ] v0.27.0 — resonance and stability
+- [ ] v0.28.0 — state-variable modulation
+- [ ] v0.29.0 — stereo channels
+- [ ] v0.30.0 — mixer and panning
+- [ ] v0.31.0 — split and merge
+- [ ] v0.32.0 — output metering and clipping warning
+- [ ] v0.33.0 — delay line and interpolation
+- [ ] v0.34.0 — stereo delay
+- [ ] v0.35.0 — feedback delay and damping
+- [ ] v0.36.0 — chorus
+- [ ] v0.37.0 — flanger
+- [ ] v0.38.0 — phaser
+- [ ] v0.39.0 — wavefold and waveshape
+- [ ] v0.40.0 — sample and bit reduction
+- [ ] v0.41.0 — ring modulation
+- [ ] v0.42.0 — DC blocker and utility math
+- [ ] v0.43.0 — compressor
+- [ ] v0.44.0 — limiter
+- [ ] v0.45.0 — filtering equalizer
+- [ ] v0.46.0 — reverb
+- [ ] v0.47.0 — diffusion and freeze
+- [ ] v0.48.0 — granular buffer primitive
+- [ ] v0.49.0 — master sample-clock transport
+- [ ] v0.50.0 — clock divider and multiplier
+- [ ] v0.51.0 — step gate sequencer
+- [ ] v0.52.0 — pitch sequencer
+- [ ] v0.53.0 — probability and seeded random stepping
+- [ ] v0.54.0 — Euclidean rhythm
+- [ ] v0.55.0 — arpeggiator
+- [ ] v0.56.0 — pattern management
+- [ ] v0.57.0 — MIDI note/gate representation
+- [ ] v0.58.0 — voice allocation
+- [ ] v0.59.0 — polyphonic per-voice modulation
+- [ ] v0.60.0 — voice stealing and release
+- [ ] v0.61.0 — velocity and aftertouch
+- [ ] v0.62.0 — pitch bend
+- [ ] v0.63.0 — MPE mapping
+- [ ] v0.64.0 — Scala tuning import
+- [ ] v0.65.0 — rack canvas and module browser
+- [ ] v0.66.0 — drag placement and selection
+- [ ] v0.67.0 — visual patch cable editor
+- [ ] v0.68.0 — multi-input cable controls
+- [ ] v0.69.0 — atomic insert into existing cable
+- [ ] v0.70.0 — stereo connection helper
+- [ ] v0.71.0 — pan zoom and fit
+- [ ] v0.72.0 — keyboard and screen-reader rack editor
+- [ ] v0.73.0 — original module control panels
+- [ ] v0.74.0 — parameter smoothing
+- [ ] v0.75.0 — modulation range preview
+- [ ] v0.76.0 — macro mapping
+- [ ] v0.77.0 — macro control automation
+- [ ] v0.78.0 — patch snapshots
+- [ ] v0.79.0 — snapshot recall
+- [ ] v0.80.0 — undo and redo
+- [ ] v0.81.0 — versioned patch serialization
+- [ ] v0.82.0 — atomic file import validation
+- [ ] v0.83.0 — preset search and tags
+- [ ] v0.84.0 — favorites and recent patches
+- [ ] v0.85.0 — local autosave and recovery
+- [ ] v0.86.0 — offline web app cache
+- [ ] v0.87.0 — patch share/export without external service
+- [ ] v0.88.0 — original demonstration patch library using abstract test signals
+- [ ] v0.89.0 — oscilloscope
+- [ ] v0.90.0 — FFT spectrum
+- [ ] v0.91.0 — spectrogram
+- [ ] v0.92.0 — spectral peak readout
+- [ ] v0.93.0 — frequency and signal generators
+- [ ] v0.94.0 — measurement statistics
+- [ ] v0.95.0 — stereo audio input opt-in
+- [ ] v0.96.0 — offline WAV bounce and safe recording
+- [ ] v0.97.0 — native desktop shell
+- [ ] v0.98.0 — native output backend
+- [ ] v0.99.0 — native device negotiation and recovery
+- [ ] v0.100.0 — native MIDI adapter
+- [ ] v0.101.0 — native patch editor
+- [ ] v0.102.0 — native meter visualization
+- [ ] v0.103.0 — Linux desktop packaging and tests
+- [ ] v0.104.0 — Windows/macOS candidates and honest hardware verification
+- [ ] v0.105.0 — native Swift engine bridge
+- [ ] v0.106.0 — iOS audio session
+- [ ] v0.107.0 — iOS Metal rack UI
+- [ ] v0.108.0 — iOS touch editing and accessibility
+- [ ] v0.109.0 — native Kotlin bridge
+- [ ] v0.110.0 — Android low-latency audio adapter
+- [ ] v0.111.0 — Android rack UI
+- [ ] v0.112.0 — mobile lifecycle and package verification
+- [ ] v0.113.0 — plugin contract and ABI review
+- [ ] v0.114.0 — optional open plugin adapter
+- [ ] v0.115.0 — host transport and automation
+- [ ] v0.116.0 — safe plugin discovery without automatic execution
+- [ ] v0.117.0 — opt-in host routing
+- [ ] v0.118.0 — optional Axum/ConnectRPC patch service
+- [ ] v0.119.0 — SQLite storage and versioned patch sync
+- [ ] v0.120.0 — local-first conflict resolution and permissions
+- [ ] v0.121.0 — additional DSP utility/effect refinement based on gaps
+- [ ] v0.122.0 — sample import and buffer playback
+- [ ] v0.123.0 — advanced graph editing and large rack performance
+- [ ] v0.124.0 — accessible cross-platform controls audit
+- [ ] v0.125.0 — DSP property and mutation coverage hardening
+- [ ] v0.126.0 — release-build real-time and package benchmarks
+- [ ] v0.127.0 — integration rehearsal across supported entry points
+- [ ] v0.128.0 — v0.128 consolidated acceptance, performance and documentation with single PR

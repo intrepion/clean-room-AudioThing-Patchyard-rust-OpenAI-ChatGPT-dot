@@ -1,0 +1,55 @@
+---
+const base = import.meta.env.BASE_URL;
+---
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Signalweft</title></head>
+<body data-base={base}>
+<header><div class="brand">SIGNAL<span>WEFT</span></div><small>MODULAR AUDIO / 0.1.0</small></header>
+<main>
+<h1>Signal bench</h1><p>Start with a single oscillator, then shape its output. Audio is off until you enable it.</p>
+<div class="rack">
+<section><div class="tag">01 · SOURCE</div><h2>Sine oscillator</h2><label for="pitch">Frequency <output id="hz">220 Hz</output></label><input id="pitch" type="range" min="40" max="2000" value="220"></section>
+<div class="patch" aria-label="Oscillator routed to output">● ━━━ ●</div>
+<section><div class="tag">02 · OUTPUT</div><h2>Monitor</h2><label for="level">Level <output id="percent">25%</output></label><input id="level" type="range" min="0" max="100" value="25"><button id="toggle">Enable audio</button><div id="status" role="status">Silent</div></section>
+</div>
+<p class="footnote">Independent implementation · Test tone only · Use a low monitoring volume.</p>
+</main>
+<script>
+let context: AudioContext | undefined, node: AudioWorkletNode | undefined;
+const base = document.body.dataset.base!;
+const pitch = document.querySelector<HTMLInputElement>('#pitch')!;
+const level = document.querySelector<HTMLInputElement>('#level')!;
+const toggle = document.querySelector<HTMLButtonElement>('#toggle')!;
+const status = document.querySelector<HTMLElement>('#status')!;
+function update() {
+  document.querySelector('#hz')!.textContent = pitch.value + ' Hz';
+  document.querySelector('#percent')!.textContent = level.value + '%';
+  node?.port.postMessage({hz: Number(pitch.value), gain: Number(level.value) * 0.002});
+}
+pitch.addEventListener('input', update); level.addEventListener('input', update);
+toggle.addEventListener('click', async () => {
+  toggle.disabled = true;
+  try {
+    if (context) {
+      await context.close(); context = undefined; node = undefined;
+      toggle.textContent = 'Enable audio'; status.textContent = 'Silent';
+    } else {
+      context = new AudioContext();
+      await context.resume();
+      const module = await WebAssembly.compileStreaming(fetch(base + 'generated/dsp.wasm'));
+      await context.audioWorklet.addModule(base + 'worklet.js');
+      node = new AudioWorkletNode(context, 'signalweft-voice', {numberOfInputs: 0, outputChannelCount: [2], processorOptions: {module}});
+      node.connect(context.destination); update();
+      toggle.textContent = 'Stop audio'; status.textContent = 'Monitoring';
+    }
+  } catch {
+    if (context) await context.close().catch(() => {});
+    context = undefined; node = undefined; status.textContent = 'Audio unavailable';
+  } finally { toggle.disabled = false; }
+});
+</script>
+<style>
+:global(*){box-sizing:border-box} :global(body){margin:0;background:#111922;color:#ecf4f5;font:16px system-ui,sans-serif} header{padding:20px 5vw;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #344552;background:#18232f}.brand{font-weight:850;letter-spacing:.12em}.brand span{color:#69ead3} small,.tag,.footnote{color:#8db2ba;font:12px ui-monospace,monospace;letter-spacing:.08em}main{max-width:1000px;margin:0 auto;padding:48px 24px}h1{font-size:42px;margin:0}p{color:#aebfc8;line-height:1.55}.rack{display:flex;gap:12px;align-items:center;margin:40px 0}section{flex:1;min-width:0;background:#1d2b38;border:1px solid #425363;border-radius:14px;padding:24px;min-height:240px}.patch{color:#69ead3;white-space:nowrap}label{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}input{width:100%;accent-color:#69ead3;margin:20px 0}button{border:0;border-radius:8px;background:#69ead3;color:#14212a;font-weight:800;padding:12px 18px;cursor:pointer}button:disabled{opacity:.6}#status{margin-top:12px;color:#b5cdd1}@media(max-width:620px){.rack{flex-direction:column;align-items:stretch}.patch{text-align:center}header{gap:10px}h1{font-size:32px}}
+</style>
+</body></html>
