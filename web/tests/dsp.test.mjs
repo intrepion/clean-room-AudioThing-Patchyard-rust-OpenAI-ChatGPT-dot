@@ -3537,3 +3537,9 @@ test('actual WASM swung clock emits exact pair-aligned sample pulses',async()=>{
  const model={nodes:[{id:1,code:code('Clock divide / multiply'),controls:{720:2,721:1,722:625}},{id:2,code:code('Stereo monitor')}],cables:[{from:1,out:0,to:2,in:0}],transport:{bpm:120,playing:true,changes:[]}};
  compilePatch(dsp,model,8000);dsp.patch_level(.1);const pulses=[];for(let i=0;i<8001;i++)if(dsp.patch_left()>0)pulses.push(i);assert.deepEqual(pulses,[0,2500,4000,6500,8000]);
 });
+
+test('actual WASM subdivision phase offset follows integer reference timing',async()=>{
+ const {instance}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url))),dsp=instance.exports,code=name=>catalog(dsp).find(m=>m.name===name).code;
+ const model={nodes:[{id:1,code:code('Clock divide / multiply'),controls:{720:2,721:1,723:250}},{id:2,code:code('Stereo monitor')}],cables:[{from:1,out:0,to:2,in:0}],transport:{bpm:120,playing:true,changes:[]}};
+ const ids=compilePatch(dsp,model,8000);dsp.patch_level(.1);const pulses=[];for(let i=0;i<8001;i++)if(dsp.patch_left()>0)pulses.push(i);assert.deepEqual(pulses,[0,1500,3500,5500,7500]);assert.equal(dsp.patch_control(ids.get(1),723,1000),0);
+});

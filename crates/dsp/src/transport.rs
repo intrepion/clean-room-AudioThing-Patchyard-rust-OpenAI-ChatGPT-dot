@@ -219,6 +219,7 @@ pub(crate) struct Division {
     numerator: u8,
     denominator: u8,
     swing: u16,
+    phase_offset: u16,
     last: Option<(u64, u128)>,
 }
 impl Default for Division {
@@ -227,6 +228,7 @@ impl Default for Division {
             numerator: 1,
             denominator: 1,
             swing: 500,
+            phase_offset: 0,
             last: None,
         }
     }
@@ -249,6 +251,7 @@ impl Division {
             720 if (1.0..=64.).contains(&value) => self.numerator = value as u8,
             721 if (1.0..=64.).contains(&value) => self.denominator = value as u8,
             722 if (500.0..=750.).contains(&value) => self.swing = value as u16,
+            723 if (0.0..=999.).contains(&value) => self.phase_offset = value as u16,
             _ => return false,
         }
         self.last = None;
@@ -263,19 +266,24 @@ impl Division {
             + u128::from(p.phase_numerator))
             * u128::from(self.numerator);
         let bottom = u128::from(p.phase_denominator) * u128::from(self.denominator);
-        let (index, phase) = if self.swing == 500 {
+        let (index, phase) = if self.swing == 500 && self.phase_offset == 0 {
             (top / bottom, (top % bottom) as f64 / bottom as f64)
         } else {
-            let span = 2 * bottom;
-            let pair = top / span;
-            let scaled = (top % span) * 1000;
-            let boundary = span * u128::from(self.swing);
+            // Split whole index before scaling. The bounded remainder avoids
+            // overflowing large host positions while preserving exact offset.
+            let unit = bottom * 1000;
+            let offset = (top % bottom) * 1000 + bottom * u128::from(self.phase_offset);
+            let whole = top / bottom + offset / unit;
+            let fraction = offset % unit;
+            let pair = whole / 2;
+            let scaled = (whole % 2) * unit + fraction;
+            let boundary = 2 * bottom * u128::from(self.swing);
             if scaled < boundary {
                 (pair * 2, scaled as f64 / boundary as f64)
             } else {
                 (
                     pair * 2 + 1,
-                    (scaled - boundary) as f64 / (span * 1000 - boundary) as f64,
+                    (scaled - boundary) as f64 / (2 * unit - boundary) as f64,
                 )
             }
         };
@@ -379,5 +387,35 @@ mod swing_tests {
             let frame = t.tick();
             assert_eq!(straight.sample(frame), swung.sample(frame));
         }
+    }
+}
+
+#[cfg(test)]
+mod subdivision_offset_tests {
+    use super::*;
+    #[test]
+    fn phase_offset_advances_grid_without_accumulated_drift_and_resets_by_epoch() {
+        let mut t = Transport::new(8000);
+        let mut clock = Division::default();
+        assert!(clock.configure(2, 1));
+        assert!(clock.control(723, 250.));
+        assert!(!clock.control(723, 1000.));
+        t.play(true);
+        let mut pulses = Vec::new();
+        for i in 0..8001 {
+            let v = clock.sample(t.tick());
+            if i == 0 {
+                assert_eq!(v, [1., 0.25]);
+            }
+            if v[0] == 1. {
+                pulses.push(i);
+            }
+        }
+        assert_eq!(pulses, [0, 1500, 3500, 5500, 7500]);
+        t.reset();
+        assert_eq!(clock.sample(t.tick()), [1., 0.25]);
+        assert!(clock.control(722, 625.));
+        t.reset();
+        assert_eq!(clock.sample(t.tick()), [1., 0.2]);
     }
 }

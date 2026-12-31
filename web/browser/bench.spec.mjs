@@ -2732,3 +2732,10 @@ test('clock ratio and swing settings are explicit local controls while silent',a
  await page.locator('#patch-file summary').click();const pending=page.waitForEvent('download');await page.getByRole('button',{name:'Download patch',exact:true}).click();const stream=await (await pending).createReadStream();let raw='';for await(const c of stream)raw+=c.toString();
  expect(JSON.parse(raw).patch.nodes.some(n=>n.controls?.[720]===2&&n.controls?.[722]===625)).toBe(true);await expect(page.locator('#status')).toHaveText('Silent');
 });
+
+test('clock subdivision offset is authorable without enabling the monitor',async({page})=>{
+ await page.goto('./');await page.getByLabel('Search modules').fill('Clock divide / multiply');await page.getByRole('button',{name:'Add Clock divide / multiply',exact:true}).click();
+ await page.getByRole('slider',{name:'Clock divide / multiply subdivision phase offset (permille)',exact:true}).fill('250');
+ await page.locator('#patch-file summary').click();const pending=page.waitForEvent('download');await page.getByRole('button',{name:'Download patch',exact:true}).click();const stream=await (await pending).createReadStream();let raw='';for await(const c of stream)raw+=c.toString();
+ expect(JSON.parse(raw).patch.nodes.some(n=>n.controls?.[723]===250)).toBe(true);await expect(page.locator('#status')).toHaveText('Silent');
+});
