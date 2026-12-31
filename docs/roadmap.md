@@ -315,6 +315,22 @@ The first 128 milestones remain an internal checkpoint. Use documented capabilit
 - [ ] v0.302.0 — stereo DC removal with independently measurable mid/side response and dry bypass
 - [ ] v0.303.0 — frequency-selective mid/side width processor with exact neutral response
 - [ ] v0.304.0 — bounded stereo automatic gain control with target RMS, independent timing, and explicit gain limits
+- [ ] v0.305.0 — strict 24-bit integer PCM WAV import preserving decoded precision, including odd-byte chunk padding
+- [ ] v0.306.0 — strict 32-bit integer PCM WAV import and signed extrema validation
+- [ ] v0.307.0 — unsigned 8-bit PCM WAV import with exact zero midpoint and mono duplication
+- [ ] v0.308.0 — bounded IEEE float32 WAV import with explicit nonfinite and out-of-range rejection
+- [ ] v0.309.0 — WAVE_FORMAT_EXTENSIBLE validation for supported PCM and float subformats, canonical channel masks, and bounded metadata
+- [ ] v0.310.0 — strict big-endian AIFF PCM parser and explicit canonical WAV conversion for local source files
+- [ ] v0.311.0 — web/private bundle AIFF conversion workflow with original retained and conversion fingerprint verification
+- [ ] v0.312.0 — non-destructive sample edit fade-in/fade-out with exact sample boundaries and preview parity
+- [ ] v0.313.0 — reversible local sample range reversal and waveform preview before explicit apply
+- [ ] v0.314.0 — channel operation preview/export for swap, left/right extraction, and mono mix
+- [ ] v0.315.0 — sample DC offset measurement and explicit bounded correction in the local editor
+- [ ] v0.316.0 — authored loop seam crossfade preview and explicit copy without mutating the source
+- [ ] v0.317.0 — bounded sample-rate conversion with a documented deterministic interpolation policy
+- [ ] v0.318.0 — optional higher-quality sample playback interpolation, including polyphonic sampler and loop boundaries
+- [ ] v0.319.0 — reproducible sample import/edit/resample benchmark across supported formats and rates
+- [ ] v0.320.0 — exact offline compatibility rehearsal for old PCM16 bundles and new-format private attachments
 
 
 ## Extended development through v0.1024
