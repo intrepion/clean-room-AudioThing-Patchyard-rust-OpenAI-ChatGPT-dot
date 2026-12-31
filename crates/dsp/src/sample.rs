@@ -110,6 +110,53 @@ impl SampleBuffer {
             frames: decoded.into(),
         })
     }
+    /// Offline edit helpers: frame ranges are half-open, with no render-side allocation.
+    pub fn range_peak(&self, start: usize, end: usize) -> Option<f32> {
+        let frames = self.frames.get(start..end).filter(|f| !f.is_empty())?;
+        Some(frames.iter().flatten().fold(0.0_f32, |m, x| m.max(x.abs())))
+    }
+    pub fn range_bounds(&self, start: usize, end: usize, channel: usize) -> Option<[f32; 2]> {
+        if channel >= 2 {
+            return None;
+        }
+        let frames = self.frames.get(start..end).filter(|f| !f.is_empty())?;
+        Some(
+            frames
+                .iter()
+                .map(|x| x[channel])
+                .fold([1., -1.], |[lo, hi], x| [lo.min(x), hi.max(x)]),
+        )
+    }
+    /// Canonical stereo PCM16 at the original source rate; explicit edit only.
+    /// Normalization uses a single shared gain to preserve stereo balance.
+    pub fn edited_wav(&self, start: usize, end: usize, normalize: bool) -> Option<Vec<u8>> {
+        let peak = self.range_peak(start, end)?;
+        let gain = if normalize && peak > 0. {
+            (32767.0 / 32768.0) / peak
+        } else {
+            1.
+        };
+        let frames = &self.frames[start..end];
+        let bytes = (frames.len() * 4) as u32;
+        let mut out = Vec::with_capacity(44 + bytes as usize);
+        out.extend(b"RIFF");
+        out.extend((36 + bytes).to_le_bytes());
+        out.extend(b"WAVEfmt ");
+        out.extend(16_u32.to_le_bytes());
+        out.extend(1_u16.to_le_bytes());
+        out.extend(2_u16.to_le_bytes());
+        out.extend(self.rate.to_le_bytes());
+        out.extend((self.rate * 4).to_le_bytes());
+        out.extend(4_u16.to_le_bytes());
+        out.extend(16_u16.to_le_bytes());
+        out.extend(b"data");
+        out.extend(bytes.to_le_bytes());
+        for x in frames.iter().flatten() {
+            let pcm = (x * gain * 32768.).round().clamp(-32768., 32767.) as i16;
+            out.extend(pcm.to_le_bytes());
+        }
+        Some(out)
+    }
     pub(crate) fn frame(&self, index: usize) -> Option<[f32; 2]> {
         self.frames.get(index).copied()
     }
@@ -389,6 +436,31 @@ mod tests {
             out.extend(v.to_le_bytes());
         }
         out
+    }
+    #[test]
+    fn non_destructive_trim_bounds_normalization_and_silence() {
+        let source = SampleBuffer::from_wav(&wave(
+            2,
+            44100,
+            &[100, -100, 8192, -4096, -16384, 8192, 0, 0],
+        ))
+        .unwrap();
+        assert_eq!(source.range_peak(1, 3), Some(0.5));
+        assert_eq!(source.range_bounds(1, 3, 0), Some([-0.5, 0.25]));
+        assert_eq!(source.range_bounds(1, 3, 1), Some([-0.125, 0.25]));
+        assert_eq!(source.range_bounds(0, 4, 2), None);
+        assert_eq!(source.range_peak(2, 2), None);
+        assert!(source.edited_wav(0, 5, false).is_none());
+        let edited = SampleBuffer::from_wav(&source.edited_wav(1, 3, false).unwrap()).unwrap();
+        assert_eq!(edited.frames.as_ref(), &source.frames[1..3]);
+        assert_eq!(edited.rate(), 44100);
+        let normalized = SampleBuffer::from_wav(&source.edited_wav(1, 3, true).unwrap()).unwrap();
+        assert_eq!(normalized.frames(), 2);
+        assert_eq!(normalized.frames[1][0], -32767. / 32768.);
+        assert!((normalized.frames[1][1] - 0.5).abs() < 1. / 32768.);
+        let silent = SampleBuffer::from_wav(&source.edited_wav(3, 4, true).unwrap()).unwrap();
+        assert_eq!(silent.frames[0], [0.; 2]);
+        assert_eq!(source.frames(), 4);
     }
     #[test]
     fn strict_pcm_decode_and_bounded_chunks() {

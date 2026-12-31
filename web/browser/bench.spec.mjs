@@ -682,6 +682,17 @@ test('explicit graph buffer capture attaches to a sampler while silent and never
  await page.getByRole('button',{name:'Capture graph into sampler'}).click();
  await expect(page.locator('#capture-status')).toContainText('Captured and attached in session memory');
  await expect(page.locator('#sample-status')).toContainText('Graph buffer capture.wav');
+ await expect(page.locator('#sample-editor')).toBeVisible();
+ await expect(page.locator('#sample-edit-status')).toContainText('480 frames');
+ await page.getByLabel('Trim start frame',{exact:true}).fill('10');
+ await page.getByLabel('Trim end frame (exclusive)',{exact:true}).fill('100');
+ await page.getByLabel('Normalize selected peak',{exact:true}).check();
+ await expect(page.locator('#sample-edit-status')).toContainText('90 frames');
+ await expect(page.locator('#sample-edit-status')).toContainText('Not applied');
+ await expect(page.locator('#sample-status')).toContainText('Graph buffer capture.wav');
+ await page.getByRole('button',{name:'Apply sample edit'}).click();
+ await expect(page.locator('#sample-status')).toContainText('Edited sample.wav');
+ await expect(page.locator('#sample-edit-status')).toContainText('Edited 90 frames');
  await expect(page.locator('#status')).toHaveText('Silent');
  await page.reload();await page.locator('#sample-player summary').click();
  await expect(page.locator('#sample-status')).toHaveText('No sample attached.');

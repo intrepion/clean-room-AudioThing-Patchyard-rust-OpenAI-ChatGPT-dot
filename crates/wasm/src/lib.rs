@@ -56,6 +56,8 @@ struct Patch {
     meter: signalweft_dsp::meter::MeterReading,
     sample_upload: Vec<u8>,
     cable_upload: Vec<u8>,
+    sample_preview: Option<signalweft_dsp::sample::SampleBuffer>,
+    preview_output: Vec<u8>,
 }
 thread_local! {static PATCH:RefCell<Patch>=RefCell::new(Patch::default());}
 fn kind(code: u32) -> Option<ModuleKind> {
@@ -228,6 +230,75 @@ pub extern "C" fn patch_sample_commit(id: u32) -> u32 {
         )
     })
 }
+/// Decode in an isolated editor instance, without installing into the live graph.
+#[unsafe(no_mangle)]
+pub extern "C" fn sample_preview_commit() -> u32 {
+    PATCH.with(|p| {
+        let mut p = p.borrow_mut();
+        let bytes = std::mem::take(&mut p.sample_upload);
+        p.preview_output.clear();
+        p.sample_preview = signalweft_dsp::sample::SampleBuffer::from_wav(&bytes).ok();
+        u32::from(p.sample_preview.is_some())
+    })
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn sample_preview_frames() -> usize {
+    PATCH.with(|p| p.borrow().sample_preview.as_ref().map_or(0, |b| b.frames()))
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn sample_preview_rate() -> u32 {
+    PATCH.with(|p| p.borrow().sample_preview.as_ref().map_or(0, |b| b.rate()))
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn sample_preview_peak(start: usize, end: usize) -> f32 {
+    PATCH.with(|p| {
+        p.borrow()
+            .sample_preview
+            .as_ref()
+            .and_then(|b| b.range_peak(start, end))
+            .unwrap_or(f32::NAN)
+    })
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn sample_preview_bound(
+    start: usize,
+    end: usize,
+    channel: usize,
+    which: usize,
+) -> f32 {
+    PATCH.with(|p| {
+        p.borrow()
+            .sample_preview
+            .as_ref()
+            .and_then(|b| b.range_bounds(start, end, channel))
+            .and_then(|b| b.get(which).copied())
+            .unwrap_or(f32::NAN)
+    })
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn sample_preview_edit(start: usize, end: usize, normalize: u32) -> usize {
+    PATCH.with(|p| {
+        let mut p = p.borrow_mut();
+        p.preview_output.clear();
+        if normalize > 1 {
+            return 0;
+        }
+        let Some(bytes) = p
+            .sample_preview
+            .as_ref()
+            .and_then(|b| b.edited_wav(start, end, normalize == 1))
+        else {
+            return 0;
+        };
+        p.preview_output = bytes;
+        p.preview_output.as_ptr() as usize
+    })
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn sample_preview_edit_len() -> usize {
+    PATCH.with(|p| p.borrow().preview_output.len())
+}
+
 /// Explicit host actions, not patch controls. Reading partial capture is forbidden.
 #[unsafe(no_mangle)]
 pub extern "C" fn patch_recorder_arm(id: u32, frames: usize) -> u32 {

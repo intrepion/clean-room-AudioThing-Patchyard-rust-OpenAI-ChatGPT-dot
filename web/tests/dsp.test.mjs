@@ -1302,3 +1302,20 @@ test('sample loop and reverse settings survive actual WASM PCM attachment',async
  assert.equal(dsp.patch_control_live(ids.get(1),198,0),0);
  assert.equal(dsp.patch_control(ids.get(1),199,1.5),0);
 });
+
+test('sample trim waveform and normalize preview are exact and leave original PCM unchanged',async()=>{
+ const module=await WebAssembly.compile(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url)));
+ const {openSamplePreview}=await import('../public/sample-file.js');
+ const {wavHeader}=await import('../public/bounce.js');
+ const bytes=wavHeader(4,44100),view=new DataView(bytes.buffer);
+ [[100,-100],[8192,-4096],[-16384,8192],[0,0]].forEach(([l,r],i)=>{view.setInt16(44+i*4,l,true);view.setInt16(46+i*4,r,true);});
+ const original=bytes.slice(),preview=openSamplePreview(module,bytes);
+ assert.equal(preview.frames,4);assert.equal(preview.rate,44100);
+ const raw=preview.preview(1,3,false,1);assert.deepEqual(raw.channels,[[[-.5,.25]],[[-.125,.25]]]);assert.equal(raw.peak,.5);
+ const normalized=preview.preview(1,3,true,2);assert.equal(normalized.gain,32767/16384);
+ const edited=preview.edit(1,3,true),editedView=new DataView(edited.buffer);
+ assert.equal(edited.length,52);assert.equal(editedView.getUint32(24,true),44100);assert.equal(editedView.getInt16(48,true),-32767);
+ assert.deepEqual(bytes,original);assert.throws(()=>preview.edit(3,3),/nonempty/);
+ assert.throws(()=>preview.preview(0,5),/nonempty/);assert.throws(()=>preview.preview(0,4,false,513),/resolution/);
+ assert.equal(openSamplePreview(module,preview.edit(3,4,true)).preview(0,1,true).peak,0);
+});
