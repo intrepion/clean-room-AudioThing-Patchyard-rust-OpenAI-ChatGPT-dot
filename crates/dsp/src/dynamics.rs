@@ -367,3 +367,113 @@ mod multiband_tests {
         assert_eq!(m.sample(0.125), 0.125);
     }
 }
+
+/// Original envelope-difference transient shaper. Positive and negative
+/// fast/slow differences adjust attacks and decaying tails independently.
+#[derive(Debug, Clone)]
+pub(crate) struct TransientShaper {
+    rate: f64,
+    fast: f64,
+    slow: f64,
+    fast_coefficient: f64,
+    slow_coefficient: f64,
+    attack: crate::ramp::Ramp,
+    tail: crate::ramp::Ramp,
+    mix: crate::ramp::Ramp,
+}
+impl TransientShaper {
+    pub(crate) fn new(rate: f64) -> Self {
+        use crate::ramp::Ramp;
+        Self {
+            rate,
+            fast: 0.0,
+            slow: 0.0,
+            fast_coefficient: coefficient(0.001, rate),
+            slow_coefficient: coefficient(0.030, rate),
+            attack: Ramp::new(0.0),
+            tail: Ramp::new(0.0),
+            mix: Ramp::new(1.0),
+        }
+    }
+    pub(crate) fn control(&mut self, parameter: u32, value: f64, live: bool) -> bool {
+        let ramp = match parameter {
+            95 if (-1.0..=1.0).contains(&value) => &mut self.attack,
+            96 if (-1.0..=1.0).contains(&value) => &mut self.tail,
+            97 if (0.0..=1.0).contains(&value) => &mut self.mix,
+            _ => return false,
+        };
+        if live {
+            ramp.target(value, self.rate);
+        } else {
+            ramp.set_now(value);
+        }
+        true
+    }
+    pub(crate) fn sample(&mut self, input: f64) -> f64 {
+        let x = if input.is_finite() {
+            input.clamp(-16.0, 16.0)
+        } else {
+            0.0
+        };
+        let magnitude = x.abs();
+        self.fast += (magnitude - self.fast) * self.fast_coefficient;
+        self.slow += (magnitude - self.slow) * self.slow_coefficient;
+        let difference = (self.fast - self.slow) / (self.fast + self.slow + 0.01);
+        let gain = 1.0
+            + self.attack.tick() * difference.max(0.0)
+            + self.tail.tick() * (-difference).max(0.0);
+        let mix = self.mix.tick();
+        (x * (1.0 + mix * (gain - 1.0))).clamp(-16.0, 16.0)
+    }
+}
+#[cfg(test)]
+mod transient_shaper_tests {
+    use super::*;
+    #[test]
+    fn transient_shaper_matches_independent_attack_and_tail_reference() {
+        for rate in [8000.0, 48000.0, 384000.0] {
+            let mut s = TransientShaper::new(rate);
+            let mut opposite = TransientShaper::new(rate);
+            for d in [&mut s, &mut opposite] {
+                assert!(d.control(95, 0.8, false));
+                assert!(d.control(96, -0.6, false));
+                assert!(d.control(97, 0.75, false));
+            }
+            let mut fast = 0.0;
+            let mut slow = 0.0;
+            let mut boosted = false;
+            let mut cut = false;
+            for i in 0..(rate * 0.12) as usize {
+                let x = if i < (rate * 0.02) as usize { 0.8 } else { 0.1 };
+                fast += (x - fast) * (1.0 - (-1.0 / (rate * 0.001)).exp());
+                slow += (x - slow) * (1.0 - (-1.0 / (rate * 0.030)).exp());
+                let d = (fast - slow) / (fast + slow + 0.01);
+                let expected = x * (1.0 + 0.75 * (0.8 * d.max(0.0) - 0.6 * (-d).max(0.0)));
+                let y = s.sample(x);
+                assert!((y - expected).abs() < 1e-10);
+                assert_eq!(y, -opposite.sample(-x));
+                boosted |= y > x;
+                cut |= y < x;
+            }
+            assert!(boosted && cut);
+        }
+    }
+    #[test]
+    fn transient_shaper_unity_default_live_ramp_and_bounded_output() {
+        let mut s = TransientShaper::new(48000.0);
+        for (id, bad) in [(95, -1.1), (96, 1.1), (97, -0.1), (97, f64::NAN), (98, 0.0)] {
+            assert!(!s.control(id, bad, false));
+        }
+        assert_eq!(s.sample(0.8), 0.8);
+        assert_eq!(s.sample(-1.0), -1.0);
+        assert_eq!(s.sample(f64::NAN), 0.0);
+        assert!(s.control(95, 1.0, true));
+        assert!(s.control(96, 1.0, true));
+        assert!(s.control(97, 0.0, true));
+        for _ in 0..240 {
+            assert!(s.sample(64.0).abs() <= 16.0);
+        }
+        assert_eq!(s.sample(0.125), 0.125);
+        assert_eq!(s.attack.current(), 1.0);
+    }
+}

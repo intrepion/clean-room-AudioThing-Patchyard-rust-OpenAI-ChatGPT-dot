@@ -101,6 +101,8 @@ fn control(kind: ModuleKind, id: u32) -> Option<(f64, f64, bool)> {
         (Adsr | DualEnvelope, 45 | 46 | 48) => Some((0.0, 30.0, false)),
         (DualEnvelope, 49 | 50 | 53) => Some((0.0, 1.0, false)),
         (DualEnvelope, 51 | 52 | 54) => Some((0.0, 30.0, false)),
+        (TransientShaper, 95 | 96) => Some((-1.0, 1.0, true)),
+        (TransientShaper, 97) => Some((0.0, 1.0, true)),
         (Multiband, 84) => Some((20.0, 800.0, true)),
         (Multiband, 85) => Some((1200.0, 3200.0, true)),
         (Multiband, 86 | 88 | 90) => Some((0.001, 1.0, false)),

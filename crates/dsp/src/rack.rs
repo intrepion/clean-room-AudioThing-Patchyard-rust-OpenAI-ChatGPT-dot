@@ -98,6 +98,7 @@ pub enum ModuleKind {
     Formant,
     Crossover,
     Multiband,
+    TransientShaper,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -192,6 +193,7 @@ impl ModuleKind {
         Self::Formant,
         Self::Crossover,
         Self::Multiband,
+        Self::TransientShaper,
     ];
     /// Only true left/right audio pairs qualify; pitch/gate and M/S sockets do not.
     pub const fn stereo_inputs(self) -> bool {
@@ -223,6 +225,11 @@ impl ModuleKind {
     }
     pub const fn descriptor(self) -> Descriptor {
         match self {
+            Self::TransientShaper => Descriptor {
+                name: "Transient shaper",
+                inputs: 1,
+                outputs: 1,
+            },
             Self::Multiband => Descriptor {
                 name: "Multiband dynamics",
                 inputs: 1,

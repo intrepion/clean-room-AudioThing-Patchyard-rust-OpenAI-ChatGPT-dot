@@ -956,3 +956,18 @@ test('multiband dynamics is transparent by default and applies independent low-b
  for(let i=0;i<240;i++)x=dsp.patch_input_frame(1,0);
  assert.ok(Math.abs(x-.1)<1e-7);
 });
+
+test('transient shaper independently accentuates attacks and reduces tails with dry bypass',async()=>{
+ const {instance}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url)));
+ const dsp=instance.exports,modules=catalog(dsp),code=name=>modules.find(m=>m.name===name).code;
+ assert.equal(code('Transient shaper'),83);
+ const model={nodes:[{id:1,code:code('Stereo audio input')},{id:2,code:83,controls:{95:1,96:-1,97:1}},{id:3,code:code('Stereo monitor')}],cables:[{from:1,out:0,to:2,in:0},{from:2,out:0,to:3,in:0}]};
+ const ids=compilePatch(dsp,model,48000);dsp.patch_level(.1);
+ for(let i=0;i<8192;i++)dsp.patch_input_frame(0,0);
+ assert.ok(dsp.patch_input_frame(.5,0)>.05);
+ for(let i=0;i<2400;i++)dsp.patch_input_frame(.5,0);
+ let cut=false;for(let i=0;i<480;i++){if(dsp.patch_input_frame(.1,0)<.01)cut=true;}assert.ok(cut);
+ assert.equal(dsp.patch_control_live(ids.get(2),97,0),1);
+ for(let i=0;i<240;i++)dsp.patch_input_frame(.25,0);
+ assert.ok(Math.abs(dsp.patch_input_frame(.25,0)-.025)<1e-7);
+});
