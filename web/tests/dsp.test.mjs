@@ -2640,3 +2640,13 @@ test('sample reverse preview and canonical copy use playback-order fades without
  assert.equal(p.peak,.5);assert.deepEqual(p.channels[0],[[0,0],[.5,.5],[.25,.25],[.125,.125]]);
  const reversed=preview.edit(0,4,false,1,0,true),e=new DataView(reversed.buffer);assert.deepEqual([0,1,2,3].map(i=>e.getInt16(44+i*4,true)),[0,16384,8192,4096]);assert.deepEqual(bytes,original);
 });
+
+test('sample channel operation preview and explicit copy share exact values',async()=>{
+ const module=await WebAssembly.compile(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url))),{openSamplePreview}=await import('../public/sample-file.js'),{wavHeader}=await import('../public/bounce.js');
+ const bytes=wavHeader(1,48000),v=new DataView(bytes.buffer);v.setInt16(44,8192,true);v.setInt16(46,-4096,true);
+ const preview=openSamplePreview(module,bytes);
+ for(const [mode,l,r] of [[0,.25,-.125],[1,-.125,.25],[2,.25,.25],[3,-.125,-.125],[4,.0625,.0625]]){
+  assert.deepEqual(preview.preview(0,1,false,1,0,0,false,mode).channels,[[[l,l]],[[r,r]]]);const edited=preview.edit(0,1,false,0,0,false,mode),e=new DataView(edited.buffer);assert.equal(e.getInt16(44,true),l*32768);assert.equal(e.getInt16(46,true),r*32768);
+ }
+ assert.throws(()=>preview.edit(0,1,false,0,0,false,5),/channel mode/);assert.equal(v.getInt16(44,true),8192);
+});

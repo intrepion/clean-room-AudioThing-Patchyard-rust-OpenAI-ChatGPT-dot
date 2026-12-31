@@ -341,3 +341,5 @@ The fixed 2,048-sample spectrum supports periodic Hann, rectangular, Hamming, an
 - The local sample editor previews frame-aligned linear fade-in/out through the same Rust weights used for PCM16 export. Shared peak normalization is calculated after fades, and the original bytes/attachment remain unchanged until Apply. Zero-length fades retain legacy trim/normalize behavior.
 
 - Local sample reversal maps playback-order indices to the selected source range without modifying it. Fades and normalization then use playback order, and the isolated WASM preview and exported PCM16 copy share the same transform.
+
+- Explicit local sample channel operations share the playback-order transform and output stereo PCM16 copies: swap, left-to-both, right-to-both, or average-to-mono. Peak and waveform preview use the transformed channels, then fades and shared normalization. Invalid channel codes are rejected at the WASM boundary.

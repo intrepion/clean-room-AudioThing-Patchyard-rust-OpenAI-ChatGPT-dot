@@ -2031,3 +2031,12 @@ test('sample reversal preview and explicit apply preserves original without moni
  const file=await downloaded,stream=await file.createReadStream(),chunks=[];for await(const c of stream)chunks.push(c);const wav=Buffer.from(JSON.parse(Buffer.concat(chunks).toString()).media[0].wav,'base64');
  expect([0,1,2,3].map(i=>wav.readInt16LE(44+i*4))).toEqual([24576,16384,8192,4096]);expect(bytes.readInt16LE(44)).toBe(4096);
 });
+
+test('sample channel operation averages stereo into explicit local mono copy without monitoring',async({page})=>{
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Silent');await page.getByRole('button',{name:'Remove Sine oscillator 1'}).click();await page.getByRole('searchbox',{name:'Search modules'}).fill('WAV sample');await page.getByRole('button',{name:'Add WAV sample player',exact:true}).click();await page.locator('#sample-player summary').click();
+ const bytes=Buffer.alloc(48);bytes.write('RIFF');bytes.writeUInt32LE(40,4);bytes.write('WAVEfmt ',8);bytes.writeUInt32LE(16,16);bytes.writeUInt16LE(1,20);bytes.writeUInt16LE(2,22);bytes.writeUInt32LE(48000,24);bytes.writeUInt32LE(192000,28);bytes.writeUInt16LE(4,32);bytes.writeUInt16LE(16,34);bytes.write('data',36);bytes.writeUInt32LE(4,40);bytes.writeInt16LE(8192,44);bytes.writeInt16LE(-4096,46);
+ await page.getByLabel('Choose PCM WAV').setInputFiles({name:'numeric-channels.wav',mimeType:'audio/wav',buffer:bytes});await page.getByRole('button',{name:'Attach sample'}).click();await page.getByLabel('Channel processing').selectOption('4');
+ await expect(page.locator('#sample-edit-status')).toContainText('peak 0.063');await page.getByRole('button',{name:'Apply sample edit'}).click();await expect(page.locator('#sample-status')).toContainText('Attached Edited sample.wav');
+ await page.locator('#patch-file summary').click();const downloaded=page.waitForEvent('download');await page.getByRole('button',{name:'Export patch and attached WAVs'}).click();const file=await downloaded,stream=await file.createReadStream(),chunks=[];for await(const c of stream)chunks.push(c);const wav=Buffer.from(JSON.parse(Buffer.concat(chunks).toString()).media[0].wav,'base64');
+ expect(wav.readInt16LE(44)).toBe(2048);expect(wav.readInt16LE(46)).toBe(2048);expect(bytes.readInt16LE(44)).toBe(8192);await expect(page.locator('#status')).toHaveText('Silent');
+});

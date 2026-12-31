@@ -19,3 +19,5 @@ The Local AIFF conversion panel converts a supported user-selected AIFF into an 
 Frame-aligned linear fade-in and fade-out can be previewed and applied to the selected range. Fades must fit without overlap; one-frame fades set that endpoint to zero. Shared normalization measures the faded peak before encoding the explicit PCM16 copy. Preview does not alter the original file or attachment.
 
 The Reverse selected range option reverses the frame order before applying any fades or shared normalization, so preview and export use the same playback order. The original source is never modified.
+
+Channel processing can preserve stereo, swap left/right, duplicate either selected channel, or average the two to a mono signal duplicated in the canonical stereo copy. The channel operation occurs before playback-order fades and shared normalization.

@@ -8,6 +8,7 @@ import os
 
 root=Path(__file__).resolve().parent.parent/"crates/dsp"
 mutants=[
+ ('sample.rs', '4 => [(l + r) * 0.5; 2],', '4 => [(l - r) * 0.5; 2],', 'sample average-to-mono channel mode'),
  ('sample.rs', 'end - 1 - index', 'start + index', 'sample selected range reverse order'),
  ('sample.rs', 'i as f32 / (fade_in - 1) as f32', 'i as f32 / fade_in as f32', 'sample fade exact boundary'),
  ('sample.rs', 'be_u32(chunk, 4) != Some(0)', 'be_u32(chunk, 4).is_none()', 'AIFF unsupported sound block mode'),
