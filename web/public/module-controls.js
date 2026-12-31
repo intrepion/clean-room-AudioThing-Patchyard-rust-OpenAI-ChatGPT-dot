@@ -10,6 +10,7 @@ const envelopeControls=[{id:41,label:"Loop while gate held",value:0,toggle:true,
 const adsrControls=[slider(43,"Attack curve",0,1,.01,0),slider(44,"Release curve",0,1,.01,0),slider(45,"Attack",0,30,.001,.01," s"),slider(46,"Decay",0,30,.001,.2," s"),slider(47,"Sustain",0,1,.01,.65),slider(48,"Release",0,30,.001,.3," s")].map(c=>({...c,restart:true}));
 const gateControls=[{...slider(55,"Gate threshold",.01,1,.01,.5),restart:true},{...slider(56,"Gate hysteresis",0,1,.01,0),restart:true}];
 const panels={
+ "Reverse-buffer echo":[{...slider(135,"Window",50,2000,1,250," ms"),restart:true},{...slider(136,"Edge fade",0,10,.1,5," ms"),restart:true},slider(137,"Feedback",-.9,.9,.01,0),slider(138,"Mix",0,1,.01,1)],
  "Multi-tap delay":[...[[125,.5],[250,.35],[375,.25],[500,.15]].flatMap(([ms,gain],i)=>[slider(120+i*2,"Tap "+(i+1)+" time",1,2000,.1,ms," ms"),slider(121+i*2,"Tap "+(i+1)+" level",-1,1,.01,gain)]),slider(128,"Mix",0,1,.01,1),slider(129,"Patch tempo",20,300,1,120," BPM"),{...slider(130,"Sync (0 free, 1 patch tempo, 2 transport)",0,2,1,0),integer:true,restart:true},...[2,4,5,6].map((n,i)=>({...slider(131+i,"Tap "+(i+1)+" division (0–10)",0,10,1,n),integer:true,restart:true}))],
  "Rotary stereo modulation":[slider(117,"Speed",.1,12,.01,2," Hz"),slider(118,"Depth",0,1,.01,.75),slider(119,"Mix",0,1,.01,1)],
  "Stereo cabinet filter":[slider(112,"Low cut",20,300,1,80," Hz"),slider(113,"High cut",1000,3200,1,2800," Hz"),slider(114,"Body frequency",100,800,1,180," Hz"),slider(115,"Body",0,1,.01,.25),slider(116,"Mix",0,1,.01,1)],

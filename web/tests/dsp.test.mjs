@@ -1116,3 +1116,15 @@ test('tempo-synced tap divisions use authored patch BPM and keep mode restart-on
  assert.equal(dsp.patch_control_live(ids.get(2),130,0),0);assert.equal(dsp.patch_control(ids.get(2),131,2.5),0);
  assert.equal(dsp.patch_control_live(ids.get(2),129,120),1);
 });
+
+test('reverse-buffer echo plays the preceding window backwards exactly without edge fade',async()=>{
+ const {instance}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url)));
+ const dsp=instance.exports,modules=catalog(dsp),code=name=>modules.find(m=>m.name===name).code;
+ assert.equal(code('Reverse-buffer echo'),91);
+ const model={nodes:[{id:1,code:code('Stereo audio input')},{id:2,code:91,controls:{135:50,136:0,137:0,138:1}},{id:3,code:code('Stereo monitor')}],cables:[{from:1,out:0,to:2,in:0},{from:2,out:0,to:3,in:0}]};
+ const ids=compilePatch(dsp,model,48000);dsp.patch_level(.1);for(let i=0;i<9600;i++)dsp.patch_input_frame(0,0);
+ for(let i=0;i<2400;i++)assert.equal(dsp.patch_input_frame(i/2400,0),0);
+ for(let i=0;i<2400;i++)assert.ok(Math.abs(dsp.patch_input_frame(0,0)-.1*(2399-i)/2400)<1e-7);
+ assert.equal(dsp.patch_control_live(ids.get(2),135,100),0);
+ assert.equal(dsp.patch_control_live(ids.get(2),138,0),1);
+});

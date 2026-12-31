@@ -359,3 +359,122 @@ mod multi_tap_tests {
         assert_eq!(d.sample(0.125, 120.0), 0.125);
     }
 }
+
+/// Two preallocated windows: capture the current window and play the
+/// preceding window backwards. Window-size changes require stopped playback.
+#[derive(Debug, Clone)]
+pub(crate) struct ReverseEcho {
+    capture: Vec<f32>,
+    playback: Vec<f32>,
+    rate: f64,
+    length: usize,
+    cursor: usize,
+    fade: usize,
+    feedback: crate::ramp::Ramp,
+    mix: crate::ramp::Ramp,
+}
+impl ReverseEcho {
+    pub(crate) fn new(rate: u32) -> Self {
+        use crate::ramp::Ramp;
+        let capacity = DelayLine::capacity(rate, MAX_DELAY_SECONDS);
+        Self {
+            capture: vec![0.0; capacity],
+            playback: vec![0.0; capacity],
+            rate: f64::from(rate),
+            length: (f64::from(rate) * 0.25).round() as usize,
+            cursor: 0,
+            fade: (f64::from(rate) * 0.005).round() as usize,
+            feedback: Ramp::new(0.0),
+            mix: Ramp::new(1.0),
+        }
+    }
+    pub(crate) fn control(&mut self, id: u32, value: f64, live: bool) -> bool {
+        let ramp = match id {
+            135 if !live && (50.0..=2000.0).contains(&value) => {
+                self.length = (self.rate * value / 1000.0).round() as usize;
+                self.cursor = 0;
+                self.capture.fill(0.0);
+                self.playback.fill(0.0);
+                return true;
+            }
+            136 if !live && (0.0..=10.0).contains(&value) => {
+                self.fade = (self.rate * value / 1000.0).round() as usize;
+                return true;
+            }
+            137 if (-0.9..=0.9).contains(&value) => &mut self.feedback,
+            138 if (0.0..=1.0).contains(&value) => &mut self.mix,
+            _ => return false,
+        };
+        if live {
+            ramp.target(value, self.rate);
+        } else {
+            ramp.set_now(value);
+        }
+        true
+    }
+    pub(crate) fn sample(&mut self, input: f64) -> f64 {
+        let dry = if input.is_finite() {
+            input.clamp(-16.0, 16.0)
+        } else {
+            0.0
+        };
+        let fade = if self.fade == 0 {
+            1.0
+        } else {
+            (self.cursor.min(self.length - 1 - self.cursor) as f64 / self.fade as f64).min(1.0)
+        };
+        let wet = f64::from(self.playback[self.length - 1 - self.cursor]) * fade;
+        self.capture[self.cursor] = (dry + wet * self.feedback.tick()).clamp(-16.0, 16.0) as f32;
+        self.cursor += 1;
+        if self.cursor == self.length {
+            std::mem::swap(&mut self.capture, &mut self.playback);
+            self.cursor = 0;
+        }
+        let mix = self.mix.tick();
+        (dry * (1.0 - mix) + wet * mix).clamp(-16.0, 16.0)
+    }
+}
+#[cfg(test)]
+mod reverse_tests {
+    use super::*;
+    #[test]
+    fn reverse_echo_reverses_exact_windows_and_feedback_repeats_with_polarity() {
+        let mut r = ReverseEcho::new(8000);
+        assert!(r.control(135, 50.0, false));
+        assert!(r.control(136, 0.0, false));
+        assert!(r.control(137, -0.5, false));
+        for i in 0..400 {
+            assert_eq!(r.sample(f64::from(i) / 512.0), 0.0);
+        }
+        for i in 0..400 {
+            assert_eq!(r.sample(0.0), f64::from(399 - i) / 512.0);
+        }
+        for i in 0..400 {
+            assert_eq!(r.sample(0.0), -0.5 * f64::from(i) / 512.0);
+        }
+        assert!(!r.control(135, 49.0, false));
+        assert!(!r.control(135, 100.0, true));
+        assert!(!r.control(136, 5.0, true));
+        assert!(!r.control(137, 0.91, false));
+        assert!(!r.control(138, f64::NAN, false));
+        assert!(r.control(135, 100.0, false));
+        assert_eq!(r.sample(0.0), 0.0);
+    }
+    #[test]
+    fn reverse_echo_edges_are_windowed_and_dry_endpoint_is_exact() {
+        let mut r = ReverseEcho::new(8000);
+        assert!(r.control(135, 50.0, false));
+        assert!(r.control(136, 2.0, false));
+        for _ in 0..400 {
+            r.sample(1.0);
+        }
+        for i in 0..400 {
+            assert_eq!(r.sample(0.0), (i.min(399 - i) as f64 / 16.0).min(1.0));
+        }
+        assert!(r.control(138, 0.0, true));
+        for _ in 0..40 {
+            r.sample(0.5);
+        }
+        assert_eq!(r.sample(-0.25), -0.25);
+    }
+}
