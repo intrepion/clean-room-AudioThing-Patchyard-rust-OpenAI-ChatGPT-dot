@@ -5,7 +5,7 @@ const base=import.meta.env.BASE_URL;
 <html lang="en">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Signalweft · Modular rack</title><link rel="icon" href={base+"icon.svg"}><link rel="manifest" href={base+"manifest.webmanifest"}></head>
 <body data-base={base}>
-<header><div class="brand">SIGNAL<span>WEFT</span><small> / MODULAR AUDIO</small></div><small>MODULAR AUDIO / 0.365.0</small></header>
+<header><div class="brand">SIGNAL<span>WEFT</span><small> / MODULAR AUDIO</small></div><small>MODULAR AUDIO / 0.366.0</small></header>
 <main>
 <div class="top"><div><div class="eyebrow">01 / PATCH WORKSPACE</div><h1>Modular rack</h1><p>Patch independent modules into a signal chain. Audio starts only when enabled.</p></div><div class="monitor"><label for="level">Monitor <output id="percent">25%</output></label><input id="level" type="range" min="0" max="100" value="25"><button id="toggle" disabled>Enable audio</button><span id="status" role="status">Loading engine…</span><label class="pair-toggle"><input id="live-graph-swap" type="checkbox"> Crossfade supported graph edits</label><small id="graph-swap-status" role="status">Graph edits stop monitoring by default.</small></div></div>
 <div class="workspace">
@@ -15,7 +15,7 @@ const base=import.meta.env.BASE_URL;
 <p id="offline-status" class="footnote" role="status">Offline cache preparing…</p><p class="footnote">Original implementation · Local signal processing · Keep monitoring volume low.</p>
 </main>
 <script>
-import {newRack,addModule,duplicateSubgraph,extractSubgraph,appendSubgraph,removeModule,removeAndReconnect,searchModules,groupOrigins,moveGroup,boundaryPorts,disconnectCable,insertOnCable,connectStereoPair} from '../lib/rack.mjs';
+import {newRack,addModule,duplicateSubgraph,extractSubgraph,appendSubgraph,removeModule,removeAndReconnect,searchModules,groupOrigins,moveGroup,boundaryPorts,disconnectCable,insertOnCable,insertAlignmentOnRoute,connectStereoPair} from '../lib/rack.mjs';
 const base=document.body.dataset.base!;
 const by=(id:string)=>document.getElementById(id)!;
 const search=by('search') as HTMLInputElement,level=by('level') as HTMLInputElement,toggle=by('toggle') as HTMLButtonElement;
@@ -1323,7 +1323,7 @@ by('inspect-latency').addEventListener('click',()=>{
  const status=by('latency-status'),hints=by('latency-hints');hints.replaceChildren();
  if(node){status.textContent='Stop monitoring before inspecting the authored graph.';return;}
  try{
-  const rate=Number((by('latency-rate') as HTMLSelectElement).value),ids=compilePatch(validator,model,rate);
+  const rate=Number((by('latency-rate') as HTMLSelectElement).value),ids=compilePatch(validator,model,rate),inspectedSignature=JSON.stringify(model);
   const sinks=model.nodes.filter((n:any)=>['Stereo monitor','Monitor'].includes(meta(n.code).name));
   if(!sinks.length){status.textContent='No monitor in the patch.';return;}
   status.textContent=sinks.map((n:any)=>{
@@ -1336,7 +1336,22 @@ by('inspect-latency').addEventListener('click',()=>{
    if(report.state==='uncertain'){hints.append(el('li',meta(sink.code).name+' '+sink.id+': no exact per-route suggestion for mixed or unknown source paths.'));continue;}
    for(const h of report.hints){
     const source=model.nodes.find((n:any)=>n.id===h.from);
-    hints.append(el('li',meta(source.code).name+' '+h.from+' output '+(h.out+1)+' → '+meta(sink.code).name+' '+sink.id+' input '+(h.in+1)+': add '+h.frames+' declared frames'+(h.withinSingleModule?' with manual latency alignment.':' (exceeds one alignment module).')));
+    const route=meta(source.code).name+' '+h.from+' output '+(h.out+1)+' → '+meta(sink.code).name+' '+sink.id+' input '+(h.in+1),li=el('li',route+': add '+h.frames+' declared frames'+(h.withinSingleModule?' with manual latency alignment.':' (exceeds one alignment module).'));
+    if(h.withinSingleModule){
+     const apply=el('button','Insert '+h.frames+'-frame alignment');apply.setAttribute('aria-label','Insert '+h.frames+'-frame alignment for '+route);
+     apply.addEventListener('click',async()=>{
+      if(context||node||graphBusy||JSON.stringify(model)!==inspectedSignature||Number((by('latency-rate') as HTMLSelectElement).value)!==rate){status.textContent='Patch, reference rate, or monitoring changed. Inspect again.';hints.replaceChildren();return;}
+      const prior=model,signature=JSON.stringify(model),draft=structuredClone(model);
+      try{
+       const currentIds=compilePatch(validator,model,rate);
+       const fresh=alignmentHints(validator,model,currentIds,sink.id).hints.find((x:any)=>x.from===h.from&&x.out===h.out&&x.to===h.to&&x.in===h.in&&x.frames===h.frames&&x.withinSingleModule);
+       if(!fresh)throw Error('Suggestion no longer matches. Inspect again.');
+       if(!insertAlignmentOnRoute(draft,fresh,modules,validateCandidate))throw Error('Alignment rejected by graph limits.');
+       await commitGraphDraft(draft,prior,signature);pending=undefined;selected=model.nodes.at(-1).id;groupSelection=new Set([selected!]);render();notice.textContent='Manual alignment inserted. Inspect again or Undo.';
+      }catch(error){status.textContent=String(error);hints.replaceChildren();}
+     });li.append(apply);
+    }
+    hints.append(li);
    }
   }
  }catch(error){status.textContent='Buffering unavailable: '+String(error);}
