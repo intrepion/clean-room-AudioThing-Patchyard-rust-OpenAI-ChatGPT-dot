@@ -4,12 +4,24 @@ const descriptor=(model,modules,id,parameter)=>{
  const node=model.nodes.find(n=>n.id===id);
  return node&&controlsFor(modules[node.code].name).find(c=>c.id===parameter&&!c.toggle&&!c.restart);
 };
+export const MACRO_CURVES=Object.freeze(['linear','ease-in','ease-out','smoothstep']);
+export function macroResponse(value,curve='linear',invert=false){
+ if(!Number.isFinite(value)||value<0||value>1||!MACRO_CURVES.includes(curve)||typeof invert!=='boolean')return null;
+ const x=invert?1-value:value;
+ switch(curve){
+  case 'ease-in':return x*x;
+  case 'ease-out':return 1-(1-x)*(1-x);
+  case 'smoothstep':return x*x*(3-2*x);
+  default:return x;
+ }
+}
+const validResponse=mapping=>(!Object.hasOwn(mapping,'curve')||MACRO_CURVES.includes(mapping.curve))&&(!Object.hasOwn(mapping,'invert')||typeof mapping.invert==='boolean');
 export function addMapping(model,modules,slot,mapping){
  const macro=model.macros?.[slot],{id,parameter,from,to}=mapping;
  const c=descriptor(model,modules,id,parameter);
- if(!macro||!c||macro.mappings.length>=64||![from,to].every(v=>Number.isFinite(v)&&v>=c.min&&v<=c.max))return false;
+ if(!macro||!c||!validResponse(mapping)||macro.mappings.length>=64||![from,to].every(v=>Number.isFinite(v)&&v>=c.min&&v<=c.max))return false;
  if(model.macros.some(m=>m.mappings.some(e=>e.id===id&&e.parameter===parameter)))return false;
- macro.mappings.push({id,parameter,from,to});return true;
+ macro.mappings.push({id,parameter,from,to,...(Object.hasOwn(mapping,'curve')?{curve:mapping.curve}:{}),...(Object.hasOwn(mapping,'invert')?{invert:mapping.invert}:{})});return true;
 }
 export function pruneMappings(model){
  for(const macro of model.macros??[])macro.mappings=macro.mappings.filter(m=>model.nodes.some(n=>n.id===m.id));
@@ -20,8 +32,10 @@ export function macroEdits(model,modules,slot,value){
  const edits=[];
  for(const m of macro.mappings){
   const c=descriptor(model,modules,m.id,m.parameter);
-  if(!c||![m.from,m.to].every(v=>Number.isFinite(v)&&v>=c.min&&v<=c.max))return null;
-  const raw=m.from+(m.to-m.from)*value;
+  if(!c||!validResponse(m)||![m.from,m.to].every(v=>Number.isFinite(v)&&v>=c.min&&v<=c.max))return null;
+  const position=macroResponse(value,m.curve??'linear',m.invert??false);
+  if(position===null)return null;
+  const raw=m.from+(m.to-m.from)*position;
   const quantized=Math.min(c.max,Math.max(c.min,c.min+Math.round((raw-c.min)/c.step)*c.step));
   edits.push({id:m.id,parameter:m.parameter,value:Number(quantized.toFixed(8))});
  }

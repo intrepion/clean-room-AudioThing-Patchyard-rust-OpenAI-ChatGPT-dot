@@ -661,3 +661,25 @@ fn bypass_metadata_accepts_only_dry_processors() {
     p["patch"]["nodes"][0]["bypassed"] = json!(true);
     assert!(validate(&p.to_string()).is_err());
 }
+
+#[test]
+fn macro_response_curves_and_inversion_are_strict_optional_fields() {
+    let mut p = patch("Macro curves");
+    p["patch"]["macros"][0]["mappings"] =
+        json!([{"id":1,"parameter":0,"from":220.0,"to":440.0,"curve":"smoothstep","invert":true}]);
+    assert!(validate(&p.to_string()).is_ok());
+    for curve in ["linear", "ease-in", "ease-out", "smoothstep"] {
+        p["patch"]["macros"][0]["mappings"][0]["curve"] = json!(curve);
+        assert!(validate(&p.to_string()).is_ok());
+    }
+    for (key, value) in [
+        ("curve", json!("log")),
+        ("curve", json!(null)),
+        ("invert", json!(1)),
+        ("invert", json!(null)),
+    ] {
+        let mut bad = p.clone();
+        bad["patch"]["macros"][0]["mappings"][0][key] = value;
+        assert!(validate(&bad.to_string()).is_err());
+    }
+}

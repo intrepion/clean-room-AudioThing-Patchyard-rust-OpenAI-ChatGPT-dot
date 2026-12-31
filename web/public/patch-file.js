@@ -86,7 +86,7 @@ export function decodePatch(text,modules,validate){
   const macro=p.macros[slot];
   requireShape(object(macro,['value','mappings'])&&finite(macro.value,0,1)&&Array.isArray(macro.mappings)&&macro.mappings.length<=64,'Invalid macro');
   patch.macros[slot].value=macro.value;
-  for(const m of macro.mappings)requireShape(object(m,['id','parameter','from','to'])&&addMapping(patch,modules,slot,m),'Invalid or duplicate macro mapping');
+  for(const m of macro.mappings)requireShape(object(m,['id','parameter','from','to','curve','invert'],['id','parameter','from','to'])&&addMapping(patch,modules,slot,m),'Invalid or duplicate macro mapping');
  }
  requireShape(Array.isArray(p.automation)&&p.automation.length<=128,'Invalid automation');
  for(const point of p.automation)requireShape(object(point,['slot','seconds','value'])&&addPoint(patch,point),'Invalid or duplicate automation point');

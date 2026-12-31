@@ -226,7 +226,7 @@ The first 128 milestones remain an internal checkpoint. Use documented capabilit
 - [x] v0.217.0 — preset browser search by module and parameter
 - [x] v0.218.0 — patch tags and favorites across devices
 - [x] v0.219.0 — snapshot interpolation with discontinuous-control safeguards
-- [ ] v0.220.0 — macro response curves and inversion
+- [x] v0.220.0 — macro response curves and inversion
 - [ ] v0.221.0 — macro mapping collision feedback
 - [ ] v0.222.0 — automation lanes and selection
 - [ ] v0.223.0 — keyboard accessibility for patch and automation editing

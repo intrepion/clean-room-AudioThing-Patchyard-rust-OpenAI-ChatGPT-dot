@@ -183,3 +183,7 @@ An explicit versioned bundle transfers local preset files, their tags, favorite 
 ## Snapshot interpolation (v0.219)
 
 Two session snapshots can produce an explicitly applied, validated intermediate patch. Continuous live control values, signed cable gains, and macro knob values interpolate linearly. Intermediate points require matching node identities, cable endpoints, bypass/sample references, macro mappings, automation, transport, and MIDI timelines; differing toggle, integer, or restart-only controls are rejected instead of silently switching. Exact endpoints recall the complete corresponding snapshot. Intermediate presentation uses the first snapshot's layout and labels, and application stops monitoring and creates one undo entry.
+
+## Macro response curves (v0.220)
+
+Each mapping optionally stores a bounded response curve (linear, quadratic ease-in, quadratic ease-out, or smoothstep) and an independent inversion flag. The default remains linear and non-inverted for existing files. Response evaluation precedes range interpolation and existing control-step quantization; the same evaluator drives manual knobs and exact-frame automation. Strict browser and Rust service validation reject unknown curves and non-boolean inversion.

@@ -1723,3 +1723,21 @@ test('snapshot blend interpolates compatible controls, signed cables and macro v
  assert.throws(()=>blendSnapshots({patch:c},{patch:d},.5,modules,validate),/Non-interpolable control/);
  assert.throws(()=>blendSnapshots(left,right,.5,modules,()=>{throw Error('validation rejected');}),/validation rejected/);
 });
+
+import {macroResponse} from '../public/macros.js';
+test('macro curves and inversion share identical manual and sample-clock automation mappings',async()=>{
+ const {instance}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url)));
+ const dsp=instance.exports,modules=catalog(dsp),m=newRack(modules);m.macros=newMacros();m.automation=[];
+ for(const [curve,p] of [['linear',.25],['ease-in',.0625],['ease-out',.4375],['smoothstep',.15625]]){
+  assert.equal(macroResponse(.25,curve),p);assert.equal(macroResponse(0,curve),0);assert.equal(macroResponse(1,curve),1);
+  assert.equal(macroResponse(1,curve,true),0);assert.equal(macroResponse(0,curve,true),1);
+ }
+ assert.equal(macroResponse(.5,'fake'),null);assert.equal(macroResponse(-1),null);assert.equal(macroResponse(.5,'linear',1),null);
+ for(const mapping of [{curve:'fake'},{curve:null},{invert:1},{invert:null}])assert.equal(addMapping(m,modules,0,{id:1,parameter:0,from:220,to:440,...mapping}),false);
+ assert.ok(addMapping(m,modules,0,{id:1,parameter:0,from:220,to:440,curve:'ease-in',invert:true}));
+ assert.ok(addPoint(m,{slot:0,seconds:.25,value:.25}));const manual=applyMacro(m,modules,0,.25);
+ assert.deepEqual(manual,compileAutomation(m,modules,48000)[0].controls);assert.equal(manual[0].value,344);
+ const validate=p=>compilePatch(dsp,p,48000),meta={name:'Curves',tags:[]};
+ assert.deepEqual(decodePatch(encodePatch(m,meta),modules,validate).patch,m);
+ for(const field of ['curve','invert']){const bad=JSON.parse(encodePatch(m,meta));bad.patch.macros[0].mappings[0][field]=null;assert.throws(()=>decodePatch(JSON.stringify(bad),modules,validate),/macro mapping/);}
+});

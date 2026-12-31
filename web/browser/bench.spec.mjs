@@ -994,3 +994,13 @@ test('snapshot blend applies continuous midpoint and undo without starting sound
  await expect(page.locator('#pitch')).toHaveValue('330');await expect(page.locator('#snapshot-status')).toContainText('Applied 50% blend');
  await page.getByRole('button',{name:'Undo',exact:true}).click();await expect(page.locator('#pitch')).toHaveValue('440');await expect(page.locator('#status')).toHaveText('Silent');
 });
+
+test('macro response curve and inversion are authored together and drive the live control value',async({page})=>{
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Silent');await page.locator('#macros summary').click();
+ await page.getByLabel('Target control',{exact:true}).selectOption({label:'Sine oscillator 1 Frequency'});
+ await page.getByLabel('From',{exact:true}).fill('220');await page.getByLabel('To',{exact:true}).fill('440');
+ await page.getByLabel('Response curve',{exact:true}).selectOption('ease-in');await page.getByLabel('Invert macro direction',{exact:true}).check();
+ await page.getByRole('button',{name:'Add mapping',exact:true}).click();
+ await page.locator('#macro-value').fill('.25');await expect(page.locator('#pitch')).toHaveValue('344');
+ await expect(page.locator('#macro-mappings')).toContainText('ease-in · inverted');
+});

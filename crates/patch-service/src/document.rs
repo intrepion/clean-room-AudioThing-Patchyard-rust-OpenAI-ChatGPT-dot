@@ -117,6 +117,10 @@ struct Mapping {
     parameter: u32,
     from: f64,
     to: f64,
+    #[serde(default, deserialize_with = "present")]
+    curve: Option<String>,
+    #[serde(default, deserialize_with = "present")]
+    invert: Option<bool>,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -464,7 +468,11 @@ pub fn validate(raw: &str) -> Result<Metadata, &'static str> {
             let kind = nodes.get(&m.id).ok_or("unknown macro module")?.1;
             let (lo, hi, automatable) =
                 control(kind, m.parameter).ok_or("unknown macro control")?;
+            let _invert = m.invert; // either boolean is supported; serde rejects other types
             if !automatable
+                || m.curve
+                    .as_deref()
+                    .is_some_and(|v| !matches!(v, "linear" | "ease-in" | "ease-out" | "smoothstep"))
                 || !finite(m.from, lo, hi)
                 || !finite(m.to, lo, hi)
                 || !mappings.insert((m.id, m.parameter))
