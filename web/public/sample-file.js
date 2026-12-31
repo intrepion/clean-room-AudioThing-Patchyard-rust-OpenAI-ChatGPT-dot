@@ -32,11 +32,12 @@ export function openSamplePreview(module,bytes){
  };
  return {frames,rate,preview(start,end,normalize=false,bins=160,fadeIn=0,fadeOut=0,reverse=false,channelMode=0,removeDc=false,seam=0,targetRate=rate,bits=16){
   validate(start,end);
-  if(![16,24].includes(bits))throw Error("Invalid edited WAV encoding");
+  if(![16,24,32].includes(bits))throw Error("Invalid edited WAV encoding");
   if(!Number.isInteger(seam)||seam<0||seam>Math.floor((end-start)/2))throw Error("Invalid loop seam length");
   if(!Number.isInteger(targetRate)||targetRate<8000||targetRate>192000)throw Error("Invalid target sample rate");
   const converted=Math.max(1,Math.round((end-start-seam)*targetRate/rate));
   if(converted>262144)throw Error("Rate conversion exceeds sample frame limit");
+  if((bits===32?58:44)+converted*(bits/4)>MAX_WAV_BYTES)throw Error("Edited WAV exceeds byte limit");
   validateFades(0,converted,fadeIn,fadeOut);
   if(!Number.isInteger(channelMode)||channelMode<0||channelMode>4)throw Error("Invalid sample channel mode");
   if(!Number.isInteger(bins)||bins<1||bins>512)throw Error('Invalid waveform resolution');
@@ -50,7 +51,7 @@ export function openSamplePreview(module,bytes){
    if(n!==converted)throw Error("Rate conversion failed");
    start=0;end=n;channelMode=0;reverse=false;prepared=true;
   }
-  const peak=dsp.sample_preview_channel_peak(start,end,fadeIn,fadeOut,Number(Boolean(reverse))+2*channelMode+(prepared?10:0)),gain=normalize&&peak>0?(bits===24?8388607/8388608:32767/32768)/peak:1;
+  const peak=dsp.sample_preview_channel_peak(start,end,fadeIn,fadeOut,Number(Boolean(reverse))+2*channelMode+(prepared?10:0)),gain=normalize&&peak>0?(bits===32?1:bits===24?8388607/8388608:32767/32768)/peak:1;
   const count=Math.min(bins,end-start),channels=[[],[]];
   for(let i=0;i<count;i++){
    const a=start+Math.floor((end-start)*i/count),b=start+Math.floor((end-start)*(i+1)/count);
@@ -59,11 +60,12 @@ export function openSamplePreview(module,bytes){
   return {peak,gain,channels,dcMean,dcScale,editedFrames:end-start,editedRate:targetRate};
  },edit(start,end,normalize=false,fadeIn=0,fadeOut=0,reverse=false,channelMode=0,removeDc=false,seam=0,targetRate=rate,bits=16){
   validate(start,end);
-  if(![16,24].includes(bits))throw Error("Invalid edited WAV encoding");
+  if(![16,24,32].includes(bits))throw Error("Invalid edited WAV encoding");
   if(!Number.isInteger(seam)||seam<0||seam>Math.floor((end-start)/2))throw Error("Invalid loop seam length");
   if(!Number.isInteger(targetRate)||targetRate<8000||targetRate>192000)throw Error("Invalid target sample rate");
   const converted=Math.max(1,Math.round((end-start-seam)*targetRate/rate));
   if(converted>262144)throw Error("Rate conversion exceeds sample frame limit");
+  if((bits===32?58:44)+converted*(bits/4)>MAX_WAV_BYTES)throw Error("Edited WAV exceeds byte limit");
   validateFades(0,converted,fadeIn,fadeOut);
   if(!Number.isInteger(channelMode)||channelMode<0||channelMode>4)throw Error("Invalid sample channel mode");
   let prepared=Boolean(removeDc||seam);
@@ -76,7 +78,7 @@ export function openSamplePreview(module,bytes){
    start=0;end=n;channelMode=0;reverse=false;prepared=true;
   }
   const ptr=dsp.sample_preview_precision_edit(start,end,Number(Boolean(normalize))+(reverse?2:0)+4*channelMode+(prepared?20:0),fadeIn,fadeOut,bits),length=dsp.sample_preview_edit_len();
-  if(!ptr||length!==44+(end-start)*(bits/4)||length>MAX_WAV_BYTES)throw Error('Sample edit failed');
+  if(!ptr||length!==(bits===32?58:44)+(end-start)*(bits/4)||length>MAX_WAV_BYTES)throw Error('Sample edit failed');
   return new Uint8Array(dsp.memory.buffer,ptr,length).slice();
  }};
 }

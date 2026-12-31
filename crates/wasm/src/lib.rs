@@ -637,7 +637,7 @@ pub extern "C" fn sample_preview_precision_edit(
     PATCH.with(|p| {
         let mut p = p.borrow_mut();
         p.preview_output.clear();
-        if flags >= 24 || !matches!(bits, 16 | 24) {
+        if flags >= 24 || !matches!(bits, 16 | 24 | 32) {
             return 0;
         }
         let buf = if flags >= 20 {

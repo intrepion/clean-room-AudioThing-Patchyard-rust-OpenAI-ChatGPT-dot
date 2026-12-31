@@ -371,3 +371,5 @@ The fixed 2,048-sample spectrum supports periodic Hann, rectangular, Hamming, an
 - Module 155, granular WAV cloud, uses a fixed 16-grain pool, deterministic seeded spawn positions, integer pitch phase, triangular windows, and shared sample attachment accounting. Gate release stops spawn scheduling without cutting active windows. Output normalization is bounded independently of the number of active voices.
 
 - Sample copy encoding is selectable between compatible PCM16 and precise signed PCM24. The Rust preview/export pipeline supports format-specific peak normalization, exact RIFF stride and byte rate, bounded size, and a strict WASM encoding selector. Existing PCM16 ABI calls do not change.
+
+- Explicit IEEE float32 sample copy export preserves decoded f32 precision, writes an interoperable exact fact chunk, and validates finite normalized output and total byte limits. Integer export defaults and exact byte layout remain unchanged.

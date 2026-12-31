@@ -2788,3 +2788,13 @@ test('edited PCM24 copy preserves sub-PCM16 source values and independent channe
  const norm=sample.preview(0,1,true,1,0,0,false,0,false,0,48000,24);assert.equal(norm.gain,8388607);
  assert.equal(new DataView(sample.edit(0,1).buffer).getUint16(34,true),16);assert.throws(()=>sample.edit(0,1,false,0,0,false,0,false,0,48000,12),/encoding/);
 });
+
+test('edited float32 copy retains tiny normalized source values with an exact fact chunk',async()=>{
+ const module=await WebAssembly.compile(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url))),{openSamplePreview}=await import('../public/sample-file.js');
+ const bytes=new Uint8Array(52),v=new DataView(bytes.buffer);
+ for(const [at,s] of [[0,'RIFF'],[8,'WAVE'],[12,'fmt '],[36,'data']])for(let i=0;i<4;i++)bytes[at+i]=s.charCodeAt(i);
+ v.setUint32(4,44,true);v.setUint32(16,16,true);v.setUint16(20,3,true);v.setUint16(22,2,true);v.setUint32(24,48000,true);v.setUint32(28,384000,true);v.setUint16(32,8,true);v.setUint16(34,32,true);v.setUint32(40,8,true);v.setFloat32(44,1e-8,true);v.setFloat32(48,-1e-8,true);
+ const sample=openSamplePreview(module,bytes),out=sample.edit(0,1,false,0,0,false,0,false,0,48000,32),o=new DataView(out.buffer);
+ assert.equal(out.length,66);assert.equal(o.getUint16(20,true),3);assert.equal(o.getUint32(46,true),1);assert.equal(o.getFloat32(58,true),v.getFloat32(44,true));assert.equal(o.getFloat32(62,true),v.getFloat32(48,true));
+ assert.deepEqual(openSamplePreview(module,out).preview(0,1).channels,sample.preview(0,1).channels);
+});

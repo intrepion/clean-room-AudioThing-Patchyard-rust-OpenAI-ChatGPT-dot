@@ -8,6 +8,7 @@ import os
 
 root=Path(__file__).resolve().parent.parent/"crates/dsp"
 mutants=[
+ ('sample.rs', 'out.extend((frames.len() as u32).to_le_bytes());', 'out.extend((frames.len() as u32 + 1).to_le_bytes());', 'edited float WAV fact frame count'),
  ('sample.rs', 'f64::from(x * fade) * gain * 8388608.', 'f64::from(x * fade) * gain * 32768.', 'edited PCM24 exact quantization scale'),
  ('sample.rs', 'let window = 1. - (2. * f64::from(g.age) / f64::from(g.length - 1) - 1.).abs();', 'let window = 1. - (2. * f64::from(g.age) / f64::from(g.length) - 1.).abs();', 'sample cloud exact triangular endpoint'),
  ('sample.rs', '(self.center_pan + self.spread * slot).clamp(-1., 1.)', '(self.center_pan - self.spread * slot).clamp(-1., 1.)', 'polyphonic sample symmetric slot spread'),
