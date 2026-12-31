@@ -8,6 +8,7 @@ import os
 
 root=Path(__file__).resolve().parent.parent/"crates/dsp"
 mutants=[
+ ("utility.rs","let mid = if self.mode == 3 { a } else { filtered[0] };","let mid = if self.mode == 2 { a } else { filtered[0] };","mid-side DC removal preserves selected component"),
  ("nonlinear.rs","let zero = shape(mode, drive, 1., bias);","let zero = 0.;","stereo waveshaper zero-input bias correction"),
  ("filter.rs","let wet = first + high * self.deltas[1];","let wet = first - high * self.deltas[1];","dual shelf high gain polarity"),
  ("filter.rs","self.delta = 10_f64.powf(gain / 20.) - 1.;","self.delta = 10_f64.powf(-gain / 20.) - 1.;","parametric peak signed gain"),

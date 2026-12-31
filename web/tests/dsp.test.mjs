@@ -2488,3 +2488,12 @@ test('stereo oversampled waveshaper analytic DC transfer and silent opposite cha
  const want=.1*(.25*.25+.75*(Math.tanh(1.8)-Math.tanh(.8)));assert.ok(Math.abs(dsp.patch_input_frame(.25,0)-want)<1e-7);assert.equal(dsp.patch_right(),0);
  assert.equal(dsp.patch_control_live(ids.get(2),562,1),0);assert.equal(dsp.patch_control_live(ids.get(2),561,-.2),1);
 });
+
+test('stereo DC removal independent mid and side pole references',async()=>{
+ const {instance}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url))),dsp=instance.exports;
+ const modules=catalog(dsp),code=name=>modules.find(m=>m.name===name).code;assert.equal(code('Stereo mid-side DC removal'),151);
+ const patch={nodes:[{id:1,code:code('Stereo audio input')},{id:2,code:151,controls:{564:5,565:20,566:1,567:1}},{id:3,code:code('Stereo monitor')}],cables:[{from:1,out:0,to:2,in:0},{from:1,out:1,to:2,in:1},{from:2,out:0,to:3,in:0},{from:2,out:1,to:3,in:1}]};
+ const ids=compilePatch(dsp,patch,48000);dsp.patch_level(.1);for(let i=0;i<8192;i++)dsp.patch_input_frame(0,0);
+ for(let i=0;i<2400;i++){const m=.0125*Math.exp(-2*Math.PI*5*i/48000),s=.0125*Math.exp(-2*Math.PI*20*i/48000);const l=dsp.patch_input_frame(.25,0);assert.ok(Math.abs(l-m-s)<1e-7);assert.ok(Math.abs(dsp.patch_right()-m+s)<1e-7);}
+ assert.equal(dsp.patch_control_live(ids.get(2),567,0),1);for(let i=0;i<240;i++)dsp.patch_input_frame(.25,-.125);assert.ok(Math.abs(dsp.patch_input_frame(.25,-.125)-.025)<1e-7);assert.ok(Math.abs(dsp.patch_right()+.0125)<1e-7);
+});

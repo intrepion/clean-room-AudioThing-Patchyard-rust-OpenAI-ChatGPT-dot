@@ -419,6 +419,16 @@ fn recent_module_control_dispatch_validates_native_plan_targets_and_live_policy(
             &[(344, -0.5, false), (345, 19., false)],
         ),
         (
+            StereoDcRemoval,
+            RenderPlan::set_stereo_dc_removal_control,
+            &[
+                (564, 5., true),
+                (565, 30., true),
+                (566, 2., false),
+                (567, 0.7, true),
+            ],
+        ),
+        (
             StereoWaveshaper,
             RenderPlan::set_stereo_waveshaper_control,
             &[

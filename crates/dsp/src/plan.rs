@@ -51,8 +51,8 @@ use crate::spring::Spring;
 use crate::transport::{Division, Transport, TransportPosition};
 use crate::tuning::Tuning;
 use crate::utility::{
-    Comparator, DcBlock, MathMode, Rectifier, StereoBalance, StereoCrossfade, StereoMatrix,
-    WindowComparator,
+    Comparator, DcBlock, MathMode, Rectifier, StereoBalance, StereoCrossfade, StereoDcRemoval,
+    StereoMatrix, WindowComparator,
 };
 use std::collections::BTreeMap;
 
@@ -180,6 +180,7 @@ enum State {
     StereoPeakingEq(StereoPeakingEq),
     StereoDualShelf(StereoDualShelf),
     StereoWaveshaper(Box<StereoWaveshaper>),
+    StereoDcRemoval(StereoDcRemoval),
     Limiter(Limiter),
     MultibandLimiter(Box<MultibandLimiter>),
     NoiseGate(NoiseGate),
@@ -514,6 +515,9 @@ impl RenderPlan {
                     ModuleKind::RingMod => State::RingMod(RingMod::default()),
                     ModuleKind::DcBlock => State::DcBlock(DcBlock::new(sample_rate)),
                     ModuleKind::Math => State::Math(MathMode::default()),
+                    ModuleKind::StereoDcRemoval => {
+                        State::StereoDcRemoval(StereoDcRemoval::new(sample_rate))
+                    }
                     ModuleKind::StereoWaveshaper => {
                         State::StereoWaveshaper(Box::new(StereoWaveshaper::new(sample_rate)))
                     }
@@ -1257,6 +1261,20 @@ impl RenderPlan {
         };
         spring.control(parameter, value, false)
     }
+    pub fn set_stereo_dc_removal_control(
+        &mut self,
+        id: NodeId,
+        parameter: u32,
+        value: f64,
+    ) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        let State::StereoDcRemoval(c) = &mut self.steps[i].state else {
+            return false;
+        };
+        c.control(parameter, value, false)
+    }
     pub fn set_stereo_waveshaper_control(
         &mut self,
         id: NodeId,
@@ -1846,6 +1864,7 @@ impl RenderPlan {
             (State::Oscillator(o), 0) => o.smooth_frequency(value, self.rate),
             (State::Oscillator(o), 1) => o.smooth_width(value, self.rate),
             (State::Oscillator(o), 12) => o.set_morph(value, Some(self.rate)),
+            (State::StereoDcRemoval(c), 564..=567) => c.control(parameter, value, true),
             (State::StereoWaveshaper(c), 559..=563) => c.control(parameter, value, true),
             (State::StereoDualShelf(c), 554..=558) => c.control(parameter, value, true),
             (State::StereoPeakingEq(c), 550..=553) => c.control(parameter, value, true),
@@ -3085,6 +3104,11 @@ impl RenderPlan {
                 }
                 State::Reverb(reverb) => {
                     let [l, r] = reverb.sample([input, inputs[1]]);
+                    self.secondary[index] = r;
+                    l
+                }
+                State::StereoDcRemoval(c) => {
+                    let [l, r] = c.sample([input, inputs[1]]);
                     self.secondary[index] = r;
                     l
                 }

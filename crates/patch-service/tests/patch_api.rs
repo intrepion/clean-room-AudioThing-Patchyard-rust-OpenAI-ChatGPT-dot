@@ -1858,3 +1858,22 @@ fn stereo_waveshaper_drive_bias_mix_curve_quality_bounds() {
     base["patch"]["macros"][0]["mappings"] = json!([{"id":1,"parameter":559,"from":0.1,"to":20}]);
     assert!(validate(&base.to_string()).is_ok());
 }
+
+#[test]
+fn stereo_dc_removal_independent_cutoffs_and_mode_validate() {
+    let mut base = patch("Stereo DC removal");
+    base["patch"]["nodes"][0]["code"] = json!(code(ModuleKind::StereoDcRemoval));
+    base["patch"]["nodes"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("hz");
+    base["patch"]["nodes"][0]["controls"] = json!({"564":5,"565":20,"566":1,"567":1});
+    assert!(validate(&base.to_string()).is_ok());
+    for (id, v) in [("564", 0.), ("565", 100.1), ("566", 1.5), ("567", 1.1)] {
+        let mut invalid = base.clone();
+        invalid["patch"]["nodes"][0]["controls"][id] = json!(v);
+        assert!(validate(&invalid.to_string()).is_err(), "{id}");
+    }
+    base["patch"]["macros"][0]["mappings"] = json!([{"id":1,"parameter":564,"from":1,"to":100}]);
+    assert!(validate(&base.to_string()).is_ok());
+}

@@ -317,3 +317,5 @@ The fixed 2,048-sample spectrum supports periodic Hann, rectangular, Hamming, an
 - **149, Stereo dual shelf EQ:** low shelf followed by high shelf, separately authored corner frequencies and signed gains, optional common octave CV, and live wet mix. Corners may cross without changing cascade order; DC and Nyquist gains follow the respective shelf, and zero gains or zero mix return exact dry frames.
 
 - **150, Stereo oversampled waveshaper:** linked drive/bias/mix ramps, selectable mathematical transfers, zero-input bias correction, and independent optional automatic 4×/2× decimation at supported rates (direct above 96 kHz). Dry and wet enter the same oversampling filter, so their relative timing is preserved; the enabled FIR introduces its documented group delay, while direct zero wet mix is exact dry. Boxed fixed history is charged to graph storage.
+
+- **151, Stereo mid-side DC removal:** two independently configurable DC poles, preparation-only L/R, M/S, mid-only, or side-only mode, and live dry/wet mix. Both component filters remain independent; partial modes preserve the untouched component exactly for pure common or opposite-polarity signals.

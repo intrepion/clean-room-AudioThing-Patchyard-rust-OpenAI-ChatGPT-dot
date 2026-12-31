@@ -542,3 +542,109 @@ mod stereo_crossfade_tests {
         assert!(!c.control(999, 0.5, false));
     }
 }
+
+/// Independently configured DC poles in L/R or M/S space. Partial M/S modes
+/// preserve the unselected component, rather than summing it into the filter.
+#[derive(Debug, Clone)]
+pub(crate) struct StereoDcRemoval {
+    rate: f64,
+    filters: [DcBlock; 2],
+    mode: u8,
+    mix: crate::ramp::Ramp,
+}
+impl StereoDcRemoval {
+    pub(crate) fn new(rate: u32) -> Self {
+        Self {
+            rate: f64::from(rate),
+            filters: std::array::from_fn(|_| DcBlock::new(rate)),
+            mode: 0,
+            mix: crate::ramp::Ramp::new(1.),
+        }
+    }
+    pub(crate) fn control(&mut self, id: u32, value: f64, live: bool) -> bool {
+        match id {
+            564..=565 => self.filters[(id - 564) as usize].configure(value),
+            566 if !live && (0. ..=3.).contains(&value) && value.fract() == 0. => {
+                self.mode = value as u8;
+                for f in &mut self.filters {
+                    f.previous = 0.;
+                    f.output = 0.;
+                }
+                true
+            }
+            567 if (0. ..=1.).contains(&value) => {
+                if live {
+                    self.mix.target(value, self.rate);
+                } else {
+                    self.mix.set_now(value);
+                }
+                true
+            }
+            _ => false,
+        }
+    }
+    pub(crate) fn sample(&mut self, input: [f64; 2]) -> [f64; 2] {
+        let dry = input.map(|v| v.clamp(-16., 16.));
+        let mix = self.mix.tick();
+        let [a, b] = if self.mode == 0 {
+            dry
+        } else {
+            [(dry[0] + dry[1]) * 0.5, (dry[0] - dry[1]) * 0.5]
+        };
+        let filtered = [self.filters[0].sample(a), self.filters[1].sample(b)];
+        let wet = if self.mode == 0 {
+            filtered
+        } else {
+            let mid = if self.mode == 3 { a } else { filtered[0] };
+            let side = if self.mode == 2 { b } else { filtered[1] };
+            [mid + side, mid - side]
+        };
+        if mix == 0. {
+            dry
+        } else {
+            std::array::from_fn(|i| (dry[i] + (wet[i] - dry[i]) * mix).clamp(-16., 16.))
+        }
+    }
+}
+#[cfg(test)]
+mod stereo_dc_removal_tests {
+    use super::*;
+    #[test]
+    fn lr_poles_mid_side_isolation_and_dry_endpoint() {
+        for rate in [8000, 48000, 96000, 384000] {
+            let mut d = StereoDcRemoval::new(rate);
+            assert!(d.control(564, 5., false));
+            assert!(d.control(565, 20., false));
+            for i in 0..rate / 20 {
+                let t = f64::from(i) / f64::from(rate);
+                let y = d.sample([0.25, -0.125]);
+                assert!((y[0] - 0.25 * (-TAU * 5. * t).exp()).abs() < 1e-10);
+                assert!((y[1] + 0.125 * (-TAU * 20. * t).exp()).abs() < 1e-10);
+            }
+            for (mode, input) in [(2, [0.25, -0.25]), (3, [0.25, 0.25])] {
+                assert!(d.control(566, f64::from(mode), false));
+                for _ in 0..256 {
+                    assert_eq!(d.sample(input), input);
+                }
+            }
+            assert!(d.control(566, 1., false));
+            let x = d.sample([0.25, 0.]);
+            assert_eq!(x, [0.25, 0.]);
+            let y = d.sample([0.25, 0.]);
+            let mid = 0.125 * (-TAU * 5. / f64::from(rate)).exp();
+            let side = 0.125 * (-TAU * 20. / f64::from(rate)).exp();
+            assert!((y[0] - mid - side).abs() < 1e-12);
+            assert!((y[1] - mid + side).abs() < 1e-12);
+            assert!(d.control(567, 0., true));
+            for _ in 0..rate / 200 {
+                d.sample([0.25, -0.125]);
+            }
+            assert_eq!(d.sample([0.25, -0.125]), [0.25, -0.125]);
+            for (id, v) in [(564, 0.), (565, 100.1), (566, 1.5), (567, 1.1), (999, 0.)] {
+                assert!(!d.control(id, v, false));
+                assert!(!d.control(id, f64::NAN, true));
+            }
+            assert!(!d.control(566, 0., true));
+        }
+    }
+}

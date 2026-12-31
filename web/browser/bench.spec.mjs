@@ -1887,3 +1887,19 @@ test('stereo oversampled waveshaper bias curve and quality roundtrip silently',a
  await page.getByRole('button',{name:'Import patch'}).click();await expect(page.locator('#file-status')).toContainText('Patch imported');
  await expect(page.getByRole('checkbox',{name:'Stereo oversampled waveshaper oversampling (auto)'})).not.toBeChecked();await expect(page.locator('#status')).toHaveText('Silent');
 });
+
+test('stereo mid-side DC removal mode and independent cutoff roundtrip silently',async({page})=>{
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Silent');
+ await page.getByRole('searchbox',{name:'Search modules'}).fill('Stereo mid-side DC removal');
+ await page.getByRole('button',{name:'Add Stereo mid-side DC removal',exact:true}).click();
+ await page.getByRole('slider',{name:'Stereo mid-side DC removal path A cutoff (left or mid)'}).fill('5');
+ await page.getByRole('slider',{name:'Stereo mid-side DC removal path B cutoff (right or side)'}).fill('20');
+ await page.getByRole('slider',{name:'Stereo mid-side DC removal mode (0 L/R, 1 M/S, 2 mid only, 3 side only)'}).fill('1');
+ await page.locator('#patch-file summary').click();const downloaded=page.waitForEvent('download');await page.getByRole('button',{name:'Download patch'}).click();
+ const file=await downloaded,stream=await file.createReadStream();let data='';for await(const c of stream)data+=c.toString();
+ expect(JSON.parse(data).patch.nodes.find(n=>n.code===151).controls).toMatchObject({564:5,565:20,566:1});
+ await page.getByRole('slider',{name:'Stereo mid-side DC removal path A cutoff (left or mid)'}).fill('15');
+ await page.getByLabel('Choose patch file').setInputFiles({name:'stereo-dc.json',mimeType:'application/json',buffer:Buffer.from(data)});
+ await page.getByRole('button',{name:'Import patch'}).click();await expect(page.locator('#file-status')).toContainText('Patch imported');
+ await expect(page.getByRole('slider',{name:'Stereo mid-side DC removal path A cutoff (left or mid)'})).toHaveValue('5');await expect(page.locator('#status')).toHaveText('Silent');
+});
