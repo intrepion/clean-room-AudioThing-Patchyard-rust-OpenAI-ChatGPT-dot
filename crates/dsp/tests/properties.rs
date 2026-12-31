@@ -419,6 +419,11 @@ fn recent_module_control_dispatch_validates_native_plan_targets_and_live_policy(
             &[(344, -0.5, false), (345, 19., false)],
         ),
         (
+            StereoCrossfade,
+            RenderPlan::set_stereo_crossfade_control,
+            &[(497, 0.5, true), (498, 0.5, true)],
+        ),
+        (
             AsymmetricSlew,
             RenderPlan::set_asymmetric_slew_control,
             &[(494, 0.5, true), (495, 0.2, true), (496, 1., false)],

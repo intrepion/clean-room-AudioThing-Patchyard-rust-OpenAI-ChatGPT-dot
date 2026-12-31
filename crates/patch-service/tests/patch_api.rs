@@ -1463,3 +1463,22 @@ fn asymmetric_curve_slew_controls_validate_times_mode_and_macros() {
     base["patch"]["macros"][0]["mappings"] = json!([{"id":1,"parameter":494,"from":0,"to":10}]);
     assert!(validate(&base.to_string()).is_ok());
 }
+
+#[test]
+fn stereo_crossfade_validates_live_blend_and_law() {
+    let mut base = patch("Stereo crossfader");
+    base["patch"]["nodes"][0]["code"] = json!(code(ModuleKind::StereoCrossfade));
+    base["patch"]["nodes"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("hz");
+    base["patch"]["nodes"][0]["controls"] = json!({"497":0.5,"498":1});
+    assert!(validate(&base.to_string()).is_ok());
+    for (id, v) in [("497", -0.01), ("498", 1.01)] {
+        let mut invalid = base.clone();
+        invalid["patch"]["nodes"][0]["controls"][id] = json!(v);
+        assert!(validate(&invalid.to_string()).is_err(), "{id}");
+    }
+    base["patch"]["macros"][0]["mappings"] = json!([{"id":1,"parameter":497,"from":0,"to":1}]);
+    assert!(validate(&base.to_string()).is_ok());
+}

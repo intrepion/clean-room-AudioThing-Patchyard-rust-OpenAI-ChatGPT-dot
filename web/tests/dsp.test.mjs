@@ -2287,3 +2287,13 @@ test('asymmetric slew matches exponential attack and release and tracks on expli
  for(let i=1;i<=4800;i++)assert.ok(Math.abs(dsp.patch_input_frame(-.5,0)-.1*(-.5+Math.exp(-i/9600)))<1e-7);
  const id=ids.get(2);assert.equal(dsp.patch_control_live(id,495,0),1);assert.ok(Math.abs(dsp.patch_input_frame(-.5,0)+.05)<1e-7);assert.equal(dsp.patch_control_live(id,496,0),0);
 });
+
+test('stereo A/B crossfade uses equal power and live exact endpoint with channel isolation',async()=>{
+ const {instance}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url))),dsp=instance.exports;
+ const modules=catalog(dsp),code=name=>modules.find(m=>m.name===name).code;assert.equal(code('Stereo A/B crossfader'),132);
+ const patch={nodes:[{id:1,code:code('Stereo audio input')},{id:2,code:132,controls:{497:.5,498:1}},{id:3,code:code('Stereo monitor')}],cables:[{from:1,out:0,to:2,in:0},{from:1,out:1,to:2,in:3},{from:2,out:0,to:3,in:0},{from:2,out:1,to:3,in:1}]};
+ const ids=compilePatch(dsp,patch,48000);dsp.patch_level(.1);for(let i=0;i<8192;i++)dsp.patch_input_frame(0,0);
+ const x=dsp.patch_input_frame(.4,-.4),y=dsp.patch_right();assert.ok(Math.abs(x-.04*Math.SQRT1_2)<1e-7);assert.equal(y,-x);
+ const id=ids.get(2);assert.equal(dsp.patch_control_live(id,498,0),1);for(let i=0;i<240;i++)dsp.patch_input_frame(.4,-.4);assert.ok(Math.abs(dsp.patch_input_frame(.4,-.4)-.02)<1e-7);
+ assert.equal(dsp.patch_control_live(id,497,1),1);for(let i=0;i<240;i++)dsp.patch_input_frame(.4,-.4);assert.equal(dsp.patch_input_frame(.4,-.4),0);assert.ok(Math.abs(dsp.patch_right()+.04)<1e-7);
+});

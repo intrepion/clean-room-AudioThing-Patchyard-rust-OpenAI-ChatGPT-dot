@@ -49,7 +49,8 @@ use crate::spring::Spring;
 use crate::transport::{Division, Transport, TransportPosition};
 use crate::tuning::Tuning;
 use crate::utility::{
-    Comparator, DcBlock, MathMode, Rectifier, StereoBalance, StereoMatrix, WindowComparator,
+    Comparator, DcBlock, MathMode, Rectifier, StereoBalance, StereoCrossfade, StereoMatrix,
+    WindowComparator,
 };
 use std::collections::BTreeMap;
 
@@ -158,6 +159,7 @@ enum State {
     StereoRmsGate(StereoRmsGate),
     WindowComparator(WindowComparator),
     AsymmetricSlew(AsymmetricSlew),
+    StereoCrossfade(StereoCrossfade),
     Limiter(Limiter),
     MultibandLimiter(Box<MultibandLimiter>),
     NoiseGate(NoiseGate),
@@ -482,6 +484,9 @@ impl RenderPlan {
                     ModuleKind::RingMod => State::RingMod(RingMod::default()),
                     ModuleKind::DcBlock => State::DcBlock(DcBlock::new(sample_rate)),
                     ModuleKind::Math => State::Math(MathMode::default()),
+                    ModuleKind::StereoCrossfade => {
+                        State::StereoCrossfade(StereoCrossfade::new(sample_rate))
+                    }
                     ModuleKind::AsymmetricSlew => {
                         State::AsymmetricSlew(AsymmetricSlew::new(sample_rate))
                     }
@@ -1180,6 +1185,15 @@ impl RenderPlan {
         };
         spring.control(parameter, value, false)
     }
+    pub fn set_stereo_crossfade_control(&mut self, id: NodeId, parameter: u32, value: f64) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        let State::StereoCrossfade(c) = &mut self.steps[i].state else {
+            return false;
+        };
+        c.control(parameter, value, false)
+    }
     pub fn set_asymmetric_slew_control(&mut self, id: NodeId, parameter: u32, value: f64) -> bool {
         let Some(&i) = self.index.get(&id) else {
             return false;
@@ -1558,6 +1572,7 @@ impl RenderPlan {
             (State::Oscillator(o), 0) => o.smooth_frequency(value, self.rate),
             (State::Oscillator(o), 1) => o.smooth_width(value, self.rate),
             (State::Oscillator(o), 12) => o.set_morph(value, Some(self.rate)),
+            (State::StereoCrossfade(c), 497..=498) => c.control(parameter, value, true),
             (State::AsymmetricSlew(c), 494..=496) => c.control(parameter, value, true),
             (State::WindowComparator(c), 491..=493) => c.control(parameter, value),
             (State::StereoRmsGate(c), 483..=490) => c.control(parameter, value, true),
@@ -2786,6 +2801,11 @@ impl RenderPlan {
                 }
                 State::Reverb(reverb) => {
                     let [l, r] = reverb.sample([input, inputs[1]]);
+                    self.secondary[index] = r;
+                    l
+                }
+                State::StereoCrossfade(c) => {
+                    let [l, r] = c.sample(inputs);
                     self.secondary[index] = r;
                     l
                 }

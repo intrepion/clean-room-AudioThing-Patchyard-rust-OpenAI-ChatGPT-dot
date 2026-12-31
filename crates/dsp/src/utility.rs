@@ -458,3 +458,87 @@ mod window_comparator_tests {
         assert_eq!(c.sample(0.51, 0.5), [0., 1.]);
     }
 }
+
+/// Two stereo pairs, one smoothed crossfade, and a continuous law blend.
+/// A single pair of gains ensures no left/right phase or timing discrepancy.
+#[derive(Debug, Clone)]
+pub(crate) struct StereoCrossfade {
+    rate: f64,
+    blend: crate::ramp::Ramp,
+    law: crate::ramp::Ramp,
+}
+impl StereoCrossfade {
+    pub(crate) fn new(rate: u32) -> Self {
+        Self {
+            rate: f64::from(rate),
+            blend: crate::ramp::Ramp::new(0.),
+            law: crate::ramp::Ramp::new(1.),
+        }
+    }
+    pub(crate) fn control(&mut self, id: u32, value: f64, live: bool) -> bool {
+        if !(0. ..=1.).contains(&value) {
+            return false;
+        }
+        let ramp = match id {
+            497 => &mut self.blend,
+            498 => &mut self.law,
+            _ => return false,
+        };
+        if live {
+            ramp.target(value, self.rate);
+        } else {
+            ramp.set_now(value);
+        }
+        true
+    }
+    pub(crate) fn sample(&mut self, [al, ar, bl, br]: [f64; 4]) -> [f64; 2] {
+        let blend = self.blend.tick();
+        let law = self.law.tick();
+        if blend == 0. {
+            return [al.clamp(-16., 16.), ar.clamp(-16., 16.)];
+        }
+        if blend == 1. {
+            return [bl.clamp(-16., 16.), br.clamp(-16., 16.)];
+        }
+        let a = 1. - blend;
+        let b = blend;
+        let ga = a + (a.sqrt() - a) * law;
+        let gb = b + (b.sqrt() - b) * law;
+        [
+            (al * ga + bl * gb).clamp(-16., 16.),
+            (ar * ga + br * gb).clamp(-16., 16.),
+        ]
+    }
+}
+#[cfg(test)]
+mod stereo_crossfade_tests {
+    use super::*;
+    #[test]
+    fn crossfade_endpoints_power_law_channel_isolation_and_live_ramps() {
+        let mut c = StereoCrossfade::new(8000);
+        assert_eq!(c.sample([0.25, -0.5, -0.75, 1.]), [0.25, -0.5]);
+        for i in 0..=100 {
+            let x = f64::from(i) / 100.;
+            assert!(c.control(497, x, false));
+            let [a, b] = c.sample([1., 0., 0., 1.]);
+            assert!((a * a + b * b - 1.).abs() < 1e-14);
+            assert!((a - (1. - x).sqrt()).abs() < 1e-14);
+            assert!((b - x.sqrt()).abs() < 1e-14);
+        }
+        assert_eq!(c.sample([0.25, -0.5, -0.75, 1.]), [-0.75, 1.]);
+        assert!(c.control(498, 0., false));
+        assert!(c.control(497, 0.5, false));
+        assert_eq!(c.sample([0.25, -0.5, -0.75, 1.]), [-0.25, 0.25]);
+        assert!(c.control(498, 1., true));
+        assert!(c.control(497, 0., true));
+        for _ in 0..40 {
+            let y = c.sample([0.25, -0.5, -0.75, 1.]);
+            assert!(y.into_iter().all(f64::is_finite));
+        }
+        assert_eq!(c.sample([0.25, -0.5, -0.75, 1.]), [0.25, -0.5]);
+        assert!(!c.control(497, -0.1, true));
+        assert!(!c.control(498, 1.1, false));
+        assert!(!c.control(498, f64::NAN, true));
+        assert!(!c.control(999, 0.5, false));
+    }
+}

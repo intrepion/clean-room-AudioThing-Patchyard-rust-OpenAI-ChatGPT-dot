@@ -293,7 +293,7 @@ The first 128 milestones remain an internal checkpoint. Use documented capabilit
 - [x] v0.280.0 — linked stereo RMS gate with independent attack, hold, release, and hysteresis
 - [x] v0.281.0 — dual-output hysteretic window comparator with distinct entry and exit boundaries
 - [x] v0.282.0 — asymmetric linear/exponential slew with editable rise and fall times
-- [ ] v0.283.0 — equal-power stereo A/B crossfader with phase-coherent endpoint behavior
+- [x] v0.283.0 — equal-power stereo A/B crossfader with phase-coherent endpoint behavior
 - [ ] v0.284.0 — dual independent sample-and-hold with shared or separate trigger modes
 - [ ] v0.285.0 — clocked seeded random scale-step source with deterministic restart and bounded choices
 - [ ] v0.286.0 — clock multiplier with measured-period interpolation and missing-clock timeout

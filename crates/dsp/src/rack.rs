@@ -147,6 +147,7 @@ pub enum ModuleKind {
     StereoRmsGate,
     WindowComparator,
     AsymmetricSlew,
+    StereoCrossfade,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -290,6 +291,7 @@ impl ModuleKind {
         Self::StereoRmsGate,
         Self::WindowComparator,
         Self::AsymmetricSlew,
+        Self::StereoCrossfade,
     ];
     /// Dry bypass paths, independent of modulation/sidechain sockets. A unit
     /// feedback delay, source, sink, recorder, or channel-format converter
@@ -351,6 +353,7 @@ impl ModuleKind {
             | Self::StereoTiltEq
             | Self::StereoTransientShaper
             | Self::StereoRmsGate
+            | Self::StereoCrossfade
             | Self::Reverb
             | Self::StereoWidth
             | Self::StereoMatrix
@@ -383,6 +386,7 @@ impl ModuleKind {
                 | Self::StereoTiltEq
                 | Self::StereoTransientShaper
                 | Self::StereoRmsGate
+                | Self::StereoCrossfade
                 | Self::Reverb
                 | Self::Spring
                 | Self::StereoCompressor
@@ -415,6 +419,7 @@ impl ModuleKind {
                 | Self::StereoTiltEq
                 | Self::StereoTransientShaper
                 | Self::StereoRmsGate
+                | Self::StereoCrossfade
                 | Self::Reverb
                 | Self::Spring
                 | Self::StereoCompressor
@@ -443,6 +448,11 @@ impl ModuleKind {
     }
     pub const fn descriptor(self) -> Descriptor {
         match self {
+            Self::StereoCrossfade => Descriptor {
+                name: "Stereo A/B crossfader",
+                inputs: 4,
+                outputs: 2,
+            },
             Self::AsymmetricSlew => Descriptor {
                 name: "Asymmetric curve slew",
                 inputs: 2,

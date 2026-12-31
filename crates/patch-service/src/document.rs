@@ -181,6 +181,7 @@ fn control(kind: ModuleKind, id: u32) -> Option<(f64, f64, bool)> {
         (MidiMono | PolySynth, 344) => Some((-12., 12., false)),
         (MidiMono | PolySynth, 345) => Some((1., 128., false)),
         (MidiMono | PolySynth, 346 | 347) => Some((0., 127., false)),
+        (StereoCrossfade, 497 | 498) => Some((0., 1., true)),
         (AsymmetricSlew, 494 | 495) => Some((0., 10., true)),
         (AsymmetricSlew, 496) => Some((0., 1., false)),
         (WindowComparator, 491) => Some((-10., 10., true)),

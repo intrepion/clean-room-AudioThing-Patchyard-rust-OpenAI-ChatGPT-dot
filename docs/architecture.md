@@ -279,3 +279,5 @@ The fixed 2,048-sample spectrum supports periodic Hann, rectangular, Hamming, an
 - **130, Hysteretic window comparator:** two complementary binary gate outputs, inclusive symmetric entry half-width, an outward exit margin only while inside, and optional center-reference input. Three live controls; no delay, audio-state allocation, or stereo interpretation.
 
 - **131, Asymmetric curve slew:** independent live rise/fall times, selectable linear unit-per-time or exponential time-constant response, explicit track-now gate, and exact zero-time endpoints. Track updates retained state, so removing the gate does not jump to a stale value; the original rate-based slew retains all old behavior.
+
+- **132, Stereo A/B crossfader:** first two inputs are stereo A, last two stereo B. One linked blend and a live linear-to-equal-power law control preserve stereo coherence, with exact A/B endpoints and hard output bounds. Equal-power uses square-root gains for uncorrelated sources, while linear suits correlated sources. Standard automatic pair wiring applies to A; connect B's two sockets individually.
