@@ -167,6 +167,7 @@ pub enum ModuleKind {
     StereoDualShelf,
     StereoWaveshaper,
     StereoDcRemoval,
+    FrequencyWidth,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -330,6 +331,7 @@ impl ModuleKind {
         Self::StereoDualShelf,
         Self::StereoWaveshaper,
         Self::StereoDcRemoval,
+        Self::FrequencyWidth,
     ];
     /// Dry bypass paths, independent of modulation/sidechain sockets. A unit
     /// feedback delay, source, sink, recorder, or channel-format converter
@@ -399,6 +401,7 @@ impl ModuleKind {
             | Self::StereoDualShelf
             | Self::StereoWaveshaper
             | Self::StereoDcRemoval
+            | Self::FrequencyWidth
             | Self::Reverb
             | Self::StereoWidth
             | Self::StereoMatrix
@@ -439,6 +442,7 @@ impl ModuleKind {
                 | Self::StereoDualShelf
                 | Self::StereoWaveshaper
                 | Self::StereoDcRemoval
+                | Self::FrequencyWidth
                 | Self::StereoPeakRms
                 | Self::Reverb
                 | Self::Spring
@@ -480,6 +484,7 @@ impl ModuleKind {
                 | Self::StereoDualShelf
                 | Self::StereoWaveshaper
                 | Self::StereoDcRemoval
+                | Self::FrequencyWidth
                 | Self::Reverb
                 | Self::Spring
                 | Self::StereoCompressor
@@ -508,6 +513,11 @@ impl ModuleKind {
     }
     pub const fn descriptor(self) -> Descriptor {
         match self {
+            Self::FrequencyWidth => Descriptor {
+                name: "Frequency-selective stereo width",
+                inputs: 3,
+                outputs: 2,
+            },
             Self::StereoDcRemoval => Descriptor {
                 name: "Stereo mid-side DC removal",
                 inputs: 2,

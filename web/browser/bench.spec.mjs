@@ -1903,3 +1903,19 @@ test('stereo mid-side DC removal mode and independent cutoff roundtrip silently'
  await page.getByRole('button',{name:'Import patch'}).click();await expect(page.locator('#file-status')).toContainText('Patch imported');
  await expect(page.getByRole('slider',{name:'Stereo mid-side DC removal path A cutoff (left or mid)'})).toHaveValue('5');await expect(page.locator('#status')).toHaveText('Silent');
 });
+
+test('frequency-selective stereo width crossover and independent width roundtrip silently',async({page})=>{
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Silent');
+ await page.getByRole('searchbox',{name:'Search modules'}).fill('Frequency-selective stereo width');
+ await page.getByRole('button',{name:'Add Frequency-selective stereo width',exact:true}).click();
+ await page.getByRole('slider',{name:'Frequency-selective stereo width low width'}).fill('.2');
+ await page.getByRole('slider',{name:'Frequency-selective stereo width high width'}).fill('1.5');
+ await page.getByRole('slider',{name:'Frequency-selective stereo width side crossover'}).fill('300');
+ await page.locator('#patch-file summary').click();const downloaded=page.waitForEvent('download');await page.getByRole('button',{name:'Download patch'}).click();
+ const file=await downloaded,stream=await file.createReadStream();let data='';for await(const c of stream)data+=c.toString();
+ expect(JSON.parse(data).patch.nodes.find(n=>n.code===152).controls).toMatchObject({568:300,569:.2,570:1.5});
+ await page.getByRole('slider',{name:'Frequency-selective stereo width low width'}).fill('1');
+ await page.getByLabel('Choose patch file').setInputFiles({name:'width.json',mimeType:'application/json',buffer:Buffer.from(data)});
+ await page.getByRole('button',{name:'Import patch'}).click();await expect(page.locator('#file-status')).toContainText('Patch imported');
+ await expect(page.getByRole('slider',{name:'Frequency-selective stereo width low width'})).toHaveValue('0.2');await expect(page.locator('#status')).toHaveText('Silent');
+});

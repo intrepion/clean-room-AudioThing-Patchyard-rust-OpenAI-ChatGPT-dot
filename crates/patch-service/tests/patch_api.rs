@@ -1877,3 +1877,22 @@ fn stereo_dc_removal_independent_cutoffs_and_mode_validate() {
     base["patch"]["macros"][0]["mappings"] = json!([{"id":1,"parameter":564,"from":1,"to":100}]);
     assert!(validate(&base.to_string()).is_ok());
 }
+
+#[test]
+fn frequency_width_crossover_independent_side_gains_validate() {
+    let mut base = patch("Frequency width");
+    base["patch"]["nodes"][0]["code"] = json!(code(ModuleKind::FrequencyWidth));
+    base["patch"]["nodes"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("hz");
+    base["patch"]["nodes"][0]["controls"] = json!({"568":250,"569":0,"570":1.5,"571":1});
+    assert!(validate(&base.to_string()).is_ok());
+    for (id, v) in [("568", 19.), ("569", -0.1), ("570", 2.1), ("571", 1.1)] {
+        let mut invalid = base.clone();
+        invalid["patch"]["nodes"][0]["controls"][id] = json!(v);
+        assert!(validate(&invalid.to_string()).is_err(), "{id}");
+    }
+    base["patch"]["macros"][0]["mappings"] = json!([{"id":1,"parameter":569,"from":0,"to":2}]);
+    assert!(validate(&base.to_string()).is_ok());
+}

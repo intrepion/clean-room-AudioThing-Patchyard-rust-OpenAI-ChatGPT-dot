@@ -419,6 +419,16 @@ fn recent_module_control_dispatch_validates_native_plan_targets_and_live_policy(
             &[(344, -0.5, false), (345, 19., false)],
         ),
         (
+            FrequencyWidth,
+            RenderPlan::set_frequency_width_control,
+            &[
+                (568, 500., true),
+                (569, 0.2, true),
+                (570, 1.7, true),
+                (571, 0.8, true),
+            ],
+        ),
+        (
             StereoDcRemoval,
             RenderPlan::set_stereo_dc_removal_control,
             &[

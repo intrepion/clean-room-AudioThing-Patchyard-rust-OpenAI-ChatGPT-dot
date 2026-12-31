@@ -22,6 +22,7 @@ const midiRoute=[{...slider(341,"Input channel bitmask",0,65535,1,65535),integer
 const noteRange=[{...slider(346,"Note range endpoint A",0,127,1,0),integer:true,restart:true},{...slider(347,"Note range endpoint B",0,127,1,127),integer:true,restart:true}];
 const tuningControls=[{...slider(344,"Fractional scale degree offset",-12,12,.01,0),restart:true},{...slider(345,"Equal octave divisions",1,128,1,12),integer:true,restart:true}];
 const panels={
+ "Frequency-selective stereo width":[slider(568,"Side crossover",20,16000,1,250," Hz"),slider(569,"Low width",0,2,.01,1),slider(570,"High width",0,2,.01,1),slider(571,"Wet mix",0,1,.01,1)],
  "Stereo mid-side DC removal":[slider(564,"Path A cutoff (left or mid)",1,100,.1,10," Hz"),slider(565,"Path B cutoff (right or side)",1,100,.1,10," Hz"),{...slider(566,"Mode (0 L/R, 1 M/S, 2 mid only, 3 side only)",0,3,1,0),restart:true,integer:true},slider(567,"Wet mix",0,1,.01,1)],
  "Stereo oversampled waveshaper":[slider(559,"Drive",.1,20,.1,1,"×"),slider(560,"Wet mix",0,1,.01,1),slider(561,"Input bias",-1,1,.01,0),{...slider(562,"Curve (0 soft, 1 rational, 2 cubic, 3 arctan, 4 fold)",0,4,1,0),restart:true,integer:true},{id:563,label:"Oversampling (auto)",value:1,toggle:true,restart:true}],
  "Stereo dual shelf EQ":[slider(554,"Low shelf frequency",20,16000,1,250," Hz"),slider(555,"High shelf frequency",20,16000,1,4000," Hz"),slider(556,"Low shelf gain",-18,18,.1,0," dB"),slider(557,"High shelf gain",-18,18,.1,0," dB"),slider(558,"Wet mix",0,1,.01,1)],

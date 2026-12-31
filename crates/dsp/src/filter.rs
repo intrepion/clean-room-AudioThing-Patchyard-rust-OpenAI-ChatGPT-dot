@@ -1807,3 +1807,123 @@ mod stereo_dual_shelf_tests {
         }
     }
 }
+
+/// Complementary one-pole side crossover, preserving the original mid.
+/// Independent low and high side gains permit e.g. centered bass and wider highs.
+#[derive(Debug, Clone)]
+pub(crate) struct FrequencyWidth {
+    rate: f64,
+    state: f64,
+    cutoff: Ramp,
+    low: Ramp,
+    high: Ramp,
+    mix: Ramp,
+    hz: f64,
+    pole: f64,
+}
+impl FrequencyWidth {
+    pub(crate) fn new(rate: u32) -> Self {
+        Self {
+            rate: f64::from(rate),
+            state: 0.,
+            cutoff: Ramp::new(250.),
+            low: Ramp::new(1.),
+            high: Ramp::new(1.),
+            mix: Ramp::new(1.),
+            hz: 0.,
+            pole: 0.,
+        }
+    }
+    pub(crate) fn control(&mut self, id: u32, value: f64, live: bool) -> bool {
+        let ramp = match id {
+            568 if (20. ..=16000.).contains(&value) => &mut self.cutoff,
+            569 if (0. ..=2.).contains(&value) => &mut self.low,
+            570 if (0. ..=2.).contains(&value) => &mut self.high,
+            571 if (0. ..=1.).contains(&value) => &mut self.mix,
+            _ => return false,
+        };
+        if live {
+            ramp.target(value, self.rate);
+        } else {
+            ramp.set_now(value);
+        }
+        true
+    }
+    pub(crate) fn sample(&mut self, input: [f64; 2], cv: f64) -> [f64; 2] {
+        let dry = input.map(|v| v.clamp(-16., 16.));
+        let base = self.cutoff.tick();
+        let hz = (if cv == 0. {
+            base
+        } else {
+            base * cv.clamp(-10., 10.).exp2()
+        })
+        .clamp(5., self.rate * 0.45);
+        if hz != self.hz {
+            self.hz = hz;
+            let g = (PI * hz / self.rate).tan();
+            self.pole = g / (1. + g);
+        }
+        let low_gain = self.low.tick();
+        let high_gain = self.high.tick();
+        let mix = self.mix.tick();
+        let mid = (dry[0] + dry[1]) * 0.5;
+        let side = (dry[0] - dry[1]) * 0.5;
+        let v = (side - self.state) * self.pole;
+        let low = self.state + v;
+        self.state = (low + v).clamp(-64., 64.);
+        let high = side - low;
+        let width = side + (low * (low_gain - 1.) + high * (high_gain - 1.)) * mix;
+        if mix == 0. || (low_gain == 1. && high_gain == 1.) {
+            dry
+        } else {
+            [
+                (mid + width).clamp(-16., 16.),
+                (mid - width).clamp(-16., 16.),
+            ]
+        }
+    }
+}
+#[cfg(test)]
+mod frequency_width_tests {
+    use super::*;
+    #[test]
+    fn low_side_center_high_side_expansion_and_mid_neutral() {
+        for rate in [8000, 48000, 96000, 384000] {
+            let mut w = FrequencyWidth::new(rate);
+            assert!(w.control(569, 0., false));
+            assert!(w.control(570, 1.5, false));
+            for _ in 0..rate / 4 {
+                w.sample([0.2, -0.2], 0.);
+            }
+            let dc = w.sample([0.2, -0.2], 0.);
+            assert!(dc[0].abs() < 1e-10);
+            assert_eq!(dc[1], -dc[0]);
+            for i in 0..rate / 4 {
+                let x = if i % 2 == 0 { 0.2 } else { -0.2 };
+                w.sample([x, -x], 0.);
+            }
+            let ny = w.sample([0.2, -0.2], 0.);
+            assert!((ny[0] - 0.3).abs() < 1e-10);
+            assert_eq!(ny[1], -ny[0]);
+            assert!(w.control(569, 1., true));
+            assert!(w.control(570, 1., true));
+            for _ in 0..rate / 200 {
+                w.sample([0.25, -0.125], 0.);
+            }
+            assert_eq!(w.sample([0.25, -0.125], 0.), [0.25, -0.125]);
+            let mut common = FrequencyWidth::new(rate);
+            assert!(common.control(569, 0., false));
+            assert!(common.control(570, 2., false));
+            for _ in 0..128 {
+                assert_eq!(common.sample([0.3, 0.3], 0.), [0.3, 0.3]);
+            }
+            assert!(w.control(568, 16000., false));
+            w.sample([0., 0.], 10.);
+            assert_eq!(w.hz, f64::from(rate) * 0.45);
+            for (id, v) in [(568, 19.), (569, -0.1), (570, 2.1), (571, 1.1), (999, 0.)] {
+                assert!(!w.control(id, v, false));
+                assert!(!w.control(id, f64::NAN, true));
+            }
+        }
+    }
+}

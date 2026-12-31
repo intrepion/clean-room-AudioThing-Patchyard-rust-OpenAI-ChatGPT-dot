@@ -313,7 +313,7 @@ The first 128 milestones remain an internal checkpoint. Use documented capabilit
 - [x] v0.300.0 — stereo dual-shelf equalizer with independent crossover frequencies and signed shelf gain
 - [x] v0.301.0 — linked stereo oversampled waveshaper with selectable transfer, bias, and wet mix
 - [x] v0.302.0 — stereo DC removal with independently measurable mid/side response and dry bypass
-- [ ] v0.303.0 — frequency-selective mid/side width processor with exact neutral response
+- [x] v0.303.0 — frequency-selective mid/side width processor with exact neutral response
 - [ ] v0.304.0 — bounded stereo automatic gain control with target RMS, independent timing, and explicit gain limits
 - [ ] v0.305.0 — strict 24-bit integer PCM WAV import preserving decoded precision, including odd-byte chunk padding
 - [ ] v0.306.0 — strict 32-bit integer PCM WAV import and signed extrema validation

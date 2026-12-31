@@ -2497,3 +2497,14 @@ test('stereo DC removal independent mid and side pole references',async()=>{
  for(let i=0;i<2400;i++){const m=.0125*Math.exp(-2*Math.PI*5*i/48000),s=.0125*Math.exp(-2*Math.PI*20*i/48000);const l=dsp.patch_input_frame(.25,0);assert.ok(Math.abs(l-m-s)<1e-7);assert.ok(Math.abs(dsp.patch_right()-m+s)<1e-7);}
  assert.equal(dsp.patch_control_live(ids.get(2),567,0),1);for(let i=0;i<240;i++)dsp.patch_input_frame(.25,-.125);assert.ok(Math.abs(dsp.patch_input_frame(.25,-.125)-.025)<1e-7);assert.ok(Math.abs(dsp.patch_right()+.0125)<1e-7);
 });
+
+test('frequency-selective width centers low side expands high side and preserves neutral',async()=>{
+ const {instance}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url))),dsp=instance.exports;
+ const modules=catalog(dsp),code=name=>modules.find(m=>m.name===name).code;assert.equal(code('Frequency-selective stereo width'),152);
+ const patch={nodes:[{id:1,code:code('Stereo audio input')},{id:2,code:152,controls:{568:250,569:0,570:1.5,571:1}},{id:3,code:code('Stereo monitor')}],cables:[{from:1,out:0,to:2,in:0},{from:1,out:1,to:2,in:1},{from:2,out:0,to:3,in:0},{from:2,out:1,to:3,in:1}]};
+ const ids=compilePatch(dsp,patch,48000);dsp.patch_level(.1);for(let i=0;i<8192;i++)dsp.patch_input_frame(.2,-.2);
+ assert.ok(Math.abs(dsp.patch_input_frame(.2,-.2))<1e-8);
+ for(let i=0;i<8192;i++){const x=i%2===0?.2:-.2;dsp.patch_input_frame(x,-x);}
+ assert.ok(Math.abs(dsp.patch_input_frame(.2,-.2)-.03)<1e-7);assert.ok(Math.abs(dsp.patch_right()+.03)<1e-7);
+ assert.equal(dsp.patch_control_live(ids.get(2),569,1),1);assert.equal(dsp.patch_control_live(ids.get(2),570,1),1);for(let i=0;i<240;i++)dsp.patch_input_frame(.2,-.1);assert.ok(Math.abs(dsp.patch_input_frame(.2,-.1)-.02)<1e-7);assert.ok(Math.abs(dsp.patch_right()+.01)<1e-7);
+});
