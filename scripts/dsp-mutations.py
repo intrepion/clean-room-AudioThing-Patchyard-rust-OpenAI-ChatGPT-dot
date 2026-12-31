@@ -21,6 +21,7 @@ mutants=[
  ("granular.rs","wet * (2.0 / self.density as f64) * mix","wet * mix","granular density normalization"),
  ("reverb.rs","let injection = if self.frozen {","let injection = if !self.frozen {","reverb wet input isolation"),
  ("spring.rs","let y = delayed - g * x;","let y = delayed + g * x;","spring allpass energy"),
+ ("modulation.rs","[self.phase, self.phase + spread]","[self.phase, self.phase + spread * 0.]","stereo chorus phase spread"),
  ("delay.rs","dry[i] * (1. - f) + rotated[i] * feedback","dry[i] + rotated[i] * feedback","frozen cross-delay injection isolation"),
  ("delay.rs","let gain = 10_f64.powf(-self.duck_db / 20.);","let gain = 1.;","delay wet ducking"),
  ("oscillator.rs","(Self::wave(lo + 1, self.phase, step, width) - a) * t","(Self::wave(lo + 1, self.phase, step, width) - a) * 0.","analytic adjacent-shape morph"),

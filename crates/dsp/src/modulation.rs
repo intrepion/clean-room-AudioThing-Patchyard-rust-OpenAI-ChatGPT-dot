@@ -75,6 +75,144 @@ mod tests {
     }
 }
 
+/// Independent stereo delay lines, a shared LFO, and editable phase spread.
+/// All parameter bounds keep even simultaneous smooth ramps inside history.
+#[derive(Debug, Clone)]
+pub(crate) struct StereoChorus {
+    lines: [DelayLine; 2],
+    rate: f64,
+    phase: f64,
+    speed: crate::ramp::Ramp,
+    center: crate::ramp::Ramp,
+    depth: crate::ramp::Ramp,
+    spread: crate::ramp::Ramp,
+    feedback: crate::ramp::Ramp,
+    mix: crate::ramp::Ramp,
+}
+impl StereoChorus {
+    pub(crate) fn new(rate: u32) -> Self {
+        use crate::ramp::Ramp;
+        Self {
+            lines: std::array::from_fn(|_| DelayLine::new(rate, CHORUS_SECONDS)),
+            rate: f64::from(rate),
+            phase: 0.,
+            speed: Ramp::new(0.35),
+            center: Ramp::new(15.),
+            depth: Ramp::new(3.),
+            spread: Ramp::new(0.5),
+            feedback: Ramp::new(0.),
+            mix: Ramp::new(0.5),
+        }
+    }
+    pub(crate) fn control(&mut self, id: u32, value: f64, live: bool) -> bool {
+        let ramp = match id {
+            446 if (0.01..=10.).contains(&value) => &mut self.speed,
+            447 if (12.5..=35.).contains(&value) => &mut self.center,
+            448 if (0. ..=12.).contains(&value) => &mut self.depth,
+            449 if (0. ..=1.).contains(&value) => &mut self.spread,
+            450 if (-0.8..=0.8).contains(&value) => &mut self.feedback,
+            451 if (0. ..=1.).contains(&value) => &mut self.mix,
+            _ => return false,
+        };
+        if live {
+            ramp.target(value, self.rate);
+        } else {
+            ramp.set_now(value);
+        }
+        true
+    }
+    pub(crate) fn sample(&mut self, input: [f64; 2]) -> [f64; 2] {
+        let dry = input.map(|v| v.clamp(-16., 16.));
+        let center = self.center.tick();
+        let depth = self.depth.tick();
+        let spread = self.spread.tick();
+        let feedback = self.feedback.tick();
+        let mix = self.mix.tick();
+        let phase = [self.phase, self.phase + spread];
+        let wet = std::array::from_fn(|i| {
+            let delay = (center + depth * (phase[i] * TAU).sin()) * 0.001 * self.rate;
+            let wet = self.lines[i].read(delay);
+            self.lines[i].write(dry[i] + wet * feedback);
+            (dry[i] * (1. - mix) + wet * mix).clamp(-16., 16.)
+        });
+        self.phase = (self.phase + self.speed.tick() / self.rate).fract();
+        wet
+    }
+}
+#[cfg(test)]
+mod stereo_chorus_tests {
+    use super::*;
+    #[test]
+    fn fixed_delay_and_signed_feedback_have_exact_independent_echoes() {
+        let mut c = StereoChorus::new(8000);
+        for (id, v) in [(447, 15.), (448, 0.), (450, -0.5), (451, 1.)] {
+            assert!(c.control(id, v, false));
+        }
+        for i in 0..481 {
+            let x = if i == 0 {
+                [1., 0.]
+            } else if i == 2 {
+                [0., 0.5]
+            } else {
+                [0., 0.]
+            };
+            let y = c.sample(x);
+            let expected = |start| {
+                if i > start && (i - start) % 120 == 0 {
+                    (-0.5_f64).powi((i - start) / 120 - 1)
+                } else {
+                    0.
+                }
+            };
+            assert_eq!(y, [expected(0), 0.5 * expected(2)]);
+        }
+    }
+    #[test]
+    fn phase_spread_and_live_ramps_keep_stereo_independent_and_bounded() {
+        for rate in [8000, 48000, 96000, 384000] {
+            let mut c = StereoChorus::new(rate);
+            assert!(c.control(449, 0., false));
+            assert!(c.control(451, 1., false));
+            let mut clone = c.clone();
+            let mut different = false;
+            for i in 0..rate / 20 {
+                let x = (f64::from(i) * 0.17).sin() * 0.25;
+                let y = c.sample([x, x]);
+                assert_eq!(y[0], y[1]);
+                clone.control(449, 0.5, true);
+                let z = clone.sample([x, x]);
+                different |= (z[0] - z[1]).abs() > 0.001;
+            }
+            assert!(different);
+            assert_eq!(clone.spread.current(), 0.5);
+            for (id, v) in [
+                (446, 11.),
+                (447, 12.),
+                (448, 13.),
+                (449, -0.1),
+                (450, 0.9),
+                (451, 1.1),
+                (999, 1.),
+            ] {
+                assert!(!c.control(id, v, true));
+                assert!(!c.control(id, f64::NAN, false));
+            }
+            assert!(c.control(447, 35., true));
+            assert!(c.control(448, 12., true));
+            assert!(c.control(450, 0.8, true));
+            for _ in 0..1024 {
+                assert!(
+                    c.sample([100., -100.])
+                        .iter()
+                        .all(|x| x.is_finite() && x.abs() <= 16.)
+                );
+            }
+            assert!(c.control(451, 0., false));
+            assert_eq!(c.sample([0.2, -0.1]), [0.2, -0.1]);
+        }
+    }
+}
+
 pub(crate) const FLANGER_SECONDS: f64 = 0.01;
 #[derive(Debug, Clone)]
 pub(crate) struct Flanger {

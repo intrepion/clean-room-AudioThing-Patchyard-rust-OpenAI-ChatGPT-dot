@@ -1218,3 +1218,30 @@ fn cross_feedback_delay_freeze_is_binary_and_other_bounds_are_strict() {
     base["patch"]["macros"][0]["mappings"] = json!([{"id":1,"parameter":445,"from":0,"to":1}]);
     assert!(validate(&base.to_string()).is_err());
 }
+
+#[test]
+fn stereo_chorus_has_bounded_live_controls_and_macro_mapping() {
+    let mut base = patch("Stereo chorus");
+    base["patch"]["nodes"][0]["code"] = json!(code(ModuleKind::StereoChorus));
+    base["patch"]["nodes"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("hz");
+    base["patch"]["nodes"][0]["controls"] =
+        json!({"446":0.35,"447":15,"448":3,"449":0.5,"450":0,"451":0.5});
+    assert!(validate(&base.to_string()).is_ok());
+    base["patch"]["macros"][0]["mappings"] = json!([{"id":1,"parameter":449,"from":0,"to":1}]);
+    assert!(validate(&base.to_string()).is_ok());
+    for (id, v) in [
+        ("446", 0.),
+        ("447", 12.),
+        ("448", 13.),
+        ("449", 1.1),
+        ("450", 0.81),
+        ("451", -0.1),
+    ] {
+        let mut invalid = base.clone();
+        invalid["patch"]["nodes"][0]["controls"][id] = json!(v);
+        assert!(validate(&invalid.to_string()).is_err(), "{id}");
+    }
+}

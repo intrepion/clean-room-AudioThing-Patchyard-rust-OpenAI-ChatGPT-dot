@@ -2187,3 +2187,13 @@ test('frozen cross-feedback delays ignore new wet input after live transition',a
  let energy=0;for(let i=0;i<9600;i++){const x=a.patch_input_frame(1,-1),y=b.patch_input_frame(0,0);assert.equal(x,y);assert.equal(a.patch_right(),b.patch_right());energy+=x*x+a.patch_right()**2;}
  assert.ok(energy>1e-8);assert.equal(a.patch_control_live(ai,440,.2),0);assert.equal(a.patch_control(ai,445,.5),0);
 });
+
+test('stereo chorus fixed taps and signed feedback are independent with live parameter validation',async()=>{
+ const {instance}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url))),dsp=instance.exports;
+ const modules=catalog(dsp),code=name=>modules.find(m=>m.name===name).code;assert.equal(code('Stereo chorus ensemble'),122);
+ const patch={nodes:[{id:1,code:code('Stereo audio input')},{id:2,code:122,controls:{446:.35,447:15,448:0,449:.5,450:-.5,451:1}},{id:3,code:code('Stereo monitor')}],cables:[{from:1,out:0,to:2,in:0},{from:1,out:1,to:2,in:1},{from:2,out:0,to:3,in:0},{from:2,out:1,to:3,in:1}]};
+ const ids=compilePatch(dsp,patch,48000);dsp.patch_level(.1);for(let i=0;i<8192;i++)dsp.patch_input_frame(0,0);
+ const id=ids.get(2);
+ for(let i=0;i<2881;i++){const l=dsp.patch_input_frame(i===0?1:0,i===3?.5:0),expected=start=>i>start&&(i-start)%720===0?.1*(-.5)**((i-start)/720-1):0;assert.ok(Math.abs(l-expected(0))<1e-7);assert.ok(Math.abs(dsp.patch_right()-.5*expected(3))<1e-7);}
+ assert.equal(dsp.patch_control_live(id,449,.25),1);assert.equal(dsp.patch_control_live(id,450,.81),0);
+});

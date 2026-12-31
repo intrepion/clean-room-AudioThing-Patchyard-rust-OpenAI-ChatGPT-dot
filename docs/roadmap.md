@@ -283,7 +283,7 @@ The first 128 milestones remain an internal checkpoint. Use documented capabilit
 - [x] v0.270.0 — continuous analytic oscillator waveform morph with phase consistency
 - [x] v0.271.0 — stereo delay ducking with external or internal detector
 - [x] v0.272.0 — cross-feedback stereo delay with freeze and bounded diffusion
-- [ ] v0.273.0 — stereo chorus with independent channels, phase spread, bounded feedback, and wet/dry mix
+- [x] v0.273.0 — stereo chorus with independent channels, phase spread, bounded feedback, and wet/dry mix
 - [ ] v0.274.0 — synchronized stereo tremolo and equal-power autopan with selectable modulation shape
 - [ ] v0.275.0 — frequency-tuned comb resonator with feedforward/feedback polarity and damping
 - [ ] v0.276.0 — linked stereo four-stage phaser with independent phase offset and bounded feedback

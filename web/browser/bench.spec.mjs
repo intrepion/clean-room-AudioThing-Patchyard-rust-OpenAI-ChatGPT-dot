@@ -1434,3 +1434,18 @@ test('cross-feedback freeze delay roundtrips diffusion and frozen tail state wit
  await page.getByRole('button',{name:'Import patch'}).click();await expect(page.locator('#file-status')).toContainText('Patch imported');
  await expect(page.getByRole('checkbox',{name:'Cross-feedback freeze delay freeze tail'})).toBeChecked();await expect(page.locator('#status')).toHaveText('Silent');
 });
+
+test('stereo chorus phase spread and signed feedback roundtrip without playback',async({page})=>{
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Silent');
+ await page.getByRole('searchbox',{name:'Search modules'}).fill('Stereo chorus ensemble');
+ await page.getByRole('button',{name:'Add Stereo chorus ensemble',exact:true}).click();
+ await page.getByRole('slider',{name:'Stereo chorus ensemble phase spread'}).fill('.25');
+ await page.getByRole('slider',{name:'Stereo chorus ensemble feedback'}).fill('-.4');
+ await page.locator('#patch-file summary').click();const downloaded=page.waitForEvent('download');await page.getByRole('button',{name:'Download patch'}).click();
+ const file=await downloaded,stream=await file.createReadStream();let data='';for await(const c of stream)data+=c.toString();
+ expect(JSON.parse(data).patch.nodes.find(n=>n.code===122).controls).toMatchObject({449:.25,450:-.4});
+ await page.getByRole('slider',{name:'Stereo chorus ensemble phase spread'}).fill('0');
+ await page.getByLabel('Choose patch file').setInputFiles({name:'chorus.json',mimeType:'application/json',buffer:Buffer.from(data)});
+ await page.getByRole('button',{name:'Import patch'}).click();await expect(page.locator('#file-status')).toContainText('Patch imported');
+ await expect(page.getByRole('slider',{name:'Stereo chorus ensemble phase spread'})).toHaveValue('0.25');await expect(page.locator('#status')).toHaveText('Silent');
+});

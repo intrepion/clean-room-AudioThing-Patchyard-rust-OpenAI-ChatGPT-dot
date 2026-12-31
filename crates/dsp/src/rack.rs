@@ -137,6 +137,7 @@ pub enum ModuleKind {
     AnalyticMorph,
     DuckingStereoDelay,
     CrossFeedbackDelay,
+    StereoChorus,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -270,6 +271,7 @@ impl ModuleKind {
         Self::AnalyticMorph,
         Self::DuckingStereoDelay,
         Self::CrossFeedbackDelay,
+        Self::StereoChorus,
     ];
     /// Dry bypass paths, independent of modulation/sidechain sockets. A unit
     /// feedback delay, source, sink, recorder, or channel-format converter
@@ -322,6 +324,7 @@ impl ModuleKind {
             Self::StereoDelay
             | Self::DuckingStereoDelay
             | Self::CrossFeedbackDelay
+            | Self::StereoChorus
             | Self::Reverb
             | Self::StereoWidth
             | Self::StereoMatrix
@@ -347,6 +350,7 @@ impl ModuleKind {
                 | Self::StereoDelay
                 | Self::DuckingStereoDelay
                 | Self::CrossFeedbackDelay
+                | Self::StereoChorus
                 | Self::Reverb
                 | Self::Spring
                 | Self::StereoCompressor
@@ -372,6 +376,7 @@ impl ModuleKind {
             Self::StereoDelay
                 | Self::DuckingStereoDelay
                 | Self::CrossFeedbackDelay
+                | Self::StereoChorus
                 | Self::Reverb
                 | Self::Spring
                 | Self::StereoCompressor
@@ -400,6 +405,11 @@ impl ModuleKind {
     }
     pub const fn descriptor(self) -> Descriptor {
         match self {
+            Self::StereoChorus => Descriptor {
+                name: "Stereo chorus ensemble",
+                inputs: 2,
+                outputs: 2,
+            },
             Self::CrossFeedbackDelay => Descriptor {
                 name: "Cross-feedback freeze delay",
                 inputs: 2,

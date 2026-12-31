@@ -419,6 +419,18 @@ fn recent_module_control_dispatch_validates_native_plan_targets_and_live_policy(
             &[(344, -0.5, false), (345, 19., false)],
         ),
         (
+            StereoChorus,
+            RenderPlan::set_stereo_chorus_control,
+            &[
+                (446, 0.6, true),
+                (447, 20., true),
+                (448, 4., true),
+                (449, 0.25, true),
+                (450, 0.3, true),
+                (451, 0.7, true),
+            ],
+        ),
+        (
             CrossFeedbackDelay,
             RenderPlan::set_cross_feedback_delay_control,
             &[

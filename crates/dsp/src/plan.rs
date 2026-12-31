@@ -29,7 +29,7 @@ use crate::mixer::Mixer;
 use crate::modal::ModalPercussion;
 use crate::modulation::{
     CHORUS_SECONDS, Chorus, FLANGER_SECONDS, Flanger, FrequencyShift, PITCH_SECONDS, Phaser,
-    PitchShift, ROTARY_SECONDS, RingMod, Rotary, WOW_FLUTTER_SECONDS, WowFlutter,
+    PitchShift, ROTARY_SECONDS, RingMod, Rotary, StereoChorus, WOW_FLUTTER_SECONDS, WowFlutter,
 };
 use crate::noise::{Noise, PinkNoise, RandomTrigger, RandomVoltage};
 use crate::nonlinear::{Amp, Crusher, ShapeMode, Shaper, StereoExciter, Tape};
@@ -142,6 +142,7 @@ enum State {
     AnalyticMorph(AnalyticMorph),
     DuckingStereoDelay(Box<DuckingStereoDelay>),
     CrossFeedbackDelay(Box<CrossFeedbackDelay>),
+    StereoChorus(Box<StereoChorus>),
     Limiter(Limiter),
     MultibandLimiter(Box<MultibandLimiter>),
     NoiseGate(NoiseGate),
@@ -246,6 +247,7 @@ impl RenderPlan {
                 ModuleKind::StereoDelay | ModuleKind::DuckingStereoDelay => {
                     2 * DelayLine::capacity(sample_rate, MAX_DELAY_SECONDS)
                 }
+                ModuleKind::StereoChorus => 2 * DelayLine::capacity(sample_rate, CHORUS_SECONDS),
                 ModuleKind::Chorus => DelayLine::capacity(sample_rate, CHORUS_SECONDS),
                 ModuleKind::Flanger => DelayLine::capacity(sample_rate, FLANGER_SECONDS),
                 ModuleKind::PitchShift => 2 * DelayLine::capacity(sample_rate, PITCH_SECONDS),
@@ -465,6 +467,9 @@ impl RenderPlan {
                     ModuleKind::RingMod => State::RingMod(RingMod::default()),
                     ModuleKind::DcBlock => State::DcBlock(DcBlock::new(sample_rate)),
                     ModuleKind::Math => State::Math(MathMode::default()),
+                    ModuleKind::StereoChorus => {
+                        State::StereoChorus(Box::new(StereoChorus::new(sample_rate)))
+                    }
                     ModuleKind::CrossFeedbackDelay => {
                         State::CrossFeedbackDelay(Box::new(CrossFeedbackDelay::new(sample_rate)))
                     }
@@ -1135,6 +1140,15 @@ impl RenderPlan {
         };
         spring.control(parameter, value, false)
     }
+    pub fn set_stereo_chorus_control(&mut self, id: NodeId, parameter: u32, value: f64) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        let State::StereoChorus(c) = &mut self.steps[i].state else {
+            return false;
+        };
+        c.control(parameter, value, false)
+    }
     pub fn set_cross_feedback_delay_control(
         &mut self,
         id: NodeId,
@@ -1403,6 +1417,7 @@ impl RenderPlan {
             (State::Oscillator(o), 0) => o.smooth_frequency(value, self.rate),
             (State::Oscillator(o), 1) => o.smooth_width(value, self.rate),
             (State::Oscillator(o), 12) => o.set_morph(value, Some(self.rate)),
+            (State::StereoChorus(c), 446..=451) => c.control(parameter, value, true),
             (State::CrossFeedbackDelay(d), 445) => d.control(parameter, value, true),
             (State::AnalyticMorph(m), 423..=427) => m.control(parameter, value, true),
             (State::Oscillator(o), 422) => o.set_fm_offset(value, Some(self.rate)),
@@ -2621,6 +2636,11 @@ impl RenderPlan {
                 }
                 State::Reverb(reverb) => {
                     let [l, r] = reverb.sample([input, inputs[1]]);
+                    self.secondary[index] = r;
+                    l
+                }
+                State::StereoChorus(c) => {
+                    let [l, r] = c.sample([input, inputs[1]]);
                     self.secondary[index] = r;
                     l
                 }
