@@ -252,6 +252,19 @@ pub unsafe extern "C" fn sw_render_interleaved(
     }
     1
 }
+#[unsafe(no_mangle)]
+pub extern "C" fn sw_module_inputs(code: u32) -> u8 {
+    ModuleKind::ALL
+        .get(code as usize)
+        .map_or(0, |k| k.descriptor().inputs)
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn sw_module_outputs(code: u32) -> u8 {
+    ModuleKind::ALL
+        .get(code as usize)
+        .map_or(0, |k| k.descriptor().outputs)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

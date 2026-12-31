@@ -20,3 +20,8 @@ Interruptions, route changes, media-services reset, and explicit stop end
 playback; no automatic restart or microphone input. The host smoke exercises
 the same lifecycle with an injected synthetic output driver, not an iOS
 hardware or simulator claim.
+
+The iOS screen uses MetalKit for rack cards, socket geometry, and cables with
+accessible SwiftUI labels and transport controls. The Swift geometry test
+verifies the exact vertex layout used by Metal; no Apple GPU render or app
+build is claimed on Linux. The renderer redraws on updates, not continuously.

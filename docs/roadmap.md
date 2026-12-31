@@ -108,7 +108,7 @@ One implementation branch, one PR only after v0.1024. Each numbered item is a te
 - [x] v0.104.0 — Windows/macOS candidates and honest hardware verification
 - [x] v0.105.0 — native Swift engine bridge
 - [x] v0.106.0 — iOS audio session
-- [ ] v0.107.0 — iOS Metal rack UI
+- [x] v0.107.0 — iOS Metal rack UI
 - [ ] v0.108.0 — iOS touch editing and accessibility
 - [ ] v0.109.0 — native Kotlin bridge
 - [ ] v0.110.0 — Android low-latency audio adapter

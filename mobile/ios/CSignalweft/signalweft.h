@@ -8,6 +8,8 @@ void sw_destroy(SignalweftEngine *e);
 uint32_t sw_module_count(void);
 const uint8_t *sw_module_name_ptr(uint32_t code);
 size_t sw_module_name_len(uint32_t code);
+uint8_t sw_module_inputs(uint32_t code);
+uint8_t sw_module_outputs(uint32_t code);
 /* Graph operations require stopped playback and exclusive engine ownership. */
 uint32_t sw_clear(SignalweftEngine *e);
 uint32_t sw_add(SignalweftEngine *e, uint32_t code);

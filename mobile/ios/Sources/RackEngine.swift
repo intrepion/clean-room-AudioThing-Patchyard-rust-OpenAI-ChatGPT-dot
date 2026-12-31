@@ -2,6 +2,12 @@ import CSignalweft
 
 /// The owner must stop and join render callbacks before editing the graph or releasing the engine.
 /// Only setMonitor may be called concurrently with one render callback.
+public struct RackModule: Equatable, Identifiable {
+    public let id: UInt32
+    public let name: String
+    public let inputs: UInt8
+    public let outputs: UInt8
+}
 public final class RackEngine {
     private let handle: OpaquePointer
     public let sampleRate: UInt32
@@ -16,6 +22,9 @@ public final class RackEngine {
             guard let pointer = sw_module_name_ptr(code) else { return "" }
             return String(decoding: UnsafeBufferPointer(start: pointer, count: sw_module_name_len(code)), as: UTF8.self)
         }
+    }
+    public static func descriptors() -> [RackModule] {
+        catalog().enumerated().map { i,name in let code=UInt32(i); return RackModule(id:code,name:name,inputs:sw_module_inputs(code),outputs:sw_module_outputs(code)) }
     }
     public func clear() -> Bool { sw_clear(handle) != 0 }
     public func add(_ code: UInt32) -> UInt32? { let id=sw_add(handle,code); return id == 0 ? nil : id }
