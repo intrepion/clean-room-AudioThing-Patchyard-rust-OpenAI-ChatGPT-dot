@@ -997,3 +997,16 @@ test('asymmetric diode has independently expected positive and negative headroom
  assert.equal(dsp.patch_control(ids.get(2),98,1),0);
  assert.equal(dsp.patch_control_live(ids.get(2),99,0),0);
 });
+
+test('tape coloration matches biased dc transfer and supports a live dry ramp',async()=>{
+ const {instance}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url)));
+ const dsp=instance.exports,modules=catalog(dsp),code=name=>modules.find(m=>m.name===name).code;
+ assert.equal(code('Tape coloration'),85);
+ const model={nodes:[{id:1,code:code('Stereo audio input')},{id:2,code:85,controls:{100:3,101:.15,102:0,103:.25,104:1}},{id:3,code:code('Stereo monitor')}],cables:[{from:1,out:0,to:2,in:0},{from:2,out:0,to:3,in:0}]};
+ const ids=compilePatch(dsp,model,48000);dsp.patch_level(.1);
+ let x;for(let i=0;i<8192;i++)x=dsp.patch_input_frame(.5,0);
+ const bias=Math.tanh(.45);assert.ok(Math.abs(x-.1*(Math.tanh(1.95)-bias)/(1+Math.abs(bias)))<1e-7);
+ assert.equal(dsp.patch_control_live(ids.get(2),104,0),1);
+ for(let i=0;i<240;i++)dsp.patch_input_frame(.5,0);
+ assert.ok(Math.abs(dsp.patch_input_frame(.5,0)-.05)<1e-7);
+});

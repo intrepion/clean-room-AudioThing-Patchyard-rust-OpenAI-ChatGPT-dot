@@ -100,6 +100,7 @@ pub enum ModuleKind {
     Multiband,
     TransientShaper,
     DiodeShaper,
+    Tape,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -196,6 +197,7 @@ impl ModuleKind {
         Self::Multiband,
         Self::TransientShaper,
         Self::DiodeShaper,
+        Self::Tape,
     ];
     /// Only true left/right audio pairs qualify; pitch/gate and M/S sockets do not.
     pub const fn stereo_inputs(self) -> bool {
@@ -227,6 +229,11 @@ impl ModuleKind {
     }
     pub const fn descriptor(self) -> Descriptor {
         match self {
+            Self::Tape => Descriptor {
+                name: "Tape coloration",
+                inputs: 1,
+                outputs: 1,
+            },
             Self::DiodeShaper => Descriptor {
                 name: "Asymmetric diode shaper",
                 inputs: 1,

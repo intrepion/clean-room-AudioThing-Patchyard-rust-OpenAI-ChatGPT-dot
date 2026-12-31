@@ -411,3 +411,143 @@ mod crusher_tests {
         assert_eq!(c.sample(0.123456789), 0.123456789);
     }
 }
+
+/// Tape-inspired coloration: finite magnetic memory approximation, biased
+/// tanh saturation, and a rate-aware one-pole high-frequency rolloff.
+/// This is an original phenomenological model, not an analog circuit emulation.
+#[derive(Debug, Clone)]
+pub(crate) struct Tape {
+    rate: f64,
+    drive: crate::ramp::Ramp,
+    bias: crate::ramp::Ramp,
+    memory_amount: crate::ramp::Ramp,
+    tone: crate::ramp::Ramp,
+    mix: crate::ramp::Ramp,
+    memory: f64,
+    memory_alpha: f64,
+    filtered: f64,
+    tone_alpha: f64,
+    last_tone: f64,
+}
+impl Tape {
+    pub(crate) fn new(rate: f64) -> Self {
+        use crate::ramp::Ramp;
+        Self {
+            rate,
+            drive: Ramp::new(2.0),
+            bias: Ramp::new(0.0),
+            memory_amount: Ramp::new(0.2),
+            tone: Ramp::new(0.75),
+            mix: Ramp::new(1.0),
+            memory: 0.0,
+            memory_alpha: -(-1.0 / (rate * 0.002)).exp_m1(),
+            filtered: 0.0,
+            tone_alpha: 0.0,
+            last_tone: -1.0,
+        }
+    }
+    pub(crate) fn control(&mut self, id: u32, value: f64, live: bool) -> bool {
+        let ramp = match id {
+            100 if (0.1..=20.0).contains(&value) => &mut self.drive,
+            101 if (-0.3..=0.3).contains(&value) => &mut self.bias,
+            102 if (0.0..=1.0).contains(&value) => &mut self.memory_amount,
+            103 if (0.0..=1.0).contains(&value) => &mut self.tone,
+            104 if (0.0..=1.0).contains(&value) => &mut self.mix,
+            _ => return false,
+        };
+        if live {
+            ramp.target(value, self.rate);
+        } else {
+            ramp.set_now(value);
+        }
+        true
+    }
+    pub(crate) fn sample(&mut self, input: f64) -> f64 {
+        let dry = if input.is_finite() {
+            input.clamp(-16.0, 16.0)
+        } else {
+            0.0
+        };
+        let drive = self.drive.tick();
+        let bias = self.bias.tick();
+        let memory_amount = self.memory_amount.tick();
+        let tone = self.tone.tick();
+        let mix = self.mix.tick();
+        if tone != self.last_tone {
+            let hz = 600.0 * ((self.rate * 0.4).min(16000.0) / 600.0).powf(tone);
+            self.tone_alpha = -(-std::f64::consts::TAU * hz / self.rate).exp_m1();
+            self.last_tone = tone;
+        }
+        self.memory += (dry.clamp(-1.0, 1.0) - self.memory) * self.memory_alpha;
+        let offset = (drive * bias).tanh();
+        let wet = ((drive * (dry + bias + 0.25 * memory_amount * self.memory)).tanh() - offset)
+            / (1.0 + offset.abs());
+        self.filtered += (wet - self.filtered) * self.tone_alpha;
+        (dry * (1.0 - mix) + self.filtered * mix).clamp(-16.0, 16.0)
+    }
+}
+#[cfg(test)]
+mod tape_tests {
+    use super::*;
+    #[test]
+    fn tape_matches_independent_nonlinearity_memory_and_tone_reference() {
+        for rate in [8000.0, 48000.0, 384000.0] {
+            let mut tape = Tape::new(rate);
+            for (id, v) in [
+                (100, 3.0),
+                (101, 0.15),
+                (102, 0.8),
+                (103, 0.25),
+                (104, 0.75),
+            ] {
+                assert!(tape.control(id, v, false));
+            }
+            let alpha = 1.0 - (-1.0 / (rate * 0.002)).exp();
+            let hz = 600.0 * ((rate * 0.4).min(16000.0) / 600.0).powf(0.25);
+            let beta = 1.0 - (-std::f64::consts::TAU * hz / rate).exp();
+            let mut memory = 0.0;
+            let mut filtered = 0.0;
+            for i in 0..4096 {
+                let x = 0.8 * (f64::from(i) * 0.1).sin();
+                memory += (x - memory) * alpha;
+                let offset = 0.45_f64.tanh();
+                let wet =
+                    ((3.0 * (x + 0.15 + 0.2 * memory)).tanh() - offset) / (1.0 + offset.abs());
+                filtered += (wet - filtered) * beta;
+                assert!((tape.sample(x) - (0.25 * x + 0.75 * filtered)).abs() < 1e-11);
+            }
+        }
+    }
+    #[test]
+    fn tape_memory_creates_tail_and_dry_mix_remains_exact() {
+        let mut a = Tape::new(48000.0);
+        let mut b = a.clone();
+        assert!(a.control(102, 1.0, false));
+        assert!(b.control(102, 0.0, false));
+        for _ in 0..240 {
+            a.sample(0.7);
+            b.sample(0.7);
+        }
+        for _ in 0..48 {
+            a.sample(0.0);
+            b.sample(0.0);
+        }
+        assert!(a.sample(0.0) > b.sample(0.0) + 0.01);
+        for (id, bad) in [
+            (100, 0.0),
+            (101, 0.31),
+            (102, -0.1),
+            (103, 1.1),
+            (104, f64::NAN),
+            (105, 0.0),
+        ] {
+            assert!(!a.control(id, bad, false));
+        }
+        assert!(a.control(104, 0.0, true));
+        for _ in 0..240 {
+            assert!(a.sample(16.0).abs() <= 16.0);
+        }
+        assert_eq!(a.sample(-0.125), -0.125);
+        assert_eq!(a.sample(f64::NAN), 0.0);
+    }
+}
