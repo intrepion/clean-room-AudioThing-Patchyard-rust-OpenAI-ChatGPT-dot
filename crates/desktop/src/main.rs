@@ -496,8 +496,9 @@ impl ApplicationHandler<UserEvent> for App {
                         .and_then(audio::AudioOutput::processor_metrics)
                 {
                     g.window.set_title(&format!(
-                        "Signalweft • audio on • {} frames / {} blocks • {}–{} frames/block",
-                        m.frames, m.blocks, m.min_block_frames, m.max_block_frames
+                        "Signalweft • audio on • {} frames / {} blocks • {}–{} frames/block • load {:.1}%",
+                        m.frames, m.blocks, m.min_block_frames, m.max_block_frames,
+                        if m.timed_budget_ns>0 {100.0*m.elapsed_ns as f64/m.timed_budget_ns as f64}else{0.0}
                     ));
                 }
             }

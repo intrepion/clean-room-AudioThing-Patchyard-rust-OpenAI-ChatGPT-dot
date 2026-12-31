@@ -156,6 +156,36 @@ struct Step {
     midi_route: MidiRoute,
 }
 
+pub const MAX_BOUNDED_STATE_BYTES: usize = 32 * 1024 * 1024;
+/// Logical resource caps, not total allocator or process RSS. The byte count
+/// is exactly the bounded storage category used by compilation's resource gate.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct GraphBudget {
+    pub nodes: usize,
+    pub cables: usize,
+    pub bounded_state_bytes: usize,
+    pub sample_frames: usize,
+    pub ir_taps: usize,
+    pub bypassed_nodes: usize,
+    pub sample_rate: u32,
+}
+impl GraphBudget {
+    pub fn fields(self) -> [usize; 11] {
+        [
+            self.nodes,
+            crate::rack::MAX_NODES,
+            self.cables,
+            crate::rack::MAX_CABLES,
+            self.bounded_state_bytes,
+            MAX_BOUNDED_STATE_BYTES,
+            self.sample_frames,
+            MAX_SAMPLE_FRAMES,
+            self.ir_taps,
+            MAX_PLAN_IR_TAPS,
+            self.bypassed_nodes,
+        ]
+    }
+}
 pub const MAX_MIDI_EVENTS: usize = 128;
 #[derive(Debug, Clone, Copy)]
 struct TimedMidi {
@@ -177,6 +207,7 @@ pub struct RenderPlan {
     target: f64,
     meter: Meter,
     processor: crate::processor::ProcessorReading,
+    bounded_state_bytes: usize,
 }
 
 impl RenderPlan {
@@ -241,7 +272,7 @@ impl RenderPlan {
             .filter(|(_, k)| *k == ModuleKind::GraphRecorder)
             .count()
             * GraphRecorder::storage_bytes(sample_rate);
-        if delay_bytes
+        let bounded_state_bytes = delay_bytes
             + limiter_bytes
             + reverb_bytes
             + granular_bytes
@@ -249,9 +280,8 @@ impl RenderPlan {
             + frequency_shift_bytes
             + spring_bytes
             + multiband_limiter_bytes
-            + recorder_bytes
-            > 32 * 1024 * 1024
-        {
+            + recorder_bytes;
+        if bounded_state_bytes > MAX_BOUNDED_STATE_BYTES {
             return Err(RackError::ResourceLimit);
         }
         let order = rack.order()?;
@@ -473,6 +503,7 @@ impl RenderPlan {
             target: 0.0,
             meter: Meter::default(),
             processor: crate::processor::ProcessorReading::default(),
+            bounded_state_bytes,
         })
     }
 
@@ -2430,6 +2461,28 @@ impl RenderPlan {
         self.meter.take()
     }
 
+    pub fn graph_budget(&self) -> GraphBudget {
+        let mut budget = GraphBudget {
+            nodes: self.steps.len(),
+            cables: 0,
+            bounded_state_bytes: self.bounded_state_bytes,
+            sample_frames: 0,
+            ir_taps: 0,
+            bypassed_nodes: 0,
+            sample_rate: self.rate as u32,
+        };
+        for step in &self.steps {
+            budget.cables += step.sources.len();
+            budget.bypassed_nodes += usize::from(step.bypassed);
+            match &step.state {
+                State::SamplePlayer(p) => budget.sample_frames += p.frames(),
+                State::PolySample(p) => budget.sample_frames += p.frames(),
+                State::Convolver(c) => budget.ir_taps += c.taps(),
+                _ => {}
+            }
+        }
+        budget
+    }
     pub fn processor_reading(&self) -> crate::processor::ProcessorReading {
         self.processor
     }

@@ -964,3 +964,62 @@ fn processor_metrics_follow_exact_rendered_frames_and_host_blocks() {
     assert!(p.reset_io_state());
     assert_eq!(p.processor_reading().blocks, 0);
 }
+
+#[test]
+fn graph_budget_reports_capped_storage_media_and_bypass_without_changing_limits() {
+    use ModuleKind::*;
+    let mut rack = Rack::default();
+    let delay = rack.add(StereoDelay).unwrap();
+    let player = rack.add(SamplePlayer).unwrap();
+    let poly = rack.add(PolySample).unwrap();
+    let ir = rack.add(Convolver).unwrap();
+    let out = rack.add(StereoOutput).unwrap();
+    rack.connect(edge(delay, 0, out, 0)).unwrap();
+    let mut p = RenderPlan::compile(&rack, 48000).unwrap();
+    let budget = p.graph_budget();
+    assert_eq!(budget.nodes, 5);
+    assert_eq!(budget.cables, 1);
+    assert_eq!(budget.sample_rate, 48000);
+    assert!(budget.bounded_state_bytes > 0);
+    assert!(budget.bounded_state_bytes <= signalweft_dsp::plan::MAX_BOUNDED_STATE_BYTES);
+    // Mathematical PCM, empty of musical content.
+    let mut wav = Vec::new();
+    wav.extend(b"RIFF");
+    wav.extend(40_u32.to_le_bytes());
+    wav.extend(b"WAVEfmt ");
+    wav.extend(16_u32.to_le_bytes());
+    wav.extend(1_u16.to_le_bytes());
+    wav.extend(2_u16.to_le_bytes());
+    wav.extend(48000_u32.to_le_bytes());
+    wav.extend(192000_u32.to_le_bytes());
+    wav.extend(4_u16.to_le_bytes());
+    wav.extend(16_u16.to_le_bytes());
+    wav.extend(b"data");
+    wav.extend(4_u32.to_le_bytes());
+    wav.extend([0; 4]);
+    let buffer = signalweft_dsp::sample::SampleBuffer::from_wav(&wav).unwrap();
+    assert!(p.set_sample_buffer(player, buffer.clone()));
+    assert!(p.set_sample_buffer(poly, buffer.clone()));
+    assert!(p.set_sample_buffer(ir, buffer));
+    assert!(p.set_bypass(delay, true));
+    let b = p.graph_budget();
+    assert_eq!(b.sample_frames, 2);
+    assert_eq!(b.ir_taps, 1);
+    assert_eq!(b.bypassed_nodes, 1);
+    assert_eq!(
+        b.fields(),
+        [
+            5,
+            256,
+            1,
+            1024,
+            budget.bounded_state_bytes,
+            33554432,
+            2,
+            262144,
+            1,
+            32768,
+            1
+        ]
+    );
+}

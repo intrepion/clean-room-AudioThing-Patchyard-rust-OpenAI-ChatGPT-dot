@@ -6,6 +6,7 @@ class SignalVoice extends AudioWorkletProcessor {
     this.dsp=new WebAssembly.Instance(options.processorOptions.module).exports;
     this.ids=compilePatch(this.dsp,options.processorOptions.patch,sampleRate);
     attachSample(this.dsp,this.ids,options.processorOptions.sampleAsset);
+    this.budget=Array.from({length:11},(_,i)=>this.dsp.patch_budget_metric(i));
     this.dsp.patch_level(options.processorOptions.gain);
     // Resolve target IDs and point order once, outside the render loop.
     this.automation=(options.processorOptions.automation??[]).map(e=>({frame:e.frame,controls:e.controls.map(c=>({id:this.ids.get(c.id)||0,parameter:c.parameter,value:c.value}))}));
@@ -14,7 +15,7 @@ class SignalVoice extends AudioWorkletProcessor {
       if(data.retire===true){this.retired=true;return;}
       if(data.meter){
         const frames=this.dsp.patch_take_meter();
-        if(data.meter==='read')this.port.postMessage({meterGeneration:data.meterGeneration,meter:{frames,peak:[this.dsp.patch_meter(0,0),this.dsp.patch_meter(1,0)],rms:[this.dsp.patch_meter(0,1),this.dsp.patch_meter(1,1)],clipped:[this.dsp.patch_meter(0,2),this.dsp.patch_meter(1,2)]},processor:Array.from({length:9},(_,i)=>this.dsp.patch_processor_metric(i))});
+        if(data.meter==='read')this.port.postMessage({meterGeneration:data.meterGeneration,meter:{frames,peak:[this.dsp.patch_meter(0,0),this.dsp.patch_meter(1,0)],rms:[this.dsp.patch_meter(0,1),this.dsp.patch_meter(1,1)],clipped:[this.dsp.patch_meter(0,2),this.dsp.patch_meter(1,2)]},processor:Array.from({length:9},(_,i)=>this.dsp.patch_processor_metric(i)),budget:this.budget});
       }
       if(data.gain!==undefined)this.dsp.patch_level(data.gain);
       if(data.cable){const c=data.cable;this.dsp.patch_gain(this.ids.get(c.from)||0,c.out,this.ids.get(c.to)||0,c.in,c.gain);}

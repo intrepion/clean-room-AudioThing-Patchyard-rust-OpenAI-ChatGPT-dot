@@ -232,7 +232,7 @@ The first 128 milestones remain an internal checkpoint. Use documented capabilit
 - [x] v0.223.0 — keyboard accessibility for patch and automation editing
 - [x] v0.224.0 — rack export to self-contained original patch bundle
 - [x] v0.225.0 — real-time processor sample and block metrics without audio logging
-- [ ] v0.226.0 — CPU and memory budget reporting for large graphs
+- [x] v0.226.0 — CPU and memory budget reporting for large graphs
 - [ ] v0.227.0 — offline bounce deterministic settings and metadata
 - [ ] v0.228.0 — waveform analysis and frequency counter
 - [ ] v0.229.0 — spectrum peak hold and spectral window selection

@@ -1796,3 +1796,13 @@ test('processor block counters accept actual frames and distinguish measured and
  assert.equal(dsp.patch_processor_block(1,0),0);
  assert.deepEqual(Array.from({length:9},(_,i)=>dsp.patch_processor_metric(i)),[192,2,64,128,1,2000000,2000000,1333333,1]);
 });
+
+test('WASM graph budget reports actual caps, sample attachment frames, and bypass state',async()=>{
+ const {instance}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url)));
+ const d=instance.exports,modules=catalog(d),code=name=>modules.find(m=>m.name===name).code;
+ const m={nodes:[{id:1,code:code('Stereo delay'),bypassed:true},{id:2,code:code('WAV sample player')},{id:3,code:code('Stereo monitor')}],cables:[]};
+ const ids=compilePatch(d,m,48000),read=()=>Array.from({length:11},(_,i)=>d.patch_budget_metric(i));
+ const a=read();assert.deepEqual(a.slice(0,4),[3,256,0,1024]);assert.ok(a[4]>0);assert.equal(a[5],33554432);assert.deepEqual(a.slice(6),[0,262144,0,32768,1]);
+ const {wavHeader}=await import('../public/bounce.js');attachSample(d,ids,{id:2,bytes:wavHeader(32,48000)});assert.equal(read()[6],32);
+ assert.equal(d.patch_bypass(ids.get(1),0),1);assert.equal(read()[10],0);
+});

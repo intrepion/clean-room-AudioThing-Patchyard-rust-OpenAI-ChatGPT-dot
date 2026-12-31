@@ -1060,3 +1060,11 @@ test('muted worklet reports aggregate processor blocks and frame sizes without a
  await expect(page.locator('#processor-status')).toContainText(/\d+ rendered frames · [1-9]\d* blocks · \d+–\d+ frames\/block/);
  await page.getByRole('button',{name:'Stop audio'}).click();await expect(page.locator('#processor-status')).toHaveText('Silent');
 });
+
+test('graph resource budget shows logical capacities in a silent authored graph',async({page})=>{
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Silent');await page.locator('#measure summary').click();
+ await expect(page.locator('#graph-budget-status')).toContainText('2/256 nodes');
+ await expect(page.locator('#graph-budget-status')).toContainText('2/1024 cables');await expect(page.locator('#graph-budget-status')).toContainText('0.00/32 MiB');
+ await page.getByRole('searchbox',{name:'Search modules'}).fill('Stereo delay');await page.getByRole('button',{name:'Add Stereo delay',exact:true}).click();
+ await expect(page.locator('#graph-budget-status')).toContainText('3/256 nodes');await expect(page.locator('#graph-budget-status')).not.toContainText('0.00/32 MiB');
+});

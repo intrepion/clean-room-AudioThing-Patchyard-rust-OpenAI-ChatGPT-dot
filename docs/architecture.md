@@ -207,3 +207,7 @@ The separate, explicitly requested bundle export includes only the authored patc
 ## Processor telemetry (v0.225)
 
 Shared Rust counters record completed blocks, rendered frames, minimum/maximum block lengths, and optional caller-measured durations without retaining samples or allocating in the callback. Timed and untimed block counts remain separate; deadline comparisons use the exact block length and sample rate, and over-budget measurements are not claimed as hardware underruns. Native output publishes coherent counters with its meter mailbox; the browser worklet reports timing only when a usable host clock is available. Offline block APIs account automatically, while single-sample hosts explicitly report completed blocks. New plans reset telemetry.
+
+## Graph budget diagnostics (v0.226)
+
+The render plan exposes its actual node/cable counts, exact storage category charged to the 32 MiB compiler cap, logical sample frames and effective IR taps against their caps, bypass count, and sample rate. This is explicitly not total allocator or process RSS. Browser preview compiles at 48 kHz without monitoring; playback shows the actual worklet rate and cached graph budget. Native device description includes compiled graph counts and capped storage. Timed block load divides measured processing duration by the corresponding timed subset of block deadlines; if a host clock is unavailable, no CPU utilization is invented.

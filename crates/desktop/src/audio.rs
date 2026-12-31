@@ -56,6 +56,13 @@ impl AudioOutput {
         }
         let mut plan = RenderPlan::compile(rack, config.sample_rate)
             .map_err(|e| format!("Audio graph: {e:?}"))?;
+        let budget = plan.graph_budget();
+        let description = format!(
+            "{description} • {} nodes, {} cables, {:.2} MiB capped DSP storage",
+            budget.nodes,
+            budget.cables,
+            budget.bounded_state_bytes as f64 / 1048576.0
+        );
         plan.set_monitor(0.05);
         let failed = Arc::new(AtomicBool::new(false));
         let meter = Arc::new(MeterMailbox::default());

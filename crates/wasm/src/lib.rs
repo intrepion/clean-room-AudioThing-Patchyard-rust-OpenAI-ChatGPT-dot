@@ -852,6 +852,16 @@ pub extern "C" fn spectrum_peak_amplitude() -> f64 {
     ANALYZER.with(|a| a.borrow().peak.map_or(0.0, |p| p.amplitude))
 }
 
+#[unsafe(no_mangle)]
+pub extern "C" fn patch_budget_metric(index: u32) -> f64 {
+    PATCH.with(|p| {
+        p.borrow()
+            .plan
+            .as_ref()
+            .and_then(|plan| plan.graph_budget().fields().get(index as usize).copied())
+            .unwrap_or(0) as f64
+    })
+}
 /// Host block accounting. Negative duration denotes unavailable timing.
 #[unsafe(no_mangle)]
 pub extern "C" fn patch_processor_block(frames: u32, elapsed_ns: f64) -> u32 {
