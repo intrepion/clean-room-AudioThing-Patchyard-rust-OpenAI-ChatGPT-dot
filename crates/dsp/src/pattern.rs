@@ -1,5 +1,5 @@
 //! Authored clock-driven pattern lanes. No built-in notes or rhythms.
-use crate::control::Edge;
+use crate::{control::Edge, sequencer::bounded};
 const STEPS: usize = 8;
 #[derive(Debug, Clone, Copy)]
 struct Step {
@@ -8,6 +8,8 @@ struct Step {
     duration: f64,
     glide: f64,
     ratchets: u32,
+    probability: u8,
+    condition: u8,
 }
 impl Default for Step {
     fn default() -> Self {
@@ -17,6 +19,8 @@ impl Default for Step {
             duration: 0.05,
             glide: 0.,
             ratchets: 1,
+            probability: 100,
+            condition: 0,
         }
     }
 }
@@ -36,6 +40,9 @@ pub(crate) struct PatternSequencer {
     pitch_delta: f64,
     pitch_remaining: u32,
     pitched: bool,
+    cycle: u64,
+    seed: u64,
+    random: u64,
 }
 impl Default for PatternSequencer {
     fn default() -> Self {
@@ -54,6 +61,9 @@ impl Default for PatternSequencer {
             pitch_delta: 0.,
             pitch_remaining: 0,
             pitched: false,
+            cycle: 0,
+            seed: 0,
+            random: 0,
         }
     }
 }
@@ -79,6 +89,16 @@ impl PatternSequencer {
             238..=245 if (1.0..=8.0).contains(&value) && value.fract() == 0. => {
                 self.steps[(id - 238) as usize].ratchets = value as u32
             }
+            246..=253 if (0.0..=100.0).contains(&value) && value.fract() == 0. => {
+                self.steps[(id - 246) as usize].probability = value as u8
+            }
+            254..=261 if (0.0..=4.0).contains(&value) && value.fract() == 0. => {
+                self.steps[(id - 254) as usize].condition = value as u8
+            }
+            262 if (0.0..=65535.0).contains(&value) && value.fract() == 0. => {
+                self.seed = value as u64;
+                self.restart();
+            }
             _ => return false,
         }
         true
@@ -92,6 +112,8 @@ impl PatternSequencer {
         self.ratchets = 1;
         self.pitch_remaining = 0;
         self.pitched = false;
+        self.cycle = 0;
+        self.random = self.seed;
     }
     pub(crate) fn sample(&mut self, clock: f64, reset: f64, rate: f64) -> [f64; 2] {
         if self.reset.update(reset) {
@@ -99,7 +121,23 @@ impl PatternSequencer {
         }
         if self.clock.update(clock) {
             let step = self.steps[self.next];
+            let pass_condition = match step.condition {
+                0 => true,
+                1 => self.cycle.is_multiple_of(2),
+                2 => !self.cycle.is_multiple_of(2),
+                3 => self.cycle == 0,
+                4 => self.cycle.is_multiple_of(4),
+                _ => false,
+            };
+            let accepted = step.accent > 0.
+                && pass_condition
+                && (step.probability == 100
+                    || (step.probability != 0
+                        && bounded(&mut self.random, 100) < usize::from(step.probability)));
             self.next = (self.next + 1) % self.length;
+            if self.next == 0 {
+                self.cycle = self.cycle.wrapping_add(1);
+            }
             self.pitch_target = step.pitch;
             self.pitch_remaining = if self.pitched {
                 (step.glide * rate).round() as u32
@@ -112,12 +150,12 @@ impl PatternSequencer {
                 self.pitch_delta = (step.pitch - self.pitch) / f64::from(self.pitch_remaining);
             }
             self.pitched = true;
-            self.accent = if step.accent > 0. {
+            self.accent = if accepted {
                 0.6 + 0.4 * step.accent
             } else {
                 0.
             };
-            self.remaining = if step.accent > 0. {
+            self.remaining = if accepted {
                 (rate * step.duration).round().max(1.) as u32
             } else {
                 0
@@ -158,6 +196,53 @@ impl PatternSequencer {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn conditional_cycles_and_seeded_probability_replay() {
+        let mut p = PatternSequencer::default();
+        for (id, v) in [(205, 1.), (214, 1.), (262, 42.)] {
+            assert!(p.control(id, v));
+        }
+        for (mode, want) in [
+            (0, [1., 1., 1., 1., 1.]),
+            (1, [1., 0., 1., 0., 1.]),
+            (2, [0., 1., 0., 1., 0.]),
+            (3, [1., 0., 0., 0., 0.]),
+            (4, [1., 0., 0., 0., 1.]),
+        ] {
+            assert!(p.control(254, f64::from(mode)));
+            p.restart();
+            for gate in want {
+                assert_eq!(p.sample(1., 0., 8000.)[1], gate);
+                p.sample(0., 0., 8000.);
+            }
+        }
+        assert!(p.control(254, 0.));
+        assert!(p.control(246, 0.));
+        p.restart();
+        assert_eq!(p.sample(1., 0., 8000.)[1], 0.);
+        p.sample(0., 0., 8000.);
+        assert!(p.control(246, 50.));
+        p.restart();
+        let mut twin = p.clone();
+        let mut count = 0;
+        let mut reference = 42;
+        for _ in 0..1000 {
+            let a = p.sample(1., 0., 8000.);
+            assert_eq!(a, twin.sample(1., 0., 8000.));
+            assert_eq!(a[1], f64::from(u8::from(bounded(&mut reference, 100) < 50)));
+            count += usize::from(a[1] > 0.);
+            p.sample(0., 0., 8000.);
+            twin.sample(0., 0., 8000.);
+        }
+        assert!((400..600).contains(&count));
+        assert!(!p.control(246, 101.));
+        assert!(!p.control(254, 1.5));
+        let mut fresh = PatternSequencer::default();
+        for (id, v) in [(205, 1.), (214, 1.), (246, 50.), (262, 42.)] {
+            assert!(fresh.control(id, v));
+        }
+        assert_eq!(p.sample(1., 1., 8000.), fresh.sample(1., 1., 8000.));
+    }
     #[test]
     fn ratchets_partition_odd_sample_lengths_and_are_cancelled_by_new_edges() {
         let mut p = PatternSequencer::default();

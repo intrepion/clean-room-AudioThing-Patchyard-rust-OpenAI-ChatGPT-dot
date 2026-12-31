@@ -14,7 +14,7 @@ fn draw(state: &mut u64) -> u64 {
     x = (x ^ (x >> 27)).wrapping_mul(0x94d049bb133111eb);
     x ^ (x >> 31)
 }
-fn bounded(state: &mut u64, bound: usize) -> usize {
+pub(crate) fn bounded(state: &mut u64, bound: usize) -> usize {
     ((u128::from(draw(state)) * bound as u128) >> 64) as usize
 }
 

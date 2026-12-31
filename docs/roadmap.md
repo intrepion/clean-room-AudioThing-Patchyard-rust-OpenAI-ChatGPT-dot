@@ -202,7 +202,7 @@ The first 128 milestones remain an internal checkpoint. Use documented capabilit
 - [x] v0.193.0 — pattern accents and per-step duration
 - [x] v0.194.0 — step slide and glide
 - [x] v0.195.0 — ratchets with deterministic sample events
-- [ ] v0.196.0 — per-step conditional gates and probability
+- [x] v0.196.0 — per-step conditional gates and probability
 - [ ] v0.197.0 — polymetric lanes and independent clock divisions
 - [ ] v0.198.0 — pattern chain and reversible editing
 - [ ] v0.199.0 — grid-based cellular automaton sequencer
