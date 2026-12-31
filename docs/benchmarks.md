@@ -173,3 +173,32 @@ This measures development feedback, not runtime DSP latency. Use a private disk-
 | On | 22.963 s | 8/8 |
 
 One paired run, 22.2% faster with incremental compilation on this machine; not a general speed guarantee. Intermediate isolated build storage was approximately 110 MiB in the enabled run. A previous pilot on the almost-full system temporary filesystem failed its incremental baseline with insufficient space, making disk-backed scratch a precondition. The normal full gate still checks every mutant and deletes its isolated working copy.
+
+### Local media import and edit benchmark
+Run `cargo run --locked --release -p signalweft-dsp --example sample_edit_bench` serially, with no instrumented coverage or debugger. The example creates 32,768 stereo numeric fixture frames, warms up three times, and times 31 independent decodes and DC/seam/resample/edit passes for each PCM8/16/24/32 and float32 format at 48/96 kHz. It also converts a minimal AIFF16 fixture. Report the median and conservative maximum (nearest-rank p99 for 31 runs), nanoseconds, and output checksum. The data are synthetic numerical probes, not songs or recordings; the test never opens a device.
+
+Omarchy ARM64, uninstrumented serial release run (31 samples/workload):
+
+| Workload | p50 (ms) | p99 (ms) | Checksum |
+|---|---:|---:|---:|
+| decode_8_pcm_48000 | 0.1603 | 0.1903 | 33025949696 |
+| edit_dc_seam_resample_8_pcm_48000 | 0.3116 | 0.3470 | 3617824 |
+| decode_16_pcm_48000 | 0.1696 | 0.1973 | 33025949696 |
+| edit_dc_seam_resample_16_pcm_48000 | 0.3394 | 0.3674 | 3617824 |
+| decode_24_pcm_48000 | 0.1848 | 0.2164 | 33025941760 |
+| edit_dc_seam_resample_24_pcm_48000 | 0.3343 | 0.3672 | 3617824 |
+| decode_32_pcm_48000 | 0.2014 | 0.2380 | 33025941760 |
+| edit_dc_seam_resample_32_pcm_48000 | 0.3351 | 0.3626 | 3617824 |
+| decode_32_float_48000 | 0.1948 | 0.2210 | 33025941760 |
+| edit_dc_seam_resample_32_float_48000 | 0.3388 | 0.3783 | 3617824 |
+| decode_8_pcm_96000 | 0.1603 | 0.1935 | 33025949696 |
+| edit_dc_seam_resample_8_pcm_96000 | 0.2213 | 0.2557 | 1809532 |
+| decode_16_pcm_96000 | 0.1643 | 0.1905 | 33025949696 |
+| edit_dc_seam_resample_16_pcm_96000 | 0.2468 | 0.2799 | 1809532 |
+| decode_24_pcm_96000 | 0.1898 | 0.2199 | 33025941760 |
+| edit_dc_seam_resample_24_pcm_96000 | 0.2468 | 0.2803 | 1809532 |
+| decode_32_pcm_96000 | 0.1997 | 0.2308 | 33025941760 |
+| edit_dc_seam_resample_32_pcm_96000 | 0.2468 | 0.2726 | 1809532 |
+| decode_32_float_96000 | 0.1948 | 0.2273 | 33025941760 |
+| edit_dc_seam_resample_32_float_96000 | 0.2485 | 0.2887 | 1809532 |
+| convert_aiff16_48000 | 0.3190 | 0.3752 | 5080404 |
