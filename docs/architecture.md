@@ -411,3 +411,5 @@ The fixed 2,048-sample spectrum supports periodic Hann, rectangular, Hamming, an
 - The optional stereo phase scope displays at most 256 finite points from the latest existing monitor window, projecting mid vertically and side horizontally on a fixed scale. It clears on stop, graph replacement, or disabling correlation, and retains no sample history or additional signal buffers.
 
 - Opt-in spectral band cursors use the current FFT's exact inclusive bin range, with logarithmic visual guides, per-channel maximum-amplitude frequency, and squared-bin-amplitude sum. The sum is explicitly not time-domain power; invalid and empty bands are unavailable. No bin array is persisted.
+
+- Optional spectral measurement download is an explicitly invoked JSON export of the latest valid band aggregate: FFT size, sample rate, window, requested limits, exact bin indices, and left/right peak and squared-amplitude sum. It includes no individual bins, samples, patch or device identifiers, or timestamps. The ephemeral export is disabled on stop, measurement closure, graph swap, or incompatible settings.

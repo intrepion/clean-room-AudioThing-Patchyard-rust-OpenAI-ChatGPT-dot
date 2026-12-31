@@ -205,3 +205,20 @@ export function measureSpectrumBand(bins,rate,size,lowHz,highHz){
  }
  return {sampleRate:rate,fftSize:size,lowHz,highHz,binHz,firstBin,lastBin,channels};
 }
+
+// A deliberately allowlisted aggregate report. No raw samples, bin arrays,
+// patch names, device identifiers, timestamps, or other session data.
+export function encodeSpectrumBandReport(band,window){
+ const windows=['hann','rectangular','hamming','blackman'];
+ if(!Number.isInteger(window)||!windows[window]||!band)return null;
+ const {sampleRate,fftSize,lowHz,highHz,binHz,firstBin,lastBin,channels}=band;
+ if(!Number.isFinite(sampleRate)||sampleRate<8000||sampleRate>384000||!Number.isInteger(fftSize)||fftSize<2||fftSize>8192||fftSize%2!==0||binHz!==sampleRate/fftSize||!Number.isFinite(lowHz)||!Number.isFinite(highHz)||lowHz<0||lowHz>highHz||highHz>sampleRate/2||firstBin!==Math.ceil(lowHz/binHz)||lastBin!==Math.floor(highHz/binHz)||firstBin>lastBin||!Array.isArray(channels)||channels.length!==2)return null;
+ const readings=[];
+ for(const c of channels){
+  if(!c||!Number.isFinite(c.peakAmplitude)||c.peakAmplitude<0||!Number.isFinite(c.sumSquaredAmplitude)||c.sumSquaredAmplitude<c.peakAmplitude*c.peakAmplitude)return null;
+  if(c.peakBin===null){if(c.peakHz!==null||c.peakAmplitude!==0||c.sumSquaredAmplitude!==0)return null;}
+  else if(!Number.isInteger(c.peakBin)||c.peakBin<firstBin||c.peakBin>lastBin||c.peakHz!==c.peakBin*binHz||c.peakAmplitude<=0)return null;
+  readings.push({peakBin:c.peakBin,peakHz:c.peakHz,peakAmplitude:c.peakAmplitude,sumSquaredAmplitude:c.sumSquaredAmplitude});
+ }
+ return JSON.stringify({schema:'signalweft-spectrum-band-v1',window:windows[window],source:'current-attenuated-monitor',sampleRate,fftSize,lowHz,highHz,binHz,firstBin,lastBin,channels:readings},null,2)+'\n';
+}

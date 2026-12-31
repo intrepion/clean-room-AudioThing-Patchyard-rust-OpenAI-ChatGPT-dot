@@ -2987,3 +2987,15 @@ test('spectral band selection reports exact discrete peaks and squared amplitude
  assert.equal(measureSpectrumBand([a,b],8000,10,0,4000),null);
  a[2]=NaN;assert.equal(measureSpectrumBand([a,b],8000,8,0,4000),null);
 });
+
+test('aggregate band reports allowlist numerical fields and reject malformed snapshots',async()=>{
+ const {measureSpectrumBand,encodeSpectrumBandReport}=await import('../public/scope.js'),a=new Float32Array([0,.25,.5,.25,0]);
+ const band=measureSpectrumBand([a,a],8000,8,0,4000);band.bins=[1,2,3];band.device='never export';band.channels[0].rawSamples=[1,2];
+ const text=encodeSpectrumBandReport(band,3),r=JSON.parse(text);
+ assert.deepEqual(Object.keys(r),['schema','window','source','sampleRate','fftSize','lowHz','highHz','binHz','firstBin','lastBin','channels']);
+ assert.equal(r.schema,'signalweft-spectrum-band-v1');assert.equal(r.window,'blackman');assert.equal(r.source,'current-attenuated-monitor');
+ assert.deepEqual(Object.keys(r.channels[0]),['peakBin','peakHz','peakAmplitude','sumSquaredAmplitude']);assert.equal(r.channels[0].peakHz,2000);
+ assert.equal(text,encodeSpectrumBandReport(band,3));assert.equal(encodeSpectrumBandReport(null,0),null);assert.equal(encodeSpectrumBandReport(band,4),null);assert.equal(encodeSpectrumBandReport({...band,binHz:1},0),null);
+ assert.equal(encodeSpectrumBandReport({...band,channels:[{...band.channels[0],peakHz:123},band.channels[1]]},0),null);
+ assert.equal(encodeSpectrumBandReport({...band,channels:[{...band.channels[0],sumSquaredAmplitude:NaN},band.channels[1]]},0),null);
+});

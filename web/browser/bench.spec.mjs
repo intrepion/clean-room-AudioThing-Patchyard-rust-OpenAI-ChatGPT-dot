@@ -2280,3 +2280,11 @@ test('frequency band cursors inspect selected bins and clear without persisting 
  await page.getByLabel('Band upper frequency (Hz)',{exact:true}).fill('50');await expect(page.locator('#band-status')).toHaveText('Invalid band or no FFT bins in range');
  await page.getByRole('button',{name:'Stop audio'}).click();await expect(page.locator('#band-status')).toHaveText('Silent');
 });
+
+test('explicit spectrum band report download contains aggregate readings only and expires on stop',async({page})=>{
+ await page.goto('./');await page.locator('#measure summary').click();await page.getByLabel('FFT spectrum (20 Hz to Nyquist, 0 to −90 dBFS)',{exact:true}).check();await page.getByLabel('Inspect frequency band',{exact:true}).check();
+ const button=page.getByRole('button',{name:'Download aggregate band report'});await expect(button).toBeDisabled();await page.getByRole('button',{name:'Enable audio'}).click();await expect(button).toBeEnabled();
+ const pending=page.waitForEvent('download');await button.click();const d=await pending,stream=await d.createReadStream();let text='';for await(const chunk of stream)text+=chunk.toString();const r=JSON.parse(text);
+ expect(r.schema).toBe('signalweft-spectrum-band-v1');expect(r.channels).toHaveLength(2);expect(Object.keys(r.channels[0])).toEqual(['peakBin','peakHz','peakAmplitude','sumSquaredAmplitude']);expect(Object.keys(r)).toEqual(['schema','window','source','sampleRate','fftSize','lowHz','highHz','binHz','firstBin','lastBin','channels']);expect(r.channels[0].peakAmplitude).toBeGreaterThan(0);
+ await page.getByRole('button',{name:'Stop audio'}).click();await expect(button).toBeDisabled();
+});
