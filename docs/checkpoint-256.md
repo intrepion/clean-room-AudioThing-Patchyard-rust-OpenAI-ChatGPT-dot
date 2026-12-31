@@ -1,6 +1,6 @@
 # Internal v0.256 acceptance
 
-This is the quarter-way checkpoint toward the first consolidated PR at v0.1024, not a published release. All 256 sequential milestone records and exact Rust/web version metadata passed the checkpoint verifier.
+This was an internal checkpoint, not a published release. The original target was v0.1024; the owner subsequently moved the first PR to v0.512, making this the halfway checkpoint. All 256 sequential milestone records and exact Rust/web version metadata passed the checkpoint verifier.
 
 | Measure | v0.128 | v0.256 |
 |---|---:|---:|

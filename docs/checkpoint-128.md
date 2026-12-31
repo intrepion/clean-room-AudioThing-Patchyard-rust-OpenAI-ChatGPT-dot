@@ -1,6 +1,6 @@
 # Internal v0.128 acceptance
 
-This is an internal development boundary, not a release or a pull request. The first consolidated PR remains at v0.1024. The foundation has a shared 57-module deterministic DSP graph, native raw-wgpu desktop candidate, Astro/WASM worklet and offline patch library, an optional local versioned patch service, a first-party CLAP candidate, and native mobile bridges and editor candidates. No protected reference implementation, music, presets, branding, or recordings were used.
+This is an internal development boundary, not a release or a pull request. At the time of this checkpoint, the first consolidated PR was planned for v0.1024; the owner subsequently changed the target to v0.512. The foundation has a shared 57-module deterministic DSP graph, native raw-wgpu desktop candidate, Astro/WASM worklet and offline patch library, an optional local versioned patch service, a first-party CLAP candidate, and native mobile bridges and editor candidates. No protected reference implementation, music, presets, branding, or recordings were used.
 
 ## Verification matrix
 

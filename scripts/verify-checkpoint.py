@@ -8,6 +8,7 @@ import sys
 
 root=Path(__file__).resolve().parent.parent
 milestone=int(sys.argv[1])
+assert 1 <= milestone <= 512, "First consolidated PR boundary is v0.512"
 version=f"0.{milestone}.0"
 rows=re.findall(r"^- \[( |x)\] v0\.(\d+)\.0 — (.+)$",(root/"docs/roadmap.md").read_text(),re.M)
 assert [int(n) for checked,n,_ in rows if checked=="x"]==list(range(1,milestone+1))
@@ -20,4 +21,5 @@ for name in ("package.json","package-lock.json"):
     if "packages" in data:assert data["packages"][""]["version"]==version
 assert f"MODULAR AUDIO / {version}" in (root/"web/src/pages/index.astro").read_text()
 assert (root/"docs/progress.md").read_text().count(f"Current: v{version}") == 1
-print(f"{milestone} sequential milestones and exact Rust/web {version} metadata verified; target remains v0.1024.")
+assert "Target: v0.512.0" in (root/"docs/progress.md").read_text()
+print(f"{milestone} sequential milestones and exact Rust/web {version} metadata verified; target remains v0.512.")
