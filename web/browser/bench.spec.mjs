@@ -2618,3 +2618,14 @@ test('preset import preview can cancel safely before the reviewed write',async({
  await page.getByRole('button',{name:'Cancel library import',exact:true}).click();await expect(page.locator('#preset-list li')).toHaveCount(0);
  await page.getByRole('button',{name:'Review preset library import',exact:true}).click();await page.getByRole('button',{name:'Apply reviewed library import',exact:true}).click();await expect(page.locator('#preset-list li')).toHaveCount(1);await expect(page.locator('#status')).toHaveText('Silent');
 });
+
+test('preset name conflict requires explicit rename before import',async({page})=>{
+ await page.goto('./');await page.locator('#patch-file summary').click();await page.locator('#presets summary').click();await page.getByLabel('Patch name',{exact:true}).fill('Alpha');await page.getByLabel('Tags (comma-separated)',{exact:true}).fill('original');await page.getByRole('button',{name:'Save current as preset'}).click();
+ const download=page.waitForEvent('download');await page.getByRole('button',{name:'Export preset library',exact:true}).click();const file=await download,stream=await file.createReadStream();let raw='';for await(const chunk of stream)raw+=chunk.toString();const bundle=JSON.parse(raw),patch=JSON.parse(bundle.entries[0].file);patch.metadata.tags=['incoming'];bundle.entries[0].file=JSON.stringify(patch);
+ await page.getByLabel('Choose preset library file').setInputFiles({name:'conflict.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(bundle))});
+ await page.getByRole('button',{name:'Review preset library import',exact:true}).click();await expect(page.locator('#preset-import-rows')).toContainText('Alpha — conflict');
+ const apply=page.getByRole('button',{name:'Apply reviewed library import',exact:true});await expect(apply).toBeDisabled();
+ await page.getByLabel('Conflict choice for Alpha',{exact:true}).selectOption('rename');await page.getByLabel('Incoming replacement name for Alpha',{exact:true}).fill('Imported Alpha');await page.getByRole('button',{name:'Validate conflict choices'}).click();await expect(apply).toBeEnabled();await expect(page.locator('#preset-list li')).toHaveCount(1);
+ await apply.click();await expect(page.locator('#preset-list li')).toHaveCount(2);await expect(page.getByLabel('Tags for Alpha',{exact:true})).toHaveValue('original');await expect(page.getByLabel('Tags for Imported Alpha',{exact:true})).toHaveValue('incoming');
+ await expect(page.locator('#status')).toHaveText('Silent');
+});

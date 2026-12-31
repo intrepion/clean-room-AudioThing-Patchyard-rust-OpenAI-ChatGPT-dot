@@ -2,6 +2,6 @@
 
 Target: v0.512.0. Branch: dev/v0.128. No PR before all 512 milestones are implemented and verified. Work on Omarchy, serial builds, bounded disk. No cloud resources, system installs, or publication without authorization.
 
-Current: v0.407.0 — strict local preset import dry-run and conflict/capacity review. Classifies duplicate, conflict and capacity before writes; explicit cancelled preview leaves storage unchanged.
+Current: v0.408.0 — explicit per-conflict keep or unique rename resolution. Requires explicit reviewed unique rename or keep choice; atomic preservation of local conflicting entries. Replaced an equivalent diagnostic mutant with a real incorrect keep path and verified 31/31 editor mutants.
 
-Next: v0.408.0 — explicit per-conflict keep or unique rename resolution.
+Next: v0.409.0 — checked previous valid preset recovery and explicit unreadable-current replacement.

@@ -174,3 +174,26 @@ export function exportSelectedPresets(library,names){
  if(selected.size!==names.length||entries.length!==selected.size)throw Error('Preset export selection changed');
  return exportPresetBundle({...library,entries,recent:library.recent.filter(n=>selected.has(n))});
 }
+
+// All conflict decisions must be explicit. Local conflicting entries are
+// either retained unchanged or the incoming one is given a unique new name.
+export function resolvePresetBundle(library,raw,choices,modules,validate){
+ const incoming=decodePresetBundle(raw,modules,validate),review=mergeDecoded(library,incoming,modules,validate);
+ const conflicts=review.rows.filter(r=>r.status==='conflict').map(r=>r.name);
+ if(!Array.isArray(choices)||choices.length!==conflicts.length)throw Error('Choose a resolution for every conflict');
+ const choicesByName=new Map(choices.map(c=>[c.name,c]));
+ if(choicesByName.size!==choices.length||choices.some(c=>!conflicts.includes(c.name)))throw Error('Invalid conflict resolution identities');
+ const reserved=new Set([...library.entries,...incoming.entries].map(e=>e.metadata.name.toLowerCase())),renameMap=new Map(),entries=[];
+ for(const entry of incoming.entries){
+  const name=entry.metadata.name,choice=choicesByName.get(name);
+  if(!choice){entries.push(entry);renameMap.set(name,name);continue;}
+  if(choice.action==='keep')continue;
+  if(choice.action!=='rename'||typeof choice.replacement!=='string')throw Error('Choose keep or rename for '+name);
+  const {patch,metadata}=decodePatch(entry.file,modules,validate),next=patchMetadata(choice.replacement,metadata.tags),key=next.name.toLowerCase();
+  if(reserved.has(key))throw Error('Replacement name conflict: '+next.name);
+  reserved.add(key);renameMap.set(name,next.name);entries.push({...entry,metadata:next,file:encodePatch(patch,next)});
+ }
+ const result=mergeDecoded(library,{entries,recent:incoming.recent.flatMap(name=>renameMap.has(name)?[renameMap.get(name)]:[])},modules,validate);
+ if(!result.candidate)throw Error('Resolved preset library exceeds capacity or still conflicts');
+ return result.candidate;
+}

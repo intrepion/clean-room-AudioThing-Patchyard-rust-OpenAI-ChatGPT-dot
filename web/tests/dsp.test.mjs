@@ -1688,7 +1688,7 @@ test('preset search combines title, tags, known modules, and explicitly authored
  assert.deepEqual(presetContent({file:'bad'},modules),[]);
 });
 
-import {exportPresetBundle,mergePresetBundle,exportSelectedPresets,reviewPresetBundle} from '../public/preset-library.js';
+import {exportPresetBundle,mergePresetBundle,exportSelectedPresets,reviewPresetBundle,resolvePresetBundle} from '../public/preset-library.js';
 test('portable preset bundles preserve tags, favorites, and recent history without overwriting collisions',async()=>{
  const {instance}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url)));
  const dsp=instance.exports,modules=catalog(dsp),m=newRack(modules);m.macros=newMacros();m.automation=[];
@@ -3393,4 +3393,16 @@ test('preset import review classifies duplicates conflicts and capacity without 
  assert.deepEqual(review.rows,[{name:'One',status:'conflict'},{name:'Same',status:'duplicate'},{name:'New',status:'new'}]);assert.equal(review.candidate,null);assert.equal(review.capacityExceeded,false);assert.equal(JSON.stringify(local),before);
  const safe=reviewPresetBundle(local,exportSelectedPresets(incoming,['Same','New']),[],validate);assert.equal(safe.candidate.entries.length,3);assert.equal(safe.capacityExceeded,false);
  let full=local;for(let i=0;i<62;i++)full=savePreset(full,model,{name:'N'+i,tags:[]});const tooMany=reviewPresetBundle(full,exportSelectedPresets(incoming,['New']),[],validate);assert.equal(tooMany.capacityExceeded,true);assert.equal(tooMany.candidate,null);
+});
+
+test('preset conflict resolution keeps or uniquely renames each incoming identity atomically',()=>{
+ const model={next:1,nodes:[],cables:[],macros:Array.from({length:4},()=>({value:0,mappings:[]})),automation:[]},validate=()=>{};
+ let local=newLibrary(),incoming=newLibrary();for(const name of ['One','Two']){local=savePreset(local,model,{name,tags:['local']});incoming=savePreset(incoming,model,{name,tags:['incoming']});}
+ incoming=savePreset(incoming,model,{name:'Three',tags:[]});incoming=markRecent(markRecent(toggleFavorite(incoming,'Two'),'One'),'Two');
+ const raw=exportPresetBundle(incoming),before=JSON.stringify(local),choices=[{name:'One',action:'keep'},{name:'Two',action:'rename',replacement:'Two import'}];
+ let result;assert.doesNotThrow(()=>{result=resolvePresetBundle(local,raw,choices,[],validate);});
+ assert.deepEqual(result.entries.map(e=>e.metadata.name),['One','Two','Two import','Three']);assert.deepEqual(result.entries[0].metadata.tags,['local']);assert.equal(result.entries[2].favorite,true);assert.deepEqual(result.recent,['Two import']);assert.equal(JSON.stringify(local),before);
+ for(const bad of [null,[],[choices[0],choices[0]],[choices[0],{name:'Missing',action:'keep'}],[choices[0],{name:'Two',action:'other'}],[choices[0],{name:'Two',action:'rename'}],[choices[0],{name:'Two',action:'rename',replacement:'three'}]])assert.throws(()=>resolvePresetBundle(local,raw,bad,[],validate));
+ assert.throws(()=>resolvePresetBundle(local,raw,[{name:'One',action:'rename',replacement:'New'},{name:'Two',action:'rename',replacement:'new'}],[],validate),/conflict/);
+ let full=local;for(let i=0;i<60;i++)full=savePreset(full,model,{name:'N'+i,tags:[]});full=savePreset(full,model,{name:'Last',tags:[]});assert.throws(()=>resolvePresetBundle(full,raw,choices,[],validate),/capacity/);
 });
