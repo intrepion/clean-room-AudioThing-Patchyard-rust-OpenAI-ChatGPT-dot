@@ -1,9 +1,17 @@
 //! Topology-preserving digital state-variable filter, derived from trapezoidal integration.
 use std::f64::consts::{FRAC_1_SQRT_2, PI};
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum FilterMode {
+    Low,
+    High,
+    Band,
+}
+
 #[derive(Debug, Clone)]
 pub(crate) struct Filter {
     rate: f64,
+    mode: FilterMode,
     cutoff: f64,
     a1: f64,
     a2: f64,
@@ -13,9 +21,10 @@ pub(crate) struct Filter {
 }
 
 impl Filter {
-    pub(crate) fn new(rate: f64) -> Self {
+    pub(crate) fn new(rate: f64, mode: FilterMode) -> Self {
         let mut s = Self {
             rate,
+            mode,
             cutoff: 1000.0,
             a1: 0.0,
             a2: 0.0,
@@ -48,15 +57,19 @@ impl Filter {
         let v2 = self.s2 + self.a2 * self.s1 + self.a3 * v3;
         self.s1 = 2.0 * v1 - self.s1;
         self.s2 = 2.0 * v2 - self.s2;
-        v2
+        match self.mode {
+            FilterMode::Low => v2,
+            FilterMode::High => input - v1 / FRAC_1_SQRT_2 - v2,
+            FilterMode::Band => v1,
+        }
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    fn rms_at(hz: f64) -> f64 {
-        let mut f = Filter::new(48000.0);
+    fn rms_at(hz: f64, mode: FilterMode) -> f64 {
+        let mut f = Filter::new(48000.0, mode);
         let mut energy = 0.0;
         for i in 0..48000 {
             let v = f.sample((2.0 * PI * hz * f64::from(i) / 48000.0).sin());
@@ -68,13 +81,23 @@ mod tests {
     }
     #[test]
     fn lowpass_passband_corner_stopband() {
-        assert!(rms_at(100.0) > 0.70);
-        assert!((rms_at(1000.0) - 0.5).abs() < 0.00001);
-        assert!(rms_at(8000.0) < 0.012);
+        assert!(rms_at(100.0, FilterMode::Low) > 0.70);
+        assert!((rms_at(1000.0, FilterMode::Low) - 0.5).abs() < 0.00001);
+        assert!(rms_at(8000.0, FilterMode::Low) < 0.012);
     }
     #[test]
+    fn highpass_and_bandpass_frequency_response() {
+        assert!(rms_at(100.0, FilterMode::High) < 0.008);
+        assert!((rms_at(1000.0, FilterMode::High) - 0.5).abs() < 1e-5);
+        assert!(rms_at(8000.0, FilterMode::High) > 0.70);
+        assert!(rms_at(100.0, FilterMode::Band) < 0.072);
+        assert!((rms_at(1000.0, FilterMode::Band) - 0.5).abs() < 1e-5);
+        assert!(rms_at(8000.0, FilterMode::Band) < 0.081);
+    }
+
+    #[test]
     fn cutoff_validation_and_dc_settling() {
-        let mut f = Filter::new(48000.0);
+        let mut f = Filter::new(48000.0, FilterMode::Low);
         assert!(f.set_cutoff(200.0));
         assert!(!f.set_cutoff(f64::NAN));
         assert!(!f.set_cutoff(24000.0));

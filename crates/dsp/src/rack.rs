@@ -29,6 +29,8 @@ pub enum ModuleKind {
     Quantizer,
     Vca,
     LowPass,
+    HighPass,
+    BandPass,
     Through,
     Gain,
     UnitDelay,
@@ -127,6 +129,16 @@ impl ModuleKind {
             },
             Self::LowPass => Descriptor {
                 name: "Low-pass filter",
+                inputs: 1,
+                outputs: 1,
+            },
+            Self::HighPass => Descriptor {
+                name: "High-pass filter",
+                inputs: 1,
+                outputs: 1,
+            },
+            Self::BandPass => Descriptor {
+                name: "Band-pass filter",
                 inputs: 1,
                 outputs: 1,
             },

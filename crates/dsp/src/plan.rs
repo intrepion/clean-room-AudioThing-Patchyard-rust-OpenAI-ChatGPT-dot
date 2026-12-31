@@ -2,7 +2,7 @@
 use crate::control::{
     Adsr, AdsrSettings, Affine, Edge, Follower, Quantizer, SampleHold, Slew, Trigger,
 };
-use crate::filter::Filter;
+use crate::filter::{Filter, FilterMode};
 use crate::lfo::Lfo;
 use crate::noise::Noise;
 use crate::oscillator::{Oscillator, Waveform};
@@ -87,7 +87,15 @@ impl RenderPlan {
                     ModuleKind::Attenuverter => State::Affine(Affine::default()),
                     ModuleKind::Quantizer => State::Quantizer(Quantizer::default()),
                     ModuleKind::Vca => State::Vca { level: 1.0 },
-                    ModuleKind::LowPass => State::Filter(Filter::new(f64::from(sample_rate))),
+                    ModuleKind::LowPass => {
+                        State::Filter(Filter::new(f64::from(sample_rate), FilterMode::Low))
+                    }
+                    ModuleKind::HighPass => {
+                        State::Filter(Filter::new(f64::from(sample_rate), FilterMode::High))
+                    }
+                    ModuleKind::BandPass => {
+                        State::Filter(Filter::new(f64::from(sample_rate), FilterMode::Band))
+                    }
                     ModuleKind::Through => State::Through,
                     ModuleKind::Gain => State::Gain {
                         current: 1.0,
@@ -869,6 +877,24 @@ mod tests {
             plan.sample();
         }
         assert!((plan.sample() - 0.1).abs() < 1e-6);
+    }
+
+    #[test]
+    fn high_and_bandpass_remove_dc_after_settling() {
+        for kind in [ModuleKind::HighPass, ModuleKind::BandPass] {
+            let mut rack = Rack::default();
+            let source = rack.add(ModuleKind::Constant).unwrap();
+            let filter = rack.add(kind).unwrap();
+            connect(&mut rack, source, filter);
+            let mut plan = RenderPlan::compile(&rack, 48000).unwrap();
+            plan.set_constant(source, 1.0);
+            plan.sample();
+            assert!(plan.values[plan.index[&filter]].abs() > 0.01);
+            for _ in 0..8192 {
+                plan.sample();
+            }
+            assert!(plan.values[plan.index[&filter]].abs() < 1e-10);
+        }
     }
 
     #[test]
