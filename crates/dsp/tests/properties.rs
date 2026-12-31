@@ -467,6 +467,17 @@ fn recent_module_control_dispatch_validates_native_plan_targets_and_live_policy(
             ],
         ),
         (
+            CoupledStrings,
+            RenderPlan::set_coupled_strings_control,
+            &[
+                (646, 400., false),
+                (647, 500., false),
+                (648, 1.2, false),
+                (649, 0.3, false),
+                (650, 0.4, false),
+            ],
+        ),
+        (
             StereoLatencyAlign,
             RenderPlan::set_latency_align_control,
             &[(641, 1024., false)],
@@ -1842,6 +1853,21 @@ fn spectral_history_budget_rejects_excess_before_large_allocations() {
     }
     assert!(matches!(
         RenderPlan::compile(&r, 48000),
+        Err(signalweft_dsp::rack::RackError::ResourceLimit)
+    ));
+}
+
+#[test]
+fn coupled_string_buffers_are_charged_before_allocation() {
+    let mut rack = Rack::default();
+    rack.add(ModuleKind::CoupledStrings).unwrap();
+    let p = RenderPlan::compile(&rack, 384000).unwrap();
+    assert_eq!(p.graph_budget().bounded_state_bytes, 2 * (19200 + 2) * 4);
+    for _ in 1..256 {
+        rack.add(ModuleKind::CoupledStrings).unwrap();
+    }
+    assert!(matches!(
+        RenderPlan::compile(&rack, 384000),
         Err(signalweft_dsp::rack::RackError::ResourceLimit)
     ));
 }

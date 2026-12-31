@@ -423,3 +423,5 @@ The fixed 2,048-sample spectrum supports periodic Hann, rectangular, Hamming, an
 - Inharmonic modal percussion accepts optional fourth-port strike velocity. Unconnected velocity is unity, nonfinite values map to zero, and a connected 0–1 signal scales only the rising-edge gate strike. Independent external excitation, tuning, and decay remain unchanged.
 
 - Optional driven-waveguide pressure smoothing gives the nonlinear junction a sample-rate-correct 0–500 ms time constant. Zero preserves the direct response exactly. A coefficient computed at configuration and a single scalar state implement bounded attack and release without per-sample exponentiation or extra storage.
+
+- Module 165, coupled string resonators, uses two independently tuned delay lines with a convex, symmetric sympathetic-coupling matrix and separate T60-derived feedback gains. The two reads precede both writes, zero coupling exactly isolates channels, and preflight charges both delay buffers before allocating. Optional pitch CV shifts both resonances; no physical input is required.

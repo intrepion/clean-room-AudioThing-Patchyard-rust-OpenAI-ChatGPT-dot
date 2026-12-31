@@ -180,6 +180,7 @@ pub enum ModuleKind {
     StereoSpectralDelay,
     SpectralFlux,
     StereoLatencyAlign,
+    CoupledStrings,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -356,6 +357,7 @@ impl ModuleKind {
         Self::StereoSpectralDelay,
         Self::SpectralFlux,
         Self::StereoLatencyAlign,
+        Self::CoupledStrings,
     ];
     /// Dry bypass paths, independent of modulation/sidechain sockets. A unit
     /// feedback delay, source, sink, recorder, or channel-format converter
@@ -428,6 +430,7 @@ impl ModuleKind {
             | Self::FrequencyWidth
             | Self::StereoAgc
             | Self::StereoVocoder
+            | Self::CoupledStrings
             | Self::Reverb
             | Self::StereoWidth
             | Self::StereoMatrix
@@ -478,6 +481,7 @@ impl ModuleKind {
                 | Self::StereoSpectralShift
                 | Self::StereoSpectralDelay
                 | Self::StereoLatencyAlign
+                | Self::CoupledStrings
                 | Self::StereoPeakRms
                 | Self::Reverb
                 | Self::Spring
@@ -529,6 +533,7 @@ impl ModuleKind {
                 | Self::StereoSpectralShift
                 | Self::StereoSpectralDelay
                 | Self::StereoLatencyAlign
+                | Self::CoupledStrings
                 | Self::Reverb
                 | Self::Spring
                 | Self::StereoCompressor
@@ -572,6 +577,11 @@ impl ModuleKind {
     }
     pub const fn descriptor(self) -> Descriptor {
         match self {
+            Self::CoupledStrings => Descriptor {
+                name: "Coupled string resonators",
+                inputs: 3,
+                outputs: 2,
+            },
             Self::StereoLatencyAlign => Descriptor {
                 name: "Stereo latency alignment",
                 inputs: 2,

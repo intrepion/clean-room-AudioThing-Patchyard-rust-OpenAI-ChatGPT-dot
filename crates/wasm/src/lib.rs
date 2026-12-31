@@ -1056,6 +1056,7 @@ pub extern "C" fn patch_control(id: u32, parameter: u32, value: f64) -> u32 {
             341..=343 | 346..=347 => plan.set_midi_route_control(id, parameter, value),
             344..=345 => plan.set_midi_tuning_control(id, parameter, value),
             348..=349 => plan.set_midi_output_control(id, parameter, value),
+            646..=650 => plan.set_coupled_strings_control(id, parameter, value),
             641 => plan.set_latency_align_control(id, parameter, value),
             639..=640 => plan.set_spectral_flux_control(id, parameter, value),
             630..=638 => plan.set_spectral_delay_control(id, parameter, value),

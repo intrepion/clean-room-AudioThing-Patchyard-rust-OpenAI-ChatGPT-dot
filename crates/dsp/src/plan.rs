@@ -7,9 +7,9 @@ use crate::control::{
 };
 use crate::convolution::{Convolver, MAX_PLAN_IR_TAPS};
 use crate::delay::{
-    CrossFeedbackDelay, Delay, DelayLine, DrivenWaveguide, DuckingStereoDelay, MAX_DELAY_SECONDS,
-    MultiTap, PRECEDENCE_SECONDS, PluckedString, ReverseEcho, STRING_SECONDS, StereoDiffusion,
-    StereoPrecedence, TunedComb,
+    CoupledStrings, CrossFeedbackDelay, Delay, DelayLine, DrivenWaveguide, DuckingStereoDelay,
+    MAX_DELAY_SECONDS, MultiTap, PRECEDENCE_SECONDS, PluckedString, ReverseEcho, STRING_SECONDS,
+    StereoDiffusion, StereoPrecedence, TunedComb,
 };
 use crate::detector::{LevelDetector, StereoPeakRms, SubharmonicDivider, TransientDetector};
 use crate::dynamics::{
@@ -162,6 +162,7 @@ enum State {
     StereoDiffusion(Box<StereoDiffusion>),
     PluckedString(Box<PluckedString>),
     DrivenWaveguide(Box<DrivenWaveguide>),
+    CoupledStrings(Box<CoupledStrings>),
     ModalPercussion(Box<ModalPercussion>),
     StereoExciter(Box<StereoExciter>),
     SubharmonicDivider(SubharmonicDivider),
@@ -295,6 +296,7 @@ impl RenderPlan {
         let delay_bytes = rack
             .nodes()
             .map(|(_, kind)| match kind {
+                ModuleKind::CoupledStrings => 2 * DelayLine::capacity(sample_rate, STRING_SECONDS),
                 ModuleKind::PluckedString | ModuleKind::DrivenWaveguide | ModuleKind::TunedComb => {
                     DelayLine::capacity(sample_rate, STRING_SECONDS)
                 }
@@ -720,6 +722,9 @@ impl RenderPlan {
                     }
                     ModuleKind::ModalPercussion => {
                         State::ModalPercussion(Box::new(ModalPercussion::new(sample_rate)))
+                    }
+                    ModuleKind::CoupledStrings => {
+                        State::CoupledStrings(Box::new(CoupledStrings::new(sample_rate)))
                     }
                     ModuleKind::DrivenWaveguide => {
                         State::DrivenWaveguide(Box::new(DrivenWaveguide::new(sample_rate)))
@@ -1891,6 +1896,15 @@ impl RenderPlan {
             return false;
         };
         m.control(parameter, value)
+    }
+    pub fn set_coupled_strings_control(&mut self, id: NodeId, parameter: u32, value: f64) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        let State::CoupledStrings(s) = &mut self.steps[i].state else {
+            return false;
+        };
+        s.control(parameter, value)
     }
     pub fn set_driven_waveguide_control(&mut self, id: NodeId, parameter: u32, value: f64) -> bool {
         let Some(&i) = self.index.get(&id) else {
@@ -3580,6 +3594,11 @@ impl RenderPlan {
                         1.
                     };
                     m.sample_velocity(input, inputs[1], inputs[2], velocity)
+                }
+                State::CoupledStrings(s) => {
+                    let [l, r] = s.sample([input, inputs[1]], inputs[2]);
+                    self.secondary[index] = r;
+                    l
                 }
                 State::DrivenWaveguide(s) => s.sample(input, inputs[1], inputs[2]),
                 State::PluckedString(s) => s.sample(input, inputs[1], inputs[2]),

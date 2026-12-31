@@ -1628,3 +1628,122 @@ mod pressure_smoothing_tests {
         }
     }
 }
+
+/// Two coupled, independently tuned delay-line resonators. The two returning
+/// signals are read before either write; a convex coupling matrix cannot
+/// introduce feedback gain. Only the preallocated delay buffers hold history.
+#[derive(Debug, Clone)]
+pub(crate) struct CoupledStrings {
+    lines: [DelayLine; 2],
+    rate: f64,
+    hz: [f64; 2],
+    decay: f64,
+    coupling: f64,
+    damping: f64,
+    last_hz: [f64; 2],
+    distances: [f64; 2],
+    feedback: [f64; 2],
+    previous: [f64; 2],
+}
+impl CoupledStrings {
+    pub(crate) fn new(rate: u32) -> Self {
+        Self {
+            lines: std::array::from_fn(|_| DelayLine::new(rate, STRING_SECONDS)),
+            rate: f64::from(rate),
+            hz: [220., 330.],
+            decay: 1.5,
+            coupling: 0.15,
+            damping: 0.25,
+            last_hz: [0.; 2],
+            distances: [1.; 2],
+            feedback: [0.; 2],
+            previous: [0.; 2],
+        }
+    }
+    pub(crate) fn control(&mut self, id: u32, value: f64) -> bool {
+        match id {
+            646 | 647 if (20.0..=4000.).contains(&value) => self.hz[(id - 646) as usize] = value,
+            648 if (0.05..=10.).contains(&value) => self.decay = value,
+            649 if (0.0..=0.5).contains(&value) => self.coupling = value,
+            650 if (0.0..=0.99).contains(&value) => self.damping = value,
+            _ => return false,
+        }
+        self.last_hz = [0.; 2];
+        true
+    }
+    pub(crate) fn sample(&mut self, input: [f64; 2], cv: f64) -> [f64; 2] {
+        let multiplier = if cv.is_finite() && cv != 0. {
+            cv.clamp(-10., 10.).exp2()
+        } else {
+            1.
+        };
+        for (c, base) in self.hz.iter().copied().enumerate() {
+            let hz = (base * multiplier).clamp(20., self.rate * 0.225);
+            if hz != self.last_hz[c] {
+                self.last_hz[c] = hz;
+                self.distances[c] = (self.rate / hz - self.damping).max(1.);
+                self.feedback[c] = 10_f64.powf(-3. / (hz * self.decay));
+            }
+        }
+        let delayed = std::array::from_fn(|c| self.lines[c].read(self.distances[c]));
+        let damped: [f64; 2] = std::array::from_fn(|c| {
+            delayed[c] * (1. - self.damping) + self.previous[c] * self.damping
+        });
+        self.previous = delayed;
+        for (c, external) in input.into_iter().enumerate() {
+            let mixed = damped[c] * (1. - self.coupling) + damped[1 - c] * self.coupling;
+            let x = if external.is_finite() {
+                external.clamp(-16., 16.)
+            } else {
+                0.
+            };
+            self.lines[c].write(x + self.feedback[c] * mixed);
+        }
+        delayed
+    }
+}
+#[cfg(test)]
+mod coupling_tests {
+    use super::*;
+    #[test]
+    fn two_resonators_are_independent_at_zero_and_transfer_energy_at_known_times() {
+        let mut coupled = CoupledStrings::new(8000);
+        for (id, v) in [(646, 1000.), (647, 500.), (648, 0.1), (649, 0.5), (650, 0.)] {
+            assert!(coupled.control(id, v));
+        }
+        let mut independent = coupled.clone();
+        assert!(independent.control(649, 0.));
+        assert!(!independent.control(649, 0.51));
+        let ga = 10_f64.powf(-3. / 100.);
+        let gb = 10_f64.powf(-3. / 50.);
+        for i in 0..40 {
+            let x = [if i == 0 { 1. } else { 0. }, 0.];
+            let a = coupled.sample(x, 0.);
+            let b = independent.sample(x, 0.);
+            assert_eq!(b[1], 0.);
+            if i == 8 {
+                assert_eq!(a, [1., 0.]);
+            }
+            if i == 16 {
+                assert!((a[0] - ga * 0.5).abs() < 1e-7);
+                assert_eq!(a[1], 0.);
+            }
+            if i == 24 {
+                assert!((a[1] - gb * 0.5).abs() < 1e-7);
+            }
+        }
+    }
+    #[test]
+    fn coupled_string_feedback_remains_finite_at_extreme_rates_and_inputs() {
+        for rate in [8000, 48000, 96000, 384000] {
+            let mut s = CoupledStrings::new(rate);
+            assert!(s.control(648, 10.));
+            assert!(s.control(649, 0.5));
+            assert!(s.control(650, 0.99));
+            for i in 0..4096 {
+                let out = s.sample([16., -16.], if i % 2 == 0 { 10. } else { -10. });
+                assert!(out.iter().all(|v| v.is_finite() && v.abs() <= 16.));
+            }
+        }
+    }
+}

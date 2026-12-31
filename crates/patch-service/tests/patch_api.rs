@@ -2187,3 +2187,18 @@ fn spectral_flux_detector_threshold_and_retrigger_bounds() {
     base["patch"]["nodes"][0]["controls"] = json!({"639":0});
     assert!(validate(&base.to_string()).is_err());
 }
+
+#[test]
+fn coupled_string_controls_validate_bounded_coupling() {
+    let mut base = patch("Coupled strings");
+    base["patch"]["nodes"][0]["code"] = json!(code(ModuleKind::CoupledStrings));
+    base["patch"]["nodes"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("hz");
+    base["patch"]["nodes"][0]["controls"] =
+        json!({"646":220,"647":330,"648":1.5,"649":0.5,"650":0.25});
+    assert!(validate(&base.to_string()).is_ok());
+    base["patch"]["nodes"][0]["controls"]["649"] = json!(0.51);
+    assert!(validate(&base.to_string()).is_err());
+}

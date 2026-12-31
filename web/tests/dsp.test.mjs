@@ -3058,3 +3058,12 @@ test('driven waveguide pressure smoothing is optional and deterministic',async()
  };
  const direct=run(null),soft=run(10);assert.deepEqual(direct,run(0));assert.deepEqual(soft,run(10));assert.notDeepEqual(soft,direct);assert.ok(soft.every(Number.isFinite));assert.ok(soft.some(v=>Math.abs(v)>1e-5));
 });
+
+test('coupled strings transfer a synthetic impulse into the second resonator at the exact delay',async()=>{
+ const module=await WebAssembly.compile(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url))),run=coupling=>{
+  const d=new WebAssembly.Instance(module).exports,code=name=>catalog(d).find(m=>m.name===name).code;assert.equal(code('Coupled string resonators'),165);
+  const patch={nodes:[{id:1,code:code('Stereo audio input')},{id:2,code:165,controls:{646:1000,647:500,648:.1,649:coupling,650:0}},{id:3,code:code('Stereo monitor')}],cables:[{from:1,out:0,to:2,in:0},{from:1,out:1,to:2,in:1},{from:2,out:0,to:3,in:0},{from:2,out:1,to:3,in:1}]};compilePatch(d,patch,48000);d.patch_level(.1);for(let i=0;i<8192;i++)d.patch_input_frame(0,0);
+  return Array.from({length:192},(_,i)=>[d.patch_input_frame(i===0?1:0,0),d.patch_right()]);
+ };
+ const a=run(.5),b=run(0),g=10**(-3/50);assert.ok(Math.abs(a[48][0]-.1)<1e-7);assert.ok(Math.abs(a[144][1]-.05*g)<1e-7);assert.ok(b.every(x=>x[1]===0));
+});
