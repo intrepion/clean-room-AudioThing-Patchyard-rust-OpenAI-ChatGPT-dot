@@ -394,7 +394,7 @@ The first 128 milestones remain an internal checkpoint. Use documented capabilit
 - [x] v0.380.0 — device-independent exact native buffering verification probe
 - [x] v0.381.0 — independently verify first-party CLAP compatibility against pinned validator and address observed defects
 - [x] v0.382.0 — exact private Linux ARM64 desktop and CLAP archive verification
-- [ ] v0.383.0 — cross-platform native type checks, mobile host bridge, and local patch service acceptance
+- [x] v0.383.0 — cross-platform native type checks, mobile host bridge, and local patch service acceptance
 - [ ] v0.384.0 — previous-candidate offline migration and full internal integration checkpoint
 - [ ] v0.385.0 — bounded directed graph selection traversal by authored identity
 - [ ] v0.386.0 — named keyboard-accessible upstream, downstream, adjacent, and connected selection
