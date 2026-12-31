@@ -337,6 +337,16 @@ fn recent_module_control_dispatch_validates_native_plan_targets_and_live_policy(
             &[(147, 7.0, true), (148, 45.0, false), (149, 0.6, true)],
         ),
         (
+            PatternSequencer,
+            RenderPlan::set_pattern_control,
+            &[
+                (205, 4., false),
+                (206, -0.5, false),
+                (221, 0.5, false),
+                (229, 0.1, false),
+            ],
+        ),
+        (
             PolySample,
             RenderPlan::set_poly_sample_control,
             &[

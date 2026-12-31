@@ -118,6 +118,7 @@ pub enum ModuleKind {
     StereoBalance,
     GraphRecorder,
     PolySample,
+    PatternSequencer,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -232,6 +233,7 @@ impl ModuleKind {
         Self::StereoBalance,
         Self::GraphRecorder,
         Self::PolySample,
+        Self::PatternSequencer,
     ];
     /// Only true left/right audio pairs qualify; pitch/gate and M/S sockets do not.
     pub const fn stereo_inputs(self) -> bool {
@@ -279,6 +281,11 @@ impl ModuleKind {
     }
     pub const fn descriptor(self) -> Descriptor {
         match self {
+            Self::PatternSequencer => Descriptor {
+                name: "Accent pattern sequencer",
+                inputs: 2,
+                outputs: 2,
+            },
             Self::PolySample => Descriptor {
                 name: "Polyphonic WAV sampler",
                 inputs: 3,

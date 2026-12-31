@@ -26,6 +26,7 @@ use crate::modulation::{
 use crate::noise::{Noise, PinkNoise, RandomTrigger, RandomVoltage};
 use crate::nonlinear::{Amp, Crusher, ShapeMode, Shaper, Tape};
 use crate::oscillator::{Oscillator, Waveform};
+use crate::pattern::PatternSequencer;
 use crate::probe::{Impulse, Sweep};
 use crate::rack::{Cable, ModuleKind, NodeId, Rack, RackError};
 use crate::ramp::Ramp;
@@ -131,6 +132,7 @@ enum State {
     Division(Division),
     StepGate(Box<Sequence>),
     PitchSequence(Box<Sequence>),
+    PatternSequencer(Box<PatternSequencer>),
     Arpeggiator(Arpeggiator),
     MidiMono(Box<MidiMono>),
     PolySynth(Box<PolySynth>),
@@ -392,6 +394,7 @@ impl RenderPlan {
                     ModuleKind::Transport => State::Transport,
                     ModuleKind::ClockDivision => State::Division(Division::default()),
                     ModuleKind::StepGate => State::StepGate(Box::default()),
+                    ModuleKind::PatternSequencer => State::PatternSequencer(Box::default()),
                     ModuleKind::PitchSequence => State::PitchSequence(Box::default()),
                     ModuleKind::Arpeggiator => State::Arpeggiator(Arpeggiator::default()),
                     ModuleKind::MidiMono => State::MidiMono(Box::default()),
@@ -1015,6 +1018,15 @@ impl RenderPlan {
             return false;
         };
         p.control(parameter, value, false)
+    }
+    pub fn set_pattern_control(&mut self, id: NodeId, parameter: u32, value: f64) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        let State::PatternSequencer(p) = &mut self.steps[i].state else {
+            return false;
+        };
+        p.control(parameter, value)
     }
     /// Live automation ramps continuous controls for 5 ms. Initial patch setup can
     /// still use the immediate setters. Gain and mute already smooth the output.
@@ -1850,6 +1862,11 @@ impl RenderPlan {
                 }
                 State::Arpeggiator(arp) => {
                     let [pitch, gate] = arp.sample(input, inputs[1], self.rate);
+                    self.secondary[index] = gate;
+                    pitch
+                }
+                State::PatternSequencer(p) => {
+                    let [pitch, gate] = p.sample(input, inputs[1], self.rate);
                     self.secondary[index] = gate;
                     pitch
                 }

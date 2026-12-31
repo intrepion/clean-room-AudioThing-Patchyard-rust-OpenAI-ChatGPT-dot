@@ -19,6 +19,7 @@ mod modulation;
 mod noise;
 mod nonlinear;
 mod oscillator;
+mod pattern;
 pub mod plan;
 mod probe;
 pub mod rack;

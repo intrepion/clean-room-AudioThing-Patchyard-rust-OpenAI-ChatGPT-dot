@@ -9,7 +9,13 @@ const randomControls=[slider(28,"Rate",.01,40,.01,2," Hz"),{...slider(29,"Seed",
 const envelopeControls=[{id:41,label:"Loop while gate held",value:0,toggle:true,restart:true},{...slider(42,"Retrigger (0 reset, 1 continue, 2 ignore)",0,2,1,0),restart:true,integer:true},{...slider(32,"Segments",1,4,1,4),restart:true,integer:true},...[[.02,1],[.18,.5],[.22,.5],[.30,0]].flatMap(([seconds,target],i)=>[{...slider(33+i*2,"Point "+(i+1)+" duration",0,30,.001,seconds," s"),restart:true},{...slider(34+i*2,"Point "+(i+1)+" level",0,1,.01,target),restart:true}])];
 const adsrControls=[slider(43,"Attack curve",0,1,.01,0),slider(44,"Release curve",0,1,.01,0),slider(45,"Attack",0,30,.001,.01," s"),slider(46,"Decay",0,30,.001,.2," s"),slider(47,"Sustain",0,1,.01,.65),slider(48,"Release",0,30,.001,.3," s")].map(c=>({...c,restart:true}));
 const gateControls=[{...slider(55,"Gate threshold",.01,1,.01,.5),restart:true},{...slider(56,"Gate hysteresis",0,1,.01,0),restart:true}];
+const patternSteps=()=>Array.from({length:8},(_,i)=>[
+ slider(206+i,"Step "+(i+1)+" pitch",-4,4,.01,0," oct"),
+ slider(214+i,"Step "+(i+1)+" accent (0 rest)",0,1,.01,0),
+ slider(222+i,"Step "+(i+1)+" gate duration",.001,2,.001,.05," s"),
+]).flat().map(c=>({...c,restart:true}));
 const panels={
+ "Accent pattern sequencer":[{...slider(205,"Pattern length",1,8,1,8),integer:true,restart:true},...patternSteps()],
  "Polyphonic WAV sampler":[{...slider(200,"Voice limit",1,16,1,4),integer:true,restart:true},slider(201,"Level",0,1,.01,1),{...slider(202,"Equal slices",1,64,1,1),integer:true,restart:true},slider(203,"Pitch (+ input 2 octaves)",-24,24,.01,0," semitones"),slider(204,"Slice position (+ input 3 CV)",0,1,.001,0)],
  "WAV sample player":[{id:194,label:"Loop",value:0,toggle:true,restart:true},...[
  slider(195,"Loop point A",0,1,.001,0),slider(196,"Loop point B",0,1,.001,1),slider(197,"Loop overlap fraction",0,.25,.001,0)].map(c=>({...c,restart:true})),{id:198,label:"Reverse playback",value:0,toggle:true,restart:true},{...slider(199,"Retrigger (0 restart, 1 ignore active, 2 toggle)",0,2,1,0),integer:true,restart:true}],
