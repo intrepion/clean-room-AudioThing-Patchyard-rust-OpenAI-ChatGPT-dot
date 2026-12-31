@@ -47,6 +47,7 @@ enum State {
     MidSideEncode,
     MidSideDecode,
     Delay(Delay),
+    StereoDelay([Delay; 2]),
 }
 
 #[derive(Debug, Clone)]
@@ -76,8 +77,12 @@ impl RenderPlan {
         }
         let delay_count = rack
             .nodes()
-            .filter(|(_, kind)| *kind == ModuleKind::Delay)
-            .count();
+            .map(|(_, kind)| match kind {
+                ModuleKind::Delay => 1usize,
+                ModuleKind::StereoDelay => 2,
+                _ => 0,
+            })
+            .sum::<usize>();
         let delay_bytes = delay_count
             * DelayLine::capacity(sample_rate, MAX_DELAY_SECONDS)
             * std::mem::size_of::<f32>();
@@ -133,6 +138,9 @@ impl RenderPlan {
                     ModuleKind::MidSideEncode => State::MidSideEncode,
                     ModuleKind::MidSideDecode => State::MidSideDecode,
                     ModuleKind::Delay => State::Delay(Delay::new(sample_rate)),
+                    ModuleKind::StereoDelay => {
+                        State::StereoDelay([Delay::new(sample_rate), Delay::new(sample_rate)])
+                    }
                 };
                 let sources = rack
                     .cables()
@@ -356,6 +364,18 @@ impl RenderPlan {
         delay.configure(seconds, mix)
     }
 
+    pub fn set_stereo_delay(&mut self, id: NodeId, channel: usize, seconds: f64, mix: f64) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        let State::StereoDelay(delays) = &mut self.steps[i].state else {
+            return false;
+        };
+        delays
+            .get_mut(channel)
+            .is_some_and(|delay| delay.configure(seconds, mix))
+    }
+
     pub fn set_noise_seed(&mut self, id: NodeId, seed: u64) -> bool {
         let Some(&i) = self.index.get(&id) else {
             return false;
@@ -451,6 +471,10 @@ impl RenderPlan {
                     l
                 }
                 State::Delay(delay) => delay.sample(input),
+                State::StereoDelay(delays) => {
+                    self.secondary[index] = delays[1].sample(inputs[1]);
+                    delays[0].sample(input)
+                }
                 State::MonoSplit => {
                     self.secondary[index] = input;
                     input
@@ -1253,6 +1277,41 @@ mod tests {
         }
         for _ in 0..32 {
             rack.add(ModuleKind::Delay).unwrap();
+        }
+        assert!(matches!(
+            RenderPlan::compile(&rack, 384000),
+            Err(RackError::ResourceLimit)
+        ));
+    }
+
+    #[test]
+    fn stereo_delay_separates_channels_and_counts_both_buffers() {
+        let mut rack = Rack::default();
+        let l = rack.add(ModuleKind::Constant).unwrap();
+        let r = rack.add(ModuleKind::Constant).unwrap();
+        let d = rack.add(ModuleKind::StereoDelay).unwrap();
+        connect(&mut rack, l, d);
+        rack.connect(Cable {
+            source: Port { node: r, index: 0 },
+            destination: Port { node: d, index: 1 },
+        })
+        .unwrap();
+        let mut plan = RenderPlan::compile(&rack, 8000).unwrap();
+        assert!(plan.set_stereo_delay(d, 0, 2.0 / 8000.0, 1.0));
+        assert!(plan.set_stereo_delay(d, 1, 3.0 / 8000.0, 1.0));
+        assert!(!plan.set_stereo_delay(d, 2, 0.1, 1.0));
+        plan.set_constant(l, 1.0);
+        plan.set_constant(r, 0.5);
+        plan.sample();
+        plan.set_constant(l, 0.0);
+        plan.set_constant(r, 0.0);
+        for want in [[0.0, 0.0], [1.0, 0.0], [0.0, 0.5], [0.0, 0.0]] {
+            plan.sample();
+            let i = plan.index[&d];
+            assert_eq!([plan.values[i], plan.secondary[i]], want);
+        }
+        for _ in 0..5 {
+            rack.add(ModuleKind::StereoDelay).unwrap();
         }
         assert!(matches!(
             RenderPlan::compile(&rack, 384000),

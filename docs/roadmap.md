@@ -35,7 +35,7 @@ One implementation branch, one PR only after v0.1024. Each numbered item is a te
 - [x] v0.31.0 — split and merge
 - [x] v0.32.0 — output metering and clipping warning
 - [x] v0.33.0 — delay line and interpolation
-- [ ] v0.34.0 — stereo delay
+- [x] v0.34.0 — stereo delay
 - [ ] v0.35.0 — feedback delay and damping
 - [ ] v0.36.0 — chorus
 - [ ] v0.37.0 — flanger
