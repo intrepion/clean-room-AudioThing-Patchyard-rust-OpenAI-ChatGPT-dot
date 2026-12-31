@@ -46,7 +46,7 @@ One implementation branch, one PR only after v0.1024. Each numbered item is a te
 - [x] v0.42.0 — DC blocker and utility math
 - [x] v0.43.0 — compressor
 - [x] v0.44.0 — limiter
-- [ ] v0.45.0 — filtering equalizer
+- [x] v0.45.0 — filtering equalizer
 - [ ] v0.46.0 — reverb
 - [ ] v0.47.0 — diffusion and freeze
 - [ ] v0.48.0 — granular buffer primitive

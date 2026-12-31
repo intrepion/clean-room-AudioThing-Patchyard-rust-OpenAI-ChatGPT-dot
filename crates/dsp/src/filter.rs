@@ -185,3 +185,83 @@ mod tests {
         assert!(f.sample(0.0, 0.0).abs() < 1e-12);
     }
 }
+
+/// Complementary three-band tonal equalizer. All-unity sum reconstructs input.
+#[derive(Debug, Clone)]
+pub(crate) struct Eq3 {
+    rate: f64,
+    low: f64,
+    high_low: f64,
+    low_alpha: f64,
+    high_alpha: f64,
+    gains: [f64; 3],
+}
+impl Eq3 {
+    pub(crate) fn new(rate: u32) -> Self {
+        let mut s = Self {
+            rate: f64::from(rate),
+            low: 0.0,
+            high_low: 0.0,
+            low_alpha: 0.0,
+            high_alpha: 0.0,
+            gains: [1.0; 3],
+        };
+        s.configure(250.0, 3000.0, [1.0; 3]);
+        s
+    }
+    pub(crate) fn configure(&mut self, low_hz: f64, high_hz: f64, gains: [f64; 3]) -> bool {
+        if !low_hz.is_finite()
+            || !high_hz.is_finite()
+            || !(20.0..high_hz).contains(&low_hz)
+            || high_hz > self.rate * 0.45
+            || !gains
+                .into_iter()
+                .all(|g| g.is_finite() && (0.0..=4.0).contains(&g))
+        {
+            return false;
+        }
+        self.low_alpha = -(-2.0 * PI * low_hz / self.rate).exp_m1();
+        self.high_alpha = -(-2.0 * PI * high_hz / self.rate).exp_m1();
+        self.gains = gains;
+        true
+    }
+    pub(crate) fn sample(&mut self, input: f64) -> f64 {
+        let x = input.clamp(-16.0, 16.0);
+        self.low += (x - self.low) * self.low_alpha;
+        self.high_low += (x - self.high_low) * self.high_alpha;
+        let high = x - self.high_low;
+        let mid = self.high_low - self.low;
+        (self.low * self.gains[0] + mid * self.gains[1] + high * self.gains[2]).clamp(-16.0, 16.0)
+    }
+}
+#[cfg(test)]
+mod eq_tests {
+    use super::*;
+    fn rms(freq: f64, gains: [f64; 3]) -> f64 {
+        let mut e = Eq3::new(48000);
+        e.configure(250.0, 3000.0, gains);
+        let mut energy = 0.0;
+        for i in 0..48000 {
+            let y = e.sample((f64::from(i) * 2.0 * PI * freq / 48000.0).sin());
+            if i >= 24000 {
+                energy += y * y;
+            }
+        }
+        (energy / 24000.0).sqrt()
+    }
+    #[test]
+    fn equalizer_unity_and_band_selectivity() {
+        let mut e = Eq3::new(48000);
+        assert!(!e.configure(4000.0, 3000.0, [1.0; 3]));
+        assert!(!e.configure(250.0, 3000.0, [1.0, f64::NAN, 1.0]));
+        for i in 0..2048 {
+            let x = (f64::from(i) * 0.37).sin();
+            assert!((e.sample(x) - x).abs() < 1e-12);
+        }
+        assert!(rms(50.0, [1.0, 0.0, 0.0]) > 0.68);
+        assert!(rms(6000.0, [1.0, 0.0, 0.0]) < 0.04);
+        assert!(rms(50.0, [0.0, 0.0, 1.0]) < 0.02);
+        assert!(rms(6000.0, [0.0, 0.0, 1.0]) > 0.5);
+        assert!(rms(1000.0, [0.0, 1.0, 0.0]) > 0.5);
+    }
+}

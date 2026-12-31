@@ -4,7 +4,7 @@ use crate::control::{
 };
 use crate::delay::{Delay, DelayLine, MAX_DELAY_SECONDS};
 use crate::dynamics::{Compressor, CompressorSettings, Limiter};
-use crate::filter::{Filter, FilterMode};
+use crate::filter::{Eq3, Filter, FilterMode};
 use crate::lfo::Lfo;
 use crate::meter::{Meter, MeterReading};
 use crate::mixer::Mixer;
@@ -62,6 +62,7 @@ enum State {
     Math(MathMode),
     Compressor(Compressor),
     Limiter(Limiter),
+    Equalizer(Eq3),
 }
 
 #[derive(Debug, Clone)]
@@ -162,6 +163,7 @@ impl RenderPlan {
                     ModuleKind::Math => State::Math(MathMode::default()),
                     ModuleKind::Compressor => State::Compressor(Compressor::new(sample_rate)),
                     ModuleKind::Limiter => State::Limiter(Limiter::new(sample_rate)),
+                    ModuleKind::Equalizer => State::Equalizer(Eq3::new(sample_rate)),
                     ModuleKind::Mixer => State::Mixer(Mixer::default()),
                     ModuleKind::MonoSplit => State::MonoSplit,
                     ModuleKind::MonoMerge => State::MonoMerge,
@@ -533,6 +535,22 @@ impl RenderPlan {
         limiter.configure(ceiling, release)
     }
 
+    pub fn set_equalizer(
+        &mut self,
+        id: NodeId,
+        low_hz: f64,
+        high_hz: f64,
+        gains: [f64; 3],
+    ) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        let State::Equalizer(eq) = &mut self.steps[i].state else {
+            return false;
+        };
+        eq.configure(low_hz, high_hz, gains)
+    }
+
     pub fn set_noise_seed(&mut self, id: NodeId, seed: u64) -> bool {
         let Some(&i) = self.index.get(&id) else {
             return false;
@@ -635,6 +653,7 @@ impl RenderPlan {
                 State::DcBlock(f) => f.sample(input),
                 State::Math(mode) => mode.sample(input, inputs[1]),
                 State::Limiter(limiter) => limiter.sample(input),
+                State::Equalizer(eq) => eq.sample(input),
                 State::Compressor(c) => c.sample(
                     input,
                     if step.amplitude_connected {
@@ -1736,6 +1755,22 @@ mod tests {
             assert!(plan.sample().abs() <= 0.081);
         }
         assert_eq!(plan.take_meter().clipped, [0, 0]);
+    }
+
+    #[test]
+    fn equalizer_graph_unity_reconstructs_and_all_zero_mutes() {
+        let mut rack = Rack::default();
+        let s = rack.add(ModuleKind::Sine).unwrap();
+        let eq = rack.add(ModuleKind::Equalizer).unwrap();
+        connect(&mut rack, s, eq);
+        let mut plan = RenderPlan::compile(&rack, 48000).unwrap();
+        for _ in 0..1000 {
+            plan.sample();
+            assert!((plan.values[plan.index[&s]] - plan.values[plan.index[&eq]]).abs() < 1e-12);
+        }
+        assert!(plan.set_equalizer(eq, 250.0, 3000.0, [0.0; 3]));
+        plan.sample();
+        assert_eq!(plan.values[plan.index[&eq]], 0.0);
     }
 
     #[test]

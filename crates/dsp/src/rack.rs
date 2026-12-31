@@ -54,6 +54,7 @@ pub enum ModuleKind {
     Math,
     Compressor,
     Limiter,
+    Equalizer,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -263,6 +264,11 @@ impl ModuleKind {
             },
             Self::Limiter => Descriptor {
                 name: "Lookahead limiter",
+                inputs: 1,
+                outputs: 1,
+            },
+            Self::Equalizer => Descriptor {
+                name: "Three-band EQ",
                 inputs: 1,
                 outputs: 1,
             },
