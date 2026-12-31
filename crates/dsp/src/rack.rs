@@ -52,6 +52,7 @@ pub enum RackError {
     UnknownNode,
     InvalidPort,
     DuplicateCable,
+    UnknownCable,
     Cycle,
     InvalidSampleRate,
 }
@@ -151,6 +152,14 @@ impl Rack {
         Ok(order)
     }
 
+    pub fn disconnect(&mut self, cable: Cable) -> Result<(), RackError> {
+        if self.cables.remove(&cable) {
+            Ok(())
+        } else {
+            Err(RackError::UnknownCable)
+        }
+    }
+
     pub fn cables(&self) -> impl Iterator<Item = Cable> + '_ {
         self.cables.iter().copied()
     }
@@ -192,6 +201,25 @@ mod tests {
         assert_eq!(rack.order().unwrap(), [source, pass, out, work]);
         assert_eq!(rack.connect(cable(work, work)), Err(RackError::Cycle));
         assert_eq!(rack.cables().count(), 2);
+    }
+
+    #[test]
+    fn fan_out_disconnect_is_local_to_one_edge() {
+        let mut rack = Rack::default();
+        let source = rack.add(ModuleKind::Sine).unwrap();
+        let a = rack.add(ModuleKind::Through).unwrap();
+        let b = rack.add(ModuleKind::Output).unwrap();
+        rack.connect(cable(source, a)).unwrap();
+        rack.connect(cable(source, b)).unwrap();
+        assert_eq!(rack.disconnect(cable(source, a)), Ok(()));
+        assert_eq!(
+            rack.disconnect(cable(source, a)),
+            Err(RackError::UnknownCable)
+        );
+        assert_eq!(rack.cables().collect::<Vec<_>>(), [cable(source, b)]);
+        rack.connect(cable(source, a)).unwrap();
+        rack.remove(b).unwrap();
+        assert_eq!(rack.cables().collect::<Vec<_>>(), [cable(source, a)]);
     }
 
     #[test]
