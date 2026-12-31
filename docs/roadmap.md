@@ -98,7 +98,7 @@ One implementation branch, one PR only after v0.1024. Each numbered item is a te
 - [x] v0.94.0 — measurement statistics
 - [x] v0.95.0 — stereo audio input opt-in
 - [x] v0.96.0 — offline WAV bounce and safe recording
-- [ ] v0.97.0 — native desktop shell
+- [x] v0.97.0 — native desktop shell
 - [ ] v0.98.0 — native output backend
 - [ ] v0.99.0 — native device negotiation and recovery
 - [ ] v0.100.0 — native MIDI adapter
