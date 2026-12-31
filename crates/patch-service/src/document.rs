@@ -292,8 +292,8 @@ pub fn validate(raw: &str) -> Result<Metadata, &'static str> {
         {
             return Err("invalid frequency");
         }
-        if let Some(asset) = &n.asset {
-            if !matches!(
+        if let Some(asset) = &n.asset
+            && (!matches!(
                 kind,
                 ModuleKind::SamplePlayer | ModuleKind::PolySample | ModuleKind::Convolver
             ) || asset.sha256.len() != 64
@@ -301,10 +301,9 @@ pub fn validate(raw: &str) -> Result<Metadata, &'static str> {
                     .sha256
                     .bytes()
                     .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
-                || !(12..=signalweft_dsp::sample::MAX_WAV_BYTES).contains(&asset.bytes)
-            {
-                return Err("invalid sample asset reference");
-            }
+                || !(12..=signalweft_dsp::sample::MAX_WAV_BYTES).contains(&asset.bytes))
+        {
+            return Err("invalid sample asset reference");
         }
         for (key, value) in n.controls.unwrap_or_default() {
             let id = key.parse::<u32>().map_err(|_| "invalid control")?;
