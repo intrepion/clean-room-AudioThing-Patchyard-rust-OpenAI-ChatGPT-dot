@@ -223,7 +223,7 @@ The first 128 milestones remain an internal checkpoint. Use documented capabilit
 - [x] v0.214.0 — copy and paste subgraphs with validation
 - [x] v0.215.0 — module bypass and optional reconnect removal
 - [x] v0.216.0 — graph change preparation and click-reduced swap
-- [ ] v0.217.0 — preset browser search by module and parameter
+- [x] v0.217.0 — preset browser search by module and parameter
 - [ ] v0.218.0 — patch tags and favorites across devices
 - [ ] v0.219.0 — snapshot interpolation with discontinuous-control safeguards
 - [ ] v0.220.0 — macro response curves and inversion

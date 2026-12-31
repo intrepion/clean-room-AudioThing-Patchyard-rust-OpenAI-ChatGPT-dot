@@ -955,3 +955,16 @@ test('opt-in graph crossfade keeps one audio context and prepares a new graph be
  await expect(page.locator('#notice')).toContainText('Stop audio first');await expect(page.locator('#summary')).toHaveText('3 modules · 3 cables');await expect(page.locator('#status')).toHaveText('Monitoring');
  await page.getByRole('button',{name:'Stop audio'}).click();await expect(page.locator('#status')).toHaveText('Silent');
 });
+
+test('preset search filters authored control values and module-specific parameters',async({page})=>{
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Silent');
+ await page.locator('#patch-file summary').click();await page.locator('#presets summary').click();
+ await page.getByLabel('Patch name').fill('Plain');await page.getByRole('button',{name:'Save current as preset'}).click();
+ const search=page.getByRole('searchbox',{name:'Search modules'});await search.fill('Gain / mute');await page.getByRole('button',{name:'Add Gain / mute',exact:true}).click();
+ await page.getByRole('slider',{name:'Gain / mute gain',exact:true}).fill('0.5');
+ await page.getByLabel('Patch name').fill('Controlled');await page.getByRole('button',{name:'Save current as preset'}).click();
+ await page.getByLabel('Preset module',{exact:true}).selectOption({label:'Gain / mute'});
+ await page.getByLabel('Authored parameter',{exact:true}).selectOption({label:'Gain'});
+ await expect(page.locator('#preset-list li')).toHaveCount(1);await expect(page.locator('#preset-list')).toContainText('Controlled');
+ await page.getByLabel('Search presets').fill('0.5');await expect(page.locator('#preset-list li')).toHaveCount(1);
+});

@@ -171,3 +171,7 @@ An explicit shared Rust capability identifies mono or stereo dry processor paths
 ## Prepared graph crossfade (v0.216)
 
 Monitoring remains opt-in, and structural edits stop it by default. An additional unchecked-by-default option keeps supported media-free graph edits (add/remove, connect/disconnect, insert, dry bypass, and reconnect removal) in the same audio context: validate a detached graph at the current sample rate, wait for worklet readiness, then schedule complementary 20 ms linear gains through a shared monitor bus. Commit only after the audio clock reaches the fade endpoint; retire the old worklet and reset meter generation. A stale patch, failed processor, suspended clock, or changed context aborts and preserves the prior authored graph. Sample, recorder, and device-input graphs require stopping first. The new graph begins its own timeline; this does not promise uninterrupted phase, state transfer, or device-latency guarantees.
+
+## Preset content search (v0.217)
+
+The local preset browser indexes only known catalog module names and explicitly authored numeric controls (including legacy frequency values), with cached per-entry rows. Free-text search includes titles, tags, module names, parameter labels, and values; exact module and parameter filters require both to match the same module instance. Malformed content is not indexed or executed, and loading still uses strict patch validation.

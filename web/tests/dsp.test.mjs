@@ -1671,3 +1671,19 @@ test('graph crossfade schedules complementary gains and bounded rollback',()=>{
  resetGraphCrossfade(a,b,2);assert.deepEqual(a.calls.slice(-2),[['cancel',2],['set',1,2]]);assert.deepEqual(b.calls.slice(-2),[['cancel',2],['set',0,2]]);
  assert.throws(()=>scheduleGraphCrossfade(a,b,NaN),/clock/);assert.throws(()=>scheduleGraphCrossfade(a,b,-1),/clock/);
 });
+
+import {presetContent} from '../public/preset-library.js';
+test('preset search combines title, tags, known modules, and explicitly authored parameter values',async()=>{
+ const {instance}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url)));
+ const modules=catalog(instance.exports),m=newRack(modules);m.macros=newMacros();m.automation=[];
+ let library=savePreset(newLibrary(),m,{name:'First',tags:['demo']});
+ m.nodes[0].hz=330;
+ m.nodes.push({id:3,code:modules.find(m=>m.name==='Gain / mute').code,x:0,y:350,controls:{2:.5}});m.next=4;
+ library=savePreset(library,m,{name:'Second',tags:['demo']});
+ const sine=m.nodes[0].code,gain=m.nodes[2].code;
+ assert.deepEqual(searchPresets(library,'330 sine','demo','all',{modules}).map(e=>e.metadata.name),['Second']);
+ assert.deepEqual(searchPresets(library,'','demo','all',{modules,kind:sine,parameter:0}).map(e=>e.metadata.name),['First','Second']);
+ assert.deepEqual(searchPresets(library,'','','all',{modules,kind:gain,parameter:2}).map(e=>e.metadata.name),['Second']);
+ assert.equal(searchPresets(library,'','','all',{modules,kind:gain,parameter:0}).length,0);
+ assert.deepEqual(presetContent({file:'bad'},modules),[]);
+});
