@@ -11,7 +11,7 @@ use clap_sys::{
     audio_buffer::clap_audio_buffer,
     entry::clap_plugin_entry,
     events::*,
-    ext::{audio_ports::*, params::*, state::*},
+    ext::{audio_ports::*, latency::*, params::*, state::*},
     factory::plugin_factory::*,
     host::clap_host,
     plugin::{clap_plugin, clap_plugin_descriptor},
@@ -695,6 +695,12 @@ static STATE: clap_plugin_state = clap_plugin_state {
     save: Some(save_state),
     load: Some(load_state),
 };
+// The current fixed input/output route introduces no sample delay. It never
+// changes while activated, and the main-thread query does not borrow the core.
+unsafe extern "C" fn latency(_: *const clap_plugin) -> u32 {
+    crate::latency::OWNED_LATENCY_FRAMES
+}
+static LATENCY: clap_plugin_latency = clap_plugin_latency { get: Some(latency) };
 unsafe extern "C" fn extension(_: *const clap_plugin, id: *const c_char) -> *const c_void {
     if id.is_null() {
         return null();
@@ -703,6 +709,7 @@ unsafe extern "C" fn extension(_: *const clap_plugin, id: *const c_char) -> *con
         v if v == CLAP_EXT_AUDIO_PORTS => ptr::from_ref(&PORTS).cast(),
         v if v == CLAP_EXT_PARAMS => ptr::from_ref(&PARAMS).cast(),
         v if v == CLAP_EXT_STATE => ptr::from_ref(&STATE).cast(),
+        v if v == CLAP_EXT_LATENCY => ptr::from_ref(&LATENCY).cast(),
         _ => null(),
     }
 }

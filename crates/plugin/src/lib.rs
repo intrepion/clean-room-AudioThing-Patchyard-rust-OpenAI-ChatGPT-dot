@@ -7,6 +7,7 @@ use signalweft_dsp::{
 
 pub mod discovery;
 pub mod host_route;
+pub mod latency;
 pub mod parameter;
 pub mod state;
 pub mod timeline;

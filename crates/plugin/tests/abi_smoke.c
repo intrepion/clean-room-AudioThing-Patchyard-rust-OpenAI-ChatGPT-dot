@@ -8,6 +8,7 @@
 #include <clap/ext/audio-ports.h>
 #include <clap/ext/params.h>
 #include <clap/ext/state.h>
+#include <clap/ext/latency.h>
 
 static unsigned rescans=0;
 static void host_rescan(const clap_host_t *h,clap_param_rescan_flags flags){(void)h;assert(flags==CLAP_PARAM_RESCAN_VALUES);rescans++;}
@@ -98,6 +99,8 @@ int main(int argc,char **argv) {
     assert(!params->value_to_text(p,1,.1,text,2));
     assert(!p->activate(p,0,1,1024) && !p->start_processing(p));
     assert(p->activate(p,48000,1,1024) && p->start_processing(p));
+    const clap_plugin_latency_t *latency=p->get_extension(p,CLAP_EXT_LATENCY);
+    assert(latency && latency->get(p)==0);
     enum { N=1024 };
     float left[N+1],right[N+1],out_left[N+1],out_right[N+1],expected_left[N],expected_right[N];
     for(int i=0;i<=N;i++){left[i]=.8f;right[i]=-.3f;out_left[i]=out_right[i]=99;}
@@ -195,6 +198,7 @@ int main(int argc,char **argv) {
     output.channel_count=2;
     p->stop_processing(p); p->deactivate(p);
     assert(p->activate(p,44100,1,N) && p->start_processing(p));
+    assert(latency->get(p)==0);
     assert(p->process(p,&block)==CLAP_PROCESS_CONTINUE);
     // CLAP 1.2.11 allows quiescent deactivation without an explicit stop.
     p->deactivate(p);

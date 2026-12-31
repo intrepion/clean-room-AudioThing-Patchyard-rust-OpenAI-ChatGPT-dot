@@ -23,6 +23,11 @@ pub struct HostRoute {
     gesture_start: Option<f64>,
 }
 impl HostRoute {
+    pub fn latency_frames(&self) -> Option<u32> {
+        self.core
+            .as_ref()
+            .map(|_| crate::latency::OWNED_LATENCY_FRAMES)
+    }
     pub fn enabled(&self) -> bool {
         self.core.is_some()
     }
@@ -215,6 +220,7 @@ mod tests {
         let input = [[0.8, -0.4]; 1024];
         let mut output = [[1.0; 2]; 1024];
         assert!(!route.enabled() && !route.gain(0.1));
+        assert_eq!(route.latency_frames(), None);
         assert!(!route.render(&input, &mut output) && output.iter().all(|v| *v == [0.0; 2]));
         assert_eq!(
             route.enable(RouteRequest::ExternalCandidate, 48000.0, 1, 1024),
@@ -229,6 +235,7 @@ mod tests {
                 .enable(RouteRequest::OwnedStereo, 48000.0, 1, 1024)
                 .is_ok()
         );
+        assert_eq!(route.latency_frames(), Some(0));
         assert!(route.render(&input, &mut output) && output.iter().all(|v| *v == [0.0; 2]));
         assert!(route.gain(0.2));
         assert!(
