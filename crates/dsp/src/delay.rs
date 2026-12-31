@@ -48,6 +48,8 @@ pub(crate) struct PluckedString {
     previous: f64,
     pickup_position: f64,
     pickup_amount: f64,
+    noise_smoothing: f64,
+    noise_memory: f64,
 }
 impl PluckedString {
     pub(crate) fn new(rate: u32) -> Self {
@@ -67,6 +69,8 @@ impl PluckedString {
             previous: 0.,
             pickup_position: 0.5,
             pickup_amount: 0.,
+            noise_smoothing: 0.,
+            noise_memory: 0.,
         }
     }
     pub(crate) fn control(&mut self, id: u32, value: f64) -> bool {
@@ -77,6 +81,10 @@ impl PluckedString {
             381 if (0. ..=1.).contains(&value) => self.excitation = value,
             642 if (0.05..=0.95).contains(&value) => self.pickup_position = value,
             643 if (0.0..=1.).contains(&value) => self.pickup_amount = value,
+            644 if (0.0..=0.95).contains(&value) => {
+                self.noise_smoothing = value;
+                self.noise_memory = 0.;
+            }
             382 if (0. ..=65535.).contains(&value) && value.fract() == 0. => {
                 self.noise = crate::noise::Noise::new(value as u64)
             }
@@ -100,10 +108,20 @@ impl PluckedString {
         }
         if self.edge.update(gate) {
             self.remaining = (self.rate / hz).ceil() as u32;
+            self.noise_memory = 0.;
         }
         let excitation = if self.remaining > 0 {
             self.remaining -= 1;
-            self.noise.sample() * self.excitation
+            let raw = self.noise.sample();
+            let shaped = if self.noise_smoothing == 0. {
+                raw
+            } else {
+                let softened =
+                    raw * (1. - self.noise_smoothing) + self.noise_memory * self.noise_smoothing;
+                self.noise_memory = softened;
+                softened
+            };
+            shaped * self.excitation
         } else {
             0.
         };
@@ -1525,5 +1543,35 @@ mod pickup_tests {
             assert_eq!(a.line.buffer, b.line.buffer);
             assert_eq!(a.line.cursor, b.line.cursor);
         }
+    }
+}
+
+#[cfg(test)]
+mod pluck_color_tests {
+    use super::*;
+    #[test]
+    fn seeded_color_smooths_each_excitation_sample_and_resets_on_retrigger() {
+        let mut neutral = PluckedString::new(8000);
+        assert!(neutral.control(378, 1000.));
+        assert!(neutral.control(380, 0.));
+        assert!(neutral.control(381, 1.));
+        assert!(neutral.control(382, 42.));
+        let mut colored = neutral.clone();
+        assert!(colored.control(644, 0.75));
+        assert!(!colored.control(644, 0.96));
+        let mut noise = crate::noise::Noise::new(42);
+        let mut memory = 0.;
+        for i in 0..8 {
+            let raw = noise.sample();
+            memory = raw * 0.25 + memory * 0.75;
+            neutral.sample(0., 1., 0.);
+            colored.sample(0., 1., 0.);
+            assert!((f64::from(neutral.line.buffer[i]) - raw).abs() < 1e-7);
+            assert!((f64::from(colored.line.buffer[i]) - memory).abs() < 1e-7);
+        }
+        colored.sample(0., 0., 0.);
+        let raw = noise.sample();
+        colored.sample(0., 1., 0.);
+        assert!((colored.noise_memory - raw * 0.25).abs() < 1e-12);
     }
 }

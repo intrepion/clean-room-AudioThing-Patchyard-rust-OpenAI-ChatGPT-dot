@@ -365,7 +365,7 @@ The first 128 milestones remain an internal checkpoint. Use documented capabilit
 - [x] v0.352.0 — integrated spectral signal chain, offline reproduction receipt, and exact cross-layout rehearsal
 
 - [x] v0.353.0 — differential string pickup position and depth without changing feedback loop
-- [ ] v0.354.0 — seeded pluck excitation smoothing with bounded restart-only control
+- [x] v0.354.0 — seeded pluck excitation smoothing with bounded restart-only control
 - [ ] v0.355.0 — optional fourth modal percussion velocity input and latched strike response
 - [ ] v0.356.0 — driven waveguide pressure smoothing with separate time constant
 - [ ] v0.357.0 — coupled string resonators with independent tuning and bounded cross coupling

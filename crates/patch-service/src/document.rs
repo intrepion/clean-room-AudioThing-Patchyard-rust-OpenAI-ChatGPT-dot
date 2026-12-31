@@ -369,6 +369,7 @@ fn control(kind: ModuleKind, id: u32) -> Option<(f64, f64, bool)> {
         (DrivenWaveguide, 388) => Some((0., 1., false)),
         (PluckedString, 642) => Some((0.05, 0.95, false)),
         (PluckedString, 643) => Some((0., 1., false)),
+        (PluckedString, 644) => Some((0., 0.95, false)),
         (PluckedString, 378) => Some((20., 4000., false)),
         (PluckedString, 379) => Some((0.05, 10., false)),
         (PluckedString, 380) => Some((0., 0.99, false)),

@@ -417,3 +417,5 @@ The fixed 2,048-sample spectrum supports periodic Hann, rectangular, Hamming, an
 - The spectral integration rehearsal authors an original numeric 220 Hz source through the new stereo band, gate, and latency-alignment processors. The same imported patch produces byte-identical offline 48 kHz PCM16 and a deterministic receipt after disabling networking, reloading the installed shell, and re-importing the patch. The regression verifies silent startup latency, nonzero bounded playback, identical stereo channels, and absence of media attachments without enabling audio output.
 
 - Plucked string differential pickup adds an optional, bounded output-only comb at a configurable fraction of the loop period. Zero pickup amount is the exact previous output and avoids the extra read. The string feedback, excitation, and deterministic pitch/decay remain unchanged; no new buffer is allocated.
+
+- Optional seeded pluck excitation smoothing changes the noise burst spectrum without modifying loop damping, pitch, or decay. Zero smoothing follows the previous exact noise stream. Filter state clears per strike, and the single-scalar state requires no additional allocation.

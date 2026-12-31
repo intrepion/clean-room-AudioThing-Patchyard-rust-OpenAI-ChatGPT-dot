@@ -3029,3 +3029,13 @@ test('string differential pickup exact half-period impulse does not alter loop f
  for(let i=0;i<192;i++){const got=dsp.patch_input_frame(i===0?1:0,0),want=i>=24&&(i-24)%48===0?-.1*feedback**((i-24)/48):i>0&&i%48===0?.1*feedback**(i/48-1):0;assert.ok(Math.abs(got-want)<1e-7);}
  assert.equal(dsp.patch_control(ids.get(2),642,0),0);assert.equal(dsp.patch_control_live(ids.get(2),643,.5),0);
 });
+
+test('pluck excitation smoothing preserves exact neutral compatibility and repeatable seeded coloration',async()=>{
+ const module=await WebAssembly.compile(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url))),run=color=>{
+  const d=new WebAssembly.Instance(module).exports,modules=catalog(d),code=name=>modules.find(m=>m.name===name).code;
+  const controls={378:1000,380:0,381:1,382:42};if(color!==null)controls[644]=color;
+  const patch={nodes:[{id:1,code:code('Stereo audio input')},{id:2,code:code('Plucked string resonator'),controls},{id:3,code:code('Stereo monitor')}],cables:[{from:1,out:1,to:2,in:1},{from:2,out:0,to:3,in:0}]};compilePatch(d,patch,48000);d.patch_level(.1);for(let i=0;i<8192;i++)d.patch_input_frame(0,0);
+  return Array.from({length:240},(_,i)=>d.patch_input_frame(0,i===0?1:0));
+ };
+ const neutral=run(null),shaded=run(.75);assert.deepEqual(neutral,run(0));assert.deepEqual(shaded,run(.75));assert.notDeepEqual(shaded,neutral);assert.ok(shaded.every(Number.isFinite));assert.ok(shaded.some(v=>Math.abs(v)>1e-5));
+});

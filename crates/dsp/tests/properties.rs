@@ -949,6 +949,7 @@ fn recent_module_control_dispatch_validates_native_plan_targets_and_live_policy(
                 (382, 42., false),
                 (642, 0.25, false),
                 (643, 0.7, false),
+                (644, 0.75, false),
             ],
         ),
         (

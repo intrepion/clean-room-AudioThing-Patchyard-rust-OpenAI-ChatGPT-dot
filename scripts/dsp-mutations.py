@@ -8,6 +8,7 @@ import os
 
 root=Path(__file__).resolve().parent.parent/"crates/dsp"
 mutants=[
+ ('delay.rs', 'raw * (1. - self.noise_smoothing) + self.noise_memory * self.noise_smoothing', 'raw * (1. - self.noise_smoothing) - self.noise_memory * self.noise_smoothing', 'seeded pluck smoothing feedback sign'),
  ('delay.rs', 'delayed - self.pickup_amount * self.line.read(self.distance * self.pickup_position)', 'delayed + self.pickup_amount * self.line.read(self.distance * self.pickup_position)', 'differential string pickup polarity'),
  ('spectral.rs', 'let read = (self.cursor + MAX_ALIGNMENT_FRAMES - self.delay) % MAX_ALIGNMENT_FRAMES;', 'let read = (self.cursor + MAX_ALIGNMENT_FRAMES - self.delay + 1) % MAX_ALIGNMENT_FRAMES;', 'manual alignment exact frame offset'),
  ('spectral.rs', 'let d = (mag - *previous).max(0.);', 'let d = (mag - *previous).min(0.);', 'spectral flux positive-only novelty'),
