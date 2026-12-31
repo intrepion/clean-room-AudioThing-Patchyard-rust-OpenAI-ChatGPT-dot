@@ -60,6 +60,7 @@ struct Patch {
     dc_preview: Option<signalweft_dsp::sample::SampleBuffer>,
     dc_stats: [f32; 3],
     sample_onsets: Vec<usize>,
+    latency_snapshot: Vec<i64>,
     preview_output: Vec<u8>,
 }
 thread_local! {static PATCH:RefCell<Patch>=RefCell::new(Patch::default());}
@@ -1396,23 +1397,46 @@ pub extern "C" fn patch_budget_metric(index: u32) -> f64 {
 /// unknown, disconnected, and invalid node/plan. Explicit snapshot query only.
 #[unsafe(no_mangle)]
 pub extern "C" fn patch_declared_path_latency(id: u32) -> i64 {
-    use signalweft_dsp::plan::DeclaredPathLatency::{Disconnected, Known, Unknown};
     let Some(id) = NodeId::from_raw(id) else {
         return -3;
     };
     PATCH.with(|p| {
-        match p
-            .borrow()
+        p.borrow()
             .plan
             .as_ref()
             .and_then(|plan| plan.declared_path_latency(id))
-        {
-            Some(Known { earliest, latest }) => ((i64::from(earliest)) << 32) | i64::from(latest),
-            Some(Unknown) => -1,
-            Some(Disconnected) => -2,
-            None => -3,
-        }
+            .map_or(-3, encode_path_latency)
     })
+}
+fn encode_path_latency(path: signalweft_dsp::plan::DeclaredPathLatency) -> i64 {
+    use signalweft_dsp::plan::DeclaredPathLatency::{Disconnected, Known, Unknown};
+    match path {
+        Known { earliest, latest } => (i64::from(earliest) << 32) | i64::from(latest),
+        Unknown => -1,
+        Disconnected => -2,
+    }
+}
+/// Fresh bounded array of (stable engine ID, packed latency); the caller must
+/// copy immediately. The next snapshot or reset may invalidate the pointer.
+#[unsafe(no_mangle)]
+pub extern "C" fn patch_latency_snapshot_ptr() -> usize {
+    PATCH.with(|p| {
+        let mut p = p.borrow_mut();
+        let snapshot = p
+            .plan
+            .as_ref()
+            .map_or_else(Vec::new, |plan| plan.declared_latency_snapshot());
+        p.latency_snapshot.clear();
+        for (id, path) in snapshot {
+            p.latency_snapshot.push(i64::from(id.get()));
+            p.latency_snapshot.push(encode_path_latency(path));
+        }
+        p.latency_snapshot.as_ptr() as usize
+    })
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn patch_latency_snapshot_count() -> usize {
+    PATCH.with(|p| p.borrow().latency_snapshot.len() / 2)
 }
 /// Host block accounting. Negative duration denotes unavailable timing.
 #[unsafe(no_mangle)]

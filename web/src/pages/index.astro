@@ -5,7 +5,7 @@ const base=import.meta.env.BASE_URL;
 <html lang="en">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Signalweft · Modular rack</title><link rel="icon" href={base+"icon.svg"}><link rel="manifest" href={base+"manifest.webmanifest"}></head>
 <body data-base={base}>
-<header><div class="brand">SIGNAL<span>WEFT</span><small> / MODULAR AUDIO</small></div><small>MODULAR AUDIO / 0.371.0</small></header>
+<header><div class="brand">SIGNAL<span>WEFT</span><small> / MODULAR AUDIO</small></div><small>MODULAR AUDIO / 0.372.0</small></header>
 <main>
 <div class="top"><div><div class="eyebrow">01 / PATCH WORKSPACE</div><h1>Modular rack</h1><p>Patch independent modules into a signal chain. Audio starts only when enabled.</p></div><div class="monitor"><label for="level">Monitor <output id="percent">25%</output></label><input id="level" type="range" min="0" max="100" value="25"><button id="toggle" disabled>Enable audio</button><span id="status" role="status">Loading engine…</span><label class="pair-toggle"><input id="live-graph-swap" type="checkbox"> Crossfade supported graph edits</label><small id="graph-swap-status" role="status">Graph edits stop monitoring by default.</small></div></div>
 <div class="workspace">
@@ -20,7 +20,7 @@ const base=document.body.dataset.base!;
 const by=(id:string)=>document.getElementById(id)!;
 const search=by('search') as HTMLInputElement,level=by('level') as HTMLInputElement,toggle=by('toggle') as HTMLButtonElement;
 const library=by('library'),canvas=by('canvas'),status=by('status'),notice=by('notice');
-const {catalog,compilePatch,declaredPathLatency,alignmentHints,stereoAlignmentPairs,compareMonitorBuffering,encodeBufferingComparison,validateTransport,validateMidiTimeline}=await import(/* @vite-ignore */ base+'rack-bridge.js');
+const {catalog,compilePatch,declaredPathLatency,alignmentHints,stereoAlignmentPairs,compareMonitorBuffering,encodeBufferingComparison,readDeclaredLatencySnapshot,validateTransport,validateMidiTimeline}=await import(/* @vite-ignore */ base+'rack-bridge.js');
 const {controlsFor,controlValue,editPatternBanks}=await import(/* @vite-ignore */ base+'module-controls.js');
 const {previews}=await import(/* @vite-ignore */ base+'modulation-preview.js');
 const {newMacros,addMapping,mappingOwner,transferMapping,pruneMappings,applyMacro}=await import(/* @vite-ignore */ base+'macros.js');
@@ -1341,11 +1341,11 @@ by('inspect-latency').addEventListener('click',()=>{
  const status=by('latency-status'),hints=by('latency-hints');hints.replaceChildren();
  if(node){status.textContent='Stop monitoring before inspecting the authored graph.';return;}
  try{
-  const rate=Number((by('latency-rate') as HTMLSelectElement).value),ids=compilePatch(validator,model,rate),inspectedSignature=JSON.stringify(model);
+  const rate=Number((by('latency-rate') as HTMLSelectElement).value),ids=compilePatch(validator,model,rate),snapshot=readDeclaredLatencySnapshot(validator),inspectedSignature=JSON.stringify(model);
   const sinks=model.nodes.filter((n:any)=>['Stereo monitor','Monitor'].includes(meta(n.code).name));
   if(!sinks.length){status.textContent='No monitor in the patch.';return;}
   status.textContent=sinks.map((n:any)=>{
-   const result=declaredPathLatency(validator,ids.get(n.id));
+   const result=declaredPathLatency(validator,ids.get(n.id),snapshot);
    const description=result.state==='known'?result.earliest+'–'+result.latest+' frames (spread '+result.spread+' frames)':result.state==='unknown'?'unknown path':result.state;
    return meta(n.code).name+' '+n.id+' · '+description;
   }).join(' · ')+' · '+rate+' Hz';
@@ -1353,7 +1353,7 @@ by('inspect-latency').addEventListener('click',()=>{
    if(context||node||graphBusy||JSON.stringify(model)!==inspectedSignature||Number((by('latency-rate') as HTMLSelectElement).value)!==rate){status.textContent='Patch, reference rate, or monitoring changed. Inspect again.';hints.replaceChildren();return;}
    const prior=model,signature=JSON.stringify(model),draft=structuredClone(model);
    try{
-    const currentIds=compilePatch(validator,model,rate),freshHints=alignmentHints(validator,model,currentIds,sink.id).hints;
+    const currentIds=compilePatch(validator,model,rate),freshSnapshot=readDeclaredLatencySnapshot(validator),freshHints=alignmentHints(validator,model,currentIds,sink.id,freshSnapshot).hints;
     const fresh=requested.map(h=>freshHints.find((x:any)=>x.from===h.from&&x.out===h.out&&x.to===h.to&&x.in===h.in&&x.frames===h.frames&&x.withinSingleModule));
     if(fresh.some(x=>!x))throw Error('Suggestion no longer matches. Inspect again.');
     const accepted=fresh.length===2?insertAlignmentOnStereoPair(draft,fresh,modules,validateCandidate):insertAlignmentOnRoute(draft,fresh[0],modules,validateCandidate);
@@ -1362,7 +1362,7 @@ by('inspect-latency').addEventListener('click',()=>{
    }catch(error){status.textContent=String(error);hints.replaceChildren();}
   };
   for(const sink of sinks){
-   const report=alignmentHints(validator,model,ids,sink.id);
+   const report=alignmentHints(validator,model,ids,sink.id,snapshot);
    if(report.state==='uncertain'){hints.append(el('li',meta(sink.code).name+' '+sink.id+': no exact per-route suggestion for mixed or unknown source paths.'));continue;}
    for(const h of report.hints){
     const source=model.nodes.find((n:any)=>n.id===h.from);

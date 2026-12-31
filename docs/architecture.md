@@ -453,3 +453,5 @@ The fixed 2,048-sample spectrum supports periodic Hann, rectangular, Hamming, an
 - A stopped, explicit buffering comparison may be downloaded as an allowlisted local JSON snapshot of monitor IDs, states, integer frame ranges, and three reference rates. It stores no sound, device information, patch metadata, or graph contents, and is automatically invalidated when the authored graph changes.
 
 - A shared batched declared-latency snapshot computes the same conservative ranges in one pass through execution order and returns entries sorted by stable node ID. Explicit single-node queries retain their early stop. The full-capacity diagnostic benchmark compares repeated queries with the batched snapshot without audio rendering.
+
+- The browser inspector, comparison, and fresh route-application check use one bounded shared-Rust latency snapshot per compiled graph, copying at most 256 ID/range pairs immediately from WASM. Existing single-node queries remain available. A fresh snapshot reflects changed alignment controls and never mutates a previously copied report.

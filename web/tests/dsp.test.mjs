@@ -3159,3 +3159,13 @@ test('buffering comparison export is an allowlisted rate-matched numerical snaps
  const text=encodeBufferingComparison(reports),r=JSON.parse(text);assert.deepEqual(Object.keys(r),['schema','reports']);assert.equal(r.schema,'signalweft.declared-buffering-v1');assert.deepEqual(Object.keys(r.reports[0]),['rate','monitors']);assert.deepEqual(r.reports[0].monitors,[{id:1,state:'known',earliest:0,latest:240,spread:240},{id:2,state:'unknown'}]);assert.equal(text,encodeBufferingComparison(reports));
  for(const invalid of [null,[],[...reports.slice(1),reports[0]],[{...reports[0],monitors:[null]},...reports.slice(1)],[{...reports[0],monitors:[{id:0,state:'unknown'}]},...reports.slice(1)],[{...reports[0],monitors:[{id:1,state:'unknown'},{id:1,state:'unknown'}]},...reports.slice(1)],[{...reports[0],monitors:[{id:1,state:'known',earliest:1,latest:0,spread:-1}]},...reports.slice(1)],[{...reports[0],monitors:[{...reports[0].monitors[0],spread:7},reports[0].monitors[1]]},...reports.slice(1)],[{...reports[0],monitors:[{id:5,state:'unknown'}]},...reports.slice(1)]])assert.equal(encodeBufferingComparison(invalid),null);
 });
+
+test('batched buffering ABI copies stable node IDs and matches every individual query after control updates',async()=>{
+ const {instance}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url))),d=instance.exports,modules=catalog(d),code=name=>modules.find(m=>m.name===name).code,{readDeclaredLatencySnapshot,declaredPathLatency}=await import('../public/rack-bridge.js');
+ assert.equal(readDeclaredLatencySnapshot(d).size,0);
+ const patch={nodes:[{id:1,code:code('Sine oscillator')},{id:2,code:code('Stereo latency alignment'),controls:{641:32}},{id:3,code:code('Stereo monitor')},{id:4,code:code('Through')}],cables:[{from:1,out:0,to:2,in:0},{from:2,out:0,to:3,in:0}]};
+ const ids=compilePatch(d,patch,48000),a=readDeclaredLatencySnapshot(d);
+ for(const id of ids.values())assert.deepEqual(declaredPathLatency(d,id,a),declaredPathLatency(d,id));assert.deepEqual(declaredPathLatency(d,ids.get(3),a),{state:'known',earliest:32,latest:32,spread:0});
+ assert.equal(d.patch_control(ids.get(2),641,64),1);const b=readDeclaredLatencySnapshot(d);assert.deepEqual(declaredPathLatency(d,ids.get(3),b),{state:'known',earliest:64,latest:64,spread:0});assert.equal(declaredPathLatency(d,ids.get(3),a).latest,32);
+ d.patch_reset(48000);assert.equal(readDeclaredLatencySnapshot(d).size,0);
+});

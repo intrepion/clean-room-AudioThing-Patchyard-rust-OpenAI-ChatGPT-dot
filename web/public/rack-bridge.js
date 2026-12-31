@@ -69,8 +69,8 @@ export function compilePatch(dsp,model,rate){
 }
 
 // Explicit conservative snapshot, not a timing estimate or automatic PDC.
-export function declaredPathLatency(dsp,id){
- const packed=dsp.patch_declared_path_latency(id);
+export function declaredPathLatency(dsp,id,snapshot){
+ const packed=snapshot?snapshot.get(id)??-3n:dsp.patch_declared_path_latency(id);
  if(packed===-1n)return {state:'unknown'};
  if(packed===-2n)return {state:'disconnected'};
  if(packed<0n)return {state:'unavailable'};
@@ -78,12 +78,24 @@ export function declaredPathLatency(dsp,id){
  return {state:'known',earliest,latest,spread:latest-earliest};
 }
 
+// Immediately copy the bounded native snapshot; never retain its WASM view.
+export function readDeclaredLatencySnapshot(dsp){
+ const ptr=dsp.patch_latency_snapshot_ptr(),count=dsp.patch_latency_snapshot_count();
+ if(!Number.isInteger(count)||count<0||count>256)throw Error('Invalid declared buffering snapshot');
+ if(!count)return new Map();
+ const view=new BigInt64Array(dsp.memory.buffer,ptr,count*2),result=new Map();
+ for(let i=0;i<count*2;i+=2){
+  const id=Number(view[i]);if(!Number.isInteger(id)||id<1||result.has(id))throw Error('Invalid latency snapshot node');
+  result.set(id,view[i+1]);
+ }
+ return result;
+}
 // Advisory only: no insertion or graph edit. A source with internally mixed
 // paths or unknown buffering cannot be compensated by one exact delay.
-export function alignmentHints(dsp,model,ids,sinkId){
+export function alignmentHints(dsp,model,ids,sinkId,snapshot){
  const routes=model.cables.filter(c=>c.to===sinkId&&(c.gain??1)!==0);
  if(!routes.length)return {state:'disconnected',hints:[]};
- const measured=routes.map(c=>({c,path:declaredPathLatency(dsp,ids.get(c.from)??0)}));
+ const measured=routes.map(c=>({c,path:declaredPathLatency(dsp,ids.get(c.from)??0,snapshot)}));
  if(measured.some(({path})=>path.state!=='known'||path.earliest!==path.latest))return {state:'uncertain',hints:[]};
  const max=Math.max(...measured.map(({path})=>path.latest));
  const hints=measured.filter(({path})=>path.latest<max).map(({c,path})=>({from:c.from,out:c.out,to:c.to,in:c.in,frames:max-path.latest,withinSingleModule:max-path.latest<=16384}));
@@ -108,8 +120,8 @@ export function stereoAlignmentPairs(hints,model,modules){
 export function compareMonitorBuffering(dsp,model,modules){
  const sinks=model.nodes.filter(n=>['Stereo monitor','Monitor'].includes(modules.find(m=>m.code===n.code)?.name));
  return [44100,48000,96000].map(rate=>{
-  const ids=compilePatch(dsp,model,rate);
-  return {rate,monitors:sinks.map(n=>({id:n.id,...declaredPathLatency(dsp,ids.get(n.id))}))};
+  const ids=compilePatch(dsp,model,rate),snapshot=readDeclaredLatencySnapshot(dsp);
+  return {rate,monitors:sinks.map(n=>({id:n.id,...declaredPathLatency(dsp,ids.get(n.id),snapshot)}))};
  });
 }
 
