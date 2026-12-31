@@ -408,7 +408,7 @@ The first 128 milestones remain an internal checkpoint. Use documented capabilit
 - [x] v0.394.0 — bounded rack minimap and coalesced named viewport panning
 - [x] v0.395.0 — searchable paginated cable table keyed by stable authored endpoints
 - [x] v0.396.0 — multi-cable selection and named endpoint focus without graph mutation
-- [ ] v0.397.0 — atomic selected cable appearance edits
+- [x] v0.397.0 — atomic selected cable appearance edits
 - [ ] v0.398.0 — validated stopped-only signed bulk cable gain edits
 - [ ] v0.399.0 — explicit reviewed bulk disconnection with stale checks and one undo
 - [ ] v0.400.0 — actual large rack browser workload and before/after DOM and timing comparison

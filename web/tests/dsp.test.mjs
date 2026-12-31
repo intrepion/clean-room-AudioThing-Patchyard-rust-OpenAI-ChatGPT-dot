@@ -3267,7 +3267,7 @@ test('minimap geometry is letterboxed, zoom independent, and bounded',()=>{
  assert.equal(centeredScroll(null,1,1,1,1,1),null);assert.equal(centeredScroll(t,1,1,0,1,1),null);assert.equal(centeredScroll(t,1,1,1,Infinity,1),null);
 });
 
-import {cableTable,cableKey,CABLE_PAGE_SIZE} from '../public/cable-table.js';
+import {cableTable,cableKey,CABLE_PAGE_SIZE,bulkCableMetadata} from '../public/cable-table.js';
 test('cable table matches names and labels with stable keys and bounded pages',()=>{
  const catalog=[{code:1,name:'Signal source'},{code:2,name:'Gain stage'}];
  const model={nodes:[{id:1,code:1},...Array.from({length:35},(_,i)=>({id:i+2,code:2}))],cables:Array.from({length:35},(_,i)=>({from:1,out:0,to:i+2,in:0,...(i===30?{label:'Blue pulse'}:{})}))};
@@ -3281,4 +3281,18 @@ test('cable table matches names and labels with stable keys and bounded pages',(
  for(const cables of [null,Array(1025).fill(model.cables[0]),[model.cables[0],model.cables[0]], [{...model.cables[0],from:100}],[{...model.cables[0],to:100}]])assert.equal(cableTable({...model,cables},catalog),null);
  assert.equal(cableTable(model,null),null);assert.equal(cableTable(model,catalog,null),null);assert.equal(cableTable(model,catalog,'x'.repeat(257)),null);assert.equal(cableTable(model,catalog,'',1.5),null);
  assert.equal(cableTable(model,[catalog[0]]),null);assert.equal(cableTable(model,[catalog[1]]),null);
+});
+
+test('bulk cable metadata is atomic, preserves gain and routing, and supports explicit clearing',()=>{
+ const model={cables:[{from:1,out:0,to:2,in:0,gain:-.5,color:'amber'},{from:1,out:0,to:2,in:1,gain:0,label:'Original'},{from:1,out:0,to:3,in:1,gain:1}]};
+ const keys=model.cables.map(cableKey),before=JSON.stringify(model),chosen=keys.slice(0,2);
+ const changed=bulkCableMetadata(model,chosen,{color:'mint',label:'Stereo'});
+ assert.deepEqual(changed.map(c=>[c.gain,c.color,c.label]),[[-.5,'mint','Stereo'],[0,'mint','Stereo'],[1,undefined,undefined]]);
+ assert.deepEqual(changed.map(cableKey),keys);assert.equal(JSON.stringify(model),before);
+ assert.deepEqual(bulkCableMetadata({cables:changed},chosen,{color:'auto',label:''}).map(c=>[c.gain,c.color,c.label]),[[-.5,undefined,undefined],[0,undefined,undefined],[1,undefined,undefined]]);
+ assert.equal(bulkCableMetadata(model,[keys[0]],{label:'Other'})[0].color,'amber');
+ assert.equal(bulkCableMetadata(model,[keys[1]],{color:'sky'})[1].label,'Original');
+ for(const bad of [null,[],[keys[0],keys[0]],['missing'],Array(1025).fill(keys[0])])assert.equal(bulkCableMetadata(model,bad,{label:'a'}),null);
+ for(const cables of [null,Array(1025).fill(model.cables[0]),[model.cables[0],model.cables[0]]])assert.equal(bulkCableMetadata({cables},[keys[0]],{label:'a'}),null);
+ for(const edits of [null,[],1,{}, {foo:1},{label:3},{label:'x'.repeat(65)},{color:1},{color:'unknown'}])assert.equal(bulkCableMetadata(model,chosen,edits),null);
 });

@@ -1,3 +1,4 @@
+import {CABLE_COLORS,validCableLabel} from './patch-file.js';
 export const CABLE_PAGE_SIZE=24;
 export const cableKey=c=>[c.from,c.out,c.to,c.in].join(':');
 // Build a bounded, stable view keyed by authored endpoints, not row index.
@@ -17,4 +18,26 @@ export function cableTable(model,catalog,query='',requestedPage=0){
  }
  const total=rows.length,pages=Math.max(1,Math.ceil(total/CABLE_PAGE_SIZE)),page=Math.min(pages-1,Math.max(0,requestedPage));
  return {rows:rows.slice(page*CABLE_PAGE_SIZE,(page+1)*CABLE_PAGE_SIZE),total,pages,page};
+}
+
+function selectedCableKeys(model,keys){
+ if(!Array.isArray(keys)||!keys.length||keys.length>1024||!Array.isArray(model.cables)||model.cables.length>1024)return null;
+ const selected=new Set(keys),present=new Set(model.cables.map(cableKey));
+ if(selected.size!==keys.length||present.size!==model.cables.length||keys.some(k=>!present.has(k)))return null;
+ return selected;
+}
+// Detached cable metadata transaction. Omitted properties do not change.
+export function bulkCableMetadata(model,keys,edits){
+ const selected=selectedCableKeys(model,keys);if(!selected||!edits||typeof edits!=='object'||Array.isArray(edits))return null;
+ const fields=Object.keys(edits);if(!fields.length||fields.some(k=>k!=='label'&&k!=='color'))return null;
+ const label=edits.label,color=edits.color;
+ if(Object.hasOwn(edits,'label')&&(typeof label!=='string'||label!==''&&!validCableLabel(label)))return null;
+ if(Object.hasOwn(edits,'color')&&(typeof color!=='string'||color!=='auto'&&!Object.hasOwn(CABLE_COLORS,color)))return null;
+ return model.cables.map(c=>{
+  if(!selected.has(cableKey(c)))return c;
+  const next={...c};
+  if(Object.hasOwn(edits,'label')){if(label)next.label=label;else delete next.label;}
+  if(Object.hasOwn(edits,'color')){if(color==='auto')delete next.color;else next.color=color;}
+  return next;
+ });
 }

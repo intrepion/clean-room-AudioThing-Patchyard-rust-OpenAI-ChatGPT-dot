@@ -2525,3 +2525,13 @@ test('cable selection survives search and named endpoint focus is nonmutating',a
  await page.getByRole('button',{name:'Clear cable selection',exact:true}).click();await expect(pick).not.toBeChecked();
  await expect(page.getByRole('button',{name:'Undo',exact:true})).toBeDisabled();await expect(page.locator('#status')).toHaveText('Silent');
 });
+
+test('bulk cable appearance changes selected identities only and undoes atomically',async({page})=>{
+ await page.goto('./');await page.locator('.wire-list summary').click();
+ const left='Sine oscillator 1 output 1 → Stereo monitor 2 input 1',right='Sine oscillator 1 output 1 → Stereo monitor 2 input 2';
+ await page.getByRole('checkbox',{name:'Select cable '+right,exact:true}).check();await page.getByLabel('Set label',{exact:true}).check();await page.getByLabel('Selected cable label').fill('Right only');
+ await page.getByLabel('Set color',{exact:true}).check();await page.getByLabel('Selected cable color').selectOption('mint');await page.getByRole('button',{name:'Apply selected appearance'}).click();
+ await expect(page.getByRole('textbox',{name:'Signal label '+right,exact:true})).toHaveValue('Right only');await expect(page.getByRole('textbox',{name:'Signal label '+left,exact:true})).toHaveValue('');
+ await expect(page.getByRole('combobox',{name:'Cable color '+right,exact:true})).toHaveValue('mint');await expect(page.locator('#summary')).toHaveText('2 modules · 2 cables');
+ await page.getByRole('button',{name:'Undo',exact:true}).click();await expect(page.getByRole('textbox',{name:'Signal label '+right,exact:true})).toHaveValue('');await expect(page.getByRole('combobox',{name:'Cable color '+right,exact:true})).toHaveValue('auto');await expect(page.locator('#status')).toHaveText('Silent');
+});
