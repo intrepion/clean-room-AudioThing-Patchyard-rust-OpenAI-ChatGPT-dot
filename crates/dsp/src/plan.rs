@@ -2924,6 +2924,15 @@ impl RenderPlan {
         }
     }
 
+    pub fn set_mono_glide(&mut self, id: NodeId, value: f64) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        let State::MidiMono(m) = &mut self.steps[i].state else {
+            return false;
+        };
+        m.set_glide(value)
+    }
     pub fn set_mono_priority(&mut self, id: NodeId, value: f64) -> bool {
         let Some(&i) = self.index.get(&id) else {
             return false;
@@ -3402,7 +3411,7 @@ impl RenderPlan {
                     pulse
                 }
                 State::MidiMono(midi) => {
-                    let [pitch, gate] = midi.sample();
+                    let [pitch, gate] = midi.sample_glide(self.rate);
                     self.secondary[index] = gate;
                     pitch
                 }

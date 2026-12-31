@@ -2795,3 +2795,8 @@ test('polyphonic allocation policy, steal flag and voice limit are explicit loca
  await page.getByRole('slider',{name:'Polyphonic voice bank steal policy (0 released first, 1 oldest, 2 quietest)',exact:true}).fill('2');await page.getByRole('slider',{name:'Polyphonic voice bank allow voice stealing',exact:true}).fill('1');await page.getByRole('slider',{name:'Polyphonic voice bank voice limit',exact:true}).fill('4');
  await page.locator('#patch-file summary').click();const pending=page.waitForEvent('download');await page.getByRole('button',{name:'Download patch',exact:true}).click();const stream=await (await pending).createReadStream();let raw='';for await(const c of stream)raw+=c.toString();expect(JSON.parse(raw).patch.nodes.some(n=>n.controls?.[732]===2&&n.controls?.[733]===1&&n.controls?.[734]===4)).toBe(true);await expect(page.locator('#status')).toHaveText('Silent');
 });
+
+test('mono legato glide is bounded local authoring and defaults silent',async({page})=>{
+ await page.goto('./');await page.getByLabel('Search modules').fill('MIDI note / gate');await page.getByRole('button',{name:'Add MIDI note / gate',exact:true}).click();await page.getByRole('slider',{name:'MIDI note / gate legato glide seconds',exact:true}).fill('0.125');
+ await page.locator('#patch-file summary').click();const pending=page.waitForEvent('download');await page.getByRole('button',{name:'Download patch',exact:true}).click();const stream=await (await pending).createReadStream();let raw='';for await(const c of stream)raw+=c.toString();expect(JSON.parse(raw).patch.nodes.some(n=>n.controls?.[735]===.125)).toBe(true);await expect(page.locator('#status')).toHaveText('Silent');
+});

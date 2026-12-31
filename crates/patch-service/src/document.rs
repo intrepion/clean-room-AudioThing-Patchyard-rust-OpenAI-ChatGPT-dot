@@ -179,6 +179,7 @@ fn control(kind: ModuleKind, id: u32) -> Option<(f64, f64, bool)> {
         (MidiMono | PolySynth | MidiCc, 342) => Some((0., 16., false)),
         (MidiMono, 343) => Some((0., 15., false)),
         (MidiMono, 731) => Some((0., 2., false)),
+        (MidiMono, 735) => Some((0., 2., false)),
         (PolySynth, 732) => Some((0., 2., false)),
         (PolySynth, 733) => Some((0., 1., false)),
         (PolySynth, 734) => Some((1., 16., false)),

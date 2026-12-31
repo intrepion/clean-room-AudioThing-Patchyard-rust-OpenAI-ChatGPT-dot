@@ -518,6 +518,12 @@ impl RpnBend {
 pub(crate) struct MidiMono {
     channel: u8,
     priority: u8,
+    glide_seconds: f64,
+    glide_value: f64,
+    glide_target: f64,
+    glide_delta: f64,
+    glide_remaining: u32,
+    glide_gate: bool,
     held: [u8; 128],
     physical: [bool; 128],
     sustain: bool,
@@ -536,6 +542,12 @@ impl Default for MidiMono {
         Self {
             channel: 0,
             priority: 0,
+            glide_seconds: 0.,
+            glide_value: 0.,
+            glide_target: 0.,
+            glide_delta: 0.,
+            glide_remaining: 0,
+            glide_gate: false,
             held: [0; 128],
             physical: [false; 128],
             sustain: false,
@@ -555,6 +567,8 @@ impl MidiMono {
     pub(crate) fn recover(&mut self) {
         self.len = 0;
         self.physical.fill(false);
+        self.glide_gate = false;
+        self.glide_remaining = 0;
         self.sustain = false;
         self.sostenuto = false;
         self.rpn = RpnBend::default();
@@ -566,6 +580,8 @@ impl MidiMono {
         if self.channel == channel {
             self.len = 0;
             self.physical.fill(false);
+            self.glide_gate = false;
+            self.glide_remaining = 0;
             self.sustain = false;
             self.sostenuto = false;
             self.rpn = RpnBend::default();
@@ -599,6 +615,9 @@ impl MidiMono {
                 .tuning
                 .fractional_cv((f64::from(note) + self.degree_offset).clamp(0., 127.))
                 .unwrap_or(0.);
+        } else {
+            self.glide_gate = false;
+            self.glide_remaining = 0;
         }
     }
     pub(crate) fn set_priority(&mut self, value: f64) -> bool {
@@ -616,6 +635,8 @@ impl MidiMono {
         self.channel = channel;
         self.len = 0;
         self.physical.fill(false);
+        self.glide_gate = false;
+        self.glide_remaining = 0;
         self.sustain = false;
         self.sostenuto = false;
         self.rpn = RpnBend::default();
@@ -744,6 +765,43 @@ impl MidiMono {
         }
         self.refresh_tuning();
         true
+    }
+    pub(crate) fn set_glide(&mut self, seconds: f64) -> bool {
+        if !(0.0..=2.).contains(&seconds) {
+            return false;
+        }
+        self.glide_seconds = seconds;
+        self.glide_gate = false;
+        self.glide_remaining = 0;
+        true
+    }
+    pub(crate) fn sample_glide(&mut self, rate: f64) -> [f64; 2] {
+        let gate = self.len > 0;
+        if self.glide_seconds == 0. || !gate || !self.glide_gate {
+            self.glide_value = self.pitch;
+            self.glide_target = self.pitch;
+            self.glide_remaining = 0;
+            self.glide_gate = gate;
+            return self.sample();
+        }
+        if self.glide_target != self.pitch {
+            self.glide_target = self.pitch;
+            self.glide_remaining = (self.glide_seconds * rate).round().max(1.) as u32;
+            self.glide_delta =
+                (self.glide_target - self.glide_value) / f64::from(self.glide_remaining);
+        }
+        if self.glide_remaining > 0 {
+            self.glide_remaining -= 1;
+            if self.glide_remaining == 0 {
+                self.glide_value = self.glide_target;
+            } else {
+                self.glide_value += self.glide_delta;
+            }
+        }
+        [
+            self.glide_value + bend_octaves(self.bend, self.bend_range),
+            1.,
+        ]
     }
     pub(crate) fn sample(&self) -> [f64; 2] {
         [
@@ -2014,5 +2072,44 @@ mod allocation_policy_tests {
         assert!(quiet.allocation_control(733, 0.));
         assert!(!quiet.event(on(70)));
         assert!(!quiet.allocation_control(732, 3.));
+    }
+}
+
+#[cfg(test)]
+mod mono_glide_tests {
+    use super::*;
+    #[test]
+    fn legato_glide_retargets_current_value_and_first_note_after_release_snaps() {
+        let mut m = MidiMono::default();
+        assert!(m.set_glide(0.001));
+        let on = |note| MidiEvent::NoteOn {
+            key: NoteId { channel: 0, note },
+            velocity: 100,
+        };
+        let off = |note| MidiEvent::NoteOff {
+            key: NoteId { channel: 0, note },
+            velocity: 0,
+        };
+        assert!(m.event(on(69)));
+        assert_eq!(m.sample_glide(8000.), [0., 1.]);
+        assert!(m.event(on(81)));
+        for i in 1..=4 {
+            assert_eq!(m.sample_glide(8000.), [f64::from(i) / 8., 1.]);
+        }
+        assert!(m.event(on(57)));
+        let expected = 0.5 - 1.5 / 8.;
+        assert_eq!(m.sample_glide(8000.), [expected, 1.]);
+        for _ in 0..7 {
+            m.sample_glide(8000.);
+        }
+        assert_eq!(m.sample_glide(8000.), [-1., 1.]);
+        assert!(m.event(off(57)));
+        assert!(m.event(off(81)));
+        assert!(m.event(off(69)));
+        assert_eq!(m.sample_glide(8000.)[1], 0.);
+        assert!(m.event(on(81)));
+        assert_eq!(m.sample_glide(8000.), [1., 1.]);
+        assert!(!m.set_glide(2.1));
+        assert!(m.set_glide(0.));
     }
 }
