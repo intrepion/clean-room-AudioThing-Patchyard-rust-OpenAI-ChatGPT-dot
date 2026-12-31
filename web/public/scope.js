@@ -33,12 +33,14 @@ export function drawScope(canvas,channels){
 export function createSpectrumReader(dsp){
  const size=dsp.spectrum_fft_size(),count=dsp.spectrum_bins();
  const input=dsp.spectrum_input_ptr(),bins=[new Float32Array(count),new Float32Array(count)];
- return {size,count,bins,analyze(channels){
+ const peaks=[{bin:-1,amplitude:0},{bin:-1,amplitude:0}];
+ return {size,count,bins,peaks,analyze(channels){
   for(let i=0;i<2;i++){
    if(channels[i].length!==size)throw Error('Unexpected FFT window length');
    new Float32Array(dsp.memory.buffer,input,size).set(channels[i]);
    const ptr=dsp.spectrum_analyze();
    bins[i].set(new Float32Array(dsp.memory.buffer,ptr,count));
+   peaks[i].bin=dsp.spectrum_peak_bin();peaks[i].amplitude=dsp.spectrum_peak_amplitude();
   }
   return bins;
  }};
@@ -89,4 +91,8 @@ export function createSpectrogram(canvas){
   }
   ctx.putImageData(column,w-1,0);frames=Math.min(frames+1,w);
  }};
+}
+
+export function peakText(peak,rate,size){
+ return peak.bin<0?'No peak':(peak.bin===0?'DC':(peak.bin*rate/size).toFixed(1)+' Hz')+' / '+dbfs(peak.amplitude).toFixed(1)+' dBFS';
 }

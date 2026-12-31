@@ -352,3 +352,12 @@ test('spectrogram palette is bounded, dark at silence, and brighter for louder b
  assert.deepEqual(dark,spectrogramColor(-90));assert.deepEqual(bright,spectrogramColor(12));
  assert.ok(mid[1]>dark[1]&&bright[0]>mid[0]);assert.ok([...dark,...mid,...bright].every(v=>v>=0&&v<=255));
 });
+import {peakText} from '../public/scope.js';
+test('spectral peak estimates frequency between FFT bins and reports silence',async()=>{
+ const bytes=await readFile(new URL('../public/generated/dsp.wasm',import.meta.url));const {instance}=await WebAssembly.instantiate(bytes);
+ const reader=createSpectrumReader(instance.exports),rate=48000,n=reader.size,hz=437.3;
+ reader.analyze([Float32Array.from({length:n},(_,i)=>.25*Math.sin(2*Math.PI*i*hz/rate)),new Float32Array(n)]);
+ assert.ok(Math.abs(reader.peaks[0].bin*rate/n-hz)<.5);
+ assert.ok(Math.abs(reader.peaks[0].amplitude-.25)<.015);
+ assert.equal(peakText(reader.peaks[1],rate,n),'No peak');
+});

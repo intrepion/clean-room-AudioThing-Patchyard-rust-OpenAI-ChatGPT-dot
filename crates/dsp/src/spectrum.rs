@@ -102,3 +102,56 @@ mod tests {
         assert!(fft.analyze(&samples).unwrap().iter().all(|v| *v == 0.0));
     }
 }
+
+#[derive(Debug, Clone, Copy)]
+pub struct SpectralPeak {
+    pub bin: f64,
+    pub amplitude: f64,
+}
+/// Estimate the dominant frequency using a log-parabolic fit between neighboring bins.
+/// No peak is returned below -120 dBFS. DC/Nyquist use their exact edge bins.
+pub fn dominant_peak(bins: &[f32]) -> Option<SpectralPeak> {
+    let (index, &amplitude) = bins
+        .iter()
+        .enumerate()
+        .filter(|(_, v)| v.is_finite() && **v > 1e-6)
+        .max_by(|(ai, a), (bi, b)| a.total_cmp(b).then_with(|| bi.cmp(ai)))?;
+    if index == 0 || index + 1 == bins.len() {
+        return Some(SpectralPeak {
+            bin: index as f64,
+            amplitude: f64::from(amplitude),
+        });
+    }
+    let left = f64::from(bins[index - 1]).max(1e-12).ln();
+    let center = f64::from(amplitude).ln();
+    let right = f64::from(bins[index + 1]).max(1e-12).ln();
+    let denominator = left - 2.0 * center + right;
+    let offset = if denominator.abs() > 1e-12 {
+        (0.5 * (left - right) / denominator).clamp(-0.5, 0.5)
+    } else {
+        0.0
+    };
+    Some(SpectralPeak {
+        bin: index as f64 + offset,
+        amplitude: (center - 0.25 * (left - right) * offset).exp(),
+    })
+}
+#[cfg(test)]
+mod peak_tests {
+    use super::*;
+    #[test]
+    fn sub_bin_estimate_and_silence() {
+        let mut fft = Spectrum::default();
+        let rate = 48000.0;
+        let hz = 437.3;
+        let samples: Vec<_> = (0..FFT_SIZE)
+            .map(|i| (0.25 * (TAU * hz * i as f64 / rate).sin()) as f32)
+            .collect();
+        let peak = dominant_peak(fft.analyze(&samples).unwrap()).unwrap();
+        assert!((peak.bin * rate / FFT_SIZE as f64 - hz).abs() < 0.5);
+        assert!((peak.amplitude - 0.25).abs() < 0.015);
+        assert!(dominant_peak(&[0.0, f32::NAN, 1e-8]).is_none());
+        assert_eq!(dominant_peak(&[0.4, 0.2, 0.1]).unwrap().bin, 0.0);
+        assert_eq!(dominant_peak(&[0.1, 0.2, 0.4]).unwrap().bin, 2.0);
+    }
+}

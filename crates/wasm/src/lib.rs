@@ -290,13 +290,14 @@ pub extern "C" fn module_stereo_outputs(code: u32) -> u32 {
     u32::from(kind(code).is_some_and(ModuleKind::stereo_outputs))
 }
 
-use signalweft_dsp::spectrum::{FFT_BINS, FFT_SIZE, Spectrum};
+use signalweft_dsp::spectrum::{FFT_BINS, FFT_SIZE, SpectralPeak, Spectrum, dominant_peak};
 struct Analyzer {
     input: Box<[f32; FFT_SIZE]>,
     fft: Spectrum,
+    peak: Option<SpectralPeak>,
 }
 thread_local! {
- static ANALYZER: RefCell<Analyzer> = RefCell::new(Analyzer{input:Box::new([0.0;FFT_SIZE]),fft:Spectrum::default()});
+ static ANALYZER: RefCell<Analyzer> = RefCell::new(Analyzer{input:Box::new([0.0;FFT_SIZE]),fft:Spectrum::default(),peak:None});
 }
 #[unsafe(no_mangle)]
 pub extern "C" fn spectrum_input_ptr() -> usize {
@@ -314,8 +315,20 @@ pub extern "C" fn spectrum_bins() -> usize {
 pub extern "C" fn spectrum_analyze() -> usize {
     ANALYZER.with(|a| {
         let mut a = a.borrow_mut();
-        let Analyzer { input, fft } = &mut *a;
-        fft.analyze(input.as_slice())
-            .map_or(0, |bins| bins.as_ptr() as usize)
+        let Analyzer { input, fft, peak } = &mut *a;
+        let Some(bins) = fft.analyze(input.as_slice()) else {
+            return 0;
+        };
+        *peak = dominant_peak(bins);
+        bins.as_ptr() as usize
     })
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn spectrum_peak_bin() -> f64 {
+    ANALYZER.with(|a| a.borrow().peak.map_or(-1.0, |p| p.bin))
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn spectrum_peak_amplitude() -> f64 {
+    ANALYZER.with(|a| a.borrow().peak.map_or(0.0, |p| p.amplitude))
 }

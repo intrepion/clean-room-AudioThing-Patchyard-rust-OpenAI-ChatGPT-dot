@@ -379,3 +379,10 @@ test('spectrogram rolls actual FFT frames, switches channels, and clears image o
  await page.getByRole('button',{name:'Stop audio'}).click();await expect(page.locator('#spectrogram-status')).toHaveText('Silent');
  expect(await page.locator('#spectrogram').evaluate(c=>c.getContext('2d').getImageData(c.width-1,20,1,1).data[1])).toBe(27);
 });
+test('spectral peak readout identifies the actual isolated 220 Hz test oscillator',async({page})=>{
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Silent');await page.locator('#measure summary').click();
+ await page.getByLabel('FFT spectrum (20 Hz to Nyquist, 0 to −90 dBFS)').check();
+ await page.getByRole('button',{name:'Enable audio'}).click();await expect(page.locator('#status')).toHaveText('Monitoring');
+ await expect.poll(async()=>Math.abs(Number((await page.locator('#peak-status').textContent())?.match(/L ([\d.]+) Hz/)?.[1]??0)-220)).toBeLessThan(1.5);
+ await page.getByRole('button',{name:'Stop audio'}).click();await expect(page.locator('#peak-status')).toHaveText('No peak');
+});
