@@ -1187,3 +1187,103 @@ mod trigger_burst_tests {
         }
     }
 }
+
+/// Monotonic fixed-capacity trigger deadlines; new events are dropped when
+/// full and a one-sample overflow flag reports the drop. Cancel wins.
+#[derive(Debug, Clone)]
+pub(crate) struct TriggerDelay {
+    rate: u32,
+    trigger: Edge,
+    cancel: Edge,
+    frame: u64,
+    delay: u64,
+    deadlines: [u64; 16],
+    head: usize,
+    len: usize,
+}
+impl TriggerDelay {
+    pub(crate) fn new(rate: u32) -> Self {
+        Self {
+            rate,
+            trigger: Edge::default(),
+            cancel: Edge::default(),
+            frame: 0,
+            delay: (f64::from(rate) * 0.1).round() as u64,
+            deadlines: [0; 16],
+            head: 0,
+            len: 0,
+        }
+    }
+    pub(crate) fn control(&mut self, id: u32, value: f64) -> bool {
+        if id != 518 || !(0. ..=2000.).contains(&value) {
+            return false;
+        }
+        self.delay = (value / 1000. * f64::from(self.rate)).round() as u64;
+        self.len = 0;
+        self.head = 0;
+        true
+    }
+    pub(crate) fn sample(&mut self, trigger: f64, cancel: f64) -> [f64; 2] {
+        let start = self.trigger.update(trigger);
+        let stop = self.cancel.update(cancel);
+        self.frame = self.frame.saturating_add(1);
+        if stop {
+            self.len = 0;
+            self.head = 0;
+            return [0., 0.];
+        }
+        let mut pulse = false;
+        if self.len > 0 && self.deadlines[self.head] <= self.frame {
+            pulse = true;
+            self.head = (self.head + 1) % self.deadlines.len();
+            self.len -= 1;
+        }
+        let mut overflow = false;
+        if start {
+            if self.delay == 0 {
+                pulse = true;
+            } else if self.len == self.deadlines.len() {
+                overflow = true;
+            } else {
+                let i = (self.head + self.len) % self.deadlines.len();
+                self.deadlines[i] = self.frame.saturating_add(self.delay);
+                self.len += 1;
+            }
+        }
+        [f64::from(pulse), f64::from(overflow)]
+    }
+}
+#[cfg(test)]
+mod trigger_delay_tests {
+    use super::*;
+    #[test]
+    fn queued_edges_exact_deadlines_wrap_cancel_and_capacity() {
+        let mut d = TriggerDelay::new(8000);
+        assert!(d.control(518, 10.));
+        for i in 0..160 {
+            let start = i < 40 && i % 2 == 0;
+            let pulse = (80..112).contains(&i) && i % 2 == 0;
+            let overflow = (32..40).contains(&i) && i % 2 == 0;
+            assert_eq!(
+                d.sample(f64::from(start), 0.),
+                [f64::from(pulse), f64::from(overflow)]
+            );
+        }
+        // Queue had wrapped and all accepted timestamps survived the overflow.
+        assert_eq!(d.sample(1., 0.), [0., 0.]);
+        for _ in 0..79 {
+            assert_eq!(d.sample(0., 0.), [0., 0.]);
+        }
+        assert_eq!(d.sample(1., 1.), [0., 0.]);
+        for _ in 0..160 {
+            assert_eq!(d.sample(0., 0.), [0., 0.]);
+        }
+        assert!(d.control(518, 0.));
+        assert_eq!(d.sample(1., 0.), [1., 0.]);
+        assert_eq!(d.sample(1., 0.), [0., 0.]);
+        assert!(!d.control(518, -1.));
+        assert!(!d.control(518, 2001.));
+        assert!(!d.control(518, f64::NAN));
+        assert!(!d.control(999, 0.));
+    }
+}

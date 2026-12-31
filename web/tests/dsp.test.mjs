@@ -2362,3 +2362,16 @@ test('triggered burst exact count spacing and cancellation at sample boundaries'
  for(let i=0;i<200;i++)assert.equal(dsp.patch_input_frame(0,0),0);
  assert.equal(dsp.patch_control_live(ids.get(2),515,4),0);
 });
+
+test('queued trigger delay preserves accepted event times reports overflow and cancels',async()=>{
+ const {instance}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url))),dsp=instance.exports;
+ const modules=catalog(dsp),code=name=>modules.find(m=>m.name===name).code;assert.equal(code('Queued trigger delay'),139);
+ const patch={nodes:[{id:1,code:code('Stereo audio input')},{id:2,code:139,controls:{518:1}},{id:3,code:code('Stereo monitor')}],cables:[{from:1,out:0,to:2,in:0},{from:1,out:1,to:2,in:1},{from:2,out:0,to:3,in:0},{from:2,out:1,to:3,in:1}]};
+ const ids=compilePatch(dsp,patch,48000);dsp.patch_level(.1);for(let i=0;i<8192;i++)dsp.patch_input_frame(0,0);
+ for(let i=0;i<=96;i++){const pulse=i>=48&&i<80&&i%2===0,overflow=i>=32&&i<40&&i%2===0;
+  assert.ok(Math.abs(dsp.patch_input_frame(i<40&&i%2===0?1:0,0)-(pulse?.1:0))<1e-7);assert.ok(Math.abs(dsp.patch_right()-(overflow?.1:0))<1e-7);
+ }
+ assert.equal(dsp.patch_input_frame(1,0),0);assert.equal(dsp.patch_input_frame(0,1),0);
+ for(let i=0;i<100;i++)assert.equal(dsp.patch_input_frame(0,0),0);
+ assert.equal(dsp.patch_control_live(ids.get(2),518,0),0);
+});

@@ -8,6 +8,7 @@ import os
 
 root=Path(__file__).resolve().parent.parent/"crates/dsp"
 mutants=[
+ ("control.rs","self.deadlines[self.head] <= self.frame","self.deadlines[self.head] < self.frame","queued trigger exact deadline"),
  ("control.rs","self.remaining = self.count - 1;","self.remaining = self.count;","trigger burst exact pulse count"),
  ("detector.rs","0 => (l.abs().max(r.abs()), (l * l + r * r) * 0.5),","0 => (l.abs().max(r.abs()), l * l + r * r),","linked stereo RMS mean energy"),
  ("control.rs","2 => a ^ b,","2 => a || b,","bipolar XOR truth table"),

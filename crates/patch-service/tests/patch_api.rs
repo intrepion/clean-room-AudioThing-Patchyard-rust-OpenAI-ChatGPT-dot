@@ -1602,3 +1602,22 @@ fn trigger_burst_validates_count_spacing_retrigger() {
     base["patch"]["macros"][0]["mappings"] = json!([{"id":1,"parameter":515,"from":1,"to":16}]);
     assert!(validate(&base.to_string()).is_err());
 }
+
+#[test]
+fn queued_trigger_delay_requires_bounded_prepare_only_time() {
+    let mut base = patch("Trigger delay");
+    base["patch"]["nodes"][0]["code"] = json!(code(ModuleKind::TriggerDelay));
+    base["patch"]["nodes"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("hz");
+    base["patch"]["nodes"][0]["controls"] = json!({"518":100});
+    assert!(validate(&base.to_string()).is_ok());
+    for v in [-1., 2001.] {
+        let mut invalid = base.clone();
+        invalid["patch"]["nodes"][0]["controls"]["518"] = json!(v);
+        assert!(validate(&invalid.to_string()).is_err());
+    }
+    base["patch"]["macros"][0]["mappings"] = json!([{"id":1,"parameter":518,"from":0,"to":100}]);
+    assert!(validate(&base.to_string()).is_err());
+}

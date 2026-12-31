@@ -1700,3 +1700,17 @@ test('triggered pulse burst count spacing and restart mode roundtrip silently',a
  await page.getByRole('button',{name:'Import patch'}).click();await expect(page.locator('#file-status')).toContainText('Patch imported');
  await expect(page.getByRole('checkbox',{name:'Triggered pulse burst restart on trigger'})).not.toBeChecked();await expect(page.locator('#status')).toHaveText('Silent');
 });
+
+test('queued trigger delay prepare-only delay roundtrip silently',async({page})=>{
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Silent');
+ await page.getByRole('searchbox',{name:'Search modules'}).fill('Queued trigger delay');
+ await page.getByRole('button',{name:'Add Queued trigger delay',exact:true}).click();
+ await page.getByRole('slider',{name:'Queued trigger delay delay time'}).fill('250');
+ await page.locator('#patch-file summary').click();const downloaded=page.waitForEvent('download');await page.getByRole('button',{name:'Download patch'}).click();
+ const file=await downloaded,stream=await file.createReadStream();let data='';for await(const c of stream)data+=c.toString();
+ expect(JSON.parse(data).patch.nodes.find(n=>n.code===139).controls).toMatchObject({518:250});
+ await page.getByRole('slider',{name:'Queued trigger delay delay time'}).fill('500');
+ await page.getByLabel('Choose patch file').setInputFiles({name:'queued-delay.json',mimeType:'application/json',buffer:Buffer.from(data)});
+ await page.getByRole('button',{name:'Import patch'}).click();await expect(page.locator('#file-status')).toContainText('Patch imported');
+ await expect(page.getByRole('slider',{name:'Queued trigger delay delay time'})).toHaveValue('250');await expect(page.locator('#status')).toHaveText('Silent');
+});

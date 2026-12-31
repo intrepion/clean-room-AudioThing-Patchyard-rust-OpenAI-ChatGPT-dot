@@ -181,6 +181,7 @@ fn control(kind: ModuleKind, id: u32) -> Option<(f64, f64, bool)> {
         (MidiMono | PolySynth, 344) => Some((-12., 12., false)),
         (MidiMono | PolySynth, 345) => Some((1., 128., false)),
         (MidiMono | PolySynth, 346 | 347) => Some((0., 127., false)),
+        (TriggerDelay, 518) => Some((0., 2000., false)),
         (TriggerBurst, 515) => Some((1., 16., false)),
         (TriggerBurst, 516) => Some((1., 1000., false)),
         (TriggerBurst, 517) => Some((0., 1., false)),
