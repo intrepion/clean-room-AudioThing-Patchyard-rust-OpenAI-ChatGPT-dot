@@ -15,7 +15,7 @@ use crate::nonlinear::{Crusher, ShapeMode, Shaper};
 use crate::oscillator::{Oscillator, Waveform};
 use crate::rack::{ModuleKind, NodeId, Rack, RackError};
 use crate::reverb::Reverb;
-use crate::transport::{Transport, TransportPosition};
+use crate::transport::{Division, Transport, TransportPosition};
 use crate::utility::{DcBlock, MathMode};
 use std::collections::BTreeMap;
 
@@ -69,6 +69,7 @@ enum State {
     Reverb(Box<Reverb>),
     Granular(Box<Granular>),
     Transport,
+    Division(Division),
 }
 
 #[derive(Debug, Clone)]
@@ -183,6 +184,7 @@ impl RenderPlan {
                     ModuleKind::Reverb => State::Reverb(Box::new(Reverb::new(sample_rate))),
                     ModuleKind::Granular => State::Granular(Box::new(Granular::new(sample_rate))),
                     ModuleKind::Transport => State::Transport,
+                    ModuleKind::ClockDivision => State::Division(Division::default()),
                     ModuleKind::Mixer => State::Mixer(Mixer::default()),
                     ModuleKind::MonoSplit => State::MonoSplit,
                     ModuleKind::MonoMerge => State::MonoMerge,
@@ -624,6 +626,16 @@ impl RenderPlan {
         granular.set_frozen(frozen);
         true
     }
+    pub fn set_clock_division(&mut self, id: NodeId, numerator: u8, denominator: u8) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        let State::Division(div) = &mut self.steps[i].state else {
+            return false;
+        };
+        div.configure(numerator, denominator)
+    }
+
     pub fn set_noise_seed(&mut self, id: NodeId, seed: u64) -> bool {
         let Some(&i) = self.index.get(&id) else {
             return false;
@@ -683,6 +695,11 @@ impl RenderPlan {
                 }
                 State::Constant(value) => *value,
                 State::Lfo(lfo) => lfo.sample(self.rate, bpm),
+                State::Division(div) => {
+                    let [pulse, phase] = div.sample(clock);
+                    self.secondary[index] = phase;
+                    pulse
+                }
                 State::Transport => {
                     self.secondary[index] = f64::from(clock.position.playing);
                     f64::from(clock.beat_pulse)
@@ -1943,6 +1960,21 @@ mod tests {
         plan.play_transport(true);
         plan.sample();
         assert_eq!(plan.values[plan.index[&clock]], 1.0);
+    }
+
+    #[test]
+    fn clock_division_routes_subdivision_and_phase() {
+        let mut rack = Rack::default();
+        let clock = rack.add(ModuleKind::ClockDivision).unwrap();
+        let mut plan = RenderPlan::compile(&rack, 8000).unwrap();
+        assert!(plan.set_clock_division(clock, 4, 1));
+        plan.play_transport(true);
+        for i in 0..2001 {
+            plan.sample();
+            let k = plan.index[&clock];
+            assert_eq!(plan.values[k], f64::from(i % 1000 == 0));
+            assert!((plan.secondary[k] - (i % 1000) as f64 / 1000.0).abs() < 1e-12);
+        }
     }
 
     #[test]

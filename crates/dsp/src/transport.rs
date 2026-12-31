@@ -119,3 +119,79 @@ mod tests {
         );
     }
 }
+
+/// Rational pulses per master beat, synchronized to the master position.
+#[derive(Debug, Clone)]
+pub(crate) struct Division {
+    numerator: u8,
+    denominator: u8,
+    last: Option<(u64, u128)>,
+}
+impl Default for Division {
+    fn default() -> Self {
+        Self {
+            numerator: 1,
+            denominator: 1,
+            last: None,
+        }
+    }
+}
+impl Division {
+    pub(crate) fn configure(&mut self, numerator: u8, denominator: u8) -> bool {
+        if !(1..=64).contains(&numerator) || !(1..=64).contains(&denominator) {
+            return false;
+        }
+        self.numerator = numerator;
+        self.denominator = denominator;
+        self.last = None;
+        true
+    }
+    pub(crate) fn sample(&mut self, frame: ClockFrame) -> [f64; 2] {
+        if !frame.position.playing {
+            return [0.0; 2];
+        }
+        let p = frame.position;
+        let top = (u128::from(p.beat) * u128::from(p.phase_denominator)
+            + u128::from(p.phase_numerator))
+            * u128::from(self.numerator);
+        let bottom = u128::from(p.phase_denominator) * u128::from(self.denominator);
+        let index = top / bottom;
+        let key = (frame.epoch, index);
+        let pulse = self.last != Some(key);
+        self.last = Some(key);
+        [f64::from(pulse), (top % bottom) as f64 / bottom as f64]
+    }
+}
+#[cfg(test)]
+mod division_tests {
+    use super::*;
+    #[test]
+    fn rational_triplets_and_half_speed_are_sample_exact() {
+        let mut t = Transport::new(8000);
+        let mut multiply = Division::default();
+        let mut divide = Division::default();
+        assert!(multiply.configure(3, 1));
+        assert!(divide.configure(1, 2));
+        assert!(!divide.configure(1, 0));
+        t.play(true);
+        let mut a = Vec::new();
+        let mut b = Vec::new();
+        for i in 0..8001 {
+            let frame = t.tick();
+            if multiply.sample(frame)[0] == 1.0 {
+                a.push(i);
+            }
+            if divide.sample(frame)[0] == 1.0 {
+                b.push(i);
+            }
+        }
+        assert_eq!(a, [0, 1334, 2667, 4000, 5334, 6667, 8000]);
+        assert_eq!(b, [0, 8000]);
+        t.play(false);
+        assert_eq!(multiply.sample(t.tick()), [0.0; 2]);
+        t.play(true);
+        assert_eq!(multiply.sample(t.tick())[0], 0.0);
+        t.reset();
+        assert_eq!(multiply.sample(t.tick()), [1.0, 0.0]);
+    }
+}

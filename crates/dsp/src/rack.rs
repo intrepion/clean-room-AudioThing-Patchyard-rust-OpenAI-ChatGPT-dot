@@ -58,6 +58,7 @@ pub enum ModuleKind {
     Reverb,
     Granular,
     Transport,
+    ClockDivision,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -287,6 +288,11 @@ impl ModuleKind {
             },
             Self::Transport => Descriptor {
                 name: "Master transport",
+                inputs: 0,
+                outputs: 2,
+            },
+            Self::ClockDivision => Descriptor {
+                name: "Clock divide / multiply",
                 inputs: 0,
                 outputs: 2,
             },
