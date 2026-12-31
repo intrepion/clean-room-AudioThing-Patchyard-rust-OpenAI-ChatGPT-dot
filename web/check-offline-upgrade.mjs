@@ -24,6 +24,42 @@ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
 const url='http://127.0.0.1:'+server.address().port+prefix;
 const browser=await chromium.launch({executablePath:process.env.SIGNALWEFT_CHROMIUM||undefined,args:['--mute-audio']});
 const context=await browser.newContext();
+const mediaUpgrade=process.env.SIGNALWEFT_MEDIA_UPGRADE==='1';
+const openDetails=async(page,id)=>{if(!await page.locator('#'+id).getAttribute('open').then(v=>v!==null))await page.locator('#'+id+' summary').click();};
+const numericWav=(bits)=>{
+ const frames=3,b=bits/8,size=frames*b,bytes=Buffer.alloc(44+size+size%2);
+ bytes.write('RIFF');bytes.writeUInt32LE(bytes.length-8,4);bytes.write('WAVEfmt ',8);bytes.writeUInt32LE(16,16);
+ bytes.writeUInt16LE(1,20);bytes.writeUInt16LE(1,22);bytes.writeUInt32LE(48000,24);bytes.writeUInt32LE(48000*b,28);bytes.writeUInt16LE(b,32);bytes.writeUInt16LE(bits,34);bytes.write('data',36);bytes.writeUInt32LE(size,40);
+ [-1,0,1].forEach((v,i)=>bytes.writeIntLE(v,44+i*b,b));return bytes;
+};
+async function exportMedia(page){
+ await openDetails(page,'patch-file');const event=page.waitForEvent('download');await page.getByRole('button',{name:'Export patch and attached WAVs'}).click();
+ const stream=await (await event).createReadStream(),parts=[];for await(const p of stream)parts.push(p);return Buffer.concat(parts);
+}
+async function attachMedia(page,bytes,label){
+ await openDetails(page,'sample-player');await page.getByLabel(label,{exact:true}).setInputFiles({name:'numeric-fixture.wav',mimeType:'audio/wav',buffer:bytes});
+ await page.getByRole('button',{name:'Attach sample',exact:true}).click();
+ await page.waitForFunction(()=>document.querySelector('#sample-status')?.textContent.includes('Attached numeric-fixture.wav'));
+ assert.equal(await page.locator('#status').textContent(),'Silent');
+}
+async function restoreMedia(page,bytes){
+ await openDetails(page,'patch-file');await page.getByLabel('Choose patch bundle',{exact:true}).setInputFiles({name:'offline-fixture.json',mimeType:'application/json',buffer:bytes});
+ await page.getByRole('button',{name:'Restore bundle',exact:true}).click();
+ await page.waitForFunction(()=>document.querySelector('#bundle-status')?.textContent.includes('1 verified WAVs'));
+ assert.equal(await page.locator('#status').textContent(),'Silent');
+}
+function mediaBytes(bundle){const media=JSON.parse(bundle.toString()).media;assert.equal(media.length,1);return Buffer.from(media[0].wav,'base64');}
+let oldBundle;
+if(mediaUpgrade){
+ const oldContext=await browser.newContext();
+ try{
+  const oldPage=await oldContext.newPage();await oldPage.goto(url);await oldPage.waitForFunction(()=>document.querySelector('#offline-status')?.textContent==='Offline ready.');
+  await oldPage.getByRole('button',{name:'Remove Sine oscillator 1'}).click();await oldPage.getByRole('searchbox',{name:'Search modules'}).fill('WAV sample');
+  await oldPage.getByRole('button',{name:'Add WAV sample player',exact:true}).click();
+  const bytes=numericWav(16);await attachMedia(oldPage,bytes,'Choose PCM16 WAV');oldBundle=await exportMedia(oldPage);assert.deepEqual(mediaBytes(oldBundle),bytes);
+ }finally{await oldContext.close();}
+}
+
 try{
  let page=await context.newPage();await page.goto(url);
  await page.waitForFunction(v=>document.body.textContent.includes('MODULAR AUDIO / '+v),oldVersion);
@@ -74,5 +110,15 @@ try{
  const newWasm=await wasmHash();
  assert.equal(oldWasm,createHash('sha256').update(await readFile(resolve(oldDir,'generated/dsp.wasm'))).digest('hex'));
  assert.equal(newWasm,createHash('sha256').update(await readFile(resolve(newDir,'generated/dsp.wasm'))).digest('hex'));
+ if(mediaUpgrade){
+  await restoreMedia(page,oldBundle);assert.deepEqual(mediaBytes(await exportMedia(page)),numericWav(16));
+  await openDetails(page,'sample-player');await page.getByRole('button',{name:'Forget selected sample reference'}).click();
+  await page.waitForFunction(()=>document.querySelector('#asset-reference-status')?.textContent==='No pinned sample reference.');
+  const newBytes=numericWav(24);await attachMedia(page,newBytes,'Choose PCM WAV');
+  const newBundle=await exportMedia(page);assert.deepEqual(mediaBytes(newBundle),newBytes);
+  await restoreMedia(page,newBundle);assert.deepEqual(mediaBytes(await exportMedia(page)),newBytes);
+  assert.equal(await page.locator('#status').textContent(),'Silent');
+  console.log(prefix+' old PCM16 and new PCM24 exact private bundle bytes restored while offline');
+ }
  console.log(prefix+' actual '+oldVersion+' → '+newVersion+' offline worker upgrade: exact prior draft slots, 3 nodes/3 cables, prior preset replay, and new WASM SHA-256 verified');
 }finally{await context.close();await browser.close();await new Promise(resolve=>server.close(resolve));}

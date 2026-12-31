@@ -2,6 +2,6 @@
 
 Target: v0.1024.0. Branch: dev/v0.128. No PR before all 1024 milestones are implemented and verified. Work on Omarchy, serial builds, bounded disk. No cloud resources, system installs, or publication without authorization.
 
-Current: v0.319.0 — reproducible sample import/edit/resample benchmark across supported formats and rates. Uninstrumented reproducible media import/edit/resample benchmark run: 21 workloads across five WAV encodings, 48/96 kHz inputs, and AIFF16 conversion, with 31 measured iterations, output checksums, and recorded p50/p99 timings.
+Current: v0.320.0 — exact offline compatibility rehearsal for old PCM16 bundles and new-format private attachments. Exact two-tree offline source compatibility rehearsal configured with real v0.302 PCM16 bundle and current PCM24 private bundle; both root and Pages-path exact offline upgrades passed: old PCM16 and new PCM24 private bundle bytes, prior draft/preset preservation, and new WASM hash verified.
 
-Next: v0.320.0 — exact offline compatibility rehearsal for old PCM16 bundles and new-format private attachments.
+Next: v0.321.0 — one-shot and loop player fractional semitone varispeed with exact neutral and fixed-point phase.

@@ -330,7 +330,7 @@ The first 128 milestones remain an internal checkpoint. Use documented capabilit
 - [x] v0.317.0 — bounded sample-rate conversion with a documented deterministic interpolation policy
 - [x] v0.318.0 — optional higher-quality sample playback interpolation, including polyphonic sampler and loop boundaries
 - [x] v0.319.0 — reproducible sample import/edit/resample benchmark across supported formats and rates
-- [ ] v0.320.0 — exact offline compatibility rehearsal for old PCM16 bundles and new-format private attachments
+- [x] v0.320.0 — exact offline compatibility rehearsal for old PCM16 bundles and new-format private attachments
 - [ ] v0.321.0 — one-shot and loop player fractional semitone varispeed with exact neutral and fixed-point phase
 - [ ] v0.322.0 — ping-pong loop playback with reflected traversal and deterministic boundary handling
 - [ ] v0.323.0 — gated release playback with configurable fade and deterministic interruption/retrigger
