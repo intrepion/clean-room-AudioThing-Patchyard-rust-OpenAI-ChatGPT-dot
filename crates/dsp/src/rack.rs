@@ -46,6 +46,8 @@ pub enum ModuleKind {
     Chorus,
     Flanger,
     Phaser,
+    Waveshape,
+    Wavefold,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -215,6 +217,16 @@ impl ModuleKind {
             },
             Self::Phaser => Descriptor {
                 name: "Four-stage phaser",
+                inputs: 1,
+                outputs: 1,
+            },
+            Self::Waveshape => Descriptor {
+                name: "Soft waveshaper",
+                inputs: 1,
+                outputs: 1,
+            },
+            Self::Wavefold => Descriptor {
+                name: "Wavefolder",
                 inputs: 1,
                 outputs: 1,
             },

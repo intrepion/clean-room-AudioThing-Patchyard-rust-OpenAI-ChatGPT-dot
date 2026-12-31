@@ -40,7 +40,7 @@ One implementation branch, one PR only after v0.1024. Each numbered item is a te
 - [x] v0.36.0 — chorus
 - [x] v0.37.0 — flanger
 - [x] v0.38.0 — phaser
-- [ ] v0.39.0 — wavefold and waveshape
+- [x] v0.39.0 — wavefold and waveshape
 - [ ] v0.40.0 — sample and bit reduction
 - [ ] v0.41.0 — ring modulation
 - [ ] v0.42.0 — DC blocker and utility math

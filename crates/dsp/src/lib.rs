@@ -10,6 +10,7 @@ pub mod meter;
 mod mixer;
 mod modulation;
 mod noise;
+mod nonlinear;
 mod oscillator;
 pub mod plan;
 pub mod rack;

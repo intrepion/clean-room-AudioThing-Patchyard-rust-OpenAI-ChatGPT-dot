@@ -9,6 +9,7 @@ use crate::meter::{Meter, MeterReading};
 use crate::mixer::Mixer;
 use crate::modulation::{CHORUS_SECONDS, Chorus, FLANGER_SECONDS, Flanger, Phaser};
 use crate::noise::Noise;
+use crate::nonlinear::{ShapeMode, Shaper};
 use crate::oscillator::{Oscillator, Waveform};
 use crate::rack::{ModuleKind, NodeId, Rack, RackError};
 use std::collections::BTreeMap;
@@ -52,6 +53,7 @@ enum State {
     Chorus(Chorus),
     Flanger(Flanger),
     Phaser(Phaser),
+    Shaper(Shaper),
 }
 
 #[derive(Debug, Clone)]
@@ -139,6 +141,8 @@ impl RenderPlan {
                     ModuleKind::Chorus => State::Chorus(Chorus::new(sample_rate)),
                     ModuleKind::Flanger => State::Flanger(Flanger::new(sample_rate)),
                     ModuleKind::Phaser => State::Phaser(Phaser::new(sample_rate)),
+                    ModuleKind::Waveshape => State::Shaper(Shaper::new(ShapeMode::Soft)),
+                    ModuleKind::Wavefold => State::Shaper(Shaper::new(ShapeMode::Fold)),
                     ModuleKind::Mixer => State::Mixer(Mixer::default()),
                     ModuleKind::MonoSplit => State::MonoSplit,
                     ModuleKind::MonoMerge => State::MonoMerge,
@@ -440,6 +444,16 @@ impl RenderPlan {
         phaser.configure(speed, depth, mix)
     }
 
+    pub fn set_shaper(&mut self, id: NodeId, drive: f64, mix: f64) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        let State::Shaper(shaper) = &mut self.steps[i].state else {
+            return false;
+        };
+        shaper.configure(drive, mix)
+    }
+
     pub fn set_noise_seed(&mut self, id: NodeId, seed: u64) -> bool {
         let Some(&i) = self.index.get(&id) else {
             return false;
@@ -536,6 +550,7 @@ impl RenderPlan {
                 }
                 State::Flanger(flanger) => flanger.sample(input),
                 State::Phaser(phaser) => phaser.sample(input),
+                State::Shaper(shaper) => shaper.sample(input),
                 State::Chorus(chorus) => {
                     let [l, r] = chorus.sample(input);
                     self.secondary[index] = r;
@@ -1477,6 +1492,23 @@ mod tests {
             plan.sample();
             (plan.values[plan.index[&s]] - plan.values[plan.index[&p]]).abs() > 0.1
         }));
+    }
+
+    #[test]
+    fn shapers_have_distinct_transfer_functions_in_graph() {
+        let mut rack = Rack::default();
+        let s = rack.add(ModuleKind::Constant).unwrap();
+        let a = rack.add(ModuleKind::Waveshape).unwrap();
+        let b = rack.add(ModuleKind::Wavefold).unwrap();
+        connect(&mut rack, s, a);
+        connect(&mut rack, s, b);
+        let mut plan = RenderPlan::compile(&rack, 48000).unwrap();
+        assert!(plan.set_shaper(a, 3.0, 1.0));
+        assert!(plan.set_shaper(b, 3.0, 1.0));
+        plan.set_constant(s, 0.5);
+        plan.sample();
+        assert_eq!(plan.values[plan.index[&b]], 0.5);
+        assert!((plan.values[plan.index[&a]] - 1.5_f64.tanh()).abs() < 1e-12);
     }
 
     #[test]
