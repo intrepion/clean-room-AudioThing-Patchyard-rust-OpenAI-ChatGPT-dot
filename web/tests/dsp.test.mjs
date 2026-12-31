@@ -3205,7 +3205,7 @@ test('matching module type selection supports explicit replace and extend',()=>{
  for(const nodes of [null,Array(257).fill({id:1}),[{id:1,code:1},{id:1,code:2}]])assert.equal(kindSelection({nodes},1,[],false),null);
 });
 
-import {alignAnchors} from '../public/rack-layout.js';
+import {alignAnchors,distributeAnchors} from '../public/rack-layout.js';
 test('layout alignment preserves authored routing and rejects invalid or collapsed selection',()=>{
  const model={nodes:[{id:3,x:60,y:101},{id:1,x:0,y:300},{id:2,x:8192,y:8192},{id:4,x:121,y:64}],cables:[{from:3,to:1}]};
  const original=JSON.stringify(model),pick=[3,1,4];
@@ -3218,4 +3218,15 @@ test('layout alignment preserves authored routing and rejects invalid or collaps
  for(const nodes of [null,Array(257).fill({id:1}),[{id:1,x:0,y:1},{id:1,x:0,y:1}],[{id:1,x:0,y:1},{id:3,x:-1,y:1}],[{id:1,x:0,y:1},{id:3,x:0,y:8193}],[{id:1,x:0,y:1},{id:3,x:0,y:1.5}]])assert.equal(alignAnchors({...model,nodes},[1,3],'x','low'),null);
  assert.equal(alignAnchors({...model,groups:[{collapsed:true,nodes:[1,2]}]},pick,'x','low'),null);
  assert.ok(alignAnchors({...model,groups:[{collapsed:false,nodes:[1,2]},{collapsed:true,nodes:[2]}]},pick,'x','low'));
+});
+
+test('anchor distribution is deterministic for ties and preserves endpoints and other axis',()=>{
+ const model={nodes:[{id:9,x:10,y:5},{id:1,x:10,y:200},{id:4,x:31,y:30},{id:2,x:8192,y:12},{id:8,x:100,y:0}]};
+ const before=JSON.stringify(model);
+ assert.deepEqual(distributeAnchors(model,[1,9,4],'x'),[{id:9,x:21,y:5},{id:1,x:10,y:200},{id:4,x:31,y:30}]);
+ assert.deepEqual(distributeAnchors(model,[2,4,1,9],'x'),[{id:9,x:2737,y:5},{id:1,x:10,y:200},{id:4,x:5465,y:30},{id:2,x:8192,y:12}]);
+ assert.deepEqual(distributeAnchors(model,[1,9,4],'y'),[{id:9,x:10,y:5},{id:1,x:10,y:200},{id:4,x:31,y:103}]);
+ assert.equal(JSON.stringify(model),before);
+ assert.equal(distributeAnchors(model,[1,9],'x'),null);assert.equal(distributeAnchors(model,[1,9,4],'z'),null);
+ assert.equal(distributeAnchors({nodes:model.nodes.map(n=>({...n,x:10}))},[1,9,4],'x'),null);
 });

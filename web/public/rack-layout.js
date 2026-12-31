@@ -15,3 +15,15 @@ export function alignAnchors(model,ids,axis,edge){
  const value=edge==='low'?min:edge==='high'?max:Math.round((min+max)/2);
  return nodes.map(n=>({...n,[axis]:value}));
 }
+
+// Anchor distribution preserves endpoints and other-axis coordinates. It does
+// not claim card non-overlap when the selected endpoint span is too narrow.
+export function distributeAnchors(model,ids,axis){
+ if(!['x','y'].includes(axis))return null;
+ const nodes=selectedAnchors(model,ids,3);if(!nodes)return null;
+ const ordered=[...nodes].sort((a,b)=>a[axis]-b[axis]||a.id-b.id);
+ const lo=ordered[0][axis],hi=ordered.at(-1)[axis];
+ if(lo===hi)return null;
+ const values=new Map(ordered.map((n,i)=>[n.id,Math.round(lo+(hi-lo)*i/(ordered.length-1))]));
+ return nodes.map(n=>({...n,[axis]:values.get(n.id)}));
+}

@@ -2442,3 +2442,13 @@ test('group anchor alignment is one layout undo without changing signal routing'
  await expect(page.locator('#summary')).toHaveText('2 modules · 2 cables');
  await page.getByRole('button',{name:'Undo',exact:true}).click();expect(await positions()).toEqual(before);await expect(page.locator('#status')).toHaveText('Silent');
 });
+
+test('group anchor distribution preserves endpoints and undoes in one action',async({page})=>{
+ await page.goto('./');const search=page.getByRole('searchbox',{name:'Search modules'});await search.fill('Gain / mute');await page.getByRole('button',{name:'Add Gain / mute',exact:true}).click();
+ const third=page.getByRole('button',{name:'Select Gain / mute 3',exact:true});await third.focus();await page.keyboard.press('ArrowRight');
+ await page.locator('#group summary').click();await page.getByLabel('Modules to duplicate').selectOption(['1','2','3']);
+ const positions=()=>page.locator('.module-card[data-id]').evaluateAll(cards=>cards.map(c=>[parseInt(c.style.left),parseInt(c.style.top)]));const before=await positions();
+ await page.getByRole('button',{name:'Distribute selection'}).click();const after=await positions(),lo=Math.min(...before.map(p=>p[0])),hi=Math.max(...before.map(p=>p[0]));
+ expect(after.map(p=>p[0])).toEqual([lo,Math.round((lo+hi)/2),hi]);expect(after.map(p=>p[1])).toEqual(before.map(p=>p[1]));await expect(page.locator('#summary')).toHaveText('3 modules · 2 cables');
+ await page.getByRole('button',{name:'Undo',exact:true}).click();expect(await positions()).toEqual(before);await expect(page.locator('#status')).toHaveText('Silent');
+});
