@@ -17,16 +17,24 @@ pub enum RouteError {
     ExternalNotSupported,
     InvalidConfiguration,
 }
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RouteFault {
+    InvalidBlock,
+}
 #[derive(Default)]
 pub struct HostRoute {
     core: Option<PluginCore>,
     gesture_start: Option<f64>,
+    fault: Option<RouteFault>,
 }
 impl HostRoute {
     pub fn latency_frames(&self) -> Option<u32> {
         self.core
             .as_ref()
             .map(|_| crate::latency::OWNED_LATENCY_FRAMES)
+    }
+    pub fn fault(&self) -> Option<RouteFault> {
+        self.fault
     }
     pub fn enabled(&self) -> bool {
         self.core.is_some()
@@ -50,20 +58,24 @@ impl HostRoute {
         }
         self.core = Some(draft);
         self.gesture_start = None;
+        self.fault = None;
         Ok(())
     }
     /// Quiesce the caller before retiring the preallocated processing state.
     pub fn disable(&mut self) {
         self.core = None;
         self.gesture_start = None;
+        self.fault = None;
     }
     pub fn gain(&mut self, gain: f64) -> bool {
-        self.gesture_start.is_none() && self.core.as_mut().is_some_and(|core| core.set_gain(gain))
+        self.fault.is_none()
+            && self.gesture_start.is_none()
+            && self.core.as_mut().is_some_and(|core| core.set_gain(gain))
     }
     /// First-party manual edit lifecycle. No external host invocation or GUI
     /// gesture emission; a caller explicitly owns the gesture until commit/cancel.
     pub fn begin_gain_gesture(&mut self) -> bool {
-        if self.gesture_start.is_some() {
+        if self.fault.is_some() || self.gesture_start.is_some() {
             return false;
         }
         let Some(core) = self.core.as_ref() else {
@@ -73,7 +85,9 @@ impl HostRoute {
         true
     }
     pub fn preview_gain(&mut self, value: f64) -> bool {
-        self.gesture_start.is_some() && self.core.as_mut().is_some_and(|core| core.set_gain(value))
+        self.fault.is_none()
+            && self.gesture_start.is_some()
+            && self.core.as_mut().is_some_and(|core| core.set_gain(value))
     }
     pub fn finish_gain_gesture(&mut self, commit: bool) -> bool {
         let Some(original) = self.gesture_start.take() else {
@@ -110,15 +124,32 @@ impl HostRoute {
     }
     pub fn reset(&mut self) -> bool {
         self.finish_gain_gesture(false);
-        self.core.as_mut().is_some_and(PluginCore::reset)
+        if self.core.as_mut().is_some_and(PluginCore::reset) {
+            self.fault = None;
+            true
+        } else {
+            false
+        }
     }
     /// No allocation, file, device, or network I/O; absent routing always zeros
     /// the caller's output. Invalid blocks fail closed through the core.
     pub fn render(&mut self, input: &[[f32; 2]], output: &mut [[f32; 2]]) -> bool {
+        if self.fault.is_some() {
+            output.fill([0.; 2]);
+            return false;
+        }
         match self.core.as_mut() {
-            Some(core) => core.process(input, output),
+            Some(core) => {
+                if core.process(input, output) {
+                    true
+                } else {
+                    self.fault = Some(RouteFault::InvalidBlock);
+                    self.finish_gain_gesture(false);
+                    false
+                }
+            }
             None => {
-                output.fill([0.0; 2]);
+                output.fill([0.; 2]);
                 false
             }
         }
@@ -127,6 +158,86 @@ impl HostRoute {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn invalid_block_latches_only_that_route_and_requires_explicit_reset() {
+        let mut a = HostRoute::default();
+        let mut b = HostRoute::default();
+        for r in [&mut a, &mut b] {
+            assert!(r.enable(RouteRequest::OwnedStereo, 48000., 8, 32).is_ok());
+            assert!(r.gain(0.1));
+        }
+        let input = [[0.4, -0.6]; 16];
+        let mut out = [[99.; 2]; 16];
+        assert!(!a.render(&input[..7], &mut out));
+        assert_eq!(out, [[0.; 2]; 16]);
+        assert_eq!(a.fault(), Some(RouteFault::InvalidBlock));
+        assert!(!a.render(&input, &mut out));
+        assert!(out.iter().all(|x| *x == [0.; 2]));
+        assert!(!a.gain(0.2));
+        assert!(b.render(&input, &mut out));
+        assert!(out.iter().any(|x| x[0] > 0.));
+        assert_eq!(b.fault(), None);
+        assert!(a.reset());
+        assert_eq!(a.fault(), None);
+        assert!(a.render(&input, &mut out));
+        assert!(out.iter().any(|x| x[0] > 0.));
+        a.disable();
+        assert_eq!(a.fault(), None);
+    }
+    // Owned synthetic test process only; not an external-plugin sandbox.
+    #[test]
+    fn synthetic_worker_exit_is_contained() {
+        if std::env::var_os("SIGNALWEFT_OWNED_TEST_EXIT").is_some() {
+            let mut route = HostRoute::default();
+            assert!(
+                route
+                    .enable(RouteRequest::OwnedStereo, 48000., 8, 32)
+                    .is_ok()
+            );
+            let mut output = [[1.; 2]; 4];
+            assert!(!route.render(&[[0.; 2]; 4], &mut output));
+            assert_eq!(route.fault(), Some(RouteFault::InvalidBlock));
+            std::process::exit(73);
+        }
+        let mut peer = HostRoute::default();
+        assert!(
+            peer.enable(RouteRequest::OwnedStereo, 48000., 1, 32)
+                .is_ok()
+        );
+        assert!(peer.gain(0.1));
+        let mut child = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "host_route::tests::synthetic_worker_exit_is_contained",
+                "--nocapture",
+            ])
+            .env("SIGNALWEFT_OWNED_TEST_EXIT", "1")
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn()
+            .unwrap();
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        let status = loop {
+            if let Some(status) = child.try_wait().unwrap() {
+                break status;
+            }
+            if std::time::Instant::now() >= deadline {
+                let _ = child.kill();
+                let _ = child.wait();
+                panic!("Owned synthetic worker timed out");
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        };
+        assert_eq!(status.code(), Some(73));
+        let mut output = [[0.; 2]; 16];
+        assert!(peer.render(&[[1., -1.]; 16], &mut output));
+        assert!(output[15][0] > 0.);
+        assert_eq!(peer.fault(), None);
+        assert_eq!(
+            peer.enable(RouteRequest::ExternalCandidate, 48000., 1, 32),
+            Err(RouteError::ExternalNotSupported)
+        );
+    }
     #[test]
     fn manual_gesture_owns_gain_and_cancel_restores_target_without_step_discontinuity() {
         let mut route = HostRoute::default();

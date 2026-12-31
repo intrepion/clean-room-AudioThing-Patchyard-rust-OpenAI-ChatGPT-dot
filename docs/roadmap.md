@@ -252,7 +252,7 @@ The first 128 milestones remain an internal checkpoint. Use documented capabilit
 - [x] v0.243.0 — plugin state serialization and restoration
 - [x] v0.244.0 — plugin automation smoothing and gesture lifecycle
 - [x] v0.245.0 — host latency reporting and bounded compensation
-- [ ] v0.246.0 — plugin sandbox/failure containment verification with synthetic fixtures
+- [x] v0.246.0 — plugin sandbox/failure containment verification with synthetic fixtures
 - [ ] v0.247.0 — portable patch service import/export conflicts and validation
 - [ ] v0.248.0 — offline multi-client sync and privacy boundary regression
 - [ ] v0.249.0 — compiled graph memory/allocation regression at wide fan-out
