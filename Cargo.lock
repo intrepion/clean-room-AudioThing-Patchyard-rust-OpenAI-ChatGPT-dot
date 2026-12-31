@@ -1705,7 +1705,7 @@ checksum = "f8fadd59c855ef2080decdef8ff161eb6661b86933c9d82e5ba29dc602a55aba"
 
 [[package]]
 name = "signalweft-desktop"
-version = "0.104.0"
+version = "0.105.0"
 dependencies = [
  "cpal",
  "midir",
@@ -1717,11 +1717,18 @@ dependencies = [
 
 [[package]]
 name = "signalweft-dsp"
-version = "0.104.0"
+version = "0.105.0"
+
+[[package]]
+name = "signalweft-mobile"
+version = "0.105.0"
+dependencies = [
+ "signalweft-dsp",
+]
 
 [[package]]
 name = "signalweft-wasm"
-version = "0.104.0"
+version = "0.105.0"
 dependencies = [
  "signalweft-dsp",
 ]
