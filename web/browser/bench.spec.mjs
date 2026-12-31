@@ -2629,3 +2629,10 @@ test('preset name conflict requires explicit rename before import',async({page})
  await apply.click();await expect(page.locator('#preset-list li')).toHaveCount(2);await expect(page.getByLabel('Tags for Alpha',{exact:true})).toHaveValue('original');await expect(page.getByLabel('Tags for Imported Alpha',{exact:true})).toHaveValue('incoming');
  await expect(page.locator('#status')).toHaveText('Silent');
 });
+
+test('previous preset library recovery restores an exact previous local revision',async({page})=>{
+ await page.goto('./');await page.locator('#patch-file summary').click();await page.locator('#presets summary').click();
+ for(const name of ['One','Two']){await page.getByLabel('Patch name',{exact:true}).fill(name);await page.getByRole('button',{name:'Save current as preset'}).click();}
+ await page.getByRole('button',{name:'Review previous library',exact:true}).click();await expect(page.locator('#preset-recovery-status')).toContainText('1 presets');await expect(page.locator('#preset-list li')).toHaveCount(2);
+ await page.getByRole('button',{name:'Restore reviewed previous library',exact:true}).click();await expect(page.locator('#preset-list li')).toHaveCount(1);await expect(page.getByRole('button',{name:'Load preset One',exact:true})).toBeVisible();await expect(page.getByLabel('Patch name',{exact:true})).toHaveValue('Two');await expect(page.locator('#status')).toHaveText('Silent');
+});

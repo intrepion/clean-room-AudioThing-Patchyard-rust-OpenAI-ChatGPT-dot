@@ -253,7 +253,7 @@ test('strict patch import round-trips and rejects malformed, oversized, cyclic, 
  assert.equal(model.nodes.length,256);assert.ok(model.nodes.every(n=>n.x<=8192&&n.y<=8192));
  assert.doesNotThrow(()=>decodePatch(encodePatch(model,metadata),modules,validate));
 });
-import {newLibrary,readLibrary,writeLibrary,savePreset,removePreset,searchPresets,renamePreset,writeLibraryChecked,replacePreset,retagPreset,duplicatePreset} from '../public/preset-library.js';
+import {newLibrary,readLibrary,writeLibrary,savePreset,removePreset,searchPresets,renamePreset,writeLibraryChecked,replacePreset,retagPreset,duplicatePreset,LIBRARY_KEY,LIBRARY_PREVIOUS_KEY,reviewPreviousPresetLibrary,restorePreviousPresetLibrary} from '../public/preset-library.js';
 test('local preset library has deterministic name and tag filters and preserves old data on rejected writes',async()=>{
  const bytes=await readFile(new URL('../public/generated/dsp.wasm',import.meta.url));const {instance}=await WebAssembly.instantiate(bytes);
  const modules=catalog(instance.exports),model=newRack(modules);model.macros=newMacros();model.automation=[];
@@ -3334,7 +3334,7 @@ test('preset replacement preserves identity and stale independent library writer
  assert.equal(replacement.entries[0].metadata.name,'Alpha');assert.deepEqual(replacement.entries[0].metadata.tags,['new']);assert.equal(replacement.entries[0].favorite,true);assert.deepEqual(replacement.recent,['Alpha']);assert.deepEqual(library.entries[0].metadata.tags,['old']);
  assert.throws(()=>replacePreset(library,'Missing',model,[],[],validate),/no longer exists/);
  assert.throws(()=>replacePreset(library,'Alpha',model,[],[],()=>{throw Error('Invalid');}));
- let raw=null;const storage={getItem:()=>raw,setItem:(_key,value)=>{raw=value;}};
+ let raw=null,previousRaw=null;const storage={getItem:key=>key===LIBRARY_KEY?raw:previousRaw,setItem:(key,value)=>{if(key===LIBRARY_KEY)raw=value;else previousRaw=value;}};
  const observed=writeLibraryChecked(storage,null,library);assert.equal(observed,raw);
  const current=writeLibraryChecked(storage,observed,replacement);assert.equal(current,raw);assert.notEqual(observed,current);
  assert.throws(()=>writeLibraryChecked(storage,observed,library),/another tab/);assert.equal(raw,current);
@@ -3405,4 +3405,21 @@ test('preset conflict resolution keeps or uniquely renames each incoming identit
  for(const bad of [null,[],[choices[0],choices[0]],[choices[0],{name:'Missing',action:'keep'}],[choices[0],{name:'Two',action:'other'}],[choices[0],{name:'Two',action:'rename'}],[choices[0],{name:'Two',action:'rename',replacement:'three'}]])assert.throws(()=>resolvePresetBundle(local,raw,bad,[],validate));
  assert.throws(()=>resolvePresetBundle(local,raw,[{name:'One',action:'rename',replacement:'New'},{name:'Two',action:'rename',replacement:'new'}],[],validate),/conflict/);
  let full=local;for(let i=0;i<60;i++)full=savePreset(full,model,{name:'N'+i,tags:[]});full=savePreset(full,model,{name:'Last',tags:[]});assert.throws(()=>resolvePresetBundle(full,raw,choices,[],validate),/capacity/);
+});
+
+test('previous preset library recovery is bounded, checked, and explicit for unreadable current data',()=>{
+ const model={next:1,nodes:[],cables:[],macros:Array.from({length:4},()=>({value:0,mappings:[]})),automation:[]},validate=()=>{},values=new Map();
+ let failKey;const storage={getItem:k=>values.get(k)??null,setItem:(k,v)=>{if(k===failKey)throw Error('quota');values.set(k,v);}};
+ assert.throws(()=>reviewPreviousPresetLibrary(storage,[],validate),/No previous/);
+ const a=savePreset(newLibrary(),model,{name:'First',tags:[]}),b=savePreset(a,model,{name:'Second',tags:[]});
+ const ar=writeLibraryChecked(storage,null,a),br=writeLibraryChecked(storage,ar,b);
+ assert.equal(storage.getItem(LIBRARY_PREVIOUS_KEY),ar);assert.equal(storage.getItem(LIBRARY_KEY),br);
+ const review=reviewPreviousPresetLibrary(storage,[],validate);assert.equal(review.currentReadable,true);assert.equal(review.library.entries.length,1);
+ const restored=restorePreviousPresetLibrary(storage,review,[],validate);assert.equal(restored.raw,ar);assert.equal(storage.getItem(LIBRARY_PREVIOUS_KEY),br);
+ assert.throws(()=>restorePreviousPresetLibrary(storage,review,[],validate),/changed/);
+ values.set(LIBRARY_KEY,'bad JSON');const broken=reviewPreviousPresetLibrary(storage,[],validate);assert.equal(broken.currentReadable,false);
+ assert.throws(()=>restorePreviousPresetLibrary(storage,broken,[],validate),/explicitly/);assert.equal(storage.getItem(LIBRARY_KEY),'bad JSON');
+ assert.equal(restorePreviousPresetLibrary(storage,broken,[],validate,true).raw,br);assert.equal(storage.getItem(LIBRARY_PREVIOUS_KEY),br);
+ failKey=LIBRARY_PREVIOUS_KEY;assert.throws(()=>writeLibraryChecked(storage,br,a),/quota/);assert.equal(storage.getItem(LIBRARY_KEY),br);
+ failKey=LIBRARY_KEY;assert.throws(()=>writeLibraryChecked(storage,br,a),/quota/);assert.equal(storage.getItem(LIBRARY_KEY),br);
 });

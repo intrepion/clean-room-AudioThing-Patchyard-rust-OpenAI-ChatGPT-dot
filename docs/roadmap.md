@@ -420,7 +420,7 @@ The first 128 milestones remain an internal checkpoint. Use documented capabilit
 - [x] v0.406.0 — explicit selected portable preset bundle export
 - [x] v0.407.0 — strict local preset import dry-run and conflict/capacity review
 - [x] v0.408.0 — explicit per-conflict keep or unique rename resolution
-- [ ] v0.409.0 — checked previous valid preset recovery and explicit unreadable-current replacement
+- [x] v0.409.0 — checked previous valid preset recovery and explicit unreadable-current replacement
 - [ ] v0.410.0 — all-slot macro mapping overview and named target focus
 - [ ] v0.411.0 — optional versioned internal macro assignments in portable subgraph text
 - [ ] v0.412.0 — explicit preserve or omit assignment paste policy with fresh IDs and bounded slots

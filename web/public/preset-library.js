@@ -2,6 +2,7 @@ import {parseStrictJson} from './strict-json.js';
 import {encodePatch,decodePatch,patchMetadata,SCHEMA,VERSION} from './patch-file.js';
 import {controlsFor} from './module-controls.js';
 export const LIBRARY_KEY='signalweft.presets.v1';
+export const LIBRARY_PREVIOUS_KEY='signalweft.presets.previous.v1';
 const MAX_ENTRIES=64,MAX_SIZE=2*1024*1024;
 export function newLibrary(){return {version:1,entries:[],recent:[]};}
 export function readLibrary(storage){
@@ -143,8 +144,33 @@ export function renamePreset(library,name,replacement,modules,validate){
 // stale independent tabs; it is not a cross-process locking protocol.
 export function writeLibraryChecked(storage,expectedRaw,library){
  if(storage.getItem(LIBRARY_KEY)!==expectedRaw)throw Error('Preset library changed in another tab; reload or export your patch first');
- writeLibrary(storage,library);
+ // Validate serialization before touching either slot. The previous valid
+ // current is retained even if the primary write then encounters quota.
+ const text=JSON.stringify(library);
+ if(library.entries.length>MAX_ENTRIES||bytes(text)>MAX_SIZE)throw Error('Preset library is full');
+ if(expectedRaw!==null&&expectedRaw!==text)storage.setItem(LIBRARY_PREVIOUS_KEY,expectedRaw);
+ storage.setItem(LIBRARY_KEY,text);
  return storage.getItem(LIBRARY_KEY);
+}
+function checkedLibraryRaw(raw,modules,validate){
+ if(raw===null)throw Error('No previous preset library');
+ const library=readLibrary({getItem:()=>raw});
+ for(const entry of library.entries)decodePatch(entry.file,modules,validate);
+ return library;
+}
+export function reviewPreviousPresetLibrary(storage,modules,validate){
+ const raw=storage.getItem(LIBRARY_PREVIOUS_KEY),currentRaw=storage.getItem(LIBRARY_KEY),library=checkedLibraryRaw(raw,modules,validate);
+ let currentReadable=true;
+ if(currentRaw!==null){try{checkedLibraryRaw(currentRaw,modules,validate);}catch{currentReadable=false;}}
+ return {raw,currentRaw,library,currentReadable};
+}
+export function restorePreviousPresetLibrary(storage,review,modules,validate,allowUnreadable=false){
+ if(storage.getItem(LIBRARY_KEY)!==review.currentRaw||storage.getItem(LIBRARY_PREVIOUS_KEY)!==review.raw)throw Error('Preset storage changed; review again');
+ const fresh=reviewPreviousPresetLibrary(storage,modules,validate);
+ if(!fresh.currentReadable&&!allowUnreadable)throw Error('Export unreadable current data before explicitly replacing it');
+ if(fresh.currentReadable&&fresh.currentRaw!==null&&fresh.currentRaw!==fresh.raw)storage.setItem(LIBRARY_PREVIOUS_KEY,fresh.currentRaw);
+ storage.setItem(LIBRARY_KEY,fresh.raw);
+ return {library:fresh.library,raw:fresh.raw};
 }
 export function replacePreset(library,name,model,tags,modules,validate){
  const entry=library.entries.find(e=>e.metadata.name===name);
