@@ -2409,3 +2409,14 @@ test('explicit buffering comparison export contains only reference-rate integer 
  expect(report.schema).toBe('signalweft.declared-buffering-v1');expect(report.reports.map(x=>x.rate)).toEqual([44100,48000,96000]);expect(report.reports[0].monitors).toEqual([{id:2,state:'known',earliest:0,latest:0,spread:0}]);
  await page.locator('#pitch').fill('440');await expect(download).toBeDisabled();await expect(page.locator('#status')).toHaveText('Silent');
 });
+
+test('named directed selection commands preserve routing and keyboard focus',async({page})=>{
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Silent');
+ await page.locator('#group summary').click();
+ const list=page.getByLabel('Modules to duplicate'),up=page.getByRole('button',{name:'Select upstream',exact:true}),down=page.getByRole('button',{name:'Select downstream',exact:true});
+ await expect(up).toBeDisabled();await list.selectOption(['1']);
+ await up.focus();await page.keyboard.press('Enter');await expect(up).toBeFocused();await expect(page.locator('#group-selection-count')).toHaveText('1 selected');
+ await down.focus();await page.keyboard.press('Enter');await expect(down).toBeFocused();await expect(page.locator('#group-selection-count')).toHaveText('2 selected');
+ await expect(page.locator('#summary')).toHaveText('2 modules · 2 cables');await expect(page.getByRole('button',{name:'Undo',exact:true})).toBeDisabled();
+ await page.getByRole('button',{name:'Clear selection',exact:true}).click();await expect(down).toBeDisabled();await expect(page.locator('#status')).toHaveText('Silent');
+});
