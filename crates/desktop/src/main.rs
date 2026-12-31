@@ -604,7 +604,17 @@ impl ApplicationHandler<UserEvent> for App {
                         if self.audio.is_some() {
                             self.editor.status = "STOP AUDIO TO INSPECT PATH".into();
                         } else {
-                            self.editor.inspect_buffering(48000);
+                            self.editor.inspect_buffering(self.editor.buffering_rate);
+                        }
+                        false
+                    }
+                    Key::Character(ref key)
+                        if !event.repeat && key.as_str().eq_ignore_ascii_case("j") =>
+                    {
+                        if self.audio.is_some() {
+                            self.editor.status = "STOP AUDIO TO CHANGE PATH REFERENCE".into();
+                        } else {
+                            self.editor.cycle_buffering_rate();
                         }
                         false
                     }

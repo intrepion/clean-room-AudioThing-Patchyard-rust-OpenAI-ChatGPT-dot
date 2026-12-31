@@ -29,6 +29,7 @@ pub struct Editor {
     pub status: String,
     pub dragging: Option<(NodeId, Point)>,
     pub link_stereo: bool,
+    pub buffering_rate: u32,
 }
 impl Default for Editor {
     fn default() -> Self {
@@ -49,6 +50,7 @@ impl Default for Editor {
             status: "READY - AUDIO OFF".into(),
             dragging: None,
             link_stereo: false,
+            buffering_rate: 48000,
         }
     }
 }
@@ -146,6 +148,14 @@ impl Editor {
         self.input_cursor = 0;
         self.output_cursor = 0;
         self.status = self.focus_description();
+    }
+    pub fn cycle_buffering_rate(&mut self) {
+        self.buffering_rate = match self.buffering_rate {
+            44100 => 48000,
+            48000 => 96000,
+            _ => 44100,
+        };
+        self.inspect_buffering(self.buffering_rate);
     }
     /// Stopped-only declared buffering at a reference rate, not device latency.
     pub fn inspect_buffering(&mut self, rate: u32) {
@@ -496,7 +506,7 @@ impl Mesh {
         self.text(
             18.,
             47.,
-            "SPACE AUDIO   M MIDI   P PORT   N INPUT   V LISTEN   B BUFFER   K PATH   ESC CLOSE",
+            "SPACE AUDIO   M MIDI   P PORT   N INPUT   V LISTEN   B BUFFER   J RATE   K PATH   ESC CLOSE",
             1.5,
             TEXT,
         );
@@ -965,5 +975,47 @@ mod buffering_tests {
         e.selected = NodeId::from_raw(u32::MAX);
         e.inspect_buffering(48000);
         assert_eq!(e.status, "BUFFERING UNAVAILABLE");
+    }
+}
+
+#[cfg(test)]
+mod reference_rate_tests {
+    use super::*;
+    #[test]
+    fn native_rate_cycle_is_reference_only_and_uses_real_limiter_rounding() {
+        let mut e = Editor::default();
+        let source = e
+            .rack
+            .nodes()
+            .find(|(_, kind)| *kind == ModuleKind::Sine)
+            .unwrap()
+            .0;
+        let limiter = e.rack.add(ModuleKind::Limiter).unwrap();
+        e.rack
+            .connect(Cable {
+                source: Port {
+                    node: source,
+                    index: 0,
+                },
+                destination: Port {
+                    node: limiter,
+                    index: 0,
+                },
+            })
+            .unwrap();
+        e.selected = Some(limiter);
+        let cables = e.rack.cables().collect::<Vec<_>>();
+        assert_eq!(e.buffering_rate, 48000);
+        e.inspect_buffering(e.buffering_rate);
+        assert_eq!(e.status, "DECLARED 240-240 FRAMES AT 48000 HZ");
+        for (rate, frames) in [(96000, 480), (44100, 221), (48000, 240)] {
+            e.cycle_buffering_rate();
+            assert_eq!(e.buffering_rate, rate);
+            assert_eq!(
+                e.status,
+                format!("DECLARED {frames}-{frames} FRAMES AT {rate} HZ")
+            );
+        }
+        assert_eq!(e.rack.cables().collect::<Vec<_>>(), cables);
     }
 }
