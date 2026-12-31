@@ -363,3 +363,5 @@ The fixed 2,048-sample spectrum supports periodic Hann, rectangular, Hamming, an
 - Module 154, voltage-controlled WAV scrub, is an addressable stereo source with CV/gate (not a stereo input pair), bounded region interpolation, optional cubic mode, ramped position/depth/level, and shared sample storage cap. Attachment, graph accounting, and private bundles use the existing local media contract.
 
 - Polyphonic sampler controls 592/593 author per-voice attack and natural-end fade at the device sample rate. Integer voice age and remaining fixed-point slice duration bound the envelope; there are no render allocations or changes to the voice-stealing policy.
+
+- The polyphonic sample module adds an optional fourth velocity port and restart-only curve control 594. Gain is computed at allocation of each fixed voice, not on every sample, and unconnected velocity is exactly unity for old patches.

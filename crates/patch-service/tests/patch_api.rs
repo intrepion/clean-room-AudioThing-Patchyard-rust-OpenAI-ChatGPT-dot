@@ -2023,3 +2023,17 @@ fn sample_voice_envelope_times_are_bounded_and_restart_only() {
     base["patch"]["nodes"][0]["controls"] = json!({"592":2001,"593":500});
     assert!(validate(&base.to_string()).is_err());
 }
+
+#[test]
+fn poly_sample_velocity_port_is_scoped_to_sampler_and_curve_bounded() {
+    let mut base = patch("Sample velocity");
+    base["patch"]["nodes"][0]["code"] = json!(code(ModuleKind::PolySample));
+    base["patch"]["nodes"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("hz");
+    base["patch"]["nodes"][0]["controls"] = json!({"594":2});
+    assert!(validate(&base.to_string()).is_ok());
+    base["patch"]["nodes"][0]["controls"] = json!({"594":0});
+    assert!(validate(&base.to_string()).is_err());
+}

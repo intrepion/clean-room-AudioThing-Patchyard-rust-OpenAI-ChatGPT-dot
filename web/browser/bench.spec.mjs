@@ -2111,3 +2111,11 @@ test('polyphonic sample voice envelopes author independent attack and end fade',
  await page.locator('#patch-file summary').click();const downloaded=page.waitForEvent('download');await page.getByRole('button',{name:'Download patch'}).click();const file=await downloaded,stream=await file.createReadStream();let data='';for await(const c of stream)data+=c.toString();
  expect(JSON.parse(data).patch.nodes.some(n=>n.controls?.[592]===250&&n.controls?.[593]===500)).toBe(true);await expect(page.locator('#status')).toHaveText('Silent');
 });
+
+test('polyphonic sample fourth velocity port and response curve are editable',async({page})=>{
+ await page.goto('./');for(const kind of ['Constant control','Polyphonic WAV sampler']){await page.getByRole('searchbox',{name:'Search modules'}).fill(kind);await page.getByRole('button',{name:'Add '+kind,exact:true}).click();}
+ await page.getByRole('button',{name:'Constant control 3 output 1',exact:true}).click();await page.getByRole('button',{name:'Polyphonic WAV sampler 4 input 4',exact:true}).click();
+ await page.getByRole('slider',{name:'Polyphonic WAV sampler velocity curve (input 4)'}).fill('2');
+ await page.locator('#patch-file summary').click();const downloaded=page.waitForEvent('download');await page.getByRole('button',{name:'Download patch'}).click();const file=await downloaded,stream=await file.createReadStream();let data='';for await(const c of stream)data+=c.toString();const patch=JSON.parse(data).patch;
+ expect(patch.nodes.some(n=>n.controls?.[594]===2)).toBe(true);expect(patch.cables.some(c=>c.from===3&&c.to===4&&c.in===3)).toBe(true);await expect(page.locator('#status')).toHaveText('Silent');
+});

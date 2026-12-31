@@ -783,7 +783,7 @@ impl ModuleKind {
             },
             Self::PolySample => Descriptor {
                 name: "Polyphonic WAV sampler",
-                inputs: 3,
+                inputs: 4,
                 outputs: 2,
             },
             Self::GraphRecorder => Descriptor {

@@ -1041,6 +1041,7 @@ struct SampleVoice {
     end: usize,
     advance: u64,
     age: u64,
+    velocity: f64,
 }
 /// One immutable shared source, a fixed voice pool, deterministic oldest-voice stealing.
 #[derive(Debug, Clone)]
@@ -1059,6 +1060,7 @@ pub(crate) struct PolySample {
     cubic: bool,
     attack_frames: u64,
     release_frames: u64,
+    velocity_curve: f64,
 }
 impl PolySample {
     pub(crate) fn new(rate: u32) -> Self {
@@ -1077,6 +1079,7 @@ impl PolySample {
             cubic: false,
             attack_frames: 0,
             release_frames: 0,
+            velocity_curve: 1.,
         }
     }
     fn reset(&mut self) {
@@ -1094,6 +1097,11 @@ impl PolySample {
     }
     pub(crate) fn control(&mut self, id: u32, value: f64, live: bool) -> bool {
         match id {
+            594 if !live && (0.25..=4.).contains(&value) => {
+                self.velocity_curve = value;
+                self.reset();
+                true
+            }
             592 | 593 if !live && (0.0..=2000.).contains(&value) => {
                 let frames = (value * self.rate / 1000.).round() as u64;
                 if id == 592 {
@@ -1137,11 +1145,16 @@ impl PolySample {
             _ => false,
         }
     }
-    pub(crate) fn sample(
+    #[cfg(test)]
+    pub(crate) fn sample(&mut self, input: [f64; 3], connected: bool, rate: u32) -> [f64; 2] {
+        self.sample_with_velocity(input, connected, rate, 1.)
+    }
+    pub(crate) fn sample_with_velocity(
         &mut self,
         [gate, pitch, slice]: [f64; 3],
         connected: bool,
         rate: u32,
+        velocity: f64,
     ) -> [f64; 2] {
         let Some(buffer) = self.buffer.as_ref() else {
             return [0.; 2];
@@ -1188,6 +1201,11 @@ impl PolySample {
                 end,
                 advance,
                 age: 0,
+                velocity: if velocity.is_finite() {
+                    velocity.clamp(0., 1.).powf(self.velocity_curve)
+                } else {
+                    0.
+                },
             };
             self.epoch = self.epoch.wrapping_add(1);
             self.started = true;
@@ -1231,7 +1249,7 @@ impl PolySample {
                 }
             }
             for c in 0..2 {
-                sum[c] += value[c] * envelope;
+                sum[c] += value[c] * envelope * voice.velocity;
             }
             voice.age += 1;
             voice.position += voice.advance;
@@ -2470,5 +2488,43 @@ mod poly_envelope_tests {
         assert!(!p.control(592, 2001., false));
         assert!(!p.control(593, 1., true));
         assert!(!p.control(592, f64::NAN, false));
+    }
+}
+
+#[cfg(test)]
+mod sample_velocity_tests {
+    use super::*;
+    #[test]
+    fn velocity_is_latched_per_voice_and_defaults_to_unity() {
+        let b = SampleBuffer {
+            rate: 8000,
+            frames: vec![[0.5, -0.25]; 8].into(),
+        };
+        let mut p = PolySample::new(8000);
+        p.load(b.clone());
+        assert!(p.control(200, 2., false));
+        assert!(p.control(594, 2., false));
+        assert_eq!(
+            p.sample_with_velocity([1., 0., 0.], true, 8000, 0.5),
+            [0.0625, -0.03125]
+        );
+        assert_eq!(
+            p.sample_with_velocity([0.; 3], true, 8000, 1.),
+            [0.0625, -0.03125]
+        );
+        assert_eq!(
+            p.sample_with_velocity([1., 0., 0.], true, 8000, 1.),
+            [0.3125, -0.15625]
+        );
+        assert!(!p.control(594, 0., false));
+        assert!(!p.control(594, 2., true));
+        assert!(p.control(200, 1., false));
+        p.load(b);
+        assert_eq!(p.sample([0.; 3], false, 8000), [0.5, -0.25]);
+        p.reset();
+        assert_eq!(
+            p.sample_with_velocity([1., 0., 0.], true, 8000, f64::NAN),
+            [0.; 2]
+        );
     }
 }

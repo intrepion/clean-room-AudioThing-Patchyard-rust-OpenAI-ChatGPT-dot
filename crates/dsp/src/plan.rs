@@ -3387,10 +3387,16 @@ impl RenderPlan {
                     inputs[0] + inputs[1]
                 }
                 State::PolySample(p) => {
-                    let [l, r] = p.sample(
+                    let velocity = if step.sources.iter().any(|(port, _, _, _)| *port == 3) {
+                        inputs[3]
+                    } else {
+                        1.
+                    };
+                    let [l, r] = p.sample_with_velocity(
                         [input, inputs[1], inputs[2]],
                         step.sources.iter().any(|(port, _, _, _)| *port == 0),
                         self.rate as u32,
+                        velocity,
                     );
                     self.secondary[index] = r;
                     l
