@@ -8,6 +8,7 @@ import os
 
 root=Path(__file__).resolve().parent.parent/"crates/dsp"
 mutants=[
+ ('sample.rs', 'let reflected = self.position.min(period - self.position);', 'let reflected = self.position.min(span);', 'sample ping-pong reflection'),
  ('sample.rs', 'self.advance = self.buffer.as_ref().map_or(0, |b| {\n            (f64::from(b.rate) * PITCH_UNITS as f64 * (self.pitch / 12.).exp2())', 'self.advance = self.buffer.as_ref().map_or(0, |b| {\n            (f64::from(b.rate) * PITCH_UNITS as f64 * (self.pitch / 24.).exp2())', 'sample semitone octave ratio'),
  ('sample.rs', 'let m = slope(a - p, b - a);', 'let m = b - a;', 'shape-preserving cubic slope'),
  ('sample.rs', 'let weight = right.min((j + 1) * dst) - left.max(j * dst);', 'let weight = dst;', 'sample area-weighted reduction'),

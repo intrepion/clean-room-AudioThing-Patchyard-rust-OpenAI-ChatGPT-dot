@@ -1961,3 +1961,20 @@ fn playback_pitch_accepts_fractional_semitones_and_rejects_macro() {
     base["patch"]["nodes"][0]["controls"] = json!({"582":25});
     assert!(validate(&base.to_string()).is_err());
 }
+
+#[test]
+fn ping_pong_mode_is_discrete_and_sample_player_only() {
+    let mut base = patch("Ping-pong");
+    base["patch"]["nodes"][0]["code"] = json!(code(ModuleKind::SamplePlayer));
+    base["patch"]["nodes"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("hz");
+    base["patch"]["nodes"][0]["controls"] = json!({"583":1});
+    assert!(validate(&base.to_string()).is_ok());
+    base["patch"]["nodes"][0]["controls"] = json!({"583":0.5});
+    assert!(validate(&base.to_string()).is_err());
+    base["patch"]["nodes"][0]["controls"] = json!({"583":1});
+    base["patch"]["nodes"][0]["code"] = json!(code(ModuleKind::PolySample));
+    assert!(validate(&base.to_string()).is_err());
+}

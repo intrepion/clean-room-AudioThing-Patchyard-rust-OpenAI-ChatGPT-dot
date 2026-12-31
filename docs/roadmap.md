@@ -332,7 +332,7 @@ The first 128 milestones remain an internal checkpoint. Use documented capabilit
 - [x] v0.319.0 — reproducible sample import/edit/resample benchmark across supported formats and rates
 - [x] v0.320.0 — exact offline compatibility rehearsal for old PCM16 bundles and new-format private attachments
 - [x] v0.321.0 — one-shot and loop player fractional semitone varispeed with exact neutral and fixed-point phase
-- [ ] v0.322.0 — ping-pong loop playback with reflected traversal and deterministic boundary handling
+- [x] v0.322.0 — ping-pong loop playback with reflected traversal and deterministic boundary handling
 - [ ] v0.323.0 — gated release playback with configurable fade and deterministic interruption/retrigger
 - [ ] v0.324.0 — voltage-controlled sample scrub module with isolated region and fractional interpolation
 - [ ] v0.325.0 — polyphonic sample voice envelopes with independent attack/release and bounded stealing

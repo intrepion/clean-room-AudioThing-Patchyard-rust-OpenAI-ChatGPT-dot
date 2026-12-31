@@ -2705,3 +2705,13 @@ test('one-shot WAV playback pitch is exact at octave rates and defaults to origi
   assert.equal(dsp.patch_control_live(ids.get(1),582,12),0);assert.equal(dsp.patch_control(ids.get(1),582,25),0);
  }
 });
+
+test('ping-pong sampled loop reflects its own endpoints in WASM',async()=>{
+ const module=await WebAssembly.compile(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url))),{wavHeader}=await import('../public/bounce.js');
+ const dsp=new WebAssembly.Instance(module).exports,code=name=>catalog(dsp).find(m=>m.name===name).code,bytes=wavHeader(4,48000),view=new DataView(bytes.buffer);
+ [0,8192,16384,24576].forEach((v,i)=>{view.setInt16(44+i*4,v,true);view.setInt16(46+i*4,-v,true);});
+ const model={nodes:[{id:1,code:code('WAV sample player'),controls:{194:1,583:1}},{id:2,code:code('Stereo monitor')}],cables:[{from:1,out:0,to:2,in:0},{from:1,out:1,to:2,in:1}]};
+ const ids=compilePatch(dsp,model,48000);dsp.patch_level(.1);for(let i=0;i<4096;i++)dsp.patch_left();attachSample(dsp,ids,{id:1,bytes});
+ for(const x of [0,.25,.5,.75,.5,.25,0,.25]){assert.ok(Math.abs(dsp.patch_left()-.1*x)<1e-7);assert.ok(Math.abs(dsp.patch_right()+.1*x)<1e-7);}
+ assert.equal(dsp.patch_control_live(ids.get(1),583,0),0);assert.equal(dsp.patch_control(ids.get(1),583,.5),0);
+});

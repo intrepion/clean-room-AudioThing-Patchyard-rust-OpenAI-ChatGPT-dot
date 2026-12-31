@@ -355,3 +355,5 @@ The fixed 2,048-sample spectrum supports periodic Hann, rectangular, Hamming, an
 - Exact offline media compatibility rehearsal extends the two-tree service-worker upgrade test with actual prior-version PCM16 bundle export in a separate ephemeral browser context, verified restoration in the upgraded offline app, and exact new PCM24 bundle roundtrip. Only synthetic local fixtures are used. Run `SIGNALWEFT_MEDIA_UPGRADE=1 scripts/check-offline-upgrade.sh <v0.302-commit>` under the same isolated QA environment.
 
 - One-shot WAV playback control 582 uses a fixed source-rate × 2^(semitones/12) advance with 16-bit fractional precision, computed outside the sample loop. Existing unpitched patches retain exact source/device-rate traversal; explicit pitch changes are restart-only and macro-ineligible.
+
+- Sample playback control 583 selects reflected loop traversal with fixed-point period 2 × (region frames − 1). It preserves old wrapping defaults, bounds cubic neighbors to the reflected region, and explicitly disables wrapping overlap for ping-pong mode.

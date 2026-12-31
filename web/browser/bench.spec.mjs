@@ -2083,3 +2083,10 @@ test('one-shot WAV sample playback pitch is authored and exported silently',asyn
  const file=await downloaded,stream=await file.createReadStream();let data='';for await(const c of stream)data+=c.toString();
  expect(JSON.parse(data).patch.nodes.some(n=>n.controls?.[582]===-12.5)).toBe(true);await expect(page.locator('#status')).toHaveText('Silent');
 });
+
+test('sample ping-pong loop toggle persists with authored loop mode silently',async({page})=>{
+ await page.goto('./');await page.getByRole('searchbox',{name:'Search modules'}).fill('WAV sample player');await page.getByRole('button',{name:'Add WAV sample player',exact:true}).click();
+ await page.getByRole('checkbox',{name:'WAV sample player loop',exact:true}).check();await page.getByRole('checkbox',{name:'WAV sample player ping-pong loop'}).check();
+ await page.locator('#patch-file summary').click();const downloaded=page.waitForEvent('download');await page.getByRole('button',{name:'Download patch'}).click();const file=await downloaded,stream=await file.createReadStream();let data='';for await(const c of stream)data+=c.toString();
+ expect(JSON.parse(data).patch.nodes.some(n=>n.controls?.[194]===1&&n.controls?.[583]===1)).toBe(true);await expect(page.locator('#status')).toHaveText('Silent');
+});

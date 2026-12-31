@@ -819,6 +819,7 @@ pub(crate) struct Player {
     cubic: bool,
     pitch: f64,
     advance: u64,
+    ping_pong: bool,
 }
 impl Player {
     pub(crate) fn load(&mut self, buffer: SampleBuffer) {
@@ -855,7 +856,11 @@ impl Player {
                 ((self.settings.a.min(self.settings.b) * n as f64).floor() as usize).min(n - 1);
             self.end = ((self.settings.a.max(self.settings.b) * n as f64).ceil() as usize)
                 .clamp(self.start + 1, n);
-            self.overlap = ((self.end - self.start) as f64 * self.settings.fade).floor() as usize;
+            self.overlap = if self.ping_pong {
+                0
+            } else {
+                ((self.end - self.start) as f64 * self.settings.fade).floor() as usize
+            };
         } else {
             self.start = 0;
             self.end = n;
@@ -864,6 +869,7 @@ impl Player {
     }
     pub(crate) fn control(&mut self, id: u32, value: f64) -> bool {
         match id {
+            583 if value == 0. || value == 1. => self.ping_pong = value == 1.,
             582 if (-24.0..=24.0).contains(&value) => {
                 self.pitch = value;
                 self.update_advance();
@@ -899,7 +905,7 @@ impl Player {
         let a = buffer.frames[source(index)];
         let b = if index + 1 < self.end - self.start {
             buffer.frames[source(index + 1)]
-        } else if self.settings.enabled && self.overlap == 0 {
+        } else if self.settings.enabled && self.overlap == 0 && !self.ping_pong {
             buffer.frames[source(0)]
         } else if self.settings.enabled {
             a
@@ -909,7 +915,16 @@ impl Player {
         if self.cubic && f != 0. {
             let len = (self.end - self.start) as i64;
             let read = |i: i64| {
-                if self.settings.enabled && self.overlap == 0 {
+                if self.settings.enabled && self.ping_pong {
+                    if len == 1 {
+                        buffer.frames[source(0)]
+                    } else {
+                        let span = len - 1;
+                        let period = span * 2;
+                        let pos = i.rem_euclid(period);
+                        buffer.frames[source(pos.min(period - pos) as usize)]
+                    }
+                } else if self.settings.enabled && self.overlap == 0 {
                     buffer.frames[source(i.rem_euclid(len) as usize)]
                 } else if i < 0 {
                     buffer.frames[source(0)]
@@ -951,6 +966,18 @@ impl Player {
         self.held = high;
         if !self.active {
             return [0.; 2];
+        }
+        if self.settings.enabled && self.ping_pong {
+            let span = length - den;
+            if span == 0 {
+                return self.read_region(buffer, 0, den);
+            }
+            let period = span * 2;
+            self.position %= period;
+            let reflected = self.position.min(period - self.position);
+            let value = self.read_region(buffer, reflected, den);
+            self.position += self.advance;
+            return value;
         }
         if self.position >= length {
             self.position = overlap + (self.position - length) % (length - overlap);
@@ -2118,5 +2145,47 @@ mod pitched_player_tests {
         assert_eq!(p.sample(0., false, 48000), [0.75, -0.75]);
         assert_eq!(p.sample(0., false, 48000), [0.25, -0.25]);
         assert_eq!(p.sample(0., false, 48000), [0.75, -0.75]);
+    }
+}
+
+#[cfg(test)]
+mod ping_pong_tests {
+    use super::*;
+    #[test]
+    fn ping_pong_reflects_endpoints_without_duplicates_or_adjacent_reads() {
+        let b = SampleBuffer {
+            rate: 48000,
+            frames: vec![[1.; 2], [0., 0.], [0.25, -0.25], [0.5, -0.5], [1.; 2]].into(),
+        };
+        let mut p = Player::default();
+        p.load(b.clone());
+        assert!(p.control(194, 1.));
+        assert!(p.control(195, 0.2));
+        assert!(p.control(196, 0.8));
+        assert!(p.control(583, 1.));
+        // Markers multiply by the source length, selecting frames 1 through 3.
+        for x in [0., 0.25, 0.5, 0.25, 0., 0.25, 0.5, 0.25] {
+            assert_eq!(p.sample(0., false, 48000), [x, -x]);
+        }
+        assert!(p.control(198, 1.));
+        for x in [0.5, 0.25, 0., 0.25, 0.5] {
+            assert_eq!(p.sample(0., false, 48000), [x, -x]);
+        }
+        assert!(p.control(198, 0.));
+        assert!(p.control(580, 1.));
+        assert!(p.control(582, -12.));
+        for _ in 0..40 {
+            let x = p.sample(0., false, 48000);
+            assert!((0.0..=0.5).contains(&x[0]));
+            assert_eq!(x[0], -x[1]);
+        }
+        assert!(p.control(195, 0.4));
+        assert!(p.control(196, 0.4));
+        for _ in 0..8 {
+            assert_eq!(p.sample(0., false, 48000), [0.25, -0.25]);
+        }
+        assert!(!p.control(583, 0.5));
+        assert!(p.control(583, 0.));
+        assert_eq!(p.frames(), 5);
     }
 }
