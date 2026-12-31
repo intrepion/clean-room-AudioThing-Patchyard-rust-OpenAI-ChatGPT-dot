@@ -7,6 +7,7 @@ struct Step {
     accent: f64,
     duration: f64,
     glide: f64,
+    ratchets: u32,
 }
 impl Default for Step {
     fn default() -> Self {
@@ -15,6 +16,7 @@ impl Default for Step {
             accent: 0.,
             duration: 0.05,
             glide: 0.,
+            ratchets: 1,
         }
     }
 }
@@ -28,6 +30,8 @@ pub(crate) struct PatternSequencer {
     pitch: f64,
     accent: f64,
     remaining: u32,
+    total: u32,
+    ratchets: u32,
     pitch_target: f64,
     pitch_delta: f64,
     pitch_remaining: u32,
@@ -44,6 +48,8 @@ impl Default for PatternSequencer {
             pitch: 0.,
             accent: 0.,
             remaining: 0,
+            total: 0,
+            ratchets: 1,
             pitch_target: 0.,
             pitch_delta: 0.,
             pitch_remaining: 0,
@@ -70,6 +76,9 @@ impl PatternSequencer {
             230..=237 if (0.0..=2.0).contains(&value) => {
                 self.steps[(id - 230) as usize].glide = value
             }
+            238..=245 if (1.0..=8.0).contains(&value) && value.fract() == 0. => {
+                self.steps[(id - 238) as usize].ratchets = value as u32
+            }
             _ => return false,
         }
         true
@@ -79,6 +88,8 @@ impl PatternSequencer {
         self.pitch = 0.;
         self.accent = 0.;
         self.remaining = 0;
+        self.total = 0;
+        self.ratchets = 1;
         self.pitch_remaining = 0;
         self.pitched = false;
     }
@@ -102,7 +113,7 @@ impl PatternSequencer {
             }
             self.pitched = true;
             self.accent = if step.accent > 0. {
-                0.5 + 0.5 * step.accent
+                0.6 + 0.4 * step.accent
             } else {
                 0.
             };
@@ -111,6 +122,9 @@ impl PatternSequencer {
             } else {
                 0
             };
+            self.total = self.remaining;
+            // At least one high and one low frame per repeated pulse.
+            self.ratchets = step.ratchets.min((self.total / 2).max(1));
         }
         if self.pitch_remaining > 0 {
             self.pitch_remaining -= 1;
@@ -121,8 +135,20 @@ impl PatternSequencer {
             }
         }
         let gate = if self.remaining > 0 {
+            let elapsed = self.total - self.remaining;
             self.remaining -= 1;
-            self.accent
+            if self.ratchets == 1 {
+                self.accent
+            } else {
+                let cell = elapsed * self.ratchets / self.total;
+                let start = (cell * self.total).div_ceil(self.ratchets);
+                let end = ((cell + 1) * self.total).div_ceil(self.ratchets);
+                if elapsed - start < (end - start).div_ceil(2) {
+                    self.accent
+                } else {
+                    0.
+                }
+            }
         } else {
             0.
         };
@@ -132,6 +158,33 @@ impl PatternSequencer {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn ratchets_partition_odd_sample_lengths_and_are_cancelled_by_new_edges() {
+        let mut p = PatternSequencer::default();
+        for (id, v) in [(205, 2.), (214, 1.), (222, 0.001375), (238, 3.)] {
+            assert!(p.control(id, v));
+        }
+        let events: Vec<_> = (0..12)
+            .map(|i| p.sample(if i == 0 { 1. } else { 0. }, 0., 8000.)[1])
+            .collect();
+        assert_eq!(events, [1., 1., 0., 0., 1., 1., 0., 0., 1., 1., 0., 0.]);
+        // Rest interrupts the previous pulse train.
+        p.sample(1., 0., 8000.);
+        p.sample(0., 0., 8000.);
+        assert_eq!(p.sample(1., 0., 8000.)[1], 1.);
+        p.sample(0., 0., 8000.);
+        assert_eq!(p.sample(1., 0., 8000.)[1], 0.);
+        for _ in 0..16 {
+            assert_eq!(p.sample(0., 0., 8000.)[1], 0.);
+        }
+        assert!(p.control(222, 0.001));
+        assert!(p.control(238, 8.));
+        let events: Vec<_> = (0..8)
+            .map(|i| p.sample(if i == 0 { 1. } else { 0. }, 0., 8000.)[1])
+            .collect();
+        assert_eq!(events, [1., 0., 1., 0., 1., 0., 1., 0.]);
+        assert!(!p.control(238, 2.5));
+    }
     #[test]
     fn glide_starts_from_current_pitch_retargets_and_lands_exactly() {
         let mut p = PatternSequencer::default();
@@ -174,9 +227,9 @@ mod tests {
         assert!(!p.control(205, 2.5));
         assert!(!p.control(214, -0.1));
         assert!(!p.control(222, 0.));
-        assert_eq!(p.sample(1., 0., 8000.), [-0.5, 0.75]);
+        assert_eq!(p.sample(1., 0., 8000.), [-0.5, 0.8]);
         for _ in 0..7 {
-            assert_eq!(p.sample(0., 0., 8000.), [-0.5, 0.75]);
+            assert_eq!(p.sample(0., 0., 8000.), [-0.5, 0.8]);
         }
         assert_eq!(p.sample(0., 0., 8000.), [-0.5, 0.]);
         assert_eq!(p.sample(1., 0., 8000.), [0.25, 1.]);
@@ -186,6 +239,6 @@ mod tests {
         assert_eq!(p.sample(0., 0., 8000.), [0.25, 0.]);
         assert_eq!(p.sample(1., 0., 8000.), [1., 0.]);
         p.sample(0., 0., 8000.);
-        assert_eq!(p.sample(1., 1., 8000.), [-0.5, 0.75]);
+        assert_eq!(p.sample(1., 1., 8000.), [-0.5, 0.8]);
     }
 }
