@@ -8,6 +8,7 @@ const resetPhase=slider(21,"Reset phase",0,1,.01,0," cycles");
 const randomControls=[slider(28,"Rate",.01,40,.01,2," Hz"),{...slider(29,"Seed",0,65535,1,1),restart:true,integer:true}];
 const panels={
  "Random stepped voltage":randomControls,
+ "Random smooth voltage":randomControls,
  "Soft waveshaper":shaper,
  "Wavefolder":shaper,
  'Sine oscillator':[frequency,resetPhase],

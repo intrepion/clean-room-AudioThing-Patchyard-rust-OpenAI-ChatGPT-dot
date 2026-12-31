@@ -169,6 +169,7 @@ impl RenderPlan {
                     ModuleKind::Saw => State::Oscillator(Oscillator::new(Waveform::Saw)),
                     ModuleKind::Triangle => State::Oscillator(Oscillator::new(Waveform::Triangle)),
                     ModuleKind::Pulse => State::Oscillator(Oscillator::new(Waveform::Pulse)),
+                    ModuleKind::RandomSmooth => State::RandomVoltage(RandomVoltage::smooth()),
                     ModuleKind::RandomStep => State::RandomVoltage(RandomVoltage::default()),
                     ModuleKind::PinkNoise => State::PinkNoise(PinkNoise::new(
                         u64::from(id.get()).wrapping_mul(0x9e3779b97f4a7c15),

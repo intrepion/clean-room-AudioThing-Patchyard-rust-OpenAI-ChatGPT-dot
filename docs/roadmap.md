@@ -149,7 +149,7 @@ The first 128 milestones remain an internal checkpoint. Use documented capabilit
 - [x] v0.140.0 — stereo width and mid/side matrix
 - [x] v0.141.0 — pink noise and spectrum validation
 - [x] v0.142.0 — random stepped voltage with repeatable seed
-- [ ] v0.143.0 — random smooth voltage
+- [x] v0.143.0 — random smooth voltage
 - [ ] v0.144.0 — random trigger source with rate and reproducibility
 - [ ] v0.145.0 — multi-segment envelopes with bounded authored points
 - [ ] v0.146.0 — loopable envelope and retrigger policy

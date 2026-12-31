@@ -698,3 +698,20 @@ test('seeded stepped voltage is repeatable and preserves exact sample-clock hold
  assert.equal(a.patch_control_live(ids.get(1),29,2),0);
  assert.equal(a.patch_control_live(ids.get(1),28,2),1);
 });
+
+test('smooth random generator shares seeded knots with stepped voltage without intermediate jumps',async()=>{
+ const module=await WebAssembly.compile(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url)));
+ const a=new WebAssembly.Instance(module).exports,b=new WebAssembly.Instance(module).exports;
+ const modules=catalog(a),code=name=>modules.find(m=>m.name===name).code;
+ assert.equal(code('Random smooth voltage'),67);
+ const model={nodes:[{id:1,code:67,controls:{28:40,29:123}},{id:2,code:code('Stereo monitor')}],cables:[{from:1,out:0,to:2,in:0}]};
+ compilePatch(a,model,48000);model.nodes[0].code=66;compilePatch(b,model,48000);a.patch_level(.1);b.patch_level(.1);
+ let previous,between=false;
+ for(let i=0;i<6000;i++){
+  const x=a.patch_left(),y=b.patch_left();
+  if(i%1200===0)assert.equal(x,y);
+  if(i>2400){assert.ok(Math.abs(x-previous)<.001);if(Math.abs(x-y)>.001)between=true;}
+  previous=x;
+ }
+ assert.ok(between);
+});

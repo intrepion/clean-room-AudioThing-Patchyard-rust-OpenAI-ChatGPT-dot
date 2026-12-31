@@ -140,20 +140,32 @@ pub(crate) struct RandomVoltage {
     rate: crate::ramp::Ramp,
     phase: f64,
     held: f64,
+    next: f64,
+    smooth: bool,
 }
 impl Default for RandomVoltage {
     fn default() -> Self {
         let mut noise = Noise::new(authored_seed(1));
         let held = noise.sample();
+        let next = noise.sample();
         Self {
             noise,
             rate: crate::ramp::Ramp::new(2.0),
             phase: 0.0,
             held,
+            next,
+            smooth: false,
         }
     }
 }
 impl RandomVoltage {
+    pub(crate) fn smooth() -> Self {
+        Self {
+            smooth: true,
+            ..Self::default()
+        }
+    }
+
     pub(crate) fn control(&mut self, parameter: u32, value: f64, live_rate: Option<f64>) -> bool {
         match parameter {
             28 if (0.01..=40.0).contains(&value) => {
@@ -171,6 +183,7 @@ impl RandomVoltage {
                 self.noise = Noise::new(authored_seed(value as u16));
                 self.phase = 0.0;
                 self.held = self.noise.sample();
+                self.next = self.noise.sample();
                 true
             }
             _ => false,
@@ -178,13 +191,19 @@ impl RandomVoltage {
     }
 
     pub(crate) fn sample(&mut self, sample_rate: f64) -> f64 {
-        let output = self.held;
+        let output = if self.smooth {
+            let t = self.phase / sample_rate;
+            self.held + (self.next - self.held) * t * t * (3.0 - 2.0 * t)
+        } else {
+            self.held
+        };
         // Count in Hz-sample units: integer rates hit integer boundaries exactly,
         // fractional periods retain the overshoot instead of rounding each time.
         self.phase += self.rate.tick();
         if self.phase >= sample_rate {
             self.phase -= sample_rate;
-            self.held = self.noise.sample();
+            self.held = self.next;
+            self.next = self.noise.sample();
         }
         output
     }
@@ -228,6 +247,37 @@ mod random_voltage_tests {
         assert_eq!(changes, 72);
         assert!(a.control(29, 2.0, None));
         assert_ne!(a.held, b.held);
+    }
+
+    #[test]
+    fn smooth_random_voltage_shares_exact_seeded_knots_and_cubic_segments() {
+        let mut step = RandomVoltage::default();
+        let mut smooth = RandomVoltage::smooth();
+        for v in [&mut step, &mut smooth] {
+            assert!(v.control(28, 40.0, None));
+            assert!(v.control(29, 123.0, None));
+        }
+        let mut rng = Noise::new(authored_seed(123));
+        let mut from = rng.sample();
+        let mut to = rng.sample();
+        for _ in 0..16 {
+            for frame in 0..200 {
+                let t = f64::from(frame) / 200.0;
+                let y = smooth.sample(8000.0);
+                assert!((y - (from + (to - from) * t * t * (3.0 - 2.0 * t))).abs() < 1e-12);
+                assert_eq!(step.sample(8000.0), from);
+                assert!((from.min(to)..=from.max(to)).contains(&y));
+            }
+            from = to;
+            to = rng.sample();
+        }
+        let before = smooth.phase;
+        assert!(smooth.control(28, 3.0, Some(8000.0)));
+        assert_eq!(smooth.phase, before);
+        let mut clone = smooth.clone();
+        for _ in 0..1234 {
+            assert_eq!(smooth.sample(8000.0), clone.sample(8000.0));
+        }
     }
 
     #[test]
