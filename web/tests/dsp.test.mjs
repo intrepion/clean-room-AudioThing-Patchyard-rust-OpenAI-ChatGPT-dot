@@ -2173,3 +2173,17 @@ test('ducking delay attenuates only wet output and restores existing feedback af
  for(let i=0;i<=144;i++){const l=dsp.patch_input_frame(i===0?1:0,i===48?1:0),want=i===48?.01:i>0&&i%48===0?.1*.5**(i/48-1):0;assert.ok(Math.abs(l-want)<1e-7);assert.equal(dsp.patch_right(),0);}
  assert.equal(dsp.patch_control(id,437,.5),0);assert.equal(dsp.patch_control_live(id,434,0),0);
 });
+
+test('frozen cross-feedback delays ignore new wet input after live transition',async()=>{
+ const module=await WebAssembly.compile(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url)));
+ const a=new WebAssembly.Instance(module).exports,b=new WebAssembly.Instance(module).exports;
+ const modules=catalog(a),code=name=>modules.find(m=>m.name===name).code;assert.equal(code('Cross-feedback freeze delay'),121);
+ const patch={nodes:[{id:1,code:code('Stereo audio input')},{id:2,code:121,controls:{438:1,439:2,440:.9,441:.75,442:.2,443:.6,444:1,445:0}},{id:3,code:code('Stereo monitor')}],cables:[{from:1,out:0,to:2,in:0},{from:1,out:1,to:2,in:1},{from:2,out:0,to:3,in:0},{from:2,out:1,to:3,in:1}]};
+ const ai=compilePatch(a,patch,48000).get(2),bi=compilePatch(b,patch,48000).get(2);
+ a.patch_level(.1);b.patch_level(.1);for(let i=0;i<8192;i++){a.patch_input_frame(0,0);b.patch_input_frame(0,0);}
+ a.patch_input_frame(.25,-.125);b.patch_input_frame(.25,-.125);
+ assert.equal(a.patch_control_live(ai,445,1),1);assert.equal(b.patch_control_live(bi,445,1),1);
+ for(let i=0;i<240;i++){a.patch_input_frame(0,0);b.patch_input_frame(0,0);}
+ let energy=0;for(let i=0;i<9600;i++){const x=a.patch_input_frame(1,-1),y=b.patch_input_frame(0,0);assert.equal(x,y);assert.equal(a.patch_right(),b.patch_right());energy+=x*x+a.patch_right()**2;}
+ assert.ok(energy>1e-8);assert.equal(a.patch_control_live(ai,440,.2),0);assert.equal(a.patch_control(ai,445,.5),0);
+});

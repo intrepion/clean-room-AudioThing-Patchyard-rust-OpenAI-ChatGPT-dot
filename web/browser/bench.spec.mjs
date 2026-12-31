@@ -1418,3 +1418,19 @@ test('ducking stereo delay authors independent times and external sidechain with
  await page.getByRole('button',{name:'Import patch'}).click();await expect(page.locator('#file-status')).toContainText('Patch imported');
  await expect(page.getByRole('checkbox',{name:'Ducking stereo delay external sidechain (input 3)'})).toBeChecked();await expect(page.locator('#status')).toHaveText('Silent');
 });
+
+test('cross-feedback freeze delay roundtrips diffusion and frozen tail state without playback',async({page})=>{
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Silent');
+ await page.getByRole('searchbox',{name:'Search modules'}).fill('Cross-feedback freeze delay');
+ await page.getByRole('button',{name:'Add Cross-feedback freeze delay',exact:true}).click();
+ await page.getByRole('slider',{name:'Cross-feedback freeze delay cross rotation'}).fill('.8');
+ await page.getByRole('slider',{name:'Cross-feedback freeze delay diffusion coefficient'}).fill('-.4');
+ await page.getByRole('checkbox',{name:'Cross-feedback freeze delay freeze tail'}).check();
+ await page.locator('#patch-file summary').click();const downloaded=page.waitForEvent('download');await page.getByRole('button',{name:'Download patch'}).click();
+ const file=await downloaded,stream=await file.createReadStream();let data='';for await(const c of stream)data+=c.toString();
+ expect(JSON.parse(data).patch.nodes.find(n=>n.code===121).controls).toMatchObject({441:.8,443:-.4,445:1});
+ await page.getByRole('checkbox',{name:'Cross-feedback freeze delay freeze tail'}).uncheck();
+ await page.getByLabel('Choose patch file').setInputFiles({name:'cross-delay.json',mimeType:'application/json',buffer:Buffer.from(data)});
+ await page.getByRole('button',{name:'Import patch'}).click();await expect(page.locator('#file-status')).toContainText('Patch imported');
+ await expect(page.getByRole('checkbox',{name:'Cross-feedback freeze delay freeze tail'})).toBeChecked();await expect(page.locator('#status')).toHaveText('Silent');
+});

@@ -1189,3 +1189,32 @@ fn ducking_delay_controls_bound_time_feedback_and_external_sidechain() {
         assert!(validate(&invalid.to_string()).is_err(), "{id}");
     }
 }
+
+#[test]
+fn cross_feedback_delay_freeze_is_binary_and_other_bounds_are_strict() {
+    let mut base = patch("Cross delay");
+    base["patch"]["nodes"][0]["code"] = json!(code(ModuleKind::CrossFeedbackDelay));
+    base["patch"]["nodes"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("hz");
+    base["patch"]["nodes"][0]["controls"] =
+        json!({"438":250,"439":375,"440":0.45,"441":0.5,"442":0.2,"443":0.5,"444":0.5,"445":1});
+    assert!(validate(&base.to_string()).is_ok());
+    for (id, v) in [
+        ("438", 0.),
+        ("439", 2001.),
+        ("440", 1.),
+        ("441", 1.1),
+        ("442", 1.),
+        ("443", 0.9),
+        ("444", -0.1),
+        ("445", 0.5),
+    ] {
+        let mut invalid = base.clone();
+        invalid["patch"]["nodes"][0]["controls"][id] = json!(v);
+        assert!(validate(&invalid.to_string()).is_err(), "{id}");
+    }
+    base["patch"]["macros"][0]["mappings"] = json!([{"id":1,"parameter":445,"from":0,"to":1}]);
+    assert!(validate(&base.to_string()).is_err());
+}

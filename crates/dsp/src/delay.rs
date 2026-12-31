@@ -512,6 +512,187 @@ impl Delay {
     }
 }
 
+/// Orthogonal cross-feedback with a bounded short allpass on each path.
+/// Frozen wet history receives no injection once the transition settles.
+/// Integer delay distances and an orthogonal rotation preserve small-signal
+/// energy in the ideal steady-state loop; actual f32 storage is finite.
+const CROSS_DIFFUSION_SECONDS: [f64; 2] = [0.0031, 0.0047];
+#[derive(Debug, Clone)]
+pub(crate) struct CrossFeedbackDelay {
+    lines: [DelayLine; 2],
+    distance: [f64; 2],
+    diffusion: [DelayLine; 2],
+    diffusion_distance: [f64; 2],
+    rate: f64,
+    feedback: f64,
+    damping: f64,
+    memory: [f64; 2],
+    cos: f64,
+    sin: f64,
+    coefficient: f64,
+    mix: f64,
+    freeze: crate::ramp::Ramp,
+}
+impl CrossFeedbackDelay {
+    pub(crate) fn storage_bytes(rate: u32) -> usize {
+        (2 * DelayLine::capacity(rate, MAX_DELAY_SECONDS)
+            + CROSS_DIFFUSION_SECONDS
+                .iter()
+                .map(|s| DelayLine::capacity(rate, *s))
+                .sum::<usize>())
+            * std::mem::size_of::<f32>()
+    }
+    pub(crate) fn new(rate: u32) -> Self {
+        let r = f64::from(rate);
+        Self {
+            lines: std::array::from_fn(|_| DelayLine::new(rate, MAX_DELAY_SECONDS)),
+            distance: [(0.25 * r).round(), (0.375 * r).round()],
+            diffusion: CROSS_DIFFUSION_SECONDS.map(|s| DelayLine::new(rate, s)),
+            diffusion_distance: CROSS_DIFFUSION_SECONDS.map(|s| (s * r).round().max(1.)),
+            rate: r,
+            feedback: 0.45,
+            damping: 0.2,
+            memory: [0.; 2],
+            cos: std::f64::consts::FRAC_1_SQRT_2,
+            sin: std::f64::consts::FRAC_1_SQRT_2,
+            coefficient: 0.5,
+            mix: 0.5,
+            freeze: crate::ramp::Ramp::new(0.),
+        }
+    }
+    pub(crate) fn control(&mut self, id: u32, value: f64, live: bool) -> bool {
+        if live && id != 445 {
+            return false;
+        }
+        match id {
+            438 | 439 if (1. ..=2000.).contains(&value) => {
+                self.distance[(id - 438) as usize] = (self.rate * value / 1000.).round().max(1.)
+            }
+            440 if (0. ..=0.95).contains(&value) => self.feedback = value,
+            441 if (0. ..=1.).contains(&value) => {
+                (self.sin, self.cos) = (std::f64::consts::FRAC_PI_2 * value).sin_cos();
+            }
+            442 if (0. ..=0.99).contains(&value) => self.damping = value,
+            443 if (-0.85..=0.85).contains(&value) => self.coefficient = value,
+            444 if (0. ..=1.).contains(&value) => self.mix = value,
+            445 if value == 0. || value == 1. => {
+                if live {
+                    self.freeze.target(value, self.rate);
+                } else {
+                    self.freeze.set_now(value);
+                }
+            }
+            _ => return false,
+        }
+        true
+    }
+    fn rotate(&self, [l, r]: [f64; 2]) -> [f64; 2] {
+        [self.cos * l - self.sin * r, self.sin * l + self.cos * r]
+    }
+    pub(crate) fn sample(&mut self, input: [f64; 2]) -> [f64; 2] {
+        let dry = input.map(|v| v.clamp(-16., 16.));
+        let f = self.freeze.tick();
+        let wet: [f64; 2] = std::array::from_fn(|i| self.lines[i].read(self.distance[i]));
+        let diffused = std::array::from_fn(|i| {
+            self.memory[i] += (wet[i] - self.memory[i]) * (1. - self.damping);
+            let x = self.memory[i] * (1. - f) + wet[i] * f;
+            let z = self.diffusion[i].read(self.diffusion_distance[i]);
+            let y = z - self.coefficient * x;
+            self.diffusion[i].write(x + self.coefficient * y);
+            y.clamp(-16., 16.)
+        });
+        let rotated = self.rotate(diffused);
+        let feedback = self.feedback * (1. - f) + f;
+        for i in 0..2 {
+            self.lines[i].write(dry[i] * (1. - f) + rotated[i] * feedback);
+        }
+        std::array::from_fn(|i| (dry[i] * (1. - self.mix) + wet[i] * self.mix).clamp(-16., 16.))
+    }
+}
+#[cfg(test)]
+mod cross_delay_tests {
+    use super::*;
+    #[test]
+    fn rotation_is_orthogonal_and_independent_times_have_exact_first_echo() {
+        let mut d = CrossFeedbackDelay::new(8000);
+        for i in 0..=10 {
+            assert!(d.control(441, f64::from(i) / 10., false));
+            let [l, r] = d.rotate([0.3, -0.4]);
+            assert!((l * l + r * r - 0.25).abs() < 1e-12);
+        }
+        let [l, r] = d.rotate([1., 0.]);
+        assert!(l.abs() < 1e-12 && (r - 1.).abs() < 1e-12);
+        for (id, v) in [(438, 1.), (439, 2.), (440, 0.), (444, 1.)] {
+            assert!(d.control(id, v, false));
+        }
+        for i in 0..33 {
+            let y = d.sample(if i == 0 { [1., -0.5] } else { [0., 0.] });
+            assert_eq!(
+                y,
+                [
+                    if i == 8 { 1. } else { 0. },
+                    if i == 16 { -0.5 } else { 0. }
+                ]
+            );
+        }
+    }
+    #[test]
+    fn freeze_transition_rejects_new_wet_injection_and_retains_history_until_release() {
+        for rate in [8000, 48000, 96000, 384000] {
+            let mut d = CrossFeedbackDelay::new(rate);
+            for (id, v) in [
+                (438, 1.),
+                (439, 2.),
+                (440, 0.9),
+                (441, 0.75),
+                (442, 0.2),
+                (443, 0.6),
+                (444, 1.),
+            ] {
+                assert!(d.control(id, v, false));
+            }
+            d.sample([0.25, -0.125]);
+            assert!(d.control(445, 1., true));
+            for _ in 0..rate / 200 {
+                d.sample([0., 0.]);
+            }
+            assert_eq!(d.freeze.current(), 1.);
+            let mut b = d.clone();
+            let mut energy = 0.;
+            for _ in 0..rate / 5 {
+                let y = d.sample([1., -1.]);
+                assert_eq!(y, b.sample([0., 0.]));
+                energy += y[0] * y[0] + y[1] * y[1];
+            }
+            assert!(energy > 1e-6);
+            assert!(d.control(445, 0., true));
+            let mut peak = 0_f64;
+            for i in 0..rate {
+                let y = d.sample([0., 0.]);
+                if i >= rate - 64 {
+                    peak = peak.max(y[0].abs()).max(y[1].abs());
+                }
+            }
+            assert!(peak < 0.001);
+            for (id, v) in [
+                (438, 0.),
+                (439, 2001.),
+                (440, 1.),
+                (441, 1.1),
+                (442, 1.),
+                (443, 0.9),
+                (444, -0.1),
+                (445, 0.5),
+                (999, 1.),
+            ] {
+                assert!(!d.control(id, v, false));
+                assert!(!d.control(id, f64::NAN, false));
+            }
+            assert!(!d.control(440, 0.3, true));
+        }
+    }
+}
+
 /// Stereo delay with independent times and a linked wet-only ducking envelope.
 /// Unattenuated echoes feed back, so ducking never erases the delay history.
 #[derive(Debug, Clone)]

@@ -5,8 +5,8 @@ use crate::control::{
 };
 use crate::convolution::{Convolver, MAX_PLAN_IR_TAPS};
 use crate::delay::{
-    Delay, DelayLine, DrivenWaveguide, DuckingStereoDelay, MAX_DELAY_SECONDS, MultiTap,
-    PluckedString, ReverseEcho, STRING_SECONDS, StereoDiffusion,
+    CrossFeedbackDelay, Delay, DelayLine, DrivenWaveguide, DuckingStereoDelay, MAX_DELAY_SECONDS,
+    MultiTap, PluckedString, ReverseEcho, STRING_SECONDS, StereoDiffusion,
 };
 use crate::detector::{LevelDetector, SubharmonicDivider, TransientDetector};
 use crate::dynamics::{
@@ -141,6 +141,7 @@ enum State {
     QuadratureOscillator(QuadratureOscillator),
     AnalyticMorph(AnalyticMorph),
     DuckingStereoDelay(Box<DuckingStereoDelay>),
+    CrossFeedbackDelay(Box<CrossFeedbackDelay>),
     Limiter(Limiter),
     MultibandLimiter(Box<MultibandLimiter>),
     NoiseGate(NoiseGate),
@@ -254,6 +255,11 @@ impl RenderPlan {
             })
             .sum::<usize>()
             * std::mem::size_of::<f32>();
+        let cross_delay_bytes = rack
+            .nodes()
+            .filter(|(_, kind)| *kind == ModuleKind::CrossFeedbackDelay)
+            .count()
+            * CrossFeedbackDelay::storage_bytes(sample_rate);
         let diffusion_bytes = rack
             .nodes()
             .filter(|(_, kind)| *kind == ModuleKind::StereoDiffusion)
@@ -301,6 +307,7 @@ impl RenderPlan {
             * GraphRecorder::storage_bytes(sample_rate);
         let bounded_state_bytes = delay_bytes
             + diffusion_bytes
+            + cross_delay_bytes
             + limiter_bytes
             + reverb_bytes
             + granular_bytes
@@ -458,6 +465,9 @@ impl RenderPlan {
                     ModuleKind::RingMod => State::RingMod(RingMod::default()),
                     ModuleKind::DcBlock => State::DcBlock(DcBlock::new(sample_rate)),
                     ModuleKind::Math => State::Math(MathMode::default()),
+                    ModuleKind::CrossFeedbackDelay => {
+                        State::CrossFeedbackDelay(Box::new(CrossFeedbackDelay::new(sample_rate)))
+                    }
                     ModuleKind::DuckingStereoDelay => {
                         State::DuckingStereoDelay(Box::new(DuckingStereoDelay::new(sample_rate)))
                     }
@@ -1125,6 +1135,20 @@ impl RenderPlan {
         };
         spring.control(parameter, value, false)
     }
+    pub fn set_cross_feedback_delay_control(
+        &mut self,
+        id: NodeId,
+        parameter: u32,
+        value: f64,
+    ) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        let State::CrossFeedbackDelay(d) = &mut self.steps[i].state else {
+            return false;
+        };
+        d.control(parameter, value, false)
+    }
     pub fn set_ducking_stereo_delay_control(
         &mut self,
         id: NodeId,
@@ -1379,6 +1403,7 @@ impl RenderPlan {
             (State::Oscillator(o), 0) => o.smooth_frequency(value, self.rate),
             (State::Oscillator(o), 1) => o.smooth_width(value, self.rate),
             (State::Oscillator(o), 12) => o.set_morph(value, Some(self.rate)),
+            (State::CrossFeedbackDelay(d), 445) => d.control(parameter, value, true),
             (State::AnalyticMorph(m), 423..=427) => m.control(parameter, value, true),
             (State::Oscillator(o), 422) => o.set_fm_offset(value, Some(self.rate)),
             (State::Oscillator(o), 13) => o.set_fm_depth(value, Some(self.rate)),
@@ -2596,6 +2621,11 @@ impl RenderPlan {
                 }
                 State::Reverb(reverb) => {
                     let [l, r] = reverb.sample([input, inputs[1]]);
+                    self.secondary[index] = r;
+                    l
+                }
+                State::CrossFeedbackDelay(d) => {
+                    let [l, r] = d.sample([input, inputs[1]]);
                     self.secondary[index] = r;
                     l
                 }

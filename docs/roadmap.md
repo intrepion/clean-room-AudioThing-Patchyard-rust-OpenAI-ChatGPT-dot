@@ -282,7 +282,23 @@ The first 128 milestones remain an internal checkpoint. Use documented capabilit
 - [x] v0.269.0 — bounded original/user-authored wavetable frame import and interpolation
 - [x] v0.270.0 — continuous analytic oscillator waveform morph with phase consistency
 - [x] v0.271.0 — stereo delay ducking with external or internal detector
-- [ ] v0.272.0 — cross-feedback stereo delay with freeze and bounded diffusion
+- [x] v0.272.0 — cross-feedback stereo delay with freeze and bounded diffusion
+- [ ] v0.273.0 — stereo chorus with independent channels, phase spread, bounded feedback, and wet/dry mix
+- [ ] v0.274.0 — synchronized stereo tremolo and equal-power autopan with selectable modulation shape
+- [ ] v0.275.0 — frequency-tuned comb resonator with feedforward/feedback polarity and damping
+- [ ] v0.276.0 — linked stereo four-stage phaser with independent phase offset and bounded feedback
+- [ ] v0.277.0 — variable-slope low/high-pass morphing filter with sample-rate-safe cutoffs
+- [ ] v0.278.0 — stereo tilt equalizer with complementary shelves and neutral-center response
+- [ ] v0.279.0 — linked stereo transient shaper with independent attack and sustain ranges
+- [ ] v0.280.0 — linked stereo RMS gate with independent attack, hold, release, and hysteresis
+- [ ] v0.281.0 — dual-output hysteretic window comparator with distinct entry and exit boundaries
+- [ ] v0.282.0 — asymmetric linear/exponential slew with editable rise and fall times
+- [ ] v0.283.0 — equal-power stereo A/B crossfader with phase-coherent endpoint behavior
+- [ ] v0.284.0 — dual independent sample-and-hold with shared or separate trigger modes
+- [ ] v0.285.0 — clocked seeded random scale-step source with deterministic restart and bounded choices
+- [ ] v0.286.0 — clock multiplier with measured-period interpolation and missing-clock timeout
+- [ ] v0.287.0 — hysteretic bipolar logic module with selectable AND, OR, XOR, and NAND
+- [ ] v0.288.0 — dual-output stereo peak/RMS follower with independent envelope times and linked mode
 
 
 ## Extended development through v0.1024

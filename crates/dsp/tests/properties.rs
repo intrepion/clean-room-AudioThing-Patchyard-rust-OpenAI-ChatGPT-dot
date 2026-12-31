@@ -419,6 +419,20 @@ fn recent_module_control_dispatch_validates_native_plan_targets_and_live_policy(
             &[(344, -0.5, false), (345, 19., false)],
         ),
         (
+            CrossFeedbackDelay,
+            RenderPlan::set_cross_feedback_delay_control,
+            &[
+                (438, 100., false),
+                (439, 130., false),
+                (440, 0.4, false),
+                (441, 0.3, false),
+                (442, 0.2, false),
+                (443, -0.4, false),
+                (444, 0.7, false),
+                (445, 1., true),
+            ],
+        ),
+        (
             DuckingStereoDelay,
             RenderPlan::set_ducking_stereo_delay_control,
             &[
