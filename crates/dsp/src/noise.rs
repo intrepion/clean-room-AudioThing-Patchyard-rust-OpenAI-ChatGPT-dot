@@ -37,3 +37,89 @@ mod tests {
         assert_ne!(Noise::new(0).sample(), -1.0);
     }
 }
+
+/// Approximate pink noise via a bounded octave-rate random source bank.
+/// A counter selects the single held band that changes per output frame.
+#[derive(Debug, Clone)]
+pub(crate) struct PinkNoise {
+    noise: Noise,
+    bands: [f64; 16],
+    counter: u16,
+    sum: f64,
+}
+impl PinkNoise {
+    pub(crate) fn new(seed: u64) -> Self {
+        let mut noise = Noise::new(seed);
+        let bands = std::array::from_fn(|_| noise.sample());
+        Self {
+            noise,
+            bands,
+            counter: 0,
+            sum: bands.iter().sum(),
+        }
+    }
+    pub(crate) fn sample(&mut self) -> f64 {
+        self.counter = self.counter.wrapping_add(1);
+        let band = self.counter.trailing_zeros() as usize;
+        if let Some(held) = self.bands.get_mut(band) {
+            let next = self.noise.sample();
+            self.sum += next - *held;
+            *held = next;
+        }
+        ((self.sum + self.noise.sample()) / 17.0).clamp(-1.0, 1.0)
+    }
+}
+
+#[cfg(test)]
+mod pink_tests {
+    use super::*;
+    use crate::spectrum::{FFT_SIZE, Spectrum};
+
+    #[test]
+    fn pink_noise_is_reproducible_bounded_and_octave_power_is_approximately_flat() {
+        let mut pink = PinkNoise::new(123);
+        let mut copy = pink.clone();
+        let mut other = PinkNoise::new(124);
+        let mut white = Noise::new(123);
+        let mut fft = Spectrum::default();
+        let mut samples = [0.0; FFT_SIZE];
+        let mut pink_power = [0.0_f64; 5];
+        let mut white_power = [0.0_f64; 5];
+        let mut differing = 0;
+        for _ in 0..128 {
+            for x in &mut samples {
+                let v = pink.sample();
+                assert_eq!(v, copy.sample());
+                assert!(v.abs() <= 1.0);
+                differing += usize::from(v != other.sample());
+                *x = v as f32;
+            }
+            let bins = fft.analyze(&samples).unwrap();
+            for (i, power) in pink_power.iter_mut().enumerate() {
+                let start = 16 << i;
+                *power += bins[start..2 * start]
+                    .iter()
+                    .map(|x| f64::from(*x).powi(2))
+                    .sum::<f64>();
+            }
+            for x in &mut samples {
+                *x = white.sample() as f32;
+            }
+            let bins = fft.analyze(&samples).unwrap();
+            for (i, power) in white_power.iter_mut().enumerate() {
+                let start = 16 << i;
+                *power += bins[start..2 * start]
+                    .iter()
+                    .map(|x| f64::from(*x).powi(2))
+                    .sum::<f64>();
+            }
+        }
+        assert!(differing > 128 * FFT_SIZE - 10);
+        let minimum = pink_power.iter().copied().fold(f64::INFINITY, f64::min);
+        let maximum = pink_power.iter().copied().fold(0.0, f64::max);
+        assert!(maximum / minimum < 2.2, "{pink_power:?}");
+        assert!(white_power[4] / white_power[0] > 10.0, "{white_power:?}");
+        let exact_sum: f64 = pink.bands.iter().sum();
+        assert!((pink.sum - exact_sum).abs() < 1e-9);
+    }
+}

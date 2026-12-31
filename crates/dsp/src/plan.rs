@@ -11,7 +11,7 @@ use crate::meter::{Meter, MeterReading};
 use crate::midi::{MidiEvent, MidiMono, MpeZone, NoteId, PolySynth, VoiceModulation};
 use crate::mixer::Mixer;
 use crate::modulation::{CHORUS_SECONDS, Chorus, FLANGER_SECONDS, Flanger, Phaser, RingMod};
-use crate::noise::Noise;
+use crate::noise::{Noise, PinkNoise};
 use crate::nonlinear::{Crusher, ShapeMode, Shaper};
 use crate::oscillator::{Oscillator, Waveform};
 use crate::probe::{Impulse, Sweep};
@@ -29,6 +29,7 @@ use std::collections::BTreeMap;
 enum State {
     Oscillator(Oscillator),
     Noise(Noise),
+    PinkNoise(PinkNoise),
     Impulse(Impulse),
     Sweep(Sweep),
     Constant(Ramp),
@@ -167,6 +168,9 @@ impl RenderPlan {
                     ModuleKind::Saw => State::Oscillator(Oscillator::new(Waveform::Saw)),
                     ModuleKind::Triangle => State::Oscillator(Oscillator::new(Waveform::Triangle)),
                     ModuleKind::Pulse => State::Oscillator(Oscillator::new(Waveform::Pulse)),
+                    ModuleKind::PinkNoise => State::PinkNoise(PinkNoise::new(
+                        u64::from(id.get()).wrapping_mul(0x9e3779b97f4a7c15),
+                    )),
                     ModuleKind::Noise => State::Noise(Noise::new(
                         u64::from(id.get()).wrapping_mul(0x9e3779b97f4a7c15),
                     )),
@@ -1295,6 +1299,7 @@ impl RenderPlan {
                     (input * cv * level.tick()).clamp(-16.0, 16.0)
                 }
                 State::Noise(noise) => noise.sample(),
+                State::PinkNoise(noise) => noise.sample(),
                 State::Impulse(impulse) => impulse.sample(self.rate),
                 State::Sweep(sweep) => sweep.sample(self.rate),
                 State::Filter(filter) => filter.sample(input, inputs[1]),

@@ -80,6 +80,7 @@ pub enum ModuleKind {
     Sub,
     Unison,
     StereoMatrix,
+    PinkNoise,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -156,6 +157,7 @@ impl ModuleKind {
         Self::Sub,
         Self::Unison,
         Self::StereoMatrix,
+        Self::PinkNoise,
     ];
     /// Only true left/right audio pairs qualify; pitch/gate and M/S sockets do not.
     pub const fn stereo_inputs(self) -> bool {
@@ -187,6 +189,11 @@ impl ModuleKind {
     }
     pub const fn descriptor(self) -> Descriptor {
         match self {
+            Self::PinkNoise => Descriptor {
+                name: "Pink noise",
+                inputs: 0,
+                outputs: 1,
+            },
             Self::StereoMatrix => Descriptor {
                 name: "Mid/side matrix",
                 inputs: 2,

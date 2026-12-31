@@ -667,3 +667,15 @@ test('stereo matrix keeps true stereo ports and supports signed width and crossf
  for(const [id,value] of [[24,0],[25,0],[26,1],[27,1]])assert.equal(dsp.patch_control(ids.get(2),id,value),1);
  const l=dsp.patch_input_frame(.5,-.25),r=dsp.patch_right();assert.ok(Math.abs(l-2*r)<1e-7);
 });
+
+test('pink noise is a bounded deterministic source in independent WASM instances',async()=>{
+ const module=await WebAssembly.compile(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url)));
+ const a=new WebAssembly.Instance(module).exports,b=new WebAssembly.Instance(module).exports;
+ const modules=catalog(a),code=name=>modules.find(m=>m.name===name).code;
+ assert.equal(code('Pink noise'),65);assert.equal(modules[65].inputs,0);
+ const model={nodes:[{id:1,code:65},{id:2,code:code('Stereo monitor')}],cables:[{from:1,out:0,to:2,in:0},{from:1,out:0,to:2,in:1}]};
+ for(const dsp of [a,b]){compilePatch(dsp,model,48000);dsp.patch_level(.1);}
+ let power=0;
+ for(let i=0;i<4096;i++){const x=a.patch_left();assert.equal(x,b.patch_left());assert.equal(x,a.patch_right());assert.ok(Math.abs(x)<=.1);power+=x*x;}
+ assert.ok(power>0.01);
+});
