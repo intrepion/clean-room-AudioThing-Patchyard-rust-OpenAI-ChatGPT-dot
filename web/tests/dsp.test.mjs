@@ -3360,3 +3360,17 @@ test('preset duplicate preserves authored content but begins unfavorited and unr
  assert.throws(()=>duplicatePreset(library,'Alpha','alpha',[],validate),/unique/);assert.throws(()=>duplicatePreset(library,'Missing','Beta',[],validate));
  let full=library;for(let i=0;i<63;i++)full=savePreset(full,model,{name:'N'+i,tags:[]});assert.throws(()=>duplicatePreset(full,'Alpha','Beta',[],validate),/unique/);
 });
+
+import {comparePresets} from '../public/preset-compare.js';
+test('preset comparison uses explicit authored stable identities and does not mutate entries',()=>{
+ const catalog=[{code:0,name:'Constant control',inputs:0,outputs:1},{code:1,name:'Gain / mute',inputs:1,outputs:1}],validate=()=>{};
+ const base={next:6,nodes:[{id:1,code:0,x:0,y:0},{id:2,code:1,x:50,y:50},{id:3,code:1,x:20,y:20},{id:4,code:1,x:0,y:50}],cables:[{from:1,out:0,to:2,in:0},{from:1,out:0,to:3,in:0},{from:1,out:0,to:4,in:0}],macros:Array.from({length:4},()=>({value:0,mappings:[]})),automation:[]};
+ const other=structuredClone(base);other.nodes=other.nodes.filter(n=>n.id!==4);other.nodes[1].x=80;other.nodes.push({id:5,code:1,x:100,y:100});other.cables=other.cables.filter(c=>c.to!==4);other.cables[0].gain=.25;other.cables.push({from:1,out:0,to:5,in:0});other.macros[0].value=.5;
+ let library=savePreset(newLibrary(),base,{name:'One',tags:['before']});library=savePreset(library,other,{name:'Two',tags:['after']});
+ const before=JSON.stringify(library);
+ const result=comparePresets(library,'One','Two',catalog,validate);
+ assert.deepEqual(result,{nodes:{added:[5],removed:[4],changed:[2]},cables:{added:['1:0:5:0'],removed:['1:0:4:0'],changed:['1:0:2:0']},metadataChanged:true,sections:['macros']});
+ assert.deepEqual(comparePresets(library,'One','One',catalog,validate),{nodes:{added:[],removed:[],changed:[]},cables:{added:[],removed:[],changed:[]},metadataChanged:false,sections:[]});
+ assert.equal(JSON.stringify(library),before);assert.throws(()=>comparePresets(library,'One','Missing',catalog,validate));
+ assert.throws(()=>comparePresets(library,'Missing','One',catalog,validate));assert.throws(()=>comparePresets(library,'One','Two',catalog,()=>{throw Error('Invalid');}));
+});

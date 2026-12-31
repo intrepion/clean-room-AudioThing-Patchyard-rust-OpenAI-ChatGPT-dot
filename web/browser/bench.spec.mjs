@@ -2589,3 +2589,13 @@ test('preset duplication creates a separate unfavorited local entry',async({page
  await expect(page.locator('#preset-list li')).toHaveCount(2);await expect(page.getByRole('button',{name:'Favorite preset Copy',exact:true})).toHaveAttribute('aria-pressed','false');await expect(page.getByRole('button',{name:'Favorite preset Original',exact:true})).toHaveAttribute('aria-pressed','true');
  await expect(page.getByLabel('Patch name',{exact:true})).toHaveValue('Original');await expect(page.locator('#status')).toHaveText('Silent');
 });
+
+test('preset comparison describes authored differences without loading or playing either',async({page})=>{
+ await page.goto('./');await page.locator('#patch-file summary').click();await page.locator('#presets summary').click();
+ await page.getByLabel('Patch name',{exact:true}).fill('Base');await page.getByRole('button',{name:'Save current as preset'}).click();
+ await page.getByLabel('Search modules').fill('Gain / mute');await page.getByRole('button',{name:'Add Gain / mute',exact:true}).click();
+ await page.getByLabel('Patch name',{exact:true}).fill('Expanded');await page.getByRole('button',{name:'Save current as preset'}).click();
+ await page.getByLabel('First preset',{exact:true}).selectOption('Base');await page.getByLabel('Second preset',{exact:true}).selectOption('Expanded');await page.getByRole('button',{name:'Compare presets',exact:true}).click();
+ await expect(page.locator('#preset-compare-rows')).toContainText('nodes added: 1 (3)');await expect(page.locator('#preset-compare-status')).toContainText('Authored ID comparison only');
+ await expect(page.locator('#summary')).toHaveText('3 modules · 2 cables');await expect(page.getByLabel('Patch name',{exact:true})).toHaveValue('Expanded');await expect(page.locator('#status')).toHaveText('Silent');
+});
