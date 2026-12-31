@@ -12,3 +12,11 @@ Run `scripts/build-ios-archives.sh` with the two Rust iOS targets installed to
 build the ARM64 device and simulator static libraries. The archives do not
 establish Apple SDK or actual app link success. Only an Xcode build and
 simulator/device smoke can establish those separately.
+
+The playback controller owns a single active render lease and is silent until
+an explicit start. On iOS, the AVAudioEngine source node uses the current
+AVAudioSession output sample rate and renders into two supplied float buffers.
+Interruptions, route changes, media-services reset, and explicit stop end
+playback; no automatic restart or microphone input. The host smoke exercises
+the same lifecycle with an injected synthetic output driver, not an iOS
+hardware or simulator claim.
