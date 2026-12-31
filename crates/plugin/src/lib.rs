@@ -8,6 +8,7 @@ use signalweft_dsp::{
 pub mod discovery;
 pub mod host_route;
 pub mod parameter;
+pub mod state;
 pub mod timeline;
 use timeline::{HostSnapshot, HostTimeline};
 
@@ -154,6 +155,12 @@ impl PluginCore {
         }
         self.gain = value;
         true
+    }
+    pub fn save_state(&self) -> Option<[u8; state::STATE_BYTES]> {
+        state::encode(self.gain)
+    }
+    pub fn load_state(&mut self, bytes: &[u8]) -> bool {
+        state::decode(bytes).is_some_and(|gain| self.set_gain(gain))
     }
     pub fn accepts_frames(&self, frames: u32) -> bool {
         self.phase == Phase::Processing && (self.min..=self.max).contains(&frames)

@@ -7,8 +7,12 @@
 #include <clap/clap.h>
 #include <clap/ext/audio-ports.h>
 #include <clap/ext/params.h>
+#include <clap/ext/state.h>
 
-static const void *host_ext(const clap_host_t *h,const char *id) { (void)h; (void)id; return NULL; }
+static unsigned rescans=0;
+static void host_rescan(const clap_host_t *h,clap_param_rescan_flags flags){(void)h;assert(flags==CLAP_PARAM_RESCAN_VALUES);rescans++;}
+static const clap_host_params_t host_parameters={host_rescan,NULL,NULL};
+static const void *host_ext(const clap_host_t *h,const char *id) { (void)h; return strcmp(id,CLAP_EXT_PARAMS)==0?&host_parameters:NULL; }
 static void host_noop(const clap_host_t *h) { (void)h; }
 static uint32_t events_size(const clap_input_events_t *list) {
     return list->ctx ? 1 : 0;
@@ -33,6 +37,17 @@ static clap_event_param_value_t gain(double value,uint32_t time) {
     e.param_id=1; e.note_id=-1; e.port_index=-1; e.channel=-1; e.key=-1; e.value=value;
     return e;
 }
+typedef struct { unsigned char bytes[64];size_t pos,len; int fail; } MemoryStream;
+static int64_t state_write(const clap_ostream_t *s,const void *data,uint64_t size){
+    MemoryStream *m=s->ctx;if(m->fail)return -1;if(size>3)size=3;
+    if(size>sizeof(m->bytes)-m->pos)return -1;
+    memcpy(m->bytes+m->pos,data,(size_t)size);m->pos+=(size_t)size;m->len=m->pos;return (int64_t)size;
+}
+static int64_t state_read(const clap_istream_t *s,void *data,uint64_t size){
+    MemoryStream *m=s->ctx;if(m->fail)return -1;if(size>2)size=2;
+    if(size>m->len-m->pos)size=m->len-m->pos;
+    memcpy(data,m->bytes+m->pos,(size_t)size);m->pos+=(size_t)size;return (int64_t)size;
+}
 int main(int argc,char **argv) {
     assert(argc==2);
     void *lib=dlopen(argv[1],RTLD_NOW|RTLD_LOCAL);
@@ -56,7 +71,8 @@ int main(int argc,char **argv) {
     assert(!p->get_extension(p,"unknown"));
     const clap_plugin_audio_ports_t *ports=p->get_extension(p,CLAP_EXT_AUDIO_PORTS);
     const clap_plugin_params_t *params=p->get_extension(p,CLAP_EXT_PARAMS);
-    assert(ports && params && ports->count(p,true)==1 && ports->count(p,false)==1);
+    const clap_plugin_state_t *state=p->get_extension(p,CLAP_EXT_STATE);
+    assert(state && ports && params && ports->count(p,true)==1 && ports->count(p,false)==1);
     clap_audio_port_info_t in_info,out_info;
     assert(ports->get(p,0,true,&in_info) && ports->get(p,0,false,&out_info));
     assert(in_info.channel_count==2 && out_info.channel_count==2 && in_info.in_place_pair==out_info.id);
@@ -100,8 +116,26 @@ int main(int argc,char **argv) {
     assert(out_left[N-1]>.15f && out_right[N-1]<-.05f);
     assert(params->get_value(p,1,&value) && value==.2);
     assert(params->get_value(other,1,&value) && value==0);
+    MemoryStream saved={0};
+    clap_ostream_t writer={&saved,state_write};clap_istream_t reader={&saved,state_read};
+    assert(state->save(p,&writer) && saved.len==20);saved.pos=0;
+    assert(state->load(other,&reader) && rescans==1);
+    assert(params->get_value(other,1,&value) && value==.2);
+    saved.pos=0;saved.bytes[8]^=1;
+    assert(!state->load(p,&reader));assert(params->get_value(p,1,&value) && value==.2);
+    saved.bytes[8]^=1;saved.pos=0;saved.len=19;
+    assert(!state->load(p,&reader));saved.len=20;
+    saved.pos=0;saved.len=21;assert(!state->load(p,&reader));saved.len=20;
+    saved.pos=0;saved.fail=1;assert(!state->load(p,&reader));saved.fail=0;
+    change=gain(0,0);ev.ctx=&change;params->flush(p,&ev,NULL);
+    assert(params->get_value(p,1,&value) && value==0);
+    saved.pos=0;assert(state->load(p,&reader) && rescans==2);
+    assert(params->get_value(p,1,&value) && value==.2);
+    ev.ctx=NULL;p->reset(p);assert(p->process(p,&block)==CLAP_PROCESS_CONTINUE);
+    assert(out_left[N-1]>.15f);
+    assert(params->get_value(p,1,&value) && value==.2);
     // Reset and exact in-place processing use the same shared stereo graph.
-    change=gain(.1,0);
+    change=gain(.1,0); ev.ctx=&change;
     params->flush(p,&ev,NULL);
     ev.ctx=NULL; p->reset(p);
     assert(p->process(p,&block)==CLAP_PROCESS_CONTINUE);

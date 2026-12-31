@@ -65,6 +65,14 @@ impl HostRoute {
     pub fn timeline(&self) -> Option<HostTimeline> {
         self.core.as_ref()?.host_timeline()
     }
+    pub fn save_state(&self) -> Option<[u8; crate::state::STATE_BYTES]> {
+        self.core.as_ref()?.save_state()
+    }
+    pub fn load_state(&mut self, bytes: &[u8]) -> bool {
+        self.core
+            .as_mut()
+            .is_some_and(|core| core.load_state(bytes))
+    }
     pub fn reset(&mut self) -> bool {
         self.core.as_mut().is_some_and(PluginCore::reset)
     }
@@ -83,6 +91,24 @@ impl HostRoute {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn portable_state_restores_only_authored_parameter_and_rejects_corruption() {
+        let mut a = HostRoute::default();
+        let mut b = HostRoute::default();
+        assert!(a.enable(RouteRequest::OwnedStereo, 48000., 1, 64).is_ok());
+        assert!(b.enable(RouteRequest::OwnedStereo, 96000., 1, 64).is_ok());
+        assert!(a.gain(0.127));
+        let bytes = a.save_state().unwrap();
+        assert!(b.load_state(&bytes));
+        assert_eq!(b.save_state(), Some(bytes));
+        let mut bad = bytes;
+        bad[7] ^= 1;
+        assert!(!b.load_state(&bad));
+        assert_eq!(b.save_state(), Some(bytes));
+        let mut output = [[0.; 2]; 64];
+        assert!(b.render(&[[1., -1.]; 64], &mut output));
+        assert!(output[63][0] > 0.);
+    }
     #[test]
     fn explicit_route_rejection_preservation_and_revocation() {
         let mut route = HostRoute::default();

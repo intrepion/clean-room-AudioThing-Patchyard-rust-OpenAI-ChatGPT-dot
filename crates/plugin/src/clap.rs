@@ -4,17 +4,19 @@
 use crate::{
     GAIN_ID, HostTransport, PluginCore,
     parameter::{self, PARAMETERS},
+    state,
     timeline::{HostSnapshot, HostTimeline},
 };
 use clap_sys::{
     audio_buffer::clap_audio_buffer,
     entry::clap_plugin_entry,
     events::*,
-    ext::{audio_ports::*, params::*},
+    ext::{audio_ports::*, params::*, state::*},
     factory::plugin_factory::*,
     host::clap_host,
     plugin::{clap_plugin, clap_plugin_descriptor},
     process::*,
+    stream::{clap_istream, clap_ostream},
     version::{CLAP_VERSION, clap_version_is_compatible},
 };
 use std::{
@@ -107,6 +109,7 @@ fn host_snapshot(event: &clap_event_transport) -> Option<HostSnapshot> {
 struct Instance {
     core: UnsafeCell<PluginCore>,
     gain: AtomicU64,
+    host: *const clap_host,
     events: UnsafeCell<[TimedEvent; EVENT_CAP]>,
 }
 
@@ -114,6 +117,28 @@ struct Instance {
 // read-only parameter queries access only the atomic gain.
 unsafe impl Sync for Instance {}
 
+// The sign bit is unused by canonical nonnegative gain; it marks a pending
+// state load. One atomic word avoids a stale automation write losing a load.
+const PENDING: u64 = 1 << 63;
+fn bits(gain: f64) -> u64 {
+    if gain == 0. { 0 } else { gain.to_bits() }
+}
+fn current(i: &Instance) -> f64 {
+    f64::from_bits(i.gain.load(Ordering::Acquire) & !PENDING)
+}
+fn apply_pending(i: &Instance, core: &mut PluginCore) {
+    if core.phase() == crate::Phase::Created {
+        return;
+    }
+    let old = i.gain.load(Ordering::Acquire);
+    if old & PENDING != 0
+        && i.gain
+            .compare_exchange(old, old & !PENDING, Ordering::AcqRel, Ordering::Acquire)
+            .is_ok()
+    {
+        core.set_gain(f64::from_bits(old & !PENDING));
+    }
+}
 unsafe fn instance<'a>(plugin: *const clap_plugin) -> Option<&'a Instance> {
     // Host guarantees lifetime of returned plugin handle until destroy.
     unsafe { plugin.as_ref()?.plugin_data.cast::<Instance>().as_ref() }
@@ -154,6 +179,7 @@ unsafe extern "C" fn create(
     let data = Box::new(Instance {
         core: UnsafeCell::new(PluginCore::default()),
         gain: AtomicU64::new(0),
+        host: ptr::from_ref(host),
         events: UnsafeCell::new([TimedEvent::default(); EVENT_CAP]),
     });
     Box::into_raw(Box::new(clap_plugin {
@@ -205,7 +231,15 @@ unsafe extern "C" fn destroy(p: *const clap_plugin) {
     }
 }
 unsafe extern "C" fn activate(p: *const clap_plugin, rate: f64, min: u32, max: u32) -> bool {
-    unsafe { instance(p).is_some_and(|i| (&mut *i.core.get()).activate(rate, min, max)) }
+    unsafe {
+        instance(p).is_some_and(|i| {
+            let core = &mut *i.core.get();
+            if core.phase() == crate::Phase::Initialized {
+                apply_pending(i, core);
+            }
+            core.activate(rate, min, max)
+        })
+    }
 }
 unsafe extern "C" fn deactivate(p: *const clap_plugin) {
     if let Some(i) = unsafe { instance(p) } {
@@ -222,7 +256,9 @@ unsafe extern "C" fn stop(p: *const clap_plugin) {
 }
 unsafe extern "C" fn reset(p: *const clap_plugin) {
     if let Some(i) = unsafe { instance(p) } {
-        unsafe { (&mut *i.core.get()).reset() };
+        let core = unsafe { &mut *i.core.get() };
+        apply_pending(i, core);
+        core.reset();
     }
 }
 unsafe extern "C" fn on_main_thread(_: *const clap_plugin) {}
@@ -332,7 +368,15 @@ fn apply(i: &Instance, core: &mut PluginCore, event: TimedEvent) {
     match event.control {
         Control::Gain(value) => {
             if core.set_gain(value) {
-                i.gain.store(value.to_bits(), Ordering::Release);
+                let old = i.gain.load(Ordering::Acquire);
+                if old & PENDING == 0 {
+                    let _ = i.gain.compare_exchange(
+                        old,
+                        bits(value),
+                        Ordering::AcqRel,
+                        Ordering::Acquire,
+                    );
+                }
             }
         }
         Control::Transport(host) => {
@@ -393,6 +437,7 @@ unsafe extern "C" fn process(
         }
         return CLAP_PROCESS_ERROR;
     };
+    apply_pending(i, core);
     core.host_snapshot(initial);
     let mut event = 0;
     for frame in 0..frames {
@@ -504,7 +549,7 @@ unsafe extern "C" fn get_value(p: *const clap_plugin, id: u32, out: *mut f64) ->
         return false;
     }
     unsafe {
-        out.write(f64::from_bits(i.gain.load(Ordering::Acquire)));
+        out.write(current(i));
     }
     true
 }
@@ -562,6 +607,7 @@ unsafe extern "C" fn flush(
     let core = unsafe { &mut *i.core.get() };
     let scratch = unsafe { &mut *i.events.get() };
     if let Some(count) = unsafe { read_events(list, 1, scratch) } {
+        apply_pending(i, core);
         for event in &scratch[..count] {
             if matches!(event.control, Control::Gain(_)) {
                 apply(i, core, *event);
@@ -577,6 +623,78 @@ static PARAMS: clap_plugin_params = clap_plugin_params {
     text_to_value: Some(text_value),
     flush: Some(flush),
 };
+unsafe extern "C" fn save_state(p: *const clap_plugin, stream: *const clap_ostream) -> bool {
+    let (Some(i), Some(s)) = (unsafe { instance(p) }, unsafe { stream.as_ref() }) else {
+        return false;
+    };
+    let (Some(bytes), Some(write)) = (state::encode(current(i)), s.write) else {
+        return false;
+    };
+    let mut offset = 0;
+    while offset < bytes.len() {
+        let n = unsafe {
+            write(
+                stream,
+                bytes[offset..].as_ptr().cast(),
+                (bytes.len() - offset) as u64,
+            )
+        };
+        if n <= 0 || n as u64 > (bytes.len() - offset) as u64 {
+            return false;
+        }
+        offset += n as usize;
+    }
+    true
+}
+unsafe extern "C" fn load_state(p: *const clap_plugin, stream: *const clap_istream) -> bool {
+    let (Some(i), Some(s)) = (unsafe { instance(p) }, unsafe { stream.as_ref() }) else {
+        return false;
+    };
+    let Some(read) = s.read else {
+        return false;
+    };
+    let mut bytes = [0u8; state::STATE_BYTES];
+    let mut offset = 0;
+    while offset < bytes.len() {
+        let n = unsafe {
+            read(
+                stream,
+                bytes[offset..].as_mut_ptr().cast(),
+                (bytes.len() - offset) as u64,
+            )
+        };
+        if n <= 0 || n as u64 > (bytes.len() - offset) as u64 {
+            return false;
+        }
+        offset += n as usize;
+    }
+    let mut trailing = 0u8;
+    if unsafe { read(stream, ptr::from_mut(&mut trailing).cast(), 1) } != 0 {
+        return false;
+    }
+    let Some(gain) = state::decode(&bytes) else {
+        return false;
+    };
+    i.gain.store(bits(gain) | PENDING, Ordering::Release);
+    // State callbacks are main-thread. The host owns this pointer until destroy.
+    if let Some(host) = unsafe { i.host.as_ref() }
+        && let Some(ext) = host.get_extension
+    {
+        let params = unsafe {
+            ext(i.host, CLAP_EXT_PARAMS.as_ptr())
+                .cast::<clap_host_params>()
+                .as_ref()
+        };
+        if let Some(rescan) = params.and_then(|p| p.rescan) {
+            unsafe { rescan(i.host, CLAP_PARAM_RESCAN_VALUES) };
+        }
+    }
+    true
+}
+static STATE: clap_plugin_state = clap_plugin_state {
+    save: Some(save_state),
+    load: Some(load_state),
+};
 unsafe extern "C" fn extension(_: *const clap_plugin, id: *const c_char) -> *const c_void {
     if id.is_null() {
         return null();
@@ -584,6 +702,7 @@ unsafe extern "C" fn extension(_: *const clap_plugin, id: *const c_char) -> *con
     match unsafe { CStr::from_ptr(id) } {
         v if v == CLAP_EXT_AUDIO_PORTS => ptr::from_ref(&PORTS).cast(),
         v if v == CLAP_EXT_PARAMS => ptr::from_ref(&PARAMS).cast(),
+        v if v == CLAP_EXT_STATE => ptr::from_ref(&STATE).cast(),
         _ => null(),
     }
 }

@@ -249,7 +249,7 @@ The first 128 milestones remain an internal checkpoint. Use documented capabilit
 - [x] v0.240.0 — native Android audio focus and route change handling
 - [x] v0.241.0 — open plugin parameter descriptor compatibility
 - [x] v0.242.0 — host transport adapter and tempo timeline
-- [ ] v0.243.0 — plugin state serialization and restoration
+- [x] v0.243.0 — plugin state serialization and restoration
 - [ ] v0.244.0 — plugin automation smoothing and gesture lifecycle
 - [ ] v0.245.0 — host latency reporting and bounded compensation
 - [ ] v0.246.0 — plugin sandbox/failure containment verification with synthetic fixtures
