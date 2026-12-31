@@ -10,3 +10,5 @@ cc -std=c11 -Wall -Wextra -Werror -fPIC -shared \
   mobile/android/native/bridge.c -L "$target/debug" -lsignalweft_mobile -o "$scratch/libsignalweft_jni.so"
 kotlinc mobile/android/src/RackEngine.kt mobile/android/test/BridgeSmoke.kt -include-runtime -d "$scratch/smoke.jar"
 LD_LIBRARY_PATH="$target/debug:${LD_LIBRARY_PATH:-}" java --enable-native-access=ALL-UNNAMED -Djava.library.path="$scratch" -jar "$scratch/smoke.jar"
+kotlinc mobile/android/src/RackEngine.kt mobile/android/src/PlaybackController.kt mobile/android/test/PlaybackSmoke.kt -include-runtime -d "$scratch/playback.jar"
+LD_LIBRARY_PATH="$target/debug:${LD_LIBRARY_PATH:-}" java --enable-native-access=ALL-UNNAMED -Djava.library.path="$scratch" -jar "$scratch/playback.jar"
