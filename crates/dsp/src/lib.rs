@@ -9,6 +9,7 @@ mod filter;
 mod granular;
 mod lfo;
 pub mod meter;
+pub mod midi;
 mod mixer;
 mod modulation;
 mod noise;

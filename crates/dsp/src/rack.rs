@@ -62,6 +62,7 @@ pub enum ModuleKind {
     StepGate,
     PitchSequence,
     Arpeggiator,
+    MidiMono,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -312,6 +313,11 @@ impl ModuleKind {
             Self::Arpeggiator => Descriptor {
                 name: "Clocked arpeggiator",
                 inputs: 2,
+                outputs: 2,
+            },
+            Self::MidiMono => Descriptor {
+                name: "MIDI note / gate",
+                inputs: 0,
                 outputs: 2,
             },
             Self::StereoOutput => Descriptor {

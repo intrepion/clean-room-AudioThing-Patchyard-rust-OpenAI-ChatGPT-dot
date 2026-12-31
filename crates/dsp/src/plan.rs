@@ -8,6 +8,7 @@ use crate::filter::{Eq3, Filter, FilterMode};
 use crate::granular::Granular;
 use crate::lfo::Lfo;
 use crate::meter::{Meter, MeterReading};
+use crate::midi::{MidiEvent, MidiMono};
 use crate::mixer::Mixer;
 use crate::modulation::{CHORUS_SECONDS, Chorus, FLANGER_SECONDS, Flanger, Phaser, RingMod};
 use crate::noise::Noise;
@@ -74,6 +75,7 @@ enum State {
     StepGate(Box<Sequence>),
     PitchSequence(Box<Sequence>),
     Arpeggiator(Arpeggiator),
+    MidiMono(MidiMono),
 }
 
 #[derive(Debug, Clone)]
@@ -192,6 +194,7 @@ impl RenderPlan {
                     ModuleKind::StepGate => State::StepGate(Box::default()),
                     ModuleKind::PitchSequence => State::PitchSequence(Box::default()),
                     ModuleKind::Arpeggiator => State::Arpeggiator(Arpeggiator::default()),
+                    ModuleKind::MidiMono => State::MidiMono(MidiMono::default()),
                     ModuleKind::Mixer => State::Mixer(Mixer::default()),
                     ModuleKind::MonoSplit => State::MonoSplit,
                     ModuleKind::MonoMerge => State::MonoMerge,
@@ -762,6 +765,25 @@ impl RenderPlan {
         }
     }
 
+    pub fn set_midi_channel(&mut self, id: NodeId, channel: u8) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        let State::MidiMono(midi) = &mut self.steps[i].state else {
+            return false;
+        };
+        midi.set_channel(channel)
+    }
+    pub fn midi_event(&mut self, id: NodeId, event: MidiEvent) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        let State::MidiMono(midi) = &mut self.steps[i].state else {
+            return false;
+        };
+        midi.event(event)
+    }
+
     pub fn set_noise_seed(&mut self, id: NodeId, seed: u64) -> bool {
         let Some(&i) = self.index.get(&id) else {
             return false;
@@ -821,6 +843,11 @@ impl RenderPlan {
                 }
                 State::Constant(value) => *value,
                 State::Lfo(lfo) => lfo.sample(self.rate, bpm),
+                State::MidiMono(midi) => {
+                    let [pitch, gate] = midi.sample();
+                    self.secondary[index] = gate;
+                    pitch
+                }
                 State::Arpeggiator(arp) => {
                     let [pitch, gate] = arp.sample(input, inputs[1], self.rate);
                     self.secondary[index] = gate;
@@ -2259,6 +2286,35 @@ mod tests {
         assert!(plan.clear_pattern(a, 0));
         assert!(!plan.pattern_occupied(a, 0));
         assert!(plan.pattern_occupied(b, 0));
+    }
+
+    #[test]
+    fn midi_note_and_gate_feed_oscillator_without_device_access() {
+        let mut rack = Rack::default();
+        let midi = rack.add(ModuleKind::MidiMono).unwrap();
+        let osc = rack.add(ModuleKind::Sine).unwrap();
+        let out = rack.add(ModuleKind::Output).unwrap();
+        connect(&mut rack, midi, osc);
+        rack.connect(Cable {
+            source: Port {
+                node: midi,
+                index: 1,
+            },
+            destination: Port {
+                node: osc,
+                index: 1,
+            },
+        })
+        .unwrap();
+        connect(&mut rack, osc, out);
+        let mut plan = RenderPlan::compile(&rack, 48000).unwrap();
+        plan.set_frequency(osc, 440.0);
+        plan.set_monitor(0.2);
+        assert!((0..100).all(|_| plan.sample() == 0.0));
+        assert!(plan.midi_event(midi, MidiEvent::parse(&[0x90, 69, 100]).unwrap()));
+        assert!((0..1000).any(|_| plan.sample().abs() > 0.1));
+        assert!(plan.midi_event(midi, MidiEvent::parse(&[0x80, 69, 0]).unwrap()));
+        assert!((0..100).all(|_| plan.sample() == 0.0));
     }
 
     #[test]
