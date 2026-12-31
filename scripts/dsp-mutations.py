@@ -8,6 +8,7 @@ import os
 
 root=Path(__file__).resolve().parent.parent/"crates/dsp"
 mutants=[
+ ("control.rs","let subdivision = self.age * self.factor / self.period;","let subdivision = self.age / self.period;","clock multiplier subdivision timing"),
  ("noise.rs","self.held = self.degrees[(rank % self.count) as usize] + 12 * (rank / self.count);","self.held = self.degrees[(rank % self.count) as usize];","random scale octave selection"),
  ("control.rs","let b_trigger = if self.shared { ta } else { tb };","let b_trigger = if self.shared { tb } else { ta };","dual hold independent versus shared trigger"),
  ("utility.rs","let ga = a + (a.sqrt() - a) * law;","let ga = a;","crossfader equal-power A gain"),

@@ -22,6 +22,7 @@ const midiRoute=[{...slider(341,"Input channel bitmask",0,65535,1,65535),integer
 const noteRange=[{...slider(346,"Note range endpoint A",0,127,1,0),integer:true,restart:true},{...slider(347,"Note range endpoint B",0,127,1,127),integer:true,restart:true}];
 const tuningControls=[{...slider(344,"Fractional scale degree offset",-12,12,.01,0),restart:true},{...slider(345,"Equal octave divisions",1,128,1,12),integer:true,restart:true}];
 const panels={
+ "Clock multiplier":[...[slider(506,"Pulses per period",1,8,1,2),slider(507,"Missing clock timeout",1,8,1,2," periods")].map(c=>({...c,restart:true,integer:true}))],
  "Clocked random scale step":[...[slider(502,"Seed",0,65535,1,1),slider(503,"Semitone bitmask",1,4095,1,4095),slider(504,"Root offset",-24,24,1,0," st"),slider(505,"Octaves",1,4,1,1)].map(c=>({...c,restart:true,integer:true}))],
  "Dual sample and hold":[{id:499,label:"Shared trigger (input 3)",value:0,toggle:true,restart:true},...[[500,"Initial A"],[501,"Initial B"]].map(([id,label])=>({...slider(id,label,-16,16,.01,0),restart:true}))],
  "Stereo A/B crossfader":[slider(497,"A/B blend",0,1,.01,0),slider(498,"Law (0 linear, 1 equal power)",0,1,.01,1)],

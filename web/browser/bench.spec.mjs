@@ -1637,3 +1637,18 @@ test('clocked random scale step integer seed mask and span roundtrip silently',a
  await page.getByRole('button',{name:'Import patch'}).click();await expect(page.locator('#file-status')).toContainText('Patch imported');
  await expect(page.getByRole('slider',{name:'Clocked random scale step seed'})).toHaveValue('77');await expect(page.locator('#status')).toHaveText('Silent');
 });
+
+test('clock multiplier integer factor and missing clock timeout roundtrip silently',async({page})=>{
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Silent');
+ await page.getByRole('searchbox',{name:'Search modules'}).fill('Clock multiplier');
+ await page.getByRole('button',{name:'Add Clock multiplier',exact:true}).click();
+ await page.getByRole('slider',{name:'Clock multiplier pulses per period'}).fill('3');
+ await page.getByRole('slider',{name:'Clock multiplier missing clock timeout'}).fill('4');
+ await page.locator('#patch-file summary').click();const downloaded=page.waitForEvent('download');await page.getByRole('button',{name:'Download patch'}).click();
+ const file=await downloaded,stream=await file.createReadStream();let data='';for await(const c of stream)data+=c.toString();
+ expect(JSON.parse(data).patch.nodes.find(n=>n.code===135).controls).toMatchObject({506:3,507:4});
+ await page.getByRole('slider',{name:'Clock multiplier pulses per period'}).fill('7');
+ await page.getByLabel('Choose patch file').setInputFiles({name:'clock-multiplier.json',mimeType:'application/json',buffer:Buffer.from(data)});
+ await page.getByRole('button',{name:'Import patch'}).click();await expect(page.locator('#file-status')).toContainText('Patch imported');
+ await expect(page.getByRole('slider',{name:'Clock multiplier pulses per period'})).toHaveValue('3');await expect(page.locator('#status')).toHaveText('Silent');
+});

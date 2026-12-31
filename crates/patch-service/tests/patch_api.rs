@@ -1526,3 +1526,22 @@ fn random_scale_step_has_nonempty_mask_bounded_seed_and_integer_root_span() {
     base["patch"]["macros"][0]["mappings"] = json!([{"id":1,"parameter":502,"from":0,"to":1}]);
     assert!(validate(&base.to_string()).is_err());
 }
+
+#[test]
+fn clock_multiplier_validates_integer_factor_timeout_and_disallows_live_macro() {
+    let mut base = patch("Clock multiplier");
+    base["patch"]["nodes"][0]["code"] = json!(code(ModuleKind::ClockMultiplier));
+    base["patch"]["nodes"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("hz");
+    base["patch"]["nodes"][0]["controls"] = json!({"506":3,"507":2});
+    assert!(validate(&base.to_string()).is_ok());
+    for (id, v) in [("506", 0.), ("506", 2.5), ("507", 9.)] {
+        let mut invalid = base.clone();
+        invalid["patch"]["nodes"][0]["controls"][id] = json!(v);
+        assert!(validate(&invalid.to_string()).is_err(), "{id}");
+    }
+    base["patch"]["macros"][0]["mappings"] = json!([{"id":1,"parameter":506,"from":1,"to":8}]);
+    assert!(validate(&base.to_string()).is_err());
+}

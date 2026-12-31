@@ -853,3 +853,136 @@ mod dual_hold_tests {
         }
     }
 }
+
+/// Measure the most recent complete input period (up to ten seconds),
+/// interpolate integer subdivisions without accumulating fractional drift,
+/// and freewheel only until the explicit missing-clock timeout.
+#[derive(Debug, Clone)]
+pub(crate) struct ClockMultiplier {
+    clock: Edge,
+    reset: Edge,
+    age: u64,
+    period: u64,
+    previous_subdivision: u64,
+    seen: bool,
+    factor: u64,
+    timeout: u64,
+    max_period: u64,
+}
+impl ClockMultiplier {
+    pub(crate) fn new(rate: u32) -> Self {
+        Self {
+            clock: Edge::default(),
+            reset: Edge::default(),
+            age: 0,
+            period: 0,
+            previous_subdivision: 0,
+            seen: false,
+            factor: 2,
+            timeout: 2,
+            max_period: u64::from(rate) * 10,
+        }
+    }
+    pub(crate) fn control(&mut self, id: u32, value: f64) -> bool {
+        if !(1. ..=8.).contains(&value) || value.fract() != 0. {
+            return false;
+        }
+        match id {
+            506 => self.factor = value as u64,
+            507 => self.timeout = value as u64,
+            _ => return false,
+        }
+        true
+    }
+    fn clear(&mut self) {
+        self.age = 0;
+        self.period = 0;
+        self.previous_subdivision = 0;
+        self.seen = false;
+    }
+    pub(crate) fn sample(&mut self, clock: f64, reset: f64) -> [f64; 2] {
+        let rise = self.clock.update(clock);
+        let restart = self.reset.update(reset);
+        self.age = self.age.saturating_add(1);
+        if restart {
+            self.clear();
+            return [0., 0.];
+        }
+        // Forget a stale measurement before admitting an arriving edge.
+        if (self.period > 0
+            && (self.age > self.period * self.timeout
+                || (self.age == self.period * self.timeout && !rise)))
+            || (self.period == 0 && self.age > self.max_period)
+        {
+            self.clear();
+        }
+        if rise {
+            self.period = if self.seen && (1..=self.max_period).contains(&self.age) {
+                self.age
+            } else {
+                0
+            };
+            self.age = 0;
+            self.previous_subdivision = 0;
+            self.seen = true;
+            return [1., f64::from(self.period > 0)];
+        }
+        if self.period == 0 {
+            return [0., 0.];
+        }
+        let subdivision = self.age * self.factor / self.period;
+        let pulse = subdivision > self.previous_subdivision;
+        self.previous_subdivision = subdivision;
+        [f64::from(pulse), 1.]
+    }
+}
+#[cfg(test)]
+mod clock_multiplier_tests {
+    use super::*;
+    #[test]
+    fn fractional_subdivisions_realign_and_timeout_on_exact_samples() {
+        let mut c = ClockMultiplier::new(8000);
+        assert!(c.control(506, 3.));
+        assert!(c.control(507, 2.));
+        assert_eq!(c.sample(1., 0.), [1., 0.]);
+        for _ in 1..11 {
+            assert_eq!(c.sample(0., 0.), [0., 0.]);
+        }
+        assert_eq!(c.sample(1., 0.), [1., 1.]);
+        for age in 1..22 {
+            let want = [4, 8, 11, 15, 19].contains(&age);
+            assert_eq!(c.sample(0., 0.), [f64::from(want), 1.]);
+        }
+        assert_eq!(c.sample(0., 0.), [0., 0.]);
+        assert_eq!(c.sample(1., 0.), [1., 0.]);
+        for _ in 1..7 {
+            c.sample(0., 0.);
+        }
+        assert_eq!(c.sample(1., 0.), [1., 1.]);
+        assert_eq!(c.sample(0., 0.), [0., 1.]);
+        assert_eq!(c.sample(1., 1.), [0., 0.]);
+        assert_eq!(c.sample(1., 1.), [0., 0.]);
+        assert_eq!(c.sample(0., 0.), [0., 0.]);
+        assert_eq!(c.sample(1., 0.), [1., 0.]);
+        let mut tight = ClockMultiplier::new(8000);
+        assert!(tight.control(507, 1.));
+        assert_eq!(tight.sample(1., 0.), [1., 0.]);
+        for _ in 1..8 {
+            tight.sample(0., 0.);
+        }
+        assert_eq!(tight.sample(1., 0.), [1., 1.]);
+        for _ in 1..8 {
+            tight.sample(0., 0.);
+        }
+        assert_eq!(tight.sample(1., 0.), [1., 1.]);
+        for _ in 1..8 {
+            tight.sample(0., 0.);
+        }
+        assert_eq!(tight.sample(0., 0.), [0., 0.]);
+        assert!(!c.control(506, 0.));
+        assert!(!c.control(507, 8.1));
+        assert!(!c.control(506, 1.5));
+        assert!(!c.control(999, 1.));
+        assert!(!c.control(507, f64::NAN));
+    }
+}

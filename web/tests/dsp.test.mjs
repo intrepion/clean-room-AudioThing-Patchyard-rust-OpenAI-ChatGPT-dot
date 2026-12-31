@@ -2320,3 +2320,14 @@ test('clocked random scale step deterministically replays bounded pitch CV after
  const first=sequence();dsp.patch_input_frame(0,0);assert.ok(Math.abs(dsp.patch_input_frame(1,1)+.1)<1e-7);assert.equal(dsp.patch_right(),0);assert.deepEqual(sequence(),first);
  assert.equal(dsp.patch_control(ids.get(2),503,0),0);assert.equal(dsp.patch_control_live(ids.get(2),502,18),0);
 });
+
+test('clock multiplier emits exact fractional subdivision pulses and times out',async()=>{
+ const {instance}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url))),dsp=instance.exports;
+ const modules=catalog(dsp),code=name=>modules.find(m=>m.name===name).code;assert.equal(code('Clock multiplier'),135);
+ const patch={nodes:[{id:1,code:code('Stereo audio input')},{id:2,code:135,controls:{506:3,507:2}},{id:3,code:code('Stereo monitor')}],cables:[{from:1,out:0,to:2,in:0},{from:1,out:1,to:2,in:1},{from:2,out:0,to:3,in:0},{from:2,out:1,to:3,in:1}]};
+ const ids=compilePatch(dsp,patch,48000);dsp.patch_level(.1);for(let i=0;i<8192;i++)dsp.patch_input_frame(0,0);
+ function check(clock,reset,pulse,locked){const x=dsp.patch_input_frame(clock,reset);assert.ok(Math.abs(x-pulse*.1)<1e-7);assert.ok(Math.abs(dsp.patch_right()-locked*.1)<1e-7);}
+ check(1,0,1,0);for(let i=1;i<11;i++)check(0,0,0,0);check(1,0,1,1);
+ for(let i=1;i<22;i++)check(0,0,Number([4,8,11,15,19].includes(i)),1);check(0,0,0,0);
+ check(1,0,1,0);check(0,1,0,0);assert.equal(dsp.patch_control_live(ids.get(2),506,4),0);
+});

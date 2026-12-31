@@ -419,6 +419,11 @@ fn recent_module_control_dispatch_validates_native_plan_targets_and_live_policy(
             &[(344, -0.5, false), (345, 19., false)],
         ),
         (
+            ClockMultiplier,
+            RenderPlan::set_clock_multiplier_control,
+            &[(506, 4., false), (507, 3., false)],
+        ),
+        (
             RandomScaleStep,
             RenderPlan::set_random_scale_step_control,
             &[

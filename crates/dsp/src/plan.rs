@@ -1,8 +1,8 @@
 //! Compile rack into an allocation-free, sample-clock execution plan.
 use crate::cellular::Cellular;
 use crate::control::{
-    Adsr, AdsrSettings, Affine, AsymmetricSlew, DualSampleHold, Edge, Follower, Quantizer,
-    SampleHold, Slew, Trigger,
+    Adsr, AdsrSettings, Affine, AsymmetricSlew, ClockMultiplier, DualSampleHold, Edge, Follower,
+    Quantizer, SampleHold, Slew, Trigger,
 };
 use crate::convolution::{Convolver, MAX_PLAN_IR_TAPS};
 use crate::delay::{
@@ -162,6 +162,7 @@ enum State {
     StereoCrossfade(StereoCrossfade),
     DualSampleHold(DualSampleHold),
     RandomScaleStep(RandomScaleStep),
+    ClockMultiplier(ClockMultiplier),
     Limiter(Limiter),
     MultibandLimiter(Box<MultibandLimiter>),
     NoiseGate(NoiseGate),
@@ -486,6 +487,9 @@ impl RenderPlan {
                     ModuleKind::RingMod => State::RingMod(RingMod::default()),
                     ModuleKind::DcBlock => State::DcBlock(DcBlock::new(sample_rate)),
                     ModuleKind::Math => State::Math(MathMode::default()),
+                    ModuleKind::ClockMultiplier => {
+                        State::ClockMultiplier(ClockMultiplier::new(sample_rate))
+                    }
                     ModuleKind::RandomScaleStep => {
                         State::RandomScaleStep(RandomScaleStep::default())
                     }
@@ -1190,6 +1194,15 @@ impl RenderPlan {
             return false;
         };
         spring.control(parameter, value, false)
+    }
+    pub fn set_clock_multiplier_control(&mut self, id: NodeId, parameter: u32, value: f64) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        let State::ClockMultiplier(c) = &mut self.steps[i].state else {
+            return false;
+        };
+        c.control(parameter, value)
     }
     pub fn set_random_scale_step_control(
         &mut self,
@@ -2832,6 +2845,11 @@ impl RenderPlan {
                     let [l, r] = reverb.sample([input, inputs[1]]);
                     self.secondary[index] = r;
                     l
+                }
+                State::ClockMultiplier(c) => {
+                    let [pulse, locked] = c.sample(input, inputs[1]);
+                    self.secondary[index] = locked;
+                    pulse
                 }
                 State::RandomScaleStep(c) => {
                     let [pitch, pulse] = c.sample(input, inputs[1]);
