@@ -13,6 +13,7 @@ impl NodeId {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ModuleKind {
     Sine,
+    Through,
     Output,
 }
 
@@ -31,6 +32,11 @@ impl ModuleKind {
                 inputs: 0,
                 outputs: 1,
             },
+            Self::Through => Descriptor {
+                name: "Through",
+                inputs: 1,
+                outputs: 1,
+            },
             Self::Output => Descriptor {
                 name: "Monitor",
                 inputs: 1,
@@ -47,6 +53,8 @@ pub enum RackError {
     InvalidPort,
     DuplicateCable,
     InputOccupied,
+    Cycle,
+    InvalidSampleRate,
 }
 
 pub const MAX_NODES: usize = 256;
@@ -113,7 +121,42 @@ impl Rack {
             return Err(RackError::Full);
         }
         self.cables.insert(cable);
+        if self.order().is_err() {
+            self.cables.remove(&cable);
+            return Err(RackError::Cycle);
+        }
         Ok(())
+    }
+
+    /// Stable Kahn ordering; deterministic even when multiple sources are ready.
+    pub fn order(&self) -> Result<Vec<NodeId>, RackError> {
+        let mut degree: BTreeMap<_, usize> = self.nodes.keys().map(|&id| (id, 0)).collect();
+        for cable in &self.cables {
+            *degree
+                .get_mut(&cable.destination.node)
+                .ok_or(RackError::UnknownNode)? += 1;
+        }
+        let mut ready: BTreeSet<_> = degree
+            .iter()
+            .filter_map(|(&id, &d)| (d == 0).then_some(id))
+            .collect();
+        let mut order = Vec::with_capacity(self.nodes.len());
+        while let Some(id) = ready.pop_first() {
+            order.push(id);
+            for cable in self.cables.iter().filter(|c| c.source.node == id) {
+                let d = degree
+                    .get_mut(&cable.destination.node)
+                    .ok_or(RackError::UnknownNode)?;
+                *d -= 1;
+                if *d == 0 {
+                    ready.insert(cable.destination.node);
+                }
+            }
+        }
+        if order.len() != self.nodes.len() {
+            return Err(RackError::Cycle);
+        }
+        Ok(order)
     }
 
     pub fn cables(&self) -> impl Iterator<Item = Cable> + '_ {
@@ -143,6 +186,20 @@ mod tests {
                 index: 0,
             },
         }
+    }
+
+    #[test]
+    fn stable_order_and_cycle_rejection() {
+        let mut rack = Rack::default();
+        let out = rack.add(ModuleKind::Output).unwrap();
+        let pass = rack.add(ModuleKind::Through).unwrap();
+        let source = rack.add(ModuleKind::Sine).unwrap();
+        let work = rack.add(ModuleKind::Through).unwrap();
+        rack.connect(cable(pass, out)).unwrap();
+        rack.connect(cable(source, pass)).unwrap();
+        assert_eq!(rack.order().unwrap(), [source, pass, out, work]);
+        assert_eq!(rack.connect(cable(work, work)), Err(RackError::Cycle));
+        assert_eq!(rack.cables().count(), 2);
     }
 
     #[test]

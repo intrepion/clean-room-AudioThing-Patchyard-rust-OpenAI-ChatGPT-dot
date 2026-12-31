@@ -2,6 +2,7 @@
 #![forbid(unsafe_code)]
 
 use std::f64::consts::TAU;
+pub mod plan;
 pub mod rack;
 
 /// A bounded, phase-continuous test oscillator with smoothed output gain.
