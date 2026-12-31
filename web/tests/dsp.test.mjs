@@ -1840,3 +1840,12 @@ test('spectral peak hold retains independent maxima and clears on window or hold
  reader.setWindow(3);reader.analyze([wave(.2),wave(.1)]);assert.ok(Math.abs(reader.bins[0][37]-.2)<1e-6);
  reader.setHold(false);assert.ok(reader.held[1].every(v=>v===0));assert.throws(()=>reader.setWindow(9),/window/);
 });
+
+test('stereo correlation reader distinguishes aligned, inverted, decorrelated, and silent windows',async()=>{
+ const {instance}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url)));
+ const {createCorrelationReader}=await import('../public/scope.js'),read=createCorrelationReader(instance.exports),size=instance.exports.spectrum_fft_size();
+ const wave=(phase=0)=>Float32Array.from({length:size},(_,i)=>.125+.5*Math.sin(2*Math.PI*16*i/size+phase));
+ const l=wave();assert.equal(read([l,l]),1);assert.ok(Math.abs(read([l,wave(Math.PI)])+1)<1e-8);assert.ok(Math.abs(read([l,wave(Math.PI/2)]))<1e-8);
+ const r=new Float32Array(size);assert.equal(read([l,r]),null);r[0]=NaN;assert.equal(read([l,r]),null);
+ assert.throws(()=>read([l]),/window/);assert.throws(()=>read([l,new Float32Array(3)]),/window/);
+});

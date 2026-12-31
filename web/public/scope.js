@@ -40,6 +40,16 @@ export function createWaveformReader(dsp){
   return {min,max,mean,rms,peak,frequency:frequency>=0?frequency:null,periods};
  });}};
 }
+export function createCorrelationReader(dsp){
+ const size=dsp.spectrum_fft_size(),left=dsp.spectrum_input_ptr(),right=dsp.waveform_right_ptr();
+ return channels=>{
+  if(channels.length!==2||channels.some(c=>c.length!==size))throw Error('Invalid stereo window');
+  new Float32Array(dsp.memory.buffer,left,size).set(channels[0]);
+  new Float32Array(dsp.memory.buffer,right,size).set(channels[1]);
+  const value=dsp.waveform_correlation();
+  return value>=-1&&value<=1?value:null;
+ };
+}
 export function createSpectrumReader(dsp){
  const size=dsp.spectrum_fft_size(),count=dsp.spectrum_bins();
  const input=dsp.spectrum_input_ptr(),bins=[new Float32Array(count),new Float32Array(count)];

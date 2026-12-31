@@ -75,9 +75,55 @@ pub fn analyze_waveform(samples: &[f32], rate: u32) -> Option<WaveformReading> {
     }
     Some(r)
 }
+/// Zero-lag, mean-centered correlation of equally sized stereo sample windows.
+/// DC-only channels, invalid samples, and mismatched windows have no reading.
+pub fn stereo_correlation(left: &[f32], right: &[f32]) -> Option<f64> {
+    if left.len() != right.len() || !(2..=8192).contains(&left.len()) {
+        return None;
+    }
+    let (mut left_sum, mut right_sum) = (0., 0.);
+    for (&l, &r) in left.iter().zip(right) {
+        if !l.is_finite() || !r.is_finite() {
+            return None;
+        }
+        left_sum += f64::from(l);
+        right_sum += f64::from(r);
+    }
+    let (left_mean, right_mean) = (left_sum / left.len() as f64, right_sum / right.len() as f64);
+    let (mut covariance, mut left_energy, mut right_energy) = (0., 0., 0.);
+    for (&l, &r) in left.iter().zip(right) {
+        let (l, r) = (f64::from(l) - left_mean, f64::from(r) - right_mean);
+        covariance += l * r;
+        left_energy += l * l;
+        right_energy += r * r;
+    }
+    if left_energy == 0. || right_energy == 0. {
+        return None;
+    }
+    Some((covariance / (left_energy * right_energy).sqrt()).clamp(-1., 1.))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn correlation_excludes_dc_and_preserves_polarity() {
+        let l = [-1., 0., 1., 0.];
+        assert_eq!(stereo_correlation(&l, &[1., 3., 5., 3.]), Some(1.));
+        assert_eq!(stereo_correlation(&l, &[5., 3., 1., 3.]), Some(-1.));
+        assert_eq!(stereo_correlation(&l, &[0., 1., 0., -1.]), Some(0.));
+        assert_eq!(stereo_correlation(&l, &[0.; 4]), None);
+        assert_eq!(stereo_correlation(&[1.; 4], &l), None);
+        assert_eq!(stereo_correlation(&l, &[0.; 3]), None);
+        assert_eq!(stereo_correlation(&[], &[]), None);
+        assert_eq!(stereo_correlation(&[0.; 8193], &[0.; 8193]), None);
+        assert_eq!(stereo_correlation(&[f32::NAN, 0.], &[0., 1.]), None);
+        assert_eq!(stereo_correlation(&[0., 1.], &[0., f32::INFINITY]), None);
+        let extreme = [f32::MAX, -f32::MAX];
+        assert_eq!(stereo_correlation(&extreme, &extreme), Some(1.));
+        let tiny = [f32::from_bits(1), 0.];
+        assert_eq!(stereo_correlation(&tiny, &tiny), Some(1.));
+    }
     #[test]
     fn sine_with_dc_has_exact_statistics_and_stable_cycle_estimate() {
         let a: Vec<_> = (0..2048)

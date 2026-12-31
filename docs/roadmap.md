@@ -236,7 +236,7 @@ The first 128 milestones remain an internal checkpoint. Use documented capabilit
 - [x] v0.227.0 — offline bounce deterministic settings and metadata
 - [x] v0.228.0 — waveform analysis and frequency counter
 - [x] v0.229.0 — spectrum peak hold and spectral window selection
-- [ ] v0.230.0 — phase correlation meter
+- [x] v0.230.0 — phase correlation meter
 - [ ] v0.231.0 — meter history and clipping diagnostics
 - [ ] v0.232.0 — calibration signal generator and measurement readout
 - [ ] v0.233.0 — explicit native stereo input and device permission UX

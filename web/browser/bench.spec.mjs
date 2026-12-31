@@ -1096,3 +1096,11 @@ test('spectrum window selector and peak hold change measurement without changing
  await page.getByLabel('Hold spectral peaks',{exact:true}).uncheck();await expect(page.locator('#held-peak-status')).toHaveText('Peak hold off');
  await page.getByRole('button',{name:'Stop audio'}).click();await expect(page.locator('#held-peak-status')).toHaveText('Silent');
 });
+
+test('stereo correlation is opt-in, aligned for the default stereo pair, and cleared on stop',async({page})=>{
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Silent');await page.locator('#measure summary').click();
+ await expect(page.locator('#correlation-panel')).toBeHidden();
+ await page.getByLabel('Stereo phase correlation',{exact:true}).check();await page.getByRole('button',{name:'Enable audio'}).click();
+ await expect(page.locator('#correlation-status')).toHaveText('+1.000');
+ await page.getByRole('button',{name:'Stop audio'}).click();await expect(page.locator('#correlation-status')).toHaveText('Silent');await expect(page.locator('#correlation-value')).toBeHidden();
+});

@@ -814,12 +814,13 @@ use signalweft_dsp::spectrum::{
 };
 struct Analyzer {
     input: Box<[f32; FFT_SIZE]>,
+    right: Box<[f32; FFT_SIZE]>,
     fft: Spectrum,
     peak: Option<SpectralPeak>,
     waveform: Option<signalweft_dsp::waveform::WaveformReading>,
 }
 thread_local! {
- static ANALYZER: RefCell<Analyzer> = RefCell::new(Analyzer{input:Box::new([0.0;FFT_SIZE]),fft:Spectrum::default(),peak:None,waveform:None});
+ static ANALYZER: RefCell<Analyzer> = RefCell::new(Analyzer{input:Box::new([0.0;FFT_SIZE]),right:Box::new([0.0;FFT_SIZE]),fft:Spectrum::default(),peak:None,waveform:None});
 }
 #[unsafe(no_mangle)]
 pub extern "C" fn spectrum_input_ptr() -> usize {
@@ -856,6 +857,18 @@ pub extern "C" fn spectrum_analyze() -> usize {
     })
 }
 
+#[unsafe(no_mangle)]
+pub extern "C" fn waveform_right_ptr() -> usize {
+    ANALYZER.with(|a| a.borrow_mut().right.as_mut_ptr() as usize)
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn waveform_correlation() -> f64 {
+    ANALYZER.with(|a| {
+        let a = a.borrow();
+        signalweft_dsp::waveform::stereo_correlation(a.input.as_slice(), a.right.as_slice())
+            .unwrap_or(2.)
+    })
+}
 #[unsafe(no_mangle)]
 pub extern "C" fn waveform_analyze(rate: u32) -> u32 {
     ANALYZER.with(|a| {
