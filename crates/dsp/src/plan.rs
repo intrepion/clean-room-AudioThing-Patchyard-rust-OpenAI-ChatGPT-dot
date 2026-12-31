@@ -6,8 +6,8 @@ use crate::convolution::{Convolver, MAX_PLAN_IR_TAPS};
 use crate::delay::{Delay, DelayLine, MAX_DELAY_SECONDS, MultiTap, ReverseEcho};
 use crate::detector::{LevelDetector, TransientDetector};
 use crate::dynamics::{
-    Compressor, CompressorSettings, Limiter, Multiband, MultibandLimiter, StereoCompressor,
-    TransientShaper,
+    Compressor, CompressorSettings, Limiter, Multiband, MultibandLimiter, NoiseGate,
+    StereoCompressor, TransientShaper,
 };
 use crate::envelope::SegmentEnvelope;
 use crate::filter::{
@@ -119,6 +119,7 @@ enum State {
     StereoCompressor(StereoCompressor),
     Limiter(Limiter),
     MultibandLimiter(Box<MultibandLimiter>),
+    NoiseGate(NoiseGate),
     Equalizer(Eq3),
     Reverb(Box<Reverb>),
     Spring(Box<Spring>),
@@ -361,6 +362,7 @@ impl RenderPlan {
                         State::StereoCompressor(StereoCompressor::new(sample_rate))
                     }
                     ModuleKind::Compressor => State::Compressor(Compressor::new(sample_rate)),
+                    ModuleKind::NoiseGate => State::NoiseGate(NoiseGate::new(sample_rate)),
                     ModuleKind::MultibandLimiter => {
                         State::MultibandLimiter(Box::new(MultibandLimiter::new(sample_rate)))
                     }
@@ -907,6 +909,15 @@ impl RenderPlan {
         };
         limiter.control(parameter, value, false)
     }
+    pub fn set_noise_gate_control(&mut self, id: NodeId, parameter: u32, value: f64) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        let State::NoiseGate(gate) = &mut self.steps[i].state else {
+            return false;
+        };
+        gate.control(parameter, value, false)
+    }
     /// Live automation ramps continuous controls for 5 ms. Initial patch setup can
     /// still use the immediate setters. Gain and mute already smooth the output.
     pub fn smooth_control(&mut self, id: NodeId, parameter: u32, value: f64) -> bool {
@@ -948,6 +959,7 @@ impl RenderPlan {
             (State::ResonatorBank(bank), 74..=79) => bank.control(parameter, value, true),
             (State::Formant(filter), 81..=82) => filter.control(parameter, value, true),
             (State::Crossover(crossover), 83) => crossover.control(value, true),
+            (State::NoiseGate(gate), 185 | 186 | 190) => gate.control(parameter, value, true),
             (State::MultibandLimiter(limiter), 177..=178) => {
                 limiter.control(parameter, value, true)
             }
@@ -1872,6 +1884,7 @@ impl RenderPlan {
                 State::RingMod(ring) => ring.sample(input, inputs[1]),
                 State::DcBlock(f) => f.sample(input),
                 State::Math(mode) => mode.sample(input, inputs[1]),
+                State::NoiseGate(gate) => gate.sample(input),
                 State::MultibandLimiter(limiter) => limiter.sample(input),
                 State::Limiter(limiter) => limiter.sample(input),
                 State::Equalizer(eq) => eq.sample(input),

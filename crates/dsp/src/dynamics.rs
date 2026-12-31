@@ -431,6 +431,130 @@ mod multiband_limiter_tests {
     }
 }
 
+/// Sample-clock Schmitt detector, retriggerable hold, and a bounded gain envelope.
+#[derive(Debug, Clone)]
+pub(crate) struct NoiseGate {
+    rate: f64,
+    threshold: f64,
+    hysteresis: f64,
+    hold: u32,
+    remaining: u32,
+    attack: f64,
+    release: f64,
+    opened: bool,
+    gain: f64,
+    floor: crate::ramp::Ramp,
+}
+impl NoiseGate {
+    pub(crate) fn new(rate: u32) -> Self {
+        let hz = f64::from(rate);
+        Self {
+            rate: hz,
+            threshold: 0.05,
+            hysteresis: 0.2,
+            hold: (0.05 * hz).round() as u32,
+            remaining: 0,
+            attack: 1. / (0.005 * hz),
+            release: 1. / (0.1 * hz),
+            opened: false,
+            gain: 0.,
+            floor: crate::ramp::Ramp::new(0.),
+        }
+    }
+    pub(crate) fn control(&mut self, id: u32, value: f64, live: bool) -> bool {
+        match id {
+            185 if (0.001..=1.0).contains(&value) => self.threshold = value,
+            186 if (0.0..=0.95).contains(&value) => self.hysteresis = value,
+            187 if !live && (0.0..=1.0).contains(&value) => {
+                self.hold = (value * self.rate).round() as u32
+            }
+            188 if !live && (0.0..=2.0).contains(&value) => {
+                self.attack = 1. / (value * self.rate).round().max(1.)
+            }
+            189 if !live && (0.0..=2.0).contains(&value) => {
+                self.release = 1. / (value * self.rate).round().max(1.)
+            }
+            190 if (0.0..=1.0).contains(&value) => {
+                if live {
+                    self.floor.target(value, self.rate);
+                } else {
+                    self.floor.set_now(value);
+                }
+            }
+            _ => return false,
+        }
+        true
+    }
+    pub(crate) fn sample(&mut self, x: f64) -> f64 {
+        let x = x.clamp(-16., 16.);
+        let level = x.abs();
+        if level >= self.threshold {
+            self.opened = true;
+            self.remaining = self.hold;
+        } else if self.opened {
+            if level >= self.threshold * (1. - self.hysteresis) {
+                self.remaining = self.hold;
+            } else if self.remaining > 0 {
+                self.remaining -= 1;
+            } else {
+                self.opened = false;
+            }
+        }
+        self.gain = if self.opened {
+            (self.gain + self.attack).min(1.)
+        } else {
+            (self.gain - self.release).max(0.)
+        };
+        let floor = self.floor.tick();
+        x * (floor + (1. - floor) * self.gain)
+    }
+}
+#[cfg(test)]
+mod noise_gate_tests {
+    use super::*;
+    #[test]
+    fn hysteresis_hold_and_retrigger_are_sample_exact() {
+        let mut g = NoiseGate::new(8000);
+        for (p, v) in [(185, 0.5), (186, 0.2), (187, 0.001), (188, 0.), (189, 0.)] {
+            assert!(g.control(p, v, false));
+        }
+        assert_eq!(g.sample(0.45), 0.);
+        assert_eq!(g.sample(-0.5), -0.5);
+        assert_eq!(g.sample(0.45), 0.45);
+        for _ in 0..4 {
+            assert_eq!(g.sample(0.25), 0.25);
+        }
+        assert_eq!(g.sample(0.45), 0.45);
+        for _ in 0..8 {
+            assert_eq!(g.sample(0.25), 0.25);
+        }
+        assert_eq!(g.sample(0.25), 0.);
+        assert_eq!(g.sample(0.45), 0.);
+        assert_eq!(g.sample(0.5), 0.5);
+    }
+    #[test]
+    fn gain_envelope_and_floor_are_bounded_and_live_floor_ramps() {
+        let mut g = NoiseGate::new(8000);
+        assert!(g.control(185, 0.5, false));
+        assert!(g.control(187, 0., false));
+        assert!(g.control(188, 0.001, false));
+        assert!(g.control(189, 0.001, false));
+        for i in 1..=8 {
+            assert_eq!(g.sample(1.), f64::from(i) / 8.);
+        }
+        for i in 1..=8 {
+            assert_eq!(g.sample(0.25), 0.25 * (1. - f64::from(i) / 8.));
+        }
+        assert!(g.control(190, 1., true));
+        for i in 1..=40 {
+            assert!((g.sample(0.25) - 0.25 * f64::from(i) / 40.).abs() < 1e-12);
+        }
+        assert!(!g.control(187, 0.1, true));
+        assert!(!g.control(186, 1., false));
+        assert_eq!(g.sample(0.25), 0.25);
+    }
+}
+
 /// Three-band dynamics from two complementary first-order splits. Each
 /// compressor follows its own band, so low energy cannot directly drive
 /// mid/high gain reduction. Unity-ratio defaults reconstruct the input.

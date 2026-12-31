@@ -189,7 +189,7 @@ The first 128 milestones remain an internal checkpoint. Use documented capabilit
 - [x] v0.180.0 — reverb freeze stability with bounded output
 - [x] v0.181.0 — stereo compressor sidechain opt-in
 - [x] v0.182.0 — multiband limiter and intersample peak estimate
-- [ ] v0.183.0 — noise gate with hysteresis and hold
+- [x] v0.183.0 — noise gate with hysteresis and hold
 - [ ] v0.184.0 — stereo balance and low-frequency mono utility
 - [ ] v0.185.0 — buffer recorder opt-in and explicit duration limits
 - [ ] v0.186.0 — loop points and crossfaded boundaries

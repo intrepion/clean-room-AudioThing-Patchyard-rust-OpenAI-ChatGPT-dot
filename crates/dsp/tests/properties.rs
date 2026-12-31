@@ -337,6 +337,18 @@ fn recent_module_control_dispatch_validates_native_plan_targets_and_live_policy(
             &[(147, 7.0, true), (148, 45.0, false), (149, 0.6, true)],
         ),
         (
+            NoiseGate,
+            RenderPlan::set_noise_gate_control,
+            &[
+                (185, 0.2, true),
+                (186, 0.3, true),
+                (187, 0.1, false),
+                (188, 0.02, false),
+                (189, 0.2, false),
+                (190, 0.1, true),
+            ],
+        ),
+        (
             MultibandLimiter,
             RenderPlan::set_multiband_limiter_control,
             &[

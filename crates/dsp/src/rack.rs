@@ -114,6 +114,7 @@ pub enum ModuleKind {
     Spring,
     StereoCompressor,
     MultibandLimiter,
+    NoiseGate,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -224,6 +225,7 @@ impl ModuleKind {
         Self::Spring,
         Self::StereoCompressor,
         Self::MultibandLimiter,
+        Self::NoiseGate,
     ];
     /// Only true left/right audio pairs qualify; pitch/gate and M/S sockets do not.
     pub const fn stereo_inputs(self) -> bool {
@@ -266,6 +268,11 @@ impl ModuleKind {
     }
     pub const fn descriptor(self) -> Descriptor {
         match self {
+            Self::NoiseGate => Descriptor {
+                name: "Noise gate / hold",
+                inputs: 1,
+                outputs: 1,
+            },
             Self::MultibandLimiter => Descriptor {
                 name: "Multiband lookahead limiter",
                 inputs: 1,
