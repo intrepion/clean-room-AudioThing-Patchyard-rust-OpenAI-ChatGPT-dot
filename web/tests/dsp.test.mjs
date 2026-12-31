@@ -3498,3 +3498,16 @@ test('automation region duplication retains original values and rejects collisio
  assert.deepEqual(duplicatePoints(model,['0:1','0:2'],2.25),['0:3.25','0:4.25']);assert.deepEqual(model.automation.map(p=>[p.slot,p.seconds,p.value]),[[0,1,.2],[1,1,.8],[0,2,.4],[0,3.25,.2],[0,4.25,.4]]);
  const full={...model,automation:Array.from({length:128},(_,i)=>({slot:0,seconds:i,value:.5}))};assert.equal(duplicatePoints(full,['0:1'],200),null);
 });
+
+test('pattern bank direction is explicitly authored and follows bank copy swap and clear',async()=>{
+ const {editPatternBanks}=await import('../public/module-controls.js'),node={controls:{700:2,701:1}};
+ assert.equal(editPatternBanks(node,'copy')[701],2);assert.equal(editPatternBanks(node,'swap')[700],1);assert.equal(editPatternBanks(node,'swap')[701],2);assert.equal(editPatternBanks(node,'clear')[701],0);
+});
+
+test('actual WASM pattern ping-pong preserves exact directed gate and pitch order',async()=>{
+ const {instance}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url))),dsp=instance.exports,code=name=>catalog(dsp).find(m=>m.name===name).code;
+ const model={nodes:[{id:1,code:code('Stereo audio input')},{id:2,code:code('Accent pattern sequencer'),controls:{205:3,206:0,207:.25,208:.5,214:1,215:1,216:1,700:2}},{id:3,code:code('Stereo monitor')}],cables:[{from:1,out:0,to:2,in:0},{from:2,out:0,to:3,in:0},{from:2,out:1,to:3,in:1}]};
+ const ids=compilePatch(dsp,model,48000);dsp.patch_level(.1);for(let i=0;i<4096;i++)dsp.patch_input_frame(0,0);
+ for(const expected of [0,.025,.05,.025,0,.025]){let l=dsp.patch_input_frame(1,0);assert.ok(Math.abs(l-expected)<1e-6);assert.ok(Math.abs(dsp.patch_right()-.1)<1e-6);dsp.patch_input_frame(0,0);}
+ assert.equal(dsp.patch_control(ids.get(2),700,1.5),0);
+});

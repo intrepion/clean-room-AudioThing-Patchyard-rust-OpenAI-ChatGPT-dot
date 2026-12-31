@@ -28,6 +28,7 @@ impl Default for Step {
 pub(crate) struct PatternSequencer {
     steps: [Step; STEPS],
     bank_b: [Step; STEPS],
+    direction: [u8; 2],
     length_b: usize,
     chain: u8,
     repeats: [u8; 2],
@@ -62,6 +63,7 @@ impl Default for PatternSequencer {
         Self {
             steps: [Step::default(); STEPS],
             bank_b: [Step::default(); STEPS],
+            direction: [0; 2],
             length_b: STEPS,
             chain: 0,
             repeats: [1, 1],
@@ -123,6 +125,10 @@ impl PatternSequencer {
             return Self::edit_step(&mut self.bank_b, id - 64, value);
         }
         match id {
+            700 | 701 if (0.0..=2.0).contains(&value) && value.fract() == 0. => {
+                self.direction[(id - 700) as usize] = value as u8;
+                self.restart();
+            }
             205 if (1.0..=8.0).contains(&value) && value.fract() == 0. => {
                 self.length = value as usize;
                 self.restart();
@@ -164,6 +170,20 @@ impl PatternSequencer {
             self.length
         } else {
             self.length_b
+        }
+    }
+    fn traversal_length(&self, length: usize) -> usize {
+        if self.direction[self.bank] == 2 && length > 1 {
+            2 * (length - 1)
+        } else {
+            length
+        }
+    }
+    fn traversal_index(&self, ordinal: usize, length: usize) -> usize {
+        match self.direction[self.bank] {
+            1 => length - 1 - ordinal,
+            2 if ordinal >= length => 2 * (length - 1) - ordinal,
+            _ => ordinal,
         }
     }
     fn active_step(&self, index: usize) -> Step {
@@ -219,7 +239,7 @@ impl PatternSequencer {
             && (step.probability == 100
                 || (step.probability != 0
                     && bounded(&mut self.random, 100) < usize::from(step.probability)));
-        self.next = (self.next + 1) % self.active_length();
+        self.next = (self.next + 1) % self.traversal_length(self.active_length());
         if self.next == 0 {
             self.cycle = self.cycle.wrapping_add(1);
             if self.chain >= 2 {
@@ -259,12 +279,12 @@ impl PatternSequencer {
                 } else {
                     self.pitch_length
                 };
-                let step = self.active_step(self.pitch_next);
-                self.pitch_next = (self.pitch_next + 1) % length;
+                let step = self.active_step(self.traversal_index(self.pitch_next, length));
+                self.pitch_next = (self.pitch_next + 1) % self.traversal_length(length);
                 self.trigger_pitch(step, rate);
             }
             if self.gate_count == 0 {
-                let step = self.active_step(self.next);
+                let step = self.active_step(self.traversal_index(self.next, self.active_length()));
                 self.trigger_gate(step, rate);
             }
             self.pitch_count = (self.pitch_count + 1) % self.pitch_div;
@@ -505,5 +525,60 @@ mod tests {
         assert_eq!(p.sample(1., 0., 8000.), [1., 0.]);
         p.sample(0., 0., 8000.);
         assert_eq!(p.sample(1., 1., 8000.), [-0.5, 0.8]);
+    }
+}
+
+#[cfg(test)]
+mod direction_tests {
+    use super::*;
+    #[test]
+    fn direction_traverses_each_lane_without_duplicate_ping_pong_endpoints() {
+        let mut p = PatternSequencer::default();
+        for (id, value) in [
+            (205, 3.),
+            (206, 0.),
+            (207, 0.25),
+            (208, 0.5),
+            (214, 1.),
+            (215, 1.),
+            (216, 1.),
+        ] {
+            assert!(p.control(id, value));
+        }
+        for (mode, expected) in [
+            (0., vec![0., 0.25, 0.5, 0., 0.25, 0.5]),
+            (1., vec![0.5, 0.25, 0., 0.5, 0.25, 0.]),
+            (2., vec![0., 0.25, 0.5, 0.25, 0., 0.25]),
+        ] {
+            assert!(p.control(700, mode));
+            for value in expected {
+                assert_eq!(p.sample(1., 0., 8000.), [value, 1.]);
+                p.sample(0., 0., 8000.);
+            }
+        }
+        assert!(p.control(205, 1.));
+        for _ in 0..3 {
+            assert_eq!(p.sample(1., 0., 8000.), [0., 1.]);
+            p.sample(0., 0., 8000.);
+        }
+        assert!(p.control(205, 2.));
+        assert!(p.control(263, 3.));
+        for value in [0., 0.25, 0.5, 0.25, 0.] {
+            assert_eq!(p.sample(1., 0., 8000.), [value, 1.]);
+            p.sample(0., 0., 8000.);
+        }
+        assert!(p.control(266, 2.));
+        assert!(p.control(270, -0.5));
+        assert!(p.control(271, -0.25));
+        assert!(p.control(278, 1.));
+        assert!(p.control(279, 1.));
+        assert!(p.control(263, 0.));
+        assert!(p.control(701, 1.));
+        assert!(p.control(267, 1.));
+        assert_eq!(p.sample(1., 0., 8000.), [-0.25, 1.]);
+        p.sample(0., 0., 8000.);
+        assert_eq!(p.sample(1., 0., 8000.), [-0.5, 1.]);
+        assert!(!p.control(700, 3.));
+        assert!(!p.control(701, 1.5));
     }
 }

@@ -2230,3 +2230,17 @@ fn coupled_strings_right_decay_and_damping_ranges_validate() {
     base["patch"]["nodes"][0]["controls"]["652"] = json!(4.1);
     assert!(validate(&base.to_string()).is_err());
 }
+
+#[test]
+fn pattern_directions_are_bounded_integer_restart_controls() {
+    let mut base = patch("Pattern direction");
+    base["patch"]["nodes"][0]["code"] = json!(code(ModuleKind::PatternSequencer));
+    base["patch"]["nodes"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("hz");
+    base["patch"]["nodes"][0]["controls"] = json!({"700":2,"701":1});
+    assert!(validate(&base.to_string()).is_ok());
+    base["patch"]["nodes"][0]["controls"] = json!({"700":1.5});
+    assert!(validate(&base.to_string()).is_err());
+}

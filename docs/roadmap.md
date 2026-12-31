@@ -429,7 +429,7 @@ The first 128 milestones remain an internal checkpoint. Use documented capabilit
 - [x] v0.415.0 — explicit selected automation region duplication and collision rejection
 - [x] v0.416.0 — integrated editor reliability, performance, and previous-version offline migration
 
-- [ ] v0.417.0 — pattern-bank direction (forward, reverse, endpoint-exclusive ping-pong), exact trigger traces for one/two/eight steps and deterministic reset
+- [x] v0.417.0 — pattern-bank direction (forward, reverse, endpoint-exclusive ping-pong), exact trigger traces for one/two/eight steps and deterministic reset
 - [ ] v0.418.0 — seeded no-replacement shuffle per active bank cycle, preserve old default direction, held random seed and repeat boundaries
 - [ ] v0.419.0 — explicit per-step rest mask (separate from probability and pitch lane), portable bank copy/swap/clear, exact gate/pitch semantics
 - [ ] v0.420.0 — per-step nonnegative micro-delay bounded by rate and next-clock cancellation, gate only after scheduled delay, deterministic reset/overlap behavior; never anticipate clock
