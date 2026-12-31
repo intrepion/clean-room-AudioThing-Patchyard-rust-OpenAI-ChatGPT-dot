@@ -660,6 +660,9 @@ mod tests {
 use crate::delay::DelayLine;
 use std::collections::VecDeque;
 pub(crate) const LOOKAHEAD_SECONDS: f64 = 0.005;
+pub(crate) fn lookahead_frames(rate: u32) -> u64 {
+    (f64::from(rate) * LOOKAHEAD_SECONDS).round() as u64
+}
 #[derive(Debug, Clone)]
 pub(crate) struct Limiter {
     line: DelayLine,
@@ -674,11 +677,10 @@ pub(crate) struct Limiter {
 impl Limiter {
     pub(crate) fn storage_bytes(rate: u32) -> usize {
         DelayLine::capacity(rate, LOOKAHEAD_SECONDS) * std::mem::size_of::<f32>()
-            + ((f64::from(rate) * LOOKAHEAD_SECONDS).round() as usize + 1)
-                * std::mem::size_of::<(u64, f64)>()
+            + (lookahead_frames(rate) as usize + 1) * std::mem::size_of::<(u64, f64)>()
     }
     pub(crate) fn new(rate: u32) -> Self {
-        let ahead = (f64::from(rate) * LOOKAHEAD_SECONDS).round() as u64;
+        let ahead = lookahead_frames(rate);
         Self {
             line: DelayLine::new(rate, LOOKAHEAD_SECONDS),
             window: VecDeque::with_capacity(ahead as usize + 1),
@@ -1782,5 +1784,46 @@ mod stereo_agc_tests {
             }
             assert!(!s.control(572, -12., true));
         }
+    }
+}
+
+#[cfg(test)]
+mod declared_lookahead_tests {
+    use super::*;
+    use crate::rack::ModuleKind;
+    #[test]
+    fn reported_device_rate_lookahead_matches_real_impulse_buffering() {
+        for rate in [8000, 8100, 44100, 48000, 96000, 384000] {
+            let frames = lookahead_frames(rate) as usize;
+            assert_eq!(
+                ModuleKind::Limiter.declared_latency_frames(rate),
+                Some(frames as u32)
+            );
+            assert_eq!(
+                ModuleKind::MultibandLimiter.declared_latency_frames(rate),
+                Some((2 * frames) as u32)
+            );
+            let mut a = Limiter::new(rate);
+            let mut b = MultibandLimiter::new(rate);
+            assert!(b.control(182, 1., false));
+            assert!(b.control(183, 0., false));
+            for i in 0..=frames * 2 + 2 {
+                let x = if i == 0 { 0.125 } else { 0. };
+                let l = a.sample(x);
+                let m = b.sample(x);
+                assert!((l - if i == frames { 0.125 } else { 0. }).abs() < 1e-7);
+                assert!((m - if i == 2 * frames { 0.125 } else { 0. }).abs() < 1e-7);
+            }
+        }
+        assert_eq!(lookahead_frames(8100), 41);
+        assert_eq!(ModuleKind::Limiter.declared_latency_frames(0), None);
+        assert_eq!(
+            ModuleKind::StereoSpectralBand.declared_latency_frames(48000),
+            Some(1024)
+        );
+        assert_eq!(
+            ModuleKind::PluckedString.declared_latency_frames(48000),
+            None
+        );
     }
 }

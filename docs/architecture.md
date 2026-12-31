@@ -431,3 +431,5 @@ The fixed 2,048-sample spectrum supports periodic Hann, rectangular, Hamming, an
 - Coupled strings may independently shape the right resonator with a bounded T60 ratio and damping bias. Effective T60 remains 0.05–10 seconds, and damping remains 0–0.99. Neutral settings retain the shared legacy response. Damping affects only its own return and group-delay correction, while the coupling matrix remains nonboosting.
 
 - Physical-model block partition regression renders identical deterministic input through four resonator models at 8, 48, 96, and 384 kHz, comparing whole-stream rendering with uneven 73-frame blocks. The uninstrumented release workload separately measures fixed and changing-CV paths, including new optional pickup, excitation, pressure, and coupling controls.
+
+- Rate-aware declared latency metadata shares the actual limiter buffer calculation. One lookahead stage is 5 ms rounded at the device rate, and the multiband recombination uses two such stages. Unknown latency returns a distinct sentinel, not zero. Impulse regressions cover standard and nonstandard rates; the authoring card labels the reference rate explicitly.

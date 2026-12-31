@@ -8,6 +8,7 @@ import os
 
 root=Path(__file__).resolve().parent.parent/"crates/dsp"
 mutants=[
+ ('dynamics.rs', '(f64::from(rate) * LOOKAHEAD_SECONDS).round() as u64', '(f64::from(rate) * LOOKAHEAD_SECONDS).floor() as u64', 'lookahead fractional frame rounding'),
  ('delay.rs', '(self.decay * self.right_decay_ratio).clamp(0.05, 10.)', 'self.decay', 'independent right string decay'),
  ('delay.rs', '-self.coupling', 'self.coupling', 'coupled string cross polarity'),
  ('delay.rs', 'damped[c] * (1. - self.coupling)', 'damped[c]', 'coupled string self path gain'),

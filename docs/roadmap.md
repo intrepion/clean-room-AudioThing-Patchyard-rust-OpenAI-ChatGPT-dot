@@ -372,7 +372,7 @@ The first 128 milestones remain an internal checkpoint. Use documented capabilit
 - [x] v0.358.0 — optional coupled-string cross-coupling polarity inversion
 - [x] v0.359.0 — independent right-string decay ratio and damping bias
 - [x] v0.360.0 — multi-rate physical-model partition invariance and uninstrumented block benchmark
-- [ ] v0.361.0 — shared rate-aware lookahead buffering metadata and impulse verification
+- [x] v0.361.0 — shared rate-aware lookahead buffering metadata and impulse verification
 - [ ] v0.362.0 — conservative declared path ranges with explicit unknown and disconnected states
 - [ ] v0.363.0 — stopped-only browser monitor-route inspector at explicit reference rates
 - [ ] v0.364.0 — per-cable advisory frame-alignment suggestions without graph edits

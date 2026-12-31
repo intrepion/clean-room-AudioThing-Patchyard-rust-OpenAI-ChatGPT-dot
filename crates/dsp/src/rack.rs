@@ -575,6 +575,22 @@ impl ModuleKind {
             _ => 0,
         }
     }
+    /// Known fixed algorithmic buffering at a specific device rate. Unknown
+    /// is not zero: modulation, explicit delays, or uncharacterized paths may
+    /// impose other delays. This reports only the declared buffering.
+    pub fn declared_latency_frames(self, rate: u32) -> Option<u32> {
+        if !(8000..=384000).contains(&rate) {
+            return None;
+        }
+        match self {
+            Self::Limiter => Some(crate::dynamics::lookahead_frames(rate) as u32),
+            Self::MultibandLimiter => Some(2 * crate::dynamics::lookahead_frames(rate) as u32),
+            _ => {
+                let n = self.fixed_latency_frames();
+                (n > 0).then_some(n)
+            }
+        }
+    }
     pub const fn descriptor(self) -> Descriptor {
         match self {
             Self::CoupledStrings => Descriptor {

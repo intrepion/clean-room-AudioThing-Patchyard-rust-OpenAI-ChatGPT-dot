@@ -4,7 +4,7 @@ export function catalog(dsp){
   const decode=new TextDecoder();
   return Array.from({length:dsp.module_count()},(_,code)=>({
     code,name:decode.decode(new Uint8Array(dsp.memory.buffer,dsp.module_name_ptr(code),dsp.module_name_len(code))),
-    inputs:dsp.module_inputs(code),outputs:dsp.module_outputs(code),stereoIn:Boolean(dsp.module_stereo_inputs(code)),stereoOut:Boolean(dsp.module_stereo_outputs(code)),bypassChannels:dsp.module_bypass_channels(code),latencyFrames:typeof dsp.module_latency_frames==="function"?dsp.module_latency_frames(code):0
+    inputs:dsp.module_inputs(code),outputs:dsp.module_outputs(code),stereoIn:Boolean(dsp.module_stereo_inputs(code)),stereoOut:Boolean(dsp.module_stereo_outputs(code)),bypassChannels:dsp.module_bypass_channels(code),latencyFrames:typeof dsp.module_latency_frames==="function"?dsp.module_latency_frames(code):0,declaredLatency48k:typeof dsp.module_declared_latency_frames==="function"?dsp.module_declared_latency_frames(code,48000):-1
   }));
 }
 export function validateTransport(transport){

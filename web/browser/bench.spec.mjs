@@ -2352,3 +2352,8 @@ test('coupled string cross coupling inversion roundtrips as an explicit binary f
 test('coupled strings right decay ratio and damping bias are separate controls',async({page})=>{
  await page.goto('./');await page.getByRole('searchbox',{name:'Search modules'}).fill('Coupled string resonators');await page.getByRole('button',{name:'Add Coupled string resonators',exact:true}).click();await page.getByRole('slider',{name:'Coupled string resonators right decay ratio'}).fill('2');await page.getByRole('slider',{name:'Coupled string resonators right damping bias'}).fill('-.25');await page.locator('#patch-file summary').click();const pending=page.waitForEvent('download');await page.getByRole('button',{name:'Download patch'}).click();const d=await pending,stream=await d.createReadStream();let data='';for await(const c of stream)data+=c.toString();expect(JSON.parse(data).patch.nodes.some(n=>n.controls?.[652]===2&&n.controls?.[653]===-.25)).toBe(true);await expect(page.locator('#status')).toHaveText('Silent');
 });
+
+test('lookahead processors show their declared rate-specific buffering',async({page})=>{
+ await page.goto('./');for(const kind of ['Lookahead limiter','Multiband lookahead limiter']){await page.getByRole('searchbox',{name:'Search modules'}).fill(kind);await page.getByRole('button',{name:'Add '+kind,exact:true}).click();}
+ await expect(page.getByText('Declared lookahead: 240 frames at 48 kHz',{exact:true})).toBeVisible();await expect(page.getByText('Declared lookahead: 480 frames at 48 kHz',{exact:true})).toBeVisible();await expect(page.locator('#status')).toHaveText('Silent');
+});

@@ -3082,3 +3082,10 @@ test('coupled strings right decay ratio changes only the independent right impul
  const patch={nodes:[{id:1,code:code('Stereo audio input')},{id:2,code:code('Coupled string resonators'),controls:{646:1000,647:1000,648:.1,649:0,650:0,652:2,653:0}},{id:3,code:code('Stereo monitor')}],cables:[{from:1,out:0,to:2,in:0},{from:1,out:1,to:2,in:1},{from:2,out:0,to:3,in:0},{from:2,out:1,to:3,in:1}]};const ids=compilePatch(d,patch,48000);assert.equal(d.patch_control(ids.get(2),652,4.1),0);d.patch_level(.1);for(let i=0;i<8192;i++)d.patch_input_frame(0,0);
  for(let i=0;i<480;i++){const l=d.patch_input_frame(i===0?1:0,i===0?1:0),r=d.patch_right();if(i>0&&i%48===0){assert.ok(Math.abs(l-.1*(10**(-3/100))**(i/48-1))<1e-7);assert.ok(Math.abs(r-.1*(10**(-3/200))**(i/48-1))<1e-7);}}
 });
+
+test('declared limiter latency uses the shared exact rate-dependent rounded sample count',async()=>{
+ const {instance}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url))),d=instance.exports,code=name=>catalog(d).find(m=>m.name===name).code;
+ const limiter=code('Lookahead limiter'),multi=code('Multiband lookahead limiter');
+ for(const rate of [8000,8100,44100,48000,96000,384000]){assert.equal(d.module_declared_latency_frames(limiter,rate),Math.round(rate*.005));assert.equal(d.module_declared_latency_frames(multi,rate),2*Math.round(rate*.005));}
+ assert.equal(d.module_declared_latency_frames(limiter,0),-1);assert.equal(d.module_declared_latency_frames(code('Plucked string resonator'),48000),-1);assert.equal(d.module_declared_latency_frames(code('Stereo spectral band'),48000),1024);
+});

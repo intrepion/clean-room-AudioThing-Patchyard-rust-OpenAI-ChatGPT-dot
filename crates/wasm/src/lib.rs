@@ -1254,6 +1254,12 @@ pub extern "C" fn module_latency_frames(code: u32) -> u32 {
     kind(code).map_or(0, |k| k.fixed_latency_frames())
 }
 #[unsafe(no_mangle)]
+pub extern "C" fn module_declared_latency_frames(code: u32, rate: u32) -> i32 {
+    kind(code)
+        .and_then(|k| k.declared_latency_frames(rate))
+        .map_or(-1, |n| n as i32)
+}
+#[unsafe(no_mangle)]
 pub extern "C" fn module_bypass_channels(code: u32) -> u32 {
     kind(code).map_or(0, |k| u32::from(k.bypass_channels()))
 }
