@@ -715,3 +715,21 @@ test('smooth random generator shares seeded knots with stepped voltage without i
  }
  assert.ok(between);
 });
+
+test('random trigger has exact opportunities, repeatable seed, and bounded pulse duration',async()=>{
+ const module=await WebAssembly.compile(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url)));
+ const a=new WebAssembly.Instance(module).exports,b=new WebAssembly.Instance(module).exports;
+ const modules=catalog(a),code=name=>modules.find(m=>m.name===name).code;
+ assert.equal(code('Random trigger'),68);
+ const model={nodes:[{id:1,code:68,controls:{28:40,29:123,30:1,31:2}},{id:2,code:code('Stereo monitor')}],cables:[{from:1,out:0,to:2,in:0}]};
+ const ids=compilePatch(a,model,48000);compilePatch(b,model,48000);a.patch_level(.1);b.patch_level(.1);
+ for(let i=0;i<7200;i++){
+  const x=a.patch_left();assert.equal(x,b.patch_left());
+  const high=i>=1199&&(i-1199)%1200<96;
+  assert.equal(x>0,high);
+ }
+ assert.equal(a.patch_control_live(ids.get(1),29,22),0);
+ assert.equal(a.patch_control_live(ids.get(1),30,0),1);
+ for(let i=0;i<2400;i++)a.patch_left();
+ for(let i=0;i<1200;i++)assert.equal(a.patch_left(),0);
+});

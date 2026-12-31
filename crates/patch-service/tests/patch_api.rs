@@ -396,3 +396,23 @@ fn phase_reset_control_is_optional_and_limited_to_resettable_oscillators() {
     p["patch"]["nodes"][0]["code"] = json!(code(ModuleKind::HardSync));
     assert!(validate(&p.to_string()).is_err());
 }
+
+#[test]
+fn random_controls_validate_integer_seed_and_forbid_seed_automation() {
+    for kind in [
+        ModuleKind::RandomStep,
+        ModuleKind::RandomSmooth,
+        ModuleKind::RandomTrigger,
+    ] {
+        let mut p = patch("Seeded source");
+        p["patch"]["nodes"][0]["code"] = json!(code(kind));
+        p["patch"]["nodes"][0].as_object_mut().unwrap().remove("hz");
+        p["patch"]["nodes"][0]["controls"] = json!({"28":12.5,"29":65535});
+        assert!(validate(&p.to_string()).is_ok());
+        p["patch"]["nodes"][0]["controls"]["29"] = json!(1.5);
+        assert!(validate(&p.to_string()).is_err());
+        p["patch"]["nodes"][0]["controls"]["29"] = json!(123);
+        p["patch"]["macros"][0]["mappings"] = json!([{"id":1,"parameter":29,"from":0,"to":65535}]);
+        assert!(validate(&p.to_string()).is_err());
+    }
+}

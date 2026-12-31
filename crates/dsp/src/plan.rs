@@ -11,7 +11,7 @@ use crate::meter::{Meter, MeterReading};
 use crate::midi::{MidiEvent, MidiMono, MpeZone, NoteId, PolySynth, VoiceModulation};
 use crate::mixer::Mixer;
 use crate::modulation::{CHORUS_SECONDS, Chorus, FLANGER_SECONDS, Flanger, Phaser, RingMod};
-use crate::noise::{Noise, PinkNoise, RandomVoltage};
+use crate::noise::{Noise, PinkNoise, RandomTrigger, RandomVoltage};
 use crate::nonlinear::{Crusher, ShapeMode, Shaper};
 use crate::oscillator::{Oscillator, Waveform};
 use crate::probe::{Impulse, Sweep};
@@ -31,6 +31,7 @@ enum State {
     Noise(Noise),
     PinkNoise(PinkNoise),
     RandomVoltage(RandomVoltage),
+    RandomTrigger(RandomTrigger),
     Impulse(Impulse),
     Sweep(Sweep),
     Constant(Ramp),
@@ -169,6 +170,7 @@ impl RenderPlan {
                     ModuleKind::Saw => State::Oscillator(Oscillator::new(Waveform::Saw)),
                     ModuleKind::Triangle => State::Oscillator(Oscillator::new(Waveform::Triangle)),
                     ModuleKind::Pulse => State::Oscillator(Oscillator::new(Waveform::Pulse)),
+                    ModuleKind::RandomTrigger => State::RandomTrigger(RandomTrigger::default()),
                     ModuleKind::RandomSmooth => State::RandomVoltage(RandomVoltage::smooth()),
                     ModuleKind::RandomStep => State::RandomVoltage(RandomVoltage::default()),
                     ModuleKind::PinkNoise => State::PinkNoise(PinkNoise::new(
@@ -470,10 +472,11 @@ impl RenderPlan {
         let Some(&i) = self.index.get(&id) else {
             return false;
         };
-        let State::RandomVoltage(voltage) = &mut self.steps[i].state else {
-            return false;
-        };
-        voltage.control(parameter, value, None)
+        match &mut self.steps[i].state {
+            State::RandomVoltage(voltage) => voltage.control(parameter, value, None),
+            State::RandomTrigger(trigger) => trigger.control(parameter, value, None),
+            _ => false,
+        }
     }
 
     /// Live automation ramps continuous controls for 5 ms. Initial patch setup can
@@ -505,6 +508,9 @@ impl RenderPlan {
             }
             (State::RandomVoltage(voltage), 28) => {
                 voltage.control(parameter, value, Some(self.rate))
+            }
+            (State::RandomTrigger(trigger), 28 | 30 | 31) => {
+                trigger.control(parameter, value, Some(self.rate))
             }
             (State::Constant(r), 4) if (-10.0..=10.0).contains(&value) => {
                 r.target(value, self.rate);
@@ -1317,6 +1323,7 @@ impl RenderPlan {
                 State::Noise(noise) => noise.sample(),
                 State::PinkNoise(noise) => noise.sample(),
                 State::RandomVoltage(voltage) => voltage.sample(self.rate),
+                State::RandomTrigger(trigger) => trigger.sample(self.rate),
                 State::Impulse(impulse) => impulse.sample(self.rate),
                 State::Sweep(sweep) => sweep.sample(self.rate),
                 State::Filter(filter) => filter.sample(input, inputs[1]),

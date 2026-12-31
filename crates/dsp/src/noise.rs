@@ -308,3 +308,145 @@ mod random_voltage_tests {
         assert_eq!(voltage.rate.current(), 40.0);
     }
 }
+
+/// Seeded Bernoulli trigger opportunities on a free-running sample clock.
+/// Pulse length is bounded below the minimum opportunity period.
+#[derive(Debug, Clone)]
+pub(crate) struct RandomTrigger {
+    noise: Noise,
+    rate: crate::ramp::Ramp,
+    chance: f64,
+    pulse_ms: f64,
+    phase: f64,
+    remaining: u32,
+}
+impl Default for RandomTrigger {
+    fn default() -> Self {
+        Self {
+            noise: Noise::new(authored_seed(1)),
+            rate: crate::ramp::Ramp::new(2.0),
+            chance: 0.5,
+            pulse_ms: 2.0,
+            phase: 0.0,
+            remaining: 0,
+        }
+    }
+}
+impl RandomTrigger {
+    pub(crate) fn control(&mut self, parameter: u32, value: f64, live_rate: Option<f64>) -> bool {
+        match parameter {
+            28 if (0.01..=40.0).contains(&value) => {
+                if let Some(rate) = live_rate {
+                    self.rate.target(value, rate);
+                } else {
+                    self.rate.set_now(value);
+                }
+                true
+            }
+            29 if live_rate.is_none()
+                && (0.0..=65535.0).contains(&value)
+                && value.fract() == 0.0 =>
+            {
+                self.noise = Noise::new(authored_seed(value as u16));
+                self.phase = 0.0;
+                self.remaining = 0;
+                true
+            }
+            30 if (0.0..=1.0).contains(&value) => {
+                self.chance = value;
+                true
+            }
+            31 if (1.0..=20.0).contains(&value) => {
+                self.pulse_ms = value;
+                true
+            }
+            _ => false,
+        }
+    }
+
+    pub(crate) fn sample(&mut self, sample_rate: f64) -> f64 {
+        self.phase += self.rate.tick();
+        if self.phase >= sample_rate {
+            self.phase -= sample_rate;
+            // Advance even at chance=0/1 so automation does not alter the sequence.
+            let pick = (self.noise.sample() + 1.0) * 0.5;
+            if pick < self.chance {
+                self.remaining = (sample_rate * self.pulse_ms / 1000.0).round().max(1.0) as u32;
+            }
+        }
+        if self.remaining == 0 {
+            0.0
+        } else {
+            self.remaining -= 1;
+            1.0
+        }
+    }
+}
+
+#[cfg(test)]
+mod trigger_tests {
+    use super::*;
+    #[test]
+    fn random_trigger_has_exact_seeded_opportunities_and_bounded_pulse_length() {
+        for rate in [8000.0, 48000.0, 384000.0] {
+            let mut a = RandomTrigger::default();
+            assert!(a.control(28, 40.0, None));
+            assert!(a.control(29, 117.0, None));
+            assert!(a.control(30, 0.37, None));
+            assert!(a.control(31, 4.0, None));
+            let mut rng = Noise::new(authored_seed(117));
+            let mut copy = a.clone();
+            let period = (rate / 40.0) as usize;
+            let width = (rate * 0.004) as usize;
+            let mut expected_width = 0;
+            for frame in 0..period * 40 {
+                if (frame + 1) % period == 0 && (rng.sample() + 1.0) * 0.5 < 0.37 {
+                    expected_width = width;
+                }
+                let expected = f64::from(expected_width > 0);
+                expected_width = expected_width.saturating_sub(1);
+                let x = a.sample(rate);
+                assert_eq!(x, expected);
+                assert_eq!(x, copy.sample(rate));
+            }
+        }
+    }
+    #[test]
+    fn trigger_chance_endpoints_reseed_and_control_validation() {
+        let mut t = RandomTrigger::default();
+        for (id, value) in [
+            (28, 0.0),
+            (29, 1.5),
+            (29, 65536.0),
+            (30, -0.1),
+            (30, 1.1),
+            (31, 0.0),
+            (31, 21.0),
+            (31, f64::NAN),
+            (32, 0.0),
+        ] {
+            assert!(!t.control(id, value, None));
+        }
+        assert!(!t.control(29, 1.0, Some(8000.0)));
+        assert!(t.control(28, 40.0, None));
+        assert!(t.control(30, 0.0, None));
+        for _ in 0..2000 {
+            assert_eq!(t.sample(8000.0), 0.0);
+        }
+        assert!(t.control(30, 1.0, Some(8000.0)));
+        assert!(t.control(31, 20.0, Some(8000.0)));
+        assert!(t.control(29, 0.0, None));
+        for _ in 0..199 {
+            assert_eq!(t.sample(8000.0), 0.0);
+        }
+        for _ in 0..160 {
+            assert_eq!(t.sample(8000.0), 1.0);
+        }
+        assert_eq!(t.sample(8000.0), 0.0);
+        assert!(t.control(28, 2.0, Some(8000.0)));
+        for _ in 0..40 {
+            t.sample(8000.0);
+        }
+        assert_eq!(t.rate.current(), 2.0);
+    }
+}

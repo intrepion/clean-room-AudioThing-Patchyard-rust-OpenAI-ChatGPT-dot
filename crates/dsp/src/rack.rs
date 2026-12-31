@@ -83,6 +83,7 @@ pub enum ModuleKind {
     PinkNoise,
     RandomStep,
     RandomSmooth,
+    RandomTrigger,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -162,6 +163,7 @@ impl ModuleKind {
         Self::PinkNoise,
         Self::RandomStep,
         Self::RandomSmooth,
+        Self::RandomTrigger,
     ];
     /// Only true left/right audio pairs qualify; pitch/gate and M/S sockets do not.
     pub const fn stereo_inputs(self) -> bool {
@@ -193,6 +195,11 @@ impl ModuleKind {
     }
     pub const fn descriptor(self) -> Descriptor {
         match self {
+            Self::RandomTrigger => Descriptor {
+                name: "Random trigger",
+                inputs: 0,
+                outputs: 1,
+            },
             Self::RandomSmooth => Descriptor {
                 name: "Random smooth voltage",
                 inputs: 0,

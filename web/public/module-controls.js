@@ -9,6 +9,7 @@ const randomControls=[slider(28,"Rate",.01,40,.01,2," Hz"),{...slider(29,"Seed",
 const panels={
  "Random stepped voltage":randomControls,
  "Random smooth voltage":randomControls,
+ "Random trigger":[...randomControls,slider(30,"Chance",0,1,.01,.5),slider(31,"Pulse width",1,20,1,2," ms")],
  "Soft waveshaper":shaper,
  "Wavefolder":shaper,
  'Sine oscillator':[frequency,resetPhase],
