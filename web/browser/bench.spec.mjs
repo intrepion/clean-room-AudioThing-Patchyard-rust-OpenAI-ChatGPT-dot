@@ -2599,3 +2599,12 @@ test('preset comparison describes authored differences without loading or playin
  await expect(page.locator('#preset-compare-rows')).toContainText('nodes added: 1 (3)');await expect(page.locator('#preset-compare-status')).toContainText('Authored ID comparison only');
  await expect(page.locator('#summary')).toHaveText('3 modules · 2 cables');await expect(page.getByLabel('Patch name',{exact:true})).toHaveValue('Expanded');await expect(page.locator('#status')).toHaveText('Silent');
 });
+
+test('selected preset export retains chosen entries across search and excludes unrelated entries',async({page})=>{
+ await page.goto('./');await page.locator('#patch-file summary').click();await page.locator('#presets summary').click();
+ for(const name of ['Alpha','Beta']){await page.getByLabel('Patch name',{exact:true}).fill(name);await page.getByRole('button',{name:'Save current as preset'}).click();}
+ await page.getByRole('checkbox',{name:'Select preset for export Alpha',exact:true}).check();await page.getByLabel('Search presets').fill('Beta');await expect(page.locator('#preset-selected-count')).toHaveText('1 selected');
+ const downloaded=page.waitForEvent('download');await page.getByRole('button',{name:'Export selected presets',exact:true}).click();
+ const file=await downloaded,stream=await file.createReadStream();let raw='';for await(const chunk of stream)raw+=chunk.toString();const doc=JSON.parse(raw);
+ expect(doc.entries.map(e=>JSON.parse(e.file).metadata.name)).toEqual(['Alpha']);await expect(page.locator('#status')).toHaveText('Silent');
+});

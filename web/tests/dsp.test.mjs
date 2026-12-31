@@ -1688,7 +1688,7 @@ test('preset search combines title, tags, known modules, and explicitly authored
  assert.deepEqual(presetContent({file:'bad'},modules),[]);
 });
 
-import {exportPresetBundle,mergePresetBundle} from '../public/preset-library.js';
+import {exportPresetBundle,mergePresetBundle,exportSelectedPresets} from '../public/preset-library.js';
 test('portable preset bundles preserve tags, favorites, and recent history without overwriting collisions',async()=>{
  const {instance}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url)));
  const dsp=instance.exports,modules=catalog(dsp),m=newRack(modules);m.macros=newMacros();m.automation=[];
@@ -3373,4 +3373,14 @@ test('preset comparison uses explicit authored stable identities and does not mu
  assert.deepEqual(comparePresets(library,'One','One',catalog,validate),{nodes:{added:[],removed:[],changed:[]},cables:{added:[],removed:[],changed:[]},metadataChanged:false,sections:[]});
  assert.equal(JSON.stringify(library),before);assert.throws(()=>comparePresets(library,'One','Missing',catalog,validate));
  assert.throws(()=>comparePresets(library,'Missing','One',catalog,validate));assert.throws(()=>comparePresets(library,'One','Two',catalog,()=>{throw Error('Invalid');}));
+});
+
+test('selected preset export preserves only selected portable entries and recent references',()=>{
+ const model={next:1,nodes:[],cables:[],macros:Array.from({length:4},()=>({value:0,mappings:[]})),automation:[]},validate=()=>{};
+ let library=newLibrary();for(const name of ['One','Two','Three'])library=savePreset(library,model,{name,tags:['local']});
+ library=markRecent(markRecent(toggleFavorite(library,'Two'),'Two'),'One');
+ const before=JSON.stringify(library),text=exportSelectedPresets(library,['Three','Two']);assert.deepEqual(JSON.parse(text).recent,['Two']);const result=mergePresetBundle(newLibrary(),text,[],validate);
+ assert.deepEqual(result.entries.map(e=>e.metadata.name),['Two','Three']);assert.equal(result.entries[0].favorite,true);assert.deepEqual(result.recent,['Two']);
+ assert.equal(JSON.stringify(library),before);
+ for(const bad of [null,[],['Two','Two'],['Missing'],Array(65).fill('Two')])assert.throws(()=>exportSelectedPresets(library,bad));
 });

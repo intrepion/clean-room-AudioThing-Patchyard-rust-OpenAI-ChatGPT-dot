@@ -417,7 +417,7 @@ The first 128 milestones remain an internal checkpoint. Use documented capabilit
 - [x] v0.403.0 — preset retagging with normalized filtering and portable metadata
 - [x] v0.404.0 — explicit new-name preset duplication without copying favorite or recent flags
 - [x] v0.405.0 — bounded authored identity preset comparison, not signal equivalence
-- [ ] v0.406.0 — explicit selected portable preset bundle export
+- [x] v0.406.0 — explicit selected portable preset bundle export
 - [ ] v0.407.0 — strict local preset import dry-run and conflict/capacity review
 - [ ] v0.408.0 — explicit per-conflict keep or unique rename resolution
 - [ ] v0.409.0 — checked previous valid preset recovery and explicit unreadable-current replacement

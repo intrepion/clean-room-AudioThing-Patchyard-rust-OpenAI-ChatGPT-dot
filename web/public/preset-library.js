@@ -150,3 +150,10 @@ export function duplicatePreset(library,name,replacement,modules,validate){
  const {patch,metadata}=decodePatch(entry.file,modules,validate);
  return savePreset(library,patch,patchMetadata(replacement,metadata.tags));
 }
+
+export function exportSelectedPresets(library,names){
+ if(!Array.isArray(names)||!names.length||names.length>MAX_ENTRIES)throw Error('Select at least one preset');
+ const selected=new Set(names),entries=library.entries.filter(e=>selected.has(e.metadata.name));
+ if(selected.size!==names.length||entries.length!==selected.size)throw Error('Preset export selection changed');
+ return exportPresetBundle({...library,entries,recent:library.recent.filter(n=>selected.has(n))});
+}

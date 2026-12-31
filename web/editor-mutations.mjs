@@ -6,6 +6,7 @@ import {join} from 'node:path';
 import {spawnSync} from 'node:child_process';
 const dir=mkdtempSync(join(tmpdir(),'signalweft-editor-mutants-'));
 const cases=[
+ ['preset-library.js','recent:library.recent.filter(n=>selected.has(n))','recent:library.recent','selected preset export preserves','selected preset recent isolation'],
  ['preset-compare.js','!equal(first.get(id),value)','false','preset comparison uses explicit','changed authored identity comparison'],
  ['preset-library.js','storage.getItem(LIBRARY_KEY)!==expectedRaw','false','preset replacement preserves identity','stale preset storage guard'],
  ['preset-library.js','recent:library.recent.map(n=>n===name?next.name:n)','recent:library.recent','preset rename preserves immutable','renamed recent identity'],
