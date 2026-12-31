@@ -419,6 +419,19 @@ fn recent_module_control_dispatch_validates_native_plan_targets_and_live_policy(
             &[(344, -0.5, false), (345, 19., false)],
         ),
         (
+            StereoExpander,
+            RenderPlan::set_stereo_expander_control,
+            &[
+                (354, -20., false),
+                (355, 3., false),
+                (356, 8., false),
+                (357, 0.02, false),
+                (358, 0.2, false),
+                (359, 50., false),
+                (360, 1., false),
+            ],
+        ),
+        (
             Calibration,
             RenderPlan::set_calibration_control,
             &[

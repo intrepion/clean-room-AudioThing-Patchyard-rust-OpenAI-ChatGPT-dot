@@ -1958,3 +1958,23 @@ test('transfer size and shape limits reject nulls, missing fields, and invalid r
  assert.throws(()=>reviewedPatch(null,local,modules,validate),/changed/);
  assert.throws(()=>reviewedPatch(review,{...local,drafts:[null]},modules,validate),/changed/);
 });
+
+test('linked stereo expander is continuous at the knee, preserves balance, and supports independent sidechain',async()=>{
+ const {instance}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url))),dsp=instance.exports;
+ const modules=catalog(dsp),code=name=>modules.find(m=>m.name===name).code;
+ assert.equal(code('Linked stereo expander'),109);assert.ok(modules[109].stereoIn&&modules[109].stereoOut);
+ const patch={nodes:[{id:1,code:code('Stereo audio input')},{id:2,code:109,controls:{354:-20,355:2,356:12,357:0,358:0,359:40,360:0}},{id:3,code:code('Stereo monitor')}],cables:[{from:1,out:0,to:2,in:0},{from:1,out:1,to:2,in:1},{from:1,out:1,to:2,in:2},{from:2,out:0,to:3,in:0},{from:2,out:1,to:3,in:1}]};
+ const ids=compilePatch(dsp,patch,48000);dsp.patch_level(.1);for(let i=0;i<8192;i++)dsp.patch_input_frame(0,0);
+ for(const [db,attenuation] of [[-40,-20],[-26,-6],[-20,-1.5],[-14,0],[-6,0]]){
+  const x=10**(db/20),expected=x*.1*10**(attenuation/20);
+  assert.ok(Math.abs(dsp.patch_input_frame(x,-x*.5)-expected)<1e-7);
+  assert.ok(Math.abs(dsp.patch_right()+expected*.5)<1e-7);
+ }
+ assert.equal(dsp.patch_control(ids.get(2),360,1),1);
+ assert.ok(Math.abs(dsp.patch_input_frame(.4,0)-.0004)<1e-7);
+ assert.equal(dsp.patch_control(ids.get(2),360,.5),0);
+ assert.equal(dsp.patch_control_live(ids.get(2),354,-10),0);
+ assert.equal(dsp.patch_control(ids.get(2),359,81),0);
+ assert.equal(dsp.patch_control(ids.get(2),355,1),1);
+ assert.ok(Math.abs(dsp.patch_input_frame(.4,0)-.04)<1e-7);
+});

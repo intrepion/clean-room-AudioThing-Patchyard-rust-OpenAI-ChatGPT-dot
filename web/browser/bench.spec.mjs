@@ -1158,3 +1158,24 @@ test('two offline client tabs preserve newer shared draft and do not silently me
  await expect.poll(()=>peer.evaluate(()=>['signalweft.draft.v1.a','signalweft.draft.v1.b'].map(k=>JSON.parse(localStorage.getItem(k)||'null')).filter(Boolean).sort((a,b)=>b.revision-a.revision)[0].file)).toContain('"0": 550');
  await peer.close();
 });
+
+test('stereo expander controls roundtrip without opening audio',async({page})=>{
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Silent');
+ await page.getByRole('searchbox',{name:'Search modules'}).fill('Linked stereo expander');
+ await page.getByRole('button',{name:'Add Linked stereo expander',exact:true}).click();
+ await page.getByRole('slider',{name:'Linked stereo expander threshold'}).fill('-24');
+ await page.getByRole('slider',{name:'Linked stereo expander soft knee'}).fill('12');
+ await page.getByRole('checkbox',{name:'Linked stereo expander external sidechain (input 3)'}).check();
+ await page.locator('#patch-file summary').click();
+ const downloaded=page.waitForEvent('download');await page.getByRole('button',{name:'Download patch'}).click();
+ const file=await downloaded,stream=await file.createReadStream();let data='';for await(const c of stream)data+=c.toString();
+ const node=JSON.parse(data).patch.nodes.find(n=>n.code===109);
+ expect(node.controls).toMatchObject({354:-24,356:12,360:1});
+ await page.getByRole('slider',{name:'Linked stereo expander threshold'}).fill('-10');
+ await page.getByLabel('Choose patch file').setInputFiles({name:'expander.json',mimeType:'application/json',buffer:Buffer.from(data)});
+ await page.getByRole('button',{name:'Import patch'}).click();
+ await expect(page.locator('#file-status')).toContainText('Patch imported');
+ await expect(page.getByRole('slider',{name:'Linked stereo expander threshold'})).toHaveValue('-24');
+ await expect(page.getByRole('checkbox',{name:'Linked stereo expander external sidechain (input 3)'})).toBeChecked();
+ await expect(page.locator('#status')).toHaveText('Silent');
+});

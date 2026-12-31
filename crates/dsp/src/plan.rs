@@ -8,7 +8,7 @@ use crate::delay::{Delay, DelayLine, MAX_DELAY_SECONDS, MultiTap, ReverseEcho};
 use crate::detector::{LevelDetector, TransientDetector};
 use crate::dynamics::{
     Compressor, CompressorSettings, Limiter, Multiband, MultibandLimiter, NoiseGate,
-    StereoCompressor, TransientShaper,
+    StereoCompressor, StereoExpander, TransientShaper,
 };
 use crate::envelope::SegmentEnvelope;
 use crate::filter::{
@@ -125,6 +125,7 @@ enum State {
     Math(MathMode),
     Compressor(Compressor),
     StereoCompressor(StereoCompressor),
+    StereoExpander(StereoExpander),
     Limiter(Limiter),
     MultibandLimiter(Box<MultibandLimiter>),
     NoiseGate(NoiseGate),
@@ -431,6 +432,9 @@ impl RenderPlan {
                     ModuleKind::RingMod => State::RingMod(RingMod::default()),
                     ModuleKind::DcBlock => State::DcBlock(DcBlock::new(sample_rate)),
                     ModuleKind::Math => State::Math(MathMode::default()),
+                    ModuleKind::StereoExpander => {
+                        State::StereoExpander(StereoExpander::new(sample_rate))
+                    }
                     ModuleKind::StereoCompressor => {
                         State::StereoCompressor(StereoCompressor::new(sample_rate))
                     }
@@ -1021,6 +1025,15 @@ impl RenderPlan {
             return false;
         };
         spring.control(parameter, value, false)
+    }
+    pub fn set_stereo_expander_control(&mut self, id: NodeId, parameter: u32, value: f64) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        let State::StereoExpander(expander) = &mut self.steps[i].state else {
+            return false;
+        };
+        expander.control(parameter, value)
     }
     pub fn set_stereo_compressor_control(
         &mut self,
@@ -2351,6 +2364,11 @@ impl RenderPlan {
                 }
                 State::Reverb(reverb) => {
                     let [l, r] = reverb.sample([input, inputs[1]]);
+                    self.secondary[index] = r;
+                    l
+                }
+                State::StereoExpander(e) => {
+                    let [l, r] = e.sample([input, inputs[1]], inputs[2]);
                     self.secondary[index] = r;
                     l
                 }

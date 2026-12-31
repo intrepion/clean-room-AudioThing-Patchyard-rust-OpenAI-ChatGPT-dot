@@ -124,6 +124,162 @@ impl StereoCompressor {
         input.map(|x| (x.clamp(-16., 16.) * gain).clamp(-16., 16.))
     }
 }
+/// Downward expansion using a linked peak detector, soft-knee gain in dB,
+/// and one gain envelope for both stereo channels. No lookahead or allocation.
+#[derive(Debug, Clone)]
+pub(crate) struct StereoExpander {
+    threshold_db: f64,
+    ratio: f64,
+    knee_db: f64,
+    range_db: f64,
+    open: f64,
+    close: f64,
+    gain_db: f64,
+    rate: f64,
+    external: bool,
+}
+impl StereoExpander {
+    pub(crate) fn new(rate: u32) -> Self {
+        let rate = f64::from(rate);
+        Self {
+            threshold_db: -30.,
+            ratio: 2.,
+            knee_db: 6.,
+            range_db: 60.,
+            open: coefficient(0.01, rate),
+            close: coefficient(0.1, rate),
+            gain_db: 0.,
+            rate,
+            external: false,
+        }
+    }
+    pub(crate) fn control(&mut self, id: u32, value: f64) -> bool {
+        match id {
+            354 if (-80. ..=0.).contains(&value) => self.threshold_db = value,
+            355 if (1. ..=20.).contains(&value) => self.ratio = value,
+            356 if (0. ..=24.).contains(&value) => self.knee_db = value,
+            357 if (0. ..=2.).contains(&value) => self.open = coefficient(value, self.rate),
+            358 if (0. ..=2.).contains(&value) => self.close = coefficient(value, self.rate),
+            359 if (0. ..=80.).contains(&value) => self.range_db = value,
+            360 if value == 0. || value == 1. => self.external = value == 1.,
+            _ => return false,
+        }
+        true
+    }
+    fn target_db(&self, peak: f64) -> f64 {
+        // Finite floor far below the lowest allowed knee and attenuation limit.
+        let x = 20. * peak.clamp(1e-12, 16.).log10() - self.threshold_db;
+        let half = self.knee_db * 0.5;
+        let below = if x >= half {
+            0.
+        } else if x <= -half {
+            x
+        } else {
+            // Quadratic interpolation matches both endpoint values and slopes.
+            -(x - half).powi(2) / (2. * self.knee_db)
+        };
+        ((self.ratio - 1.) * below).clamp(-self.range_db, 0.)
+    }
+    pub(crate) fn sample(&mut self, input: [f64; 2], sidechain: f64) -> [f64; 2] {
+        let detector = if self.external {
+            sidechain.abs()
+        } else {
+            input[0].abs().max(input[1].abs())
+        };
+        let target = self.target_db(detector);
+        let alpha = if target > self.gain_db {
+            self.open
+        } else {
+            self.close
+        };
+        self.gain_db = (self.gain_db + (target - self.gain_db) * alpha).clamp(-self.range_db, 0.);
+        let gain = 10_f64.powf(self.gain_db / 20.);
+        input.map(|v| v.clamp(-16., 16.) * gain)
+    }
+}
+
+#[cfg(test)]
+mod expander_tests {
+    use super::*;
+    #[test]
+    fn static_soft_knee_and_linked_sidechain() {
+        let mut e = StereoExpander::new(48000);
+        for (id, v) in [
+            (354, -20.),
+            (355, 2.),
+            (356, 0.),
+            (357, 0.),
+            (358, 0.),
+            (359, 40.),
+        ] {
+            assert!(e.control(id, v));
+        }
+        let y = e.sample([0.01, -0.005], 1.);
+        assert!((y[0] - 0.001).abs() < 1e-12);
+        assert!((y[1] + 0.0005).abs() < 1e-12);
+        assert_eq!(e.sample([0.2, -0.1], 0.), [0.2, -0.1]);
+        assert!(e.control(360, 1.));
+        assert_eq!(e.sample([0.01, -0.005], 1.), [0.01, -0.005]);
+        let y = e.sample([0.2, -0.1], 0.);
+        assert!((y[0] - 0.002).abs() < 1e-12);
+        assert!((y[1] + 0.001).abs() < 1e-12);
+        assert!(e.control(356, 12.));
+        for (offset, expected) in [(-6., -6.), (0., -1.5), (6., 0.)] {
+            let detector = 10_f64.powf((-20. + offset) / 20.);
+            assert!((e.target_db(detector) - expected).abs() < 1e-12);
+        }
+        let mut previous = -40.;
+        for db in -100..=20 {
+            let v = e.target_db(10_f64.powf(f64::from(db) / 20.));
+            assert!(v >= previous - 1e-12 && v <= 0.);
+            previous = v;
+        }
+        for (id, v) in [
+            (354, -81.),
+            (355, 0.),
+            (356, 25.),
+            (357, -1.),
+            (358, 3.),
+            (359, 81.),
+            (360, 0.5),
+            (999, 1.),
+        ] {
+            assert!(!e.control(id, v));
+            assert!(!e.control(id, f64::NAN));
+        }
+        assert!(e.control(355, 1.));
+        assert_eq!(e.sample([0.3, -0.1], 0.), [0.3, -0.1]);
+    }
+    #[test]
+    fn gain_envelope_has_distinct_rate_scaled_open_and_close() {
+        for rate in [8000, 48000, 96000, 384000] {
+            let mut e = StereoExpander::new(rate);
+            for (id, v) in [
+                (354, -20.),
+                (355, 2.),
+                (356, 0.),
+                (357, 0.01),
+                (358, 0.02),
+                (359, 40.),
+                (360, 1.),
+            ] {
+                assert!(e.control(id, v));
+            }
+            for _ in 0..rate / 50 {
+                e.sample([1., -0.5], 0.);
+            }
+            let closed = -40. * (1. - (-1_f64).exp());
+            assert!((e.gain_db - closed).abs() < 1e-10);
+            for _ in 0..rate / 100 {
+                let [l, r] = e.sample([1., -0.5], 1.);
+                assert_eq!(r, -l * 0.5);
+                assert!((0. ..=1.).contains(&l));
+            }
+            assert!((e.gain_db - closed * (-1_f64).exp()).abs() < 1e-10);
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

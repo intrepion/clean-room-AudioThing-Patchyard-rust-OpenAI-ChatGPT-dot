@@ -21,6 +21,7 @@ mutants=[
  ("granular.rs","wet * (2.0 / self.density as f64) * mix","wet * mix","granular density normalization"),
  ("reverb.rs","let injection = if self.frozen {","let injection = if !self.frozen {","reverb wet input isolation"),
  ("spring.rs","let y = delayed - g * x;","let y = delayed + g * x;","spring allpass energy"),
+ ("dynamics.rs","((self.ratio - 1.) * below).clamp(-self.range_db, 0.)","((self.ratio - 1.) * below).clamp(-80., 0.)","expander attenuation cap"),
  ("dynamics.rs","let peak = if self.external {","let peak = if !self.external {","explicit stereo sidechain"),
  ("dynamics.rs","peak = peak.max((b + t * (slope + t * (quad + t * cube))).abs());","peak = peak.min((b + t * (slope + t * (quad + t * cube))).abs());","intersample peak estimate"),
  ("dynamics.rs","self.remaining -= 1;","self.remaining = 0;","gate hold duration"),

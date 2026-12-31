@@ -22,6 +22,11 @@ const midiRoute=[{...slider(341,"Input channel bitmask",0,65535,1,65535),integer
 const noteRange=[{...slider(346,"Note range endpoint A",0,127,1,0),integer:true,restart:true},{...slider(347,"Note range endpoint B",0,127,1,127),integer:true,restart:true}];
 const tuningControls=[{...slider(344,"Fractional scale degree offset",-12,12,.01,0),restart:true},{...slider(345,"Equal octave divisions",1,128,1,12),integer:true,restart:true}];
 const panels={
+ "Linked stereo expander":[...[
+ slider(354,"Threshold",-80,0,1,-30," dB"),slider(355,"Ratio",1,20,.1,2,"×"),
+ slider(356,"Soft knee",0,24,1,6," dB"),slider(357,"Open attack",0,2,.001,.01," s"),
+ slider(358,"Close release",0,2,.001,.1," s"),slider(359,"Maximum attenuation",0,80,1,60," dB")
+ ].map(c=>({...c,restart:true})),{id:360,label:"External sidechain (input 3)",value:0,toggle:true,restart:true}],
  "Stereo calibration probe":[{id:350,label:"Enable calibration tone",value:0,toggle:true,restart:true},{...slider(351,"Calibration frequency",20,20000,1,1000," Hz"),restart:true},{...slider(352,"Calibration peak level",0,1,.01,.1),restart:true},{...slider(353,"Channel mode (0 L, 1 R, 2 aligned, 3 inverted)",0,3,1,2),integer:true,restart:true}],
  "MIDI packet output":[{...slider(348,"Output channel (0–15)",0,15,1,0),integer:true,restart:true},{...slider(349,"Note velocity",1,127,1,100),integer:true,restart:true}],
  "MIDI note / gate":[...midiRoute,...noteRange,...tuningControls,{...slider(343,"Mono channel (0–15)",0,15,1,0),integer:true,restart:true}],

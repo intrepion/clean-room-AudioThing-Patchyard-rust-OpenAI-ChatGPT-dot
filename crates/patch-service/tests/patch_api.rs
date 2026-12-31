@@ -828,3 +828,32 @@ fn generated_duplicate_and_corrupt_patch_documents_are_rejected_before_store_mut
         assert!(validate(&valid[..i]).is_err());
     }
 }
+
+#[test]
+fn stereo_expander_controls_validate_and_cannot_be_automated() {
+    let mut base = patch("Expander test");
+    base["patch"]["nodes"][0]["code"] = json!(code(ModuleKind::StereoExpander));
+    base["patch"]["nodes"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("hz");
+    base["patch"]["nodes"][0]["controls"] =
+        json!({"354":-20,"355":2,"356":12,"357":0,"358":0.1,"359":40,"360":1});
+    assert!(validate(&base.to_string()).is_ok());
+    for (id, value) in [
+        ("354", json!(-81)),
+        ("355", json!(0.99)),
+        ("356", json!(25)),
+        ("357", json!(-1)),
+        ("358", json!(3)),
+        ("359", json!(81)),
+        ("360", json!(0.5)),
+        ("361", json!(1)),
+    ] {
+        let mut bad = base.clone();
+        bad["patch"]["nodes"][0]["controls"][id] = value;
+        assert!(validate(&bad.to_string()).is_err(), "{id}");
+    }
+    base["patch"]["macros"][0]["mappings"] = json!([{"id":1,"parameter":354,"from":-80,"to":0}]);
+    assert!(validate(&base.to_string()).is_err());
+}
