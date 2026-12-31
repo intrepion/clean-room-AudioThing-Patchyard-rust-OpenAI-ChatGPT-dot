@@ -47,7 +47,7 @@ use crate::rack::{Cable, ModuleKind, NodeId, Rack, RackError};
 use crate::ramp::Ramp;
 use crate::reverb::Reverb;
 use crate::sample::{
-    GraphRecorder, MAX_SAMPLE_FRAMES, Player, PolySample, SampleBuffer, SampleScrub,
+    GraphRecorder, MAX_SAMPLE_FRAMES, Player, PolySample, SampleBuffer, SampleCloud, SampleScrub,
 };
 use crate::sequencer::{ArpMode, Arpeggiator, Sequence, StepOrder, euclidean_mask};
 use crate::spring::Spring;
@@ -113,6 +113,7 @@ enum State {
     GraphRecorder(GraphRecorder),
     SamplePlayer(Player),
     SampleScrub(SampleScrub),
+    SampleCloud(Box<SampleCloud>),
     PolySample(Box<PolySample>),
     Mixer(Mixer),
     MonoSplit,
@@ -493,6 +494,9 @@ impl RenderPlan {
                     ModuleKind::PolySample => {
                         State::PolySample(Box::new(PolySample::new(sample_rate)))
                     }
+                    ModuleKind::SampleCloud => {
+                        State::SampleCloud(Box::new(SampleCloud::new(sample_rate)))
+                    }
                     ModuleKind::SampleScrub => State::SampleScrub(SampleScrub::new(sample_rate)),
                     ModuleKind::SamplePlayer => State::SamplePlayer(Player::default()),
                     ModuleKind::Chorus => State::Chorus(Chorus::new(sample_rate)),
@@ -866,6 +870,7 @@ impl RenderPlan {
                 State::SamplePlayer(p) if i != index => Some(p.frames()),
                 State::PolySample(p) if i != index => Some(p.frames()),
                 State::SampleScrub(p) if i != index => Some(p.frames()),
+                State::SampleCloud(p) if i != index => Some(p.frames()),
                 State::Oscillator(o) if i != index => {
                     Some(o.user_table_cycles() * crate::wavetable::LENGTH)
                 }
@@ -904,6 +909,10 @@ impl RenderPlan {
             return o.load_user_table(&buffer);
         }
         match &mut self.steps[index].state {
+            State::SampleCloud(player) => {
+                player.load(buffer);
+                true
+            }
             State::SampleScrub(player) => {
                 player.load(buffer);
                 true
@@ -1820,6 +1829,15 @@ impl RenderPlan {
         };
         balance.control(parameter, value, false)
     }
+    pub fn set_sample_cloud_control(&mut self, id: NodeId, parameter: u32, value: f64) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        let State::SampleCloud(s) = &mut self.steps[i].state else {
+            return false;
+        };
+        s.control(parameter, value, false)
+    }
     pub fn set_sample_scrub_control(&mut self, id: NodeId, parameter: u32, value: f64) -> bool {
         let Some(&i) = self.index.get(&id) else {
             return false;
@@ -1942,6 +1960,7 @@ impl RenderPlan {
             (State::Oscillator(o), 20) => o.set_sub_octaves(value, Some(self.rate)),
             (State::Oscillator(o), 21) => o.set_reset_phase(value),
             (State::Oscillator(o), 22..=23) => o.set_unison(parameter, value, Some(self.rate)),
+            (State::SampleCloud(s), 597..=603) => s.control(parameter, value, true),
             (State::SampleScrub(s), 586..=591) => s.control(parameter, value, true),
             (State::PolySample(p), 201 | 203 | 204) => p.control(parameter, value, true),
             (State::StereoBalance(balance), 191..=193) => balance.control(parameter, value, true),
@@ -3401,6 +3420,15 @@ impl RenderPlan {
                     self.secondary[index] = r;
                     l
                 }
+                State::SampleCloud(s) => {
+                    let [l, r] = s.sample(
+                        input,
+                        inputs[1],
+                        step.sources.iter().any(|(port, _, _, _)| *port == 1),
+                    );
+                    self.secondary[index] = r;
+                    l
+                }
                 State::SampleScrub(s) => {
                     let [l, r] = s.sample(
                         input,
@@ -3505,6 +3533,7 @@ impl RenderPlan {
                 State::SamplePlayer(p) => budget.sample_frames += p.frames(),
                 State::PolySample(p) => budget.sample_frames += p.frames(),
                 State::SampleScrub(p) => budget.sample_frames += p.frames(),
+                State::SampleCloud(p) => budget.sample_frames += p.frames(),
                 State::Convolver(c) => budget.ir_taps += c.taps(),
                 State::Oscillator(o) => {
                     let cycles = o.user_table_cycles();

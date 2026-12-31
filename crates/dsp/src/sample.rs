@@ -2582,3 +2582,215 @@ mod poly_pan_tests {
         assert!(!p.control(596, 0., true));
     }
 }
+
+const CLOUD_GRAINS: usize = 16;
+#[derive(Debug, Clone, Copy, Default)]
+struct CloudGrain {
+    active: bool,
+    position: u64,
+    advance: u64,
+    age: u32,
+    length: u32,
+    born: u64,
+}
+/// Fixed polyphonic windowed grains from a user-selected local buffer.
+#[derive(Debug, Clone)]
+pub(crate) struct SampleCloud {
+    buffer: Option<SampleBuffer>,
+    grains: [CloudGrain; CLOUD_GRAINS],
+    rate: u32,
+    density: f64,
+    length_ms: f64,
+    position: crate::ramp::Ramp,
+    variation: f64,
+    pitch: f64,
+    level: crate::ramp::Ramp,
+    seed: u32,
+    rng: u32,
+    phase: f64,
+    epoch: u64,
+}
+impl SampleCloud {
+    pub(crate) fn new(rate: u32) -> Self {
+        Self {
+            buffer: None,
+            grains: [CloudGrain::default(); CLOUD_GRAINS],
+            rate,
+            density: 20.,
+            length_ms: 80.,
+            position: crate::ramp::Ramp::new(0.),
+            variation: 0.1,
+            pitch: 0.,
+            level: crate::ramp::Ramp::new(1.),
+            seed: 1,
+            rng: 1,
+            phase: 1.,
+            epoch: 0,
+        }
+    }
+    pub(crate) fn frames(&self) -> usize {
+        self.buffer.as_ref().map_or(0, SampleBuffer::frames)
+    }
+    fn reset(&mut self) {
+        self.grains.fill(CloudGrain::default());
+        self.rng = self.seed;
+        self.phase = 1.;
+        self.epoch = 0;
+    }
+    pub(crate) fn load(&mut self, b: SampleBuffer) {
+        self.buffer = Some(b);
+        self.reset();
+    }
+    pub(crate) fn control(&mut self, id: u32, value: f64, live: bool) -> bool {
+        match id {
+            599 | 602 if (0.0..=1.).contains(&value) => {
+                let ramp = if id == 599 {
+                    &mut self.position
+                } else {
+                    &mut self.level
+                };
+                if live {
+                    ramp.target(value, f64::from(self.rate));
+                } else {
+                    ramp.set_now(value);
+                }
+                return true;
+            }
+            597 if !live && (1.0..=100.).contains(&value) => self.density = value,
+            598 if !live && (10.0..=250.).contains(&value) => self.length_ms = value,
+            600 if !live && (0.0..=1.).contains(&value) => self.variation = value,
+            601 if !live && (-24.0..=24.).contains(&value) => self.pitch = value,
+            603 if !live && (0.0..=65535.).contains(&value) && value.fract() == 0. => {
+                self.seed = value as u32
+            }
+            _ => return false,
+        }
+        self.reset();
+        true
+    }
+    pub(crate) fn sample(&mut self, cv: f64, gate: f64, connected: bool) -> [f64; 2] {
+        let pos = self.position.tick();
+        let level = self.level.tick();
+        let Some(b) = self.buffer.as_ref() else {
+            return [0.; 2];
+        };
+        let den = u64::from(self.rate) * PITCH_UNITS;
+        let allowed = !connected || (gate.is_finite() && gate >= 0.5);
+        if allowed && self.phase >= 1. {
+            self.phase -= 1.;
+            self.rng = self.rng.wrapping_mul(1664525).wrapping_add(1013904223);
+            let jitter = (f64::from(self.rng) / f64::from(u32::MAX) * 2. - 1.) * self.variation;
+            let cv = if cv.is_finite() {
+                cv.clamp(-1., 1.)
+            } else {
+                0.
+            };
+            let start =
+                ((pos + cv + jitter).clamp(0., 1.) * (b.frames() - 1) as f64).round() as u64;
+            let index = self
+                .grains
+                .iter()
+                .position(|g| !g.active)
+                .unwrap_or_else(|| {
+                    self.grains
+                        .iter()
+                        .enumerate()
+                        .min_by_key(|(_, g)| g.born)
+                        .unwrap()
+                        .0
+                });
+            let advance = (f64::from(b.rate) * PITCH_UNITS as f64 * (self.pitch / 12.).exp2())
+                .round()
+                .max(1.) as u64;
+            let length = (self.length_ms * f64::from(self.rate) / 1000.)
+                .round()
+                .max(2.) as u32;
+            self.grains[index] = CloudGrain {
+                active: true,
+                position: start * den,
+                advance,
+                age: 0,
+                length,
+                born: self.epoch,
+            };
+            self.epoch = self.epoch.wrapping_add(1);
+        }
+        if allowed {
+            self.phase += self.density / f64::from(self.rate);
+        } else {
+            self.phase = 1.;
+        }
+        let mut sum = [0.; 2];
+        for g in &mut self.grains {
+            if !g.active {
+                continue;
+            }
+            let i = (g.position / den) as usize;
+            if g.age >= g.length || i >= b.frames() {
+                g.active = false;
+                continue;
+            }
+            let frac = (g.position % den) as f64 / den as f64;
+            let a = b.frames[i];
+            let next = b.frame(i + 1).unwrap_or([0.; 2]);
+            let window = 1. - (2. * f64::from(g.age) / f64::from(g.length - 1) - 1.).abs();
+            for c in 0..2 {
+                sum[c] +=
+                    (f64::from(a[c]) + (f64::from(next[c]) - f64::from(a[c])) * frac) * window;
+            }
+            g.position += g.advance;
+            g.age += 1;
+        }
+        sum.map(|x| x * level / CLOUD_GRAINS as f64)
+    }
+}
+#[cfg(test)]
+mod sample_cloud_tests {
+    use super::*;
+    #[test]
+    fn cloud_is_seeded_bounded_and_gate_releases_existing_grains() {
+        let b = SampleBuffer {
+            rate: 8000,
+            frames: vec![[0.5, -0.25]; 1024].into(),
+        };
+        let mut a = SampleCloud::new(8000);
+        let mut z = SampleCloud::new(8000);
+        for p in [&mut a, &mut z] {
+            p.load(b.clone());
+            assert!(p.control(597, 1., false));
+            assert!(p.control(598, 10., false));
+            assert!(p.control(600, 0., false));
+            assert!(p.control(603, 42., false));
+        }
+        assert_eq!(a.sample(0., 0., true), [0.; 2]);
+        assert_eq!(a.epoch, 0);
+        assert_eq!(a.sample(0., 1., true), [0.; 2]);
+        assert_eq!(z.sample(0., 1., true), [0.; 2]);
+        for i in 1..80 {
+            let x = a.sample(0., 0., true);
+            let y = z.sample(0., 0., true);
+            assert_eq!(x, y);
+            let w = 1. - (2. * f64::from(i) / 79. - 1.).abs();
+            assert!((x[0] - 0.5 * w / 16.).abs() < 1e-12);
+            assert_eq!(x[1], -x[0] * 0.5);
+        }
+        assert_eq!(a.sample(0., 0., true), [0.; 2]);
+        assert_eq!(a.epoch, 1);
+        for p in [&mut a, &mut z] {
+            assert!(p.control(600, 0.1, false));
+            assert!(p.control(597, 100., false));
+            assert!(p.control(598, 250., false));
+            p.load(b.clone());
+        }
+        for _ in 0..4000 {
+            let x = a.sample(0., 1., true);
+            assert_eq!(x, z.sample(0., 1., true));
+            assert!(x.iter().all(|v| v.abs() <= 1.));
+        }
+        assert_eq!(a.frames(), 1024);
+        assert!(a.epoch > 16);
+        assert!(!a.control(603, 1.5, false));
+        assert!(!a.control(598, 1., false));
+        assert!(!a.control(597, 10., true));
+    }
+}

@@ -8,6 +8,7 @@ import os
 
 root=Path(__file__).resolve().parent.parent/"crates/dsp"
 mutants=[
+ ('sample.rs', 'let window = 1. - (2. * f64::from(g.age) / f64::from(g.length - 1) - 1.).abs();', 'let window = 1. - (2. * f64::from(g.age) / f64::from(g.length) - 1.).abs();', 'sample cloud exact triangular endpoint'),
  ('sample.rs', '(self.center_pan + self.spread * slot).clamp(-1., 1.)', '(self.center_pan - self.spread * slot).clamp(-1., 1.)', 'polyphonic sample symmetric slot spread'),
  ('sample.rs', 'velocity.clamp(0., 1.).powf(self.velocity_curve)', 'velocity.clamp(0., 1.)', 'sample velocity response exponent'),
  ('sample.rs', 'envelope = envelope.min(frames_after as f64 / self.release_frames as f64);', 'envelope = envelope.min(1.);', 'polyphonic sample natural-end fade'),

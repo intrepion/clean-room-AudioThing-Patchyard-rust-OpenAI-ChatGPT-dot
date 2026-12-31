@@ -2051,3 +2051,18 @@ fn poly_sample_voice_pan_and_spread_bounds() {
     base["patch"]["nodes"][0]["controls"] = json!({"595":0,"596":1.1});
     assert!(validate(&base.to_string()).is_err());
 }
+
+#[test]
+fn granular_sample_cloud_controls_are_bounded_and_seed_discrete() {
+    let mut base = patch("Granular sample");
+    base["patch"]["nodes"][0]["code"] = json!(code(ModuleKind::SampleCloud));
+    base["patch"]["nodes"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("hz");
+    base["patch"]["nodes"][0]["controls"] =
+        json!({"597":12,"598":50,"599":0.5,"600":0.1,"601":-5,"602":1,"603":42});
+    assert!(validate(&base.to_string()).is_ok());
+    base["patch"]["nodes"][0]["controls"] = json!({"603":42.5});
+    assert!(validate(&base.to_string()).is_err());
+}

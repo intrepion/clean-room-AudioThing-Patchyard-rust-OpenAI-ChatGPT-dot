@@ -181,6 +181,12 @@ fn control(kind: ModuleKind, id: u32) -> Option<(f64, f64, bool)> {
         (MidiMono | PolySynth, 344) => Some((-12., 12., false)),
         (MidiMono | PolySynth, 345) => Some((1., 128., false)),
         (MidiMono | PolySynth, 346 | 347) => Some((0., 127., false)),
+        (SampleCloud, 597) => Some((1., 100., false)),
+        (SampleCloud, 598) => Some((10., 250., false)),
+        (SampleCloud, 599 | 602) => Some((0., 1., true)),
+        (SampleCloud, 600) => Some((0., 1., false)),
+        (SampleCloud, 601) => Some((-24., 24., false)),
+        (SampleCloud, 603) => Some((0., 65535., false)),
         (SampleScrub, 586 | 590) => Some((0., 1., true)),
         (SampleScrub, 587) => Some((-1., 1., true)),
         (SampleScrub, 588 | 589 | 591) => Some((0., 1., false)),
@@ -603,6 +609,7 @@ pub fn validate(raw: &str) -> Result<Metadata, &'static str> {
                 ModuleKind::SamplePlayer
                     | ModuleKind::PolySample
                     | ModuleKind::SampleScrub
+                    | ModuleKind::SampleCloud
                     | ModuleKind::Convolver
                     | ModuleKind::Wavetable
             ) || asset.sha256.len() != 64
@@ -660,7 +667,7 @@ pub fn validate(raw: &str) -> Result<Metadata, &'static str> {
                     && value != 1.0)
                 || (matches!(
                     id,
-                    29 | 32 | 42 | 64 | 69 | 80 | 98 | 130..=134 | 155 | 199 | 200 | 202 | 205 | 238..=269 | 302..=334 | 337 | 338 | 341..=343 | 345..=349 | 353 | 376 | 382 | 409 | 410 | 413 | 415 | 455 | 456 | 502..=505 | 506..=507 | 508 | 514 | 515 | 525 | 531 | 535 | 562 | 566
+                    29 | 32 | 42 | 64 | 69 | 80 | 98 | 130..=134 | 155 | 199 | 200 | 202 | 205 | 238..=269 | 302..=334 | 337 | 338 | 341..=343 | 345..=349 | 353 | 376 | 382 | 409 | 410 | 413 | 415 | 455 | 456 | 502..=505 | 506..=507 | 508 | 514 | 515 | 525 | 531 | 535 | 562 | 566 | 603
                 ) && value.fract() != 0.0)
             {
                 return Err("invalid control");
