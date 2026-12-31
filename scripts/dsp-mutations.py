@@ -21,6 +21,7 @@ mutants=[
  ("granular.rs","wet * (2.0 / self.density as f64) * mix","wet * mix","granular density normalization"),
  ("reverb.rs","let injection = if self.frozen {","let injection = if !self.frozen {","reverb wet input isolation"),
  ("spring.rs","let y = delayed - g * x;","let y = delayed + g * x;","spring allpass energy"),
+ ("delay.rs","let out = delayed - self.coefficient * y;","let out = delayed + self.coefficient * y;","diffusion allpass energy"),
  ("dynamics.rs","self.maximum_db * self.activation / 20.","self.maximum_db.abs() * self.activation / 20.","dynamic EQ signed change"),
  ("dynamics.rs","input[i] - band[i] * removal","input[i] + band[i] * removal","de-esser band subtraction"),
  ("dynamics.rs","((self.ratio - 1.) * below).clamp(-self.range_db, 0.)","((self.ratio - 1.) * below).clamp(-80., 0.)","expander attenuation cap"),

@@ -1218,3 +1218,22 @@ test('dynamic EQ signed depth and independent envelope settings survive patch ro
  await expect(page.getByRole('slider',{name:'Linked stereo dynamic EQ release'})).toHaveValue('0.24');
  await expect(page.locator('#status')).toHaveText('Silent');
 });
+
+test('allpass diffusion restores stage count and signed coefficient without audio',async({page})=>{
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Silent');
+ await page.getByRole('searchbox',{name:'Search modules'}).fill('Stereo allpass diffusion');
+ await page.getByRole('button',{name:'Add Stereo allpass diffusion',exact:true}).click();
+ await page.getByRole('slider',{name:'Stereo allpass diffusion stages'}).fill('3');
+ await page.getByRole('slider',{name:'Stereo allpass diffusion allpass coefficient'}).fill('-.4');
+ await page.getByRole('slider',{name:'Stereo allpass diffusion delay scale'}).fill('1.5');
+ await page.locator('#patch-file summary').click();
+ const downloaded=page.waitForEvent('download');await page.getByRole('button',{name:'Download patch'}).click();
+ const file=await downloaded,stream=await file.createReadStream();let data='';for await(const c of stream)data+=c.toString();
+ expect(JSON.parse(data).patch.nodes.find(n=>n.code===112).controls).toMatchObject({374:1.5,375:-.4,376:3});
+ await page.getByRole('slider',{name:'Stereo allpass diffusion stages'}).fill('1');
+ await page.getByLabel('Choose patch file').setInputFiles({name:'diffusion.json',mimeType:'application/json',buffer:Buffer.from(data)});
+ await page.getByRole('button',{name:'Import patch'}).click();
+ await expect(page.locator('#file-status')).toContainText('Patch imported');
+ await expect(page.getByRole('slider',{name:'Stereo allpass diffusion stages'})).toHaveValue('3');
+ await expect(page.locator('#status')).toHaveText('Silent');
+});

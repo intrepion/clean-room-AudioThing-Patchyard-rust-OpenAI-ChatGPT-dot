@@ -28,6 +28,127 @@ impl DelayLine {
         self.cursor = (self.cursor + 1) % self.buffer.len();
     }
 }
+/// Independent cascades of integer-delay allpasses. All eight lines are
+/// preallocated for the largest scale; no render-time allocation or resizing.
+const DIFFUSION_TIMES: [f64; 8] = [
+    0.0023, 0.0037, 0.0059, 0.0091, 0.0029, 0.0043, 0.0071, 0.0113,
+];
+#[derive(Debug, Clone)]
+pub(crate) struct StereoDiffusion {
+    lines: [DelayLine; 8],
+    distances: [f64; 8],
+    rate: f64,
+    coefficient: f64,
+    stages: usize,
+    mix: f64,
+}
+impl StereoDiffusion {
+    pub(crate) fn storage_bytes(rate: u32) -> usize {
+        DIFFUSION_TIMES
+            .iter()
+            .map(|&s| DelayLine::capacity(rate, s * 2.) * std::mem::size_of::<f32>())
+            .sum()
+    }
+    pub(crate) fn new(rate: u32) -> Self {
+        Self {
+            lines: DIFFUSION_TIMES.map(|s| DelayLine::new(rate, s * 2.)),
+            distances: DIFFUSION_TIMES.map(|s| (s * f64::from(rate)).round().max(1.)),
+            rate: f64::from(rate),
+            coefficient: 0.55,
+            stages: 4,
+            mix: 0.5,
+        }
+    }
+    pub(crate) fn control(&mut self, id: u32, value: f64) -> bool {
+        match id {
+            374 if (0.25..=2.).contains(&value) => {
+                self.distances = DIFFUSION_TIMES.map(|s| (s * self.rate * value).round().max(1.))
+            }
+            375 if (-0.85..=0.85).contains(&value) => self.coefficient = value,
+            376 if (1. ..=4.).contains(&value) && value.fract() == 0. => {
+                self.stages = value as usize
+            }
+            377 if (0. ..=1.).contains(&value) => self.mix = value,
+            _ => return false,
+        }
+        true
+    }
+    pub(crate) fn sample(&mut self, input: [f64; 2]) -> [f64; 2] {
+        std::array::from_fn(|channel| {
+            let dry = input[channel].clamp(-16., 16.);
+            let mut y = dry;
+            for stage in 0..self.stages {
+                let at = channel * 4 + stage;
+                let delayed = self.lines[at].read(self.distances[at]);
+                let out = delayed - self.coefficient * y;
+                self.lines[at].write(y + self.coefficient * out);
+                y = out.clamp(-16., 16.);
+            }
+            dry * (1. - self.mix) + y * self.mix
+        })
+    }
+}
+#[cfg(test)]
+mod diffusion_tests {
+    use super::*;
+    #[test]
+    fn single_stage_impulse_is_energy_preserving_and_stereo_independent() {
+        let mut d = StereoDiffusion::new(8000);
+        for (id, v) in [(374, 1.), (375, 0.5), (376, 1.), (377, 1.)] {
+            assert!(d.control(id, v));
+        }
+        let distance = d.distances[0] as usize;
+        let mut energy = 0.;
+        for i in 0..1000 {
+            let [l, r] = d.sample([if i == 0 { 1. } else { 0. }, 0.]);
+            assert_eq!(r, 0.);
+            energy += l * l;
+            let expected = if i == 0 {
+                -0.5
+            } else if i % distance == 0 {
+                0.75 * 0.5_f64.powi((i / distance - 1) as i32)
+            } else {
+                0.
+            };
+            assert!((l - expected).abs() < 1e-8);
+        }
+        assert!((energy - 1.).abs() < 1e-8);
+    }
+    #[test]
+    fn four_stages_preserve_small_signal_energy_at_all_rates_and_bound_loud_input() {
+        for rate in [8000, 48000, 96000, 384000] {
+            let mut d = StereoDiffusion::new(rate);
+            for (id, v) in [(374, 2.), (375, -0.7), (376, 4.), (377, 1.)] {
+                assert!(d.control(id, v));
+            }
+            let mut energy = [0.; 2];
+            let mut nonzero = [0; 2];
+            for i in 0..rate {
+                let y = d.sample(if i == 0 { [0.1, 0.2] } else { [0., 0.] });
+                for c in 0..2 {
+                    energy[c] += y[c] * y[c];
+                    nonzero[c] += usize::from(y[c].abs() > 1e-8);
+                }
+            }
+            assert!((energy[0] - 0.01).abs() < 1e-7 && (energy[1] - 0.04).abs() < 1e-7);
+            assert!(nonzero[0] > 50 && nonzero[1] > 50);
+            for (id, v) in [(374, 0.), (375, 0.9), (376, 1.5), (377, 1.1), (999, 0.)] {
+                assert!(!d.control(id, v));
+                assert!(!d.control(id, f64::NAN));
+            }
+            for _ in 0..10000 {
+                assert!(
+                    d.sample([100., -100.])
+                        .iter()
+                        .all(|x| x.is_finite() && x.abs() <= 16.)
+                );
+            }
+            assert!(d.control(377, 0.));
+            assert_eq!(d.sample([0.3, -0.1]), [0.3, -0.1]);
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 pub(crate) struct Delay {
     line: DelayLine,

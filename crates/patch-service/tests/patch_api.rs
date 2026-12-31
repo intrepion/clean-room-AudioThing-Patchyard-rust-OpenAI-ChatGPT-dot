@@ -914,3 +914,26 @@ fn dynamic_eq_signed_depth_and_preparation_controls_validate() {
     base["patch"]["macros"][0]["mappings"] = json!([{"id":1,"parameter":371,"from":-18,"to":18}]);
     assert!(validate(&base.to_string()).is_err());
 }
+
+#[test]
+fn diffusion_requires_integral_stage_count_and_bounded_controls() {
+    let mut base = patch("Diffusion");
+    base["patch"]["nodes"][0]["code"] = json!(code(ModuleKind::StereoDiffusion));
+    base["patch"]["nodes"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("hz");
+    base["patch"]["nodes"][0]["controls"] = json!({"374":2,"375":-0.85,"376":4,"377":1});
+    assert!(validate(&base.to_string()).is_ok());
+    for (id, value) in [
+        ("374", 2.1),
+        ("375", 0.86),
+        ("376", 2.5),
+        ("376", 5.),
+        ("377", -0.01),
+    ] {
+        let mut invalid = base.clone();
+        invalid["patch"]["nodes"][0]["controls"][id] = json!(value);
+        assert!(validate(&invalid.to_string()).is_err(), "{id}");
+    }
+}

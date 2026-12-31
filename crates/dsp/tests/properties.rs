@@ -419,6 +419,16 @@ fn recent_module_control_dispatch_validates_native_plan_targets_and_live_policy(
             &[(344, -0.5, false), (345, 19., false)],
         ),
         (
+            StereoDiffusion,
+            RenderPlan::set_stereo_diffusion_control,
+            &[
+                (374, 1.5, false),
+                (375, -0.55, false),
+                (376, 3., false),
+                (377, 0.75, false),
+            ],
+        ),
+        (
             DynamicEq,
             RenderPlan::set_dynamic_eq_control,
             &[
@@ -1121,4 +1131,24 @@ fn graph_budget_reports_capped_storage_media_and_bypass_without_changing_limits(
             1
         ]
     );
+}
+
+#[test]
+fn diffusion_preflight_charges_worst_case_state_before_allocation() {
+    use ModuleKind::*;
+    let mut rack = Rack::default();
+    let _ = rack.add(StereoDiffusion).unwrap();
+    let _ = rack.add(StereoOutput).unwrap();
+    let one = RenderPlan::compile(&rack, 384000)
+        .unwrap()
+        .graph_budget()
+        .bounded_state_bytes;
+    assert!(one > 135000 && one < 160000);
+    for _ in 0..254 {
+        rack.add(StereoDiffusion).unwrap();
+    }
+    assert!(matches!(
+        RenderPlan::compile(&rack, 384000),
+        Err(signalweft_dsp::rack::RackError::ResourceLimit)
+    ));
 }

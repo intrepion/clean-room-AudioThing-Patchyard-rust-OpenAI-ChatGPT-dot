@@ -4,7 +4,7 @@ use crate::control::{
     Adsr, AdsrSettings, Affine, Edge, Follower, Quantizer, SampleHold, Slew, Trigger,
 };
 use crate::convolution::{Convolver, MAX_PLAN_IR_TAPS};
-use crate::delay::{Delay, DelayLine, MAX_DELAY_SECONDS, MultiTap, ReverseEcho};
+use crate::delay::{Delay, DelayLine, MAX_DELAY_SECONDS, MultiTap, ReverseEcho, StereoDiffusion};
 use crate::detector::{LevelDetector, TransientDetector};
 use crate::dynamics::{
     Compressor, CompressorSettings, DynamicEq, Limiter, Multiband, MultibandLimiter, NoiseGate,
@@ -128,6 +128,7 @@ enum State {
     StereoExpander(StereoExpander),
     StereoDeEsser(Box<StereoDeEsser>),
     DynamicEq(Box<DynamicEq>),
+    StereoDiffusion(Box<StereoDiffusion>),
     Limiter(Limiter),
     MultibandLimiter(Box<MultibandLimiter>),
     NoiseGate(NoiseGate),
@@ -236,6 +237,11 @@ impl RenderPlan {
             })
             .sum::<usize>()
             * std::mem::size_of::<f32>();
+        let diffusion_bytes = rack
+            .nodes()
+            .filter(|(_, kind)| *kind == ModuleKind::StereoDiffusion)
+            .count()
+            * StereoDiffusion::storage_bytes(sample_rate);
         let limiter_bytes = rack
             .nodes()
             .filter(|(_, kind)| *kind == ModuleKind::Limiter)
@@ -277,6 +283,7 @@ impl RenderPlan {
             .count()
             * GraphRecorder::storage_bytes(sample_rate);
         let bounded_state_bytes = delay_bytes
+            + diffusion_bytes
             + limiter_bytes
             + reverb_bytes
             + granular_bytes
@@ -434,6 +441,9 @@ impl RenderPlan {
                     ModuleKind::RingMod => State::RingMod(RingMod::default()),
                     ModuleKind::DcBlock => State::DcBlock(DcBlock::new(sample_rate)),
                     ModuleKind::Math => State::Math(MathMode::default()),
+                    ModuleKind::StereoDiffusion => {
+                        State::StereoDiffusion(Box::new(StereoDiffusion::new(sample_rate)))
+                    }
                     ModuleKind::DynamicEq => {
                         State::DynamicEq(Box::new(DynamicEq::new(sample_rate)))
                     }
@@ -1033,6 +1043,15 @@ impl RenderPlan {
             return false;
         };
         spring.control(parameter, value, false)
+    }
+    pub fn set_stereo_diffusion_control(&mut self, id: NodeId, parameter: u32, value: f64) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        let State::StereoDiffusion(d) = &mut self.steps[i].state else {
+            return false;
+        };
+        d.control(parameter, value)
     }
     pub fn set_dynamic_eq_control(&mut self, id: NodeId, parameter: u32, value: f64) -> bool {
         let Some(&i) = self.index.get(&id) else {
@@ -2402,6 +2421,11 @@ impl RenderPlan {
                 }
                 State::Reverb(reverb) => {
                     let [l, r] = reverb.sample([input, inputs[1]]);
+                    self.secondary[index] = r;
+                    l
+                }
+                State::StereoDiffusion(e) => {
+                    let [l, r] = e.sample([input, inputs[1]]);
                     self.secondary[index] = r;
                     l
                 }
