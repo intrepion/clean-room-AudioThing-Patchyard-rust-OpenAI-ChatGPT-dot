@@ -928,3 +928,14 @@ test('formant profiles produce distinct original spectral responses and validate
  }
  assert.ok(powers[0]>5*powers[1]);
 });
+
+test('complementary crossover recombines independently modulated bands sample by sample',async()=>{
+ const {instance}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url)));
+ const dsp=instance.exports,modules=catalog(dsp),code=name=>modules.find(m=>m.name===name).code;
+ assert.equal(code('Crossover band split'),81);assert.ok(!modules[81].stereoOut);
+ const model={nodes:[{id:1,code:code('Stereo audio input')},{id:2,code:81,controls:{83:1000}},{id:3,code:code('Stereo monitor')}],cables:[{from:1,out:0,to:2,in:0},{from:1,out:1,to:2,in:1},{from:2,out:0,to:3,in:0},{from:2,out:1,to:3,in:1}]};
+ const ids=compilePatch(dsp,model,48000);dsp.patch_level(.1);
+ for(let i=0;i<8192;i++)dsp.patch_input_frame(0,0);
+ assert.equal(dsp.patch_control_live(ids.get(2),83,3200),1);
+ for(let i=0;i<4096;i++){const input=.25*Math.sin(i*.1),cv=Math.sin(i*.05);const low=dsp.patch_input_frame(input,cv),high=dsp.patch_right();assert.ok(Math.abs(low+high-.1*input)<1e-7);}
+});

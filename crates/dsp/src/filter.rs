@@ -842,3 +842,98 @@ mod formant_tests {
         assert!(power(2.0, 320.0) > power(0.0, 320.0) * 5.0);
     }
 }
+
+/// First-order matched complementary crossover. Low is a trapezoidal
+/// integrator lowpass; high is input minus low, so their sum reconstructs.
+#[derive(Debug, Clone)]
+pub(crate) struct Crossover {
+    rate: f64,
+    cutoff: Ramp,
+    effective: f64,
+    g: f64,
+    state: f64,
+}
+impl Crossover {
+    pub(crate) fn new(rate: f64, cutoff: f64) -> Self {
+        let t = (PI * cutoff / rate).tan();
+        Self {
+            rate,
+            cutoff: Ramp::new(cutoff),
+            effective: cutoff,
+            g: t / (1.0 + t),
+            state: 0.0,
+        }
+    }
+    pub(crate) fn control(&mut self, value: f64, live: bool) -> bool {
+        if !(5.0..=self.rate * 0.4).contains(&value) {
+            return false;
+        }
+        if live {
+            self.cutoff.target(value, self.rate);
+        } else {
+            self.cutoff.set_now(value);
+        }
+        true
+    }
+    pub(crate) fn sample(&mut self, input: f64, cv: f64) -> [f64; 2] {
+        let base = self.cutoff.tick();
+        let pitch = if cv.is_finite() {
+            cv.clamp(-10.0, 10.0)
+        } else {
+            0.0
+        };
+        let effective =
+            (base * if pitch == 0.0 { 1.0 } else { pitch.exp2() }).clamp(5.0, self.rate * 0.4);
+        if self.effective != effective {
+            let t = (PI * effective / self.rate).tan();
+            self.g = t / (1.0 + t);
+            self.effective = effective;
+        }
+        let x = if input.is_finite() {
+            input.clamp(-16.0, 16.0)
+        } else {
+            0.0
+        };
+        let v = (x - self.state) * self.g;
+        let low = v + self.state;
+        self.state = (low + v).clamp(-64.0, 64.0);
+        [low, x - low]
+    }
+}
+#[cfg(test)]
+mod crossover_tests {
+    use super::*;
+    #[test]
+    fn crossover_recombines_under_modulation_and_matches_bilinear_band_response() {
+        let rate = 48000.0;
+        for hz in [100.0, 1000.0, 6000.0] {
+            let mut c = Crossover::new(rate, 1000.0);
+            let mut power = [0.0; 2];
+            for i in 0..48000 {
+                let x = (2.0 * PI * hz * f64::from(i) / rate).sin();
+                let y = c.sample(x, 0.0);
+                assert!((y[0] + y[1] - x).abs() < 1e-12);
+                if i >= 24000 {
+                    for j in 0..2 {
+                        power[j] += y[j] * y[j];
+                    }
+                }
+            }
+            let r = (PI * hz / rate).tan() / (PI * 1000.0 / rate).tan();
+            assert!((power[0] / 24000.0 - 0.5 / (1.0 + r * r)).abs() < 1e-9);
+            assert!((power[1] / 24000.0 - 0.5 * r * r / (1.0 + r * r)).abs() < 1e-9);
+        }
+        let mut c = Crossover::new(8000.0, 1000.0);
+        assert!(c.control(3200.0, true));
+        for i in 0..1024 {
+            let input = if i % 2 == 0 { 16.0 } else { -16.0 };
+            let [l, h] = c.sample(input, if i % 3 == 0 { 10.0 } else { -10.0 });
+            assert!((l + h - input).abs() < 1e-12);
+        }
+        assert_eq!(c.cutoff.current(), 3200.0);
+        assert!(!c.control(3201.0, false));
+        assert!(!c.control(0.0, false));
+        assert!(!c.control(f64::NAN, false));
+        assert!(c.sample(f64::NAN, f64::NAN).iter().all(|v| v.is_finite()));
+    }
+}

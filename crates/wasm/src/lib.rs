@@ -280,6 +280,7 @@ pub extern "C" fn patch_control(id: u32, parameter: u32, value: f64) -> u32 {
             64..=66 => plan.set_cv_control(id, parameter, value),
             67..=69 => plan.set_ladder_control(id, parameter, value),
             70..=82 => plan.set_resonator_control(id, parameter, value),
+            83 => plan.set_crossover(id, value),
             _ => false,
         })
     })

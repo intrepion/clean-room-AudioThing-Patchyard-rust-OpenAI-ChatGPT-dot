@@ -6,7 +6,9 @@ use crate::delay::{Delay, DelayLine, MAX_DELAY_SECONDS};
 use crate::detector::{LevelDetector, TransientDetector};
 use crate::dynamics::{Compressor, CompressorSettings, Limiter};
 use crate::envelope::SegmentEnvelope;
-use crate::filter::{Eq3, Filter, FilterMode, Formant, Ladder, ResonatorBank, ResonatorPair};
+use crate::filter::{
+    Crossover, Eq3, Filter, FilterMode, Formant, Ladder, ResonatorBank, ResonatorPair,
+};
 use crate::granular::Granular;
 use crate::lfo::Lfo;
 use crate::meter::{Meter, MeterReading};
@@ -60,6 +62,7 @@ enum State {
     ResonatorPair(ResonatorPair),
     ResonatorBank(Box<ResonatorBank>),
     Formant(Box<Formant>),
+    Crossover(Crossover),
     Through,
     Gain {
         current: f64,
@@ -220,6 +223,9 @@ impl RenderPlan {
                     ModuleKind::Vca => State::Vca {
                         level: Ramp::new(1.0),
                     },
+                    ModuleKind::Crossover => {
+                        State::Crossover(Crossover::new(f64::from(sample_rate), 1000.0))
+                    }
                     ModuleKind::Formant => {
                         State::Formant(Box::new(Formant::new(f64::from(sample_rate))))
                     }
@@ -594,6 +600,16 @@ impl RenderPlan {
         }
     }
 
+    pub fn set_crossover(&mut self, id: NodeId, value: f64) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        let State::Crossover(crossover) = &mut self.steps[i].state else {
+            return false;
+        };
+        crossover.control(value, false)
+    }
+
     /// Live automation ramps continuous controls for 5 ms. Initial patch setup can
     /// still use the immediate setters. Gain and mute already smooth the output.
     pub fn smooth_control(&mut self, id: NodeId, parameter: u32, value: f64) -> bool {
@@ -634,6 +650,7 @@ impl RenderPlan {
             (State::ResonatorPair(pair), 70..=73) => pair.control(parameter, value, true),
             (State::ResonatorBank(bank), 74..=79) => bank.control(parameter, value, true),
             (State::Formant(filter), 81..=82) => filter.control(parameter, value, true),
+            (State::Crossover(crossover), 83) => crossover.control(value, true),
             (State::Constant(r), 4) if (-10.0..=10.0).contains(&value) => {
                 r.target(value, self.rate);
                 true
@@ -1473,6 +1490,11 @@ impl RenderPlan {
                 State::Ladder(filter) => filter.sample(input, inputs[1]),
                 State::ResonatorBank(bank) => bank.sample(input, inputs[1]),
                 State::Formant(filter) => filter.sample(input, inputs[1]),
+                State::Crossover(crossover) => {
+                    let [low, high] = crossover.sample(input, inputs[1]);
+                    self.secondary[index] = high;
+                    low
+                }
                 State::ResonatorPair(pair) => {
                     let [a, b] = pair.sample(input, inputs[1]);
                     self.secondary[index] = b;

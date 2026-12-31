@@ -36,6 +36,8 @@ export function previews(model,modules,id,rate=48000){
  }else if(meta.name==='Parallel resonators'){
   row(1,'A frequency','Hz',v=>clamp(control(70)*2**clamp(v,-10,10),5,.45*rate));
   row(1,'B frequency','Hz',v=>clamp(control(72)*2**clamp(v,-10,10),5,.45*rate));
+ }else if(meta.name==='Crossover band split'){
+  row(1,'Crossover','Hz',v=>clamp(control(83)*2**clamp(v,-10,10),5,.4*rate));
  }else if(meta.name==='Ladder filter'){
   row(1,'Cutoff','Hz',v=>clamp(control(67)*2**clamp(v,-10,10),5,.4*rate));
  }else if((meta.name.endsWith('pass filter')||meta.name==='Notch filter')){

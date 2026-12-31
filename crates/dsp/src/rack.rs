@@ -96,6 +96,7 @@ pub enum ModuleKind {
     ResonatorPair,
     ResonatorBank,
     Formant,
+    Crossover,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -188,6 +189,7 @@ impl ModuleKind {
         Self::ResonatorPair,
         Self::ResonatorBank,
         Self::Formant,
+        Self::Crossover,
     ];
     /// Only true left/right audio pairs qualify; pitch/gate and M/S sockets do not.
     pub const fn stereo_inputs(self) -> bool {
@@ -219,6 +221,11 @@ impl ModuleKind {
     }
     pub const fn descriptor(self) -> Descriptor {
         match self {
+            Self::Crossover => Descriptor {
+                name: "Crossover band split",
+                inputs: 2,
+                outputs: 2,
+            },
             Self::Formant => Descriptor {
                 name: "Formant filter",
                 inputs: 2,
