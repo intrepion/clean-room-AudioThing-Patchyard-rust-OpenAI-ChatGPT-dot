@@ -110,3 +110,14 @@ Omarchy ARM64, release, serial and otherwise idle. Run `cargo build --locked --r
 | 2,000 Hz | 4.124 µs | 4.375 µs | 4.708 µs | 28.291 µs | 42.425 ms |
 
 Stress-clock p99 uses 0.18% of the 2.667 ms block deadline. Both runs together consumed 0.081 s process CPU, 0.083 s elapsed, and 10,848 KiB peak RSS. This is a deterministic synthetic render benchmark, not an audio device latency measurement.
+
+### MIDI split layers and timestamped packet capture (v0.208.0)
+
+Omarchy ARM64, uninstrumented release, serial without a concurrent test or build. Run `cargo build --locked --release -p signalweft-dsp --example midi_bench && target/release/examples/midi_bench`. One or 16 independent MIDI note/gate and packet-output pairs; repeated synthetic note-on/off events at block boundaries, each packet checked for exact frame, bytes, and queue exhaustion. 48 kHz, 128-frame blocks, 512 warm-up blocks, 10,000 timed blocks. Total includes warm-up.
+
+| Layer pairs | p50 | p95 | p99 | Maximum | Total |
+|---|---:|---:|---:|---:|---:|
+| 1 | 2.458 µs | 2.583 µs | 2.792 µs | 25.001 µs | 25 ms |
+| 16 | 20.875 µs | 21.417 µs | 42.042 µs | 46.792 µs | 213 ms |
+
+Combined process CPU 0.235 s, elapsed 0.241 s, and peak RSS 5,984 KiB. The 16-layer p99 is 1.58% of the 2.667 ms block interval. No sound, MIDI hardware, or external transmission; this is a software workload, not device latency.
