@@ -33,7 +33,7 @@ One implementation branch, one PR only after v0.256. Each numbered item is a tes
 - [x] v0.29.0 — stereo channels
 - [x] v0.30.0 — mixer and panning
 - [x] v0.31.0 — split and merge
-- [ ] v0.32.0 — output metering and clipping warning
+- [x] v0.32.0 — output metering and clipping warning
 - [ ] v0.33.0 — delay line and interpolation
 - [ ] v0.34.0 — stereo delay
 - [ ] v0.35.0 — feedback delay and damping

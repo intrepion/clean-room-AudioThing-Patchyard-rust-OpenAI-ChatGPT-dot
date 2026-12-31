@@ -4,6 +4,7 @@ use crate::control::{
 };
 use crate::filter::{Filter, FilterMode};
 use crate::lfo::Lfo;
+use crate::meter::{Meter, MeterReading};
 use crate::mixer::Mixer;
 use crate::noise::Noise;
 use crate::oscillator::{Oscillator, Waveform};
@@ -63,6 +64,7 @@ pub struct RenderPlan {
     bpm: f64,
     monitor: f64,
     target: f64,
+    meter: Meter,
 }
 
 impl RenderPlan {
@@ -147,6 +149,7 @@ impl RenderPlan {
             bpm: 120.0,
             monitor: 0.0,
             target: 0.0,
+            meter: Meter::default(),
         })
     }
 
@@ -468,6 +471,7 @@ impl RenderPlan {
             }
         }
         self.monitor += (self.target - self.monitor) / (self.rate * 0.005);
+        self.meter.observe(output);
         output.map(|x| (x.clamp(-1.0, 1.0) * self.monitor) as f32)
     }
 
@@ -475,6 +479,11 @@ impl RenderPlan {
     pub fn sample(&mut self) -> f32 {
         let [l, r] = self.sample_stereo();
         (l + r) * 0.5
+    }
+
+    /// Read and reset pre-monitor statistics; this never reads or stores a recording.
+    pub fn take_meter(&mut self) -> MeterReading {
+        self.meter.take()
     }
 
     pub fn render_stereo(&mut self, output: &mut [[f32; 2]]) {
@@ -1166,6 +1175,40 @@ mod tests {
         assert_eq!(plan.values[plan.index[&delay]], 0.0);
         plan.sample();
         assert_eq!(plan.values[plan.index[&delay]], 0.25);
+    }
+
+    #[test]
+    fn clipping_warning_is_independent_of_monitor_volume() {
+        let mut rack = Rack::default();
+        let l = rack.add(ModuleKind::Constant).unwrap();
+        let r = rack.add(ModuleKind::Constant).unwrap();
+        let out = rack.add(ModuleKind::StereoOutput).unwrap();
+        connect(&mut rack, l, out);
+        rack.connect(Cable {
+            source: Port { node: r, index: 0 },
+            destination: Port {
+                node: out,
+                index: 1,
+            },
+        })
+        .unwrap();
+        let mut plan = RenderPlan::compile(&rack, 48000).unwrap();
+        plan.set_constant(l, 2.0);
+        plan.set_constant(r, 0.5);
+        for _ in 0..128 {
+            assert_eq!(plan.sample_stereo(), [0.0; 2]);
+        }
+        let m = plan.take_meter();
+        assert_eq!(m.frames, 128);
+        assert_eq!(m.peak, [2.0, 0.5]);
+        assert_eq!(m.rms, [2.0, 0.5]);
+        assert_eq!(m.clipped, [128, 0]);
+        assert_eq!(plan.take_meter(), MeterReading::default());
+        plan.set_monitor(0.2);
+        let mut frames = [[0.0; 2]; 1024];
+        plan.render_stereo(&mut frames);
+        assert!(frames.iter().flatten().all(|v| v.abs() <= 0.2));
+        assert_eq!(plan.take_meter().clipped, [1024, 0]);
     }
 
     #[test]
