@@ -9,6 +9,7 @@ mod detector;
 pub mod dynamics;
 mod envelope;
 mod filter;
+mod freeze;
 mod granular;
 mod lfo;
 pub mod meter;

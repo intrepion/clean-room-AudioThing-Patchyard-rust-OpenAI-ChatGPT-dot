@@ -92,6 +92,8 @@ fn control(kind: ModuleKind, id: u32) -> Option<(f64, f64, bool)> {
         ) => Some((40.0, 2000.0, true)),
         (MultiTap, 120 | 122 | 124 | 126) => Some((1.0, 2000.0, true)),
         (MultiTap, 121 | 123 | 125 | 127) => Some((-1.0, 1.0, true)),
+        (SpectralFreeze, 145) => Some((10.0, 1000.0, true)),
+        (SpectralFreeze, 146) => Some((0.0, 1.0, true)),
         (WowFlutter, 139) => Some((5.0, 20.0, true)),
         (WowFlutter, 140) => Some((0.1, 2.0, true)),
         (WowFlutter, 141) => Some((0.0, 3.0, true)),

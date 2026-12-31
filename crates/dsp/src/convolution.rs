@@ -79,12 +79,12 @@ impl DirectIr {
 const BLOCK: usize = 128;
 const FFT: usize = BLOCK * 2;
 #[derive(Debug, Clone, Copy, Default)]
-struct Complex {
-    re: f64,
-    im: f64,
+pub(crate) struct Complex {
+    pub(crate) re: f64,
+    pub(crate) im: f64,
 }
 impl Complex {
-    fn mul(self, b: Self) -> Self {
+    pub(crate) fn mul(self, b: Self) -> Self {
         Self {
             re: self.re * b.re - self.im * b.im,
             im: self.re * b.im + self.im * b.re,
@@ -92,21 +92,25 @@ impl Complex {
     }
 }
 type Spectra = [[Complex; FFT]; 2];
-const ZERO: Complex = Complex { re: 0.0, im: 0.0 };
+pub(crate) const ZERO: Complex = Complex { re: 0.0, im: 0.0 };
 
-fn transform(values: &mut [Complex; FFT], twiddles: &[Complex; BLOCK], inverse: bool) {
-    for i in 0..FFT {
-        let j = i.reverse_bits() >> (usize::BITS - FFT.trailing_zeros());
+pub(crate) fn transform<const N: usize>(
+    values: &mut [Complex; N],
+    twiddles: &[Complex],
+    inverse: bool,
+) {
+    for i in 0..N {
+        let j = i.reverse_bits() >> (usize::BITS - N.trailing_zeros());
         if j > i {
             values.swap(i, j);
         }
     }
     let mut span = 2;
-    while span <= FFT {
+    while span <= N {
         let half = span / 2;
-        for start in (0..FFT).step_by(span) {
+        for start in (0..N).step_by(span) {
             for j in 0..half {
-                let mut w = twiddles[j * FFT / span];
+                let mut w = twiddles[j * N / span];
                 if inverse {
                     w.im = -w.im;
                 }
@@ -126,8 +130,8 @@ fn transform(values: &mut [Complex; FFT], twiddles: &[Complex; BLOCK], inverse: 
     }
     if inverse {
         for v in values {
-            v.re /= FFT as f64;
-            v.im /= FFT as f64;
+            v.re /= N as f64;
+            v.im /= N as f64;
         }
     }
 }

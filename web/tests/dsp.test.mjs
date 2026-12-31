@@ -1142,3 +1142,19 @@ test('wow/flutter zero-depth impulse and dry control are sample exact',async()=>
  for(let i=0;i<240;i++)dsp.patch_input_frame(.25,0);
  assert.ok(Math.abs(dsp.patch_input_frame(.25,0)-.025)<1e-7);
 });
+
+test('spectral freeze retains isolated tone energy with input silent and releases to dry',async()=>{
+ const {instance}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url)));
+ const dsp=instance.exports,modules=catalog(dsp),code=name=>modules.find(m=>m.name===name).code;
+ assert.equal(code('Spectral freeze'),93);
+ const model={nodes:[{id:1,code:code('Stereo audio input')},{id:2,code:93,controls:{145:10,146:1}},{id:3,code:code('Stereo monitor')}],cables:[{from:1,out:0,to:2,in:0},{from:1,out:1,to:2,in:1},{from:2,out:0,to:3,in:0}]};
+ const ids=compilePatch(dsp,model,48000);dsp.patch_level(.1);
+ for(let i=0;i<4096;i++)dsp.patch_input_frame(.5*Math.sin(2*Math.PI*17*i/1024),0);
+ for(let i=0;i<512;i++)dsp.patch_input_frame(.5*Math.sin(2*Math.PI*17*i/1024),1);
+ let energy=0;
+ for(let i=0;i<8192;i++){const x=dsp.patch_input_frame(0,1);if(i>=4096)energy+=x*x;}
+ assert.ok(Math.abs(energy/4096-.00125)<.00004);
+ for(let i=0;i<481;i++)dsp.patch_input_frame(.25,0);
+ assert.ok(Math.abs(dsp.patch_input_frame(.25,0)-.025)<1e-7);
+ assert.equal(dsp.patch_control_live(ids.get(2),145,5),0);
+});

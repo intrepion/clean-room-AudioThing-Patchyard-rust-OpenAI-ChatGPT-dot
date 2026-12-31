@@ -179,7 +179,7 @@ The first 128 milestones remain an internal checkpoint. Use documented capabilit
 - [x] v0.170.0 — tempo-synced delay subdivisions
 - [x] v0.171.0 — reverse-buffer echo
 - [x] v0.172.0 — modulated delay wow and flutter
-- [ ] v0.173.0 — spectral freezing and release
+- [x] v0.173.0 — spectral freezing and release
 - [ ] v0.174.0 — stereo pitch shifter
 - [ ] v0.175.0 — single-sideband frequency shifter
 - [ ] v0.176.0 — granular pitch and density control
