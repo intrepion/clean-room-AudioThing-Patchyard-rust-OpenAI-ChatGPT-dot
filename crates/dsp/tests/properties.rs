@@ -467,6 +467,11 @@ fn recent_module_control_dispatch_validates_native_plan_targets_and_live_policy(
             ],
         ),
         (
+            StereoSpectralShift,
+            RenderPlan::set_spectral_shift_control,
+            &[(628, -5., false), (629, 0.5, true)],
+        ),
+        (
             StereoSpectralHold,
             RenderPlan::set_spectral_hold_control,
             &[

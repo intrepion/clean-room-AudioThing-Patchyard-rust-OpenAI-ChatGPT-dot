@@ -353,7 +353,7 @@ The first 128 milestones remain an internal checkpoint. Use documented capabilit
 - [x] v0.340.0 — two-signal spectral magnitude morph retaining the selected phase reference
 - [x] v0.341.0 — multi-band envelope vocoder with independent carrier and modulator routing
 - [x] v0.342.0 — selective frequency-range spectral hold with authored low/high boundaries and live mix
-- [ ] v0.343.0 — bounded spectral frequency remapping with measured phase continuity and explicit quality limits
+- [x] v0.343.0 — bounded spectral frequency remapping with measured phase continuity and explicit quality limits
 - [ ] v0.344.0 — frequency-selective spectral delay with capped history and per-band feedback
 - [ ] v0.345.0 — spectral flux feature detector for control routing, with validity and threshold test fixtures
 - [ ] v0.346.0 — explicit latency declaration and measured parallel-route alignment for the new bounded spectral processors

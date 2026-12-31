@@ -8,6 +8,7 @@ import os
 
 root=Path(__file__).resolve().parent.parent/"crates/dsp"
 mutants=[
+ ('spectral.rs', 'let target = k as i32 + shift;', 'let target = k as i32 - shift;', 'signed spectral bin remapping'),
  ('spectral.rs', 'if mask[i] && weight > 0. {', 'if mask[i] && weight < 0. {', 'selected spectral bin hold'),
  ('spectral.rs', 'sum[ch] += self.carrier[ch][i].sample(input[ch], 0.) * self.env[i];', 'sum[ch] += self.carrier[ch][i].sample(input[ch], 0.);', 'vocoder silent modulator envelope'),
  ('spectral.rs', 'let magnitude = ma * (1. - blend) + mb * blend;', 'let magnitude = ma;', 'spectral cross-source magnitude interpolation'),

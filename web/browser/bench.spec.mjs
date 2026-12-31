@@ -2242,3 +2242,8 @@ test('selective spectral hold authors range and release without monitoring',asyn
  await page.getByRole('slider',{name:'Stereo selective spectral hold hold low edge'}).fill('500');await page.getByRole('slider',{name:'Stereo selective spectral hold hold high edge'}).fill('1000');await page.getByRole('slider',{name:'Stereo selective spectral hold hold release'}).fill('150');
  await page.locator('#patch-file summary').click();const downloaded=page.waitForEvent('download');await page.getByRole('button',{name:'Download patch'}).click();const file=await downloaded,stream=await file.createReadStream();let data='';for await(const c of stream)data+=c.toString();expect(JSON.parse(data).patch.nodes.some(n=>n.controls?.[624]===500&&n.controls?.[625]===1000&&n.controls?.[626]===150)).toBe(true);await expect(page.locator('#status')).toHaveText('Silent');
 });
+
+test('stereo spectral bin shift authors signed integer displacement silently',async({page})=>{
+ await page.goto('./');await page.getByRole('searchbox',{name:'Search modules'}).fill('Stereo spectral bin shift');await page.getByRole('button',{name:'Add Stereo spectral bin shift',exact:true}).click();await page.getByRole('slider',{name:'Stereo spectral bin shift shift (fft bins)'}).fill('-5');
+ await page.locator('#patch-file summary').click();const downloaded=page.waitForEvent('download');await page.getByRole('button',{name:'Download patch'}).click();const file=await downloaded,stream=await file.createReadStream();let data='';for await(const c of stream)data+=c.toString();expect(JSON.parse(data).patch.nodes.some(n=>n.controls?.[628]===-5)).toBe(true);await expect(page.locator('#status')).toHaveText('Silent');
+});

@@ -2925,3 +2925,10 @@ test('selective spectral hold captures authored numerical band under rising gate
  let energy=0;for(let i=0;i<4096;i++){const l=dsp.patch_input_frame(0,0),r=dsp.patch_right();assert.ok(Math.abs(l+r)<1e-6);if(i>2048)energy+=l*l;}
  assert.ok(energy>.5);assert.equal(dsp.patch_control_live(ids.get(2),624,100),0);
 });
+
+test('spectral bin shift retains odd-bin phase advance across WASM hops',async()=>{
+ const {instance}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url))),dsp=instance.exports,code=name=>catalog(dsp).find(m=>m.name===name).code;
+ const model={nodes:[{id:1,code:code('Stereo audio input')},{id:2,code:code('Stereo spectral bin shift'),controls:{628:5}},{id:3,code:code('Stereo monitor')}],cables:[{from:1,out:0,to:2,in:0},{from:1,out:1,to:2,in:1},{from:2,out:0,to:3,in:0},{from:2,out:1,to:3,in:1}]};
+ const ids=compilePatch(dsp,model,48000);dsp.patch_level(.1);let a=0,b=0;for(let i=0;i<8192;i++){const x=.5*Math.sin(2*Math.PI*32*i/1024),l=dsp.patch_input_frame(x,-x);if(i>=4096){a+=l*Math.sin(2*Math.PI*37*i/1024);b+=l*Math.cos(2*Math.PI*37*i/1024);}}
+ assert.ok(Math.abs(Math.hypot(a,b)*2/4096-.05)<.003);assert.equal(dsp.patch_control(ids.get(2),628,1.5),0);
+});

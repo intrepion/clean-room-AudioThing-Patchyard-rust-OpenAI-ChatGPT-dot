@@ -934,3 +934,132 @@ mod hold_tests {
         assert!(h.control(627, 0., true));
     }
 }
+
+/// Integer-bin frequency displacement. It is not pitch transposition:
+/// near-edge, DC, and Nyquist bins are discarded for nonzero displacement.
+#[derive(Debug, Clone)]
+pub(crate) struct StereoSpectralShift {
+    rate: f64,
+    shift: i32,
+    hop: u64,
+    mix: crate::ramp::Ramp,
+    stft: [Stft; 2],
+    scratch: [[Complex; STFT_SIZE]; 2],
+    dry: [[f64; 2]; STFT_SIZE],
+    cursor: usize,
+}
+impl StereoSpectralShift {
+    pub(crate) fn new(rate: f64) -> Self {
+        Self {
+            rate,
+            shift: 0,
+            hop: 0,
+            mix: crate::ramp::Ramp::new(1.),
+            stft: std::array::from_fn(|_| Stft::new()),
+            scratch: [[ZERO; STFT_SIZE]; 2],
+            dry: [[0.; 2]; STFT_SIZE],
+            cursor: 0,
+        }
+    }
+    pub(crate) fn control(&mut self, id: u32, value: f64, live: bool) -> bool {
+        match id {
+            628 if !live && (-64.0..=64.).contains(&value) && value.fract() == 0. => {
+                self.shift = value as i32;
+                true
+            }
+            629 if (0.0..=1.).contains(&value) => {
+                if live {
+                    self.mix.target(value, self.rate);
+                } else {
+                    self.mix.set_now(value);
+                }
+                true
+            }
+            _ => false,
+        }
+    }
+    pub(crate) fn sample(&mut self, input: [f64; 2]) -> [f64; 2] {
+        let input = input.map(|x| {
+            if x.is_finite() {
+                x.clamp(-16., 16.)
+            } else {
+                0.
+            }
+        });
+        let dry = self.dry[self.cursor];
+        self.dry[self.cursor] = input;
+        self.cursor = (self.cursor + 1) % STFT_SIZE;
+        let shift = self.shift;
+        let mix = self.mix.tick();
+        let hop = self.stft[0].frame + 1 == STFT_HOP;
+        // A half-frame hop advances a shift of an odd bin by pi.
+        let sign = if (shift & 1) == 0 || self.hop.is_multiple_of(2) {
+            1.
+        } else {
+            -1.
+        };
+        let wet = std::array::from_fn::<_, 2, _>(|c| {
+            let scratch = &mut self.scratch[c];
+            self.stft[c].sample_with(input[c], |bins| {
+                if shift == 0 {
+                    return;
+                }
+                *scratch = *bins;
+                bins.fill(ZERO);
+                for (k, bin) in scratch.iter().enumerate().take(STFT_HOP).skip(1) {
+                    let target = k as i32 + shift;
+                    if target <= 0 || target >= STFT_HOP as i32 {
+                        continue;
+                    }
+                    let target = target as usize;
+                    bins[target] = Complex {
+                        re: bin.re * sign,
+                        im: bin.im * sign,
+                    };
+                    bins[STFT_SIZE - target] = Complex {
+                        re: bin.re * sign,
+                        im: -bin.im * sign,
+                    };
+                }
+            })
+        });
+        if hop {
+            self.hop = self.hop.wrapping_add(1);
+        }
+        std::array::from_fn(|c| (dry[c] * (1. - mix) + wet[c] * mix).clamp(-16., 16.))
+    }
+}
+#[cfg(test)]
+mod bin_shift_tests {
+    use super::*;
+    #[test]
+    fn odd_bin_shift_preserves_sample_phase_across_hops() {
+        for shift in [-5., 5.] {
+            let mut s = StereoSpectralShift::new(48000.);
+            assert!(s.control(628, shift, false));
+            let mut target = [0.; 2];
+            let mut original = [0.; 2];
+            let mut power = 0.;
+            let n = STFT_SIZE * 4;
+            for i in 0..STFT_SIZE * 8 {
+                let a = std::f64::consts::TAU * 32. * i as f64 / STFT_SIZE as f64;
+                let b = std::f64::consts::TAU * (32. + shift) * i as f64 / STFT_SIZE as f64;
+                let y = s.sample([0.5 * a.sin(), -0.5 * a.sin()]);
+                assert!((y[0] + y[1]).abs() < 1e-10);
+                if i >= STFT_SIZE * 4 {
+                    target[0] += y[0] * b.sin();
+                    target[1] += y[0] * b.cos();
+                    original[0] += y[0] * a.sin();
+                    original[1] += y[0] * a.cos();
+                    power += y[0] * y[0];
+                }
+            }
+            let amplitude = target[0].hypot(target[1]) * 2. / n as f64;
+            assert!((amplitude - 0.5).abs() < 0.02);
+            assert!(original[0].hypot(original[1]) * 2. / (n as f64) < 0.02);
+            assert!((power / n as f64 - 0.125).abs() < 0.005);
+            assert!(!s.control(628, 1.5, false));
+            assert!(!s.control(628, 5., true));
+        }
+    }
+}

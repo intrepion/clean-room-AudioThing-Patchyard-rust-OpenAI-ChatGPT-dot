@@ -22,6 +22,7 @@ const midiRoute=[{...slider(341,"Input channel bitmask",0,65535,1,65535),integer
 const noteRange=[{...slider(346,"Note range endpoint A",0,127,1,0),integer:true,restart:true},{...slider(347,"Note range endpoint B",0,127,1,127),integer:true,restart:true}];
 const tuningControls=[{...slider(344,"Fractional scale degree offset",-12,12,.01,0),restart:true},{...slider(345,"Equal octave divisions",1,128,1,12),integer:true,restart:true}];
 const panels={
+ "Stereo spectral bin shift":[{...slider(628,"Shift (FFT bins)",-64,64,1,0),integer:true,restart:true},slider(629,"Wet mix (latency aligned)",0,1,.01,1)],
  "Stereo selective spectral hold":[{...slider(624,"Hold low edge",0,192000,1,500," Hz"),restart:true},{...slider(625,"Hold high edge",0,192000,1,2000," Hz"),restart:true},{...slider(626,"Hold release",10,2000,1,100," ms"),restart:true},slider(627,"Wet mix (latency aligned)",0,1,.01,1)],
  "Stereo envelope vocoder":[{id:617,label:"Use 16 bands",value:0,toggle:true,restart:true},{...slider(618,"Lowest band",80,16000,1,80," Hz"),restart:true},{...slider(619,"Highest band",80,16000,1,8000," Hz"),restart:true},{...slider(620,"Band quality",.5,12,.1,4),restart:true},{...slider(621,"Envelope attack",0,2000,1,10," ms"),restart:true},{...slider(622,"Envelope release",0,2000,1,100," ms"),restart:true},slider(623,"Wet mix",0,1,.01,1)],
  "Stereo spectral magnitude morph":[slider(614,"Magnitude morph A to B",0,1,.01,0),{id:615,label:"Use B phase reference",value:0,toggle:true,restart:true},slider(616,"Wet mix (latency aligned)",0,1,.01,1)],

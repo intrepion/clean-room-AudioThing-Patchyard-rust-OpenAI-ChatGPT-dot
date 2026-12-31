@@ -2139,3 +2139,17 @@ fn selective_spectral_hold_bounds_and_live_mix_validate() {
     base["patch"]["nodes"][0]["controls"] = json!({"626":0});
     assert!(validate(&base.to_string()).is_err());
 }
+
+#[test]
+fn spectral_bin_shift_requires_integer_bounded_displacement() {
+    let mut base = patch("Spectral shift");
+    base["patch"]["nodes"][0]["code"] = json!(code(ModuleKind::StereoSpectralShift));
+    base["patch"]["nodes"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("hz");
+    base["patch"]["nodes"][0]["controls"] = json!({"628":5,"629":0.5});
+    assert!(validate(&base.to_string()).is_ok());
+    base["patch"]["nodes"][0]["controls"] = json!({"628":5.5});
+    assert!(validate(&base.to_string()).is_err());
+}
