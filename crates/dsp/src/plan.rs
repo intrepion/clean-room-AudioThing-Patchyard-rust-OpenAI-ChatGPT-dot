@@ -367,6 +367,10 @@ impl RenderPlan {
     pub fn play_transport(&mut self, playing: bool) {
         self.transport.play(playing);
     }
+    pub fn sync_host_beat_q31(&mut self, beat: i64) -> bool {
+        self.transport.sync_q31(beat)
+    }
+
     pub fn reset_transport(&mut self) {
         self.transport.reset();
     }

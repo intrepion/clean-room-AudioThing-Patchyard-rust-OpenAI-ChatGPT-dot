@@ -16,6 +16,16 @@ static uint32_t events_size(const clap_input_events_t *list) {
 static const clap_event_header_t *events_get(const clap_input_events_t *list,uint32_t i) {
     return i == 0 ? list->ctx : NULL;
 }
+typedef struct {
+    uint32_t size;
+    const clap_event_header_t *event[4];
+} EventList;
+static uint32_t multi_size(const clap_input_events_t *list) {
+    const EventList *events=list->ctx; return events->size;
+}
+static const clap_event_header_t *multi_get(const clap_input_events_t *list,uint32_t i) {
+    const EventList *events=list->ctx; return i<events->size && i<4 ? events->event[i] : NULL;
+}
 static clap_event_param_value_t gain(double value,uint32_t time) {
     clap_event_param_value_t e = {0};
     e.header.size=sizeof e; e.header.time=time;
@@ -95,6 +105,31 @@ int main(int argc,char **argv) {
     assert(p->process(p,&block)==CLAP_PROCESS_ERROR);
     for(int i=0;i<N;i++) assert(out_left[i]==0 && out_right[i]==0);
     assert(params->get_value(p,1,&value) && value==.1);
+    // A block-start host snapshot and a mid-block tempo/seek change coexist with ordered automation.
+    clap_event_transport_t transport={0}, seek={0};
+    transport.header.size=sizeof transport; transport.header.type=CLAP_EVENT_TRANSPORT;
+    transport.flags=CLAP_TRANSPORT_HAS_TEMPO|CLAP_TRANSPORT_HAS_BEATS_TIMELINE|CLAP_TRANSPORT_IS_PLAYING;
+    transport.tempo=120; transport.song_pos_beats=3*CLAP_BEATTIME_FACTOR;
+    seek=transport; seek.header.time=512; seek.tempo=90; seek.song_pos_beats=9*CLAP_BEATTIME_FACTOR;
+    clap_event_param_value_t zero=gain(0,0), on=gain(.2,256), off=gain(0,768);
+    EventList mixed={4,{&zero.header,&on.header,&seek.header,&off.header}};
+    clap_input_events_t multi={&mixed,multi_size,multi_get};
+    block.transport=&transport; block.in_events=&multi;
+    for(int j=0;j<N;j++){ left[j]=.8f;right[j]=-.3f; }
+    p->reset(p);
+    assert(p->process(p,&block)==CLAP_PROCESS_CONTINUE);
+    for(int j=0;j<256;j++) assert(out_left[j]==0 && out_right[j]==0);
+    assert(out_left[767]>.1f && out_left[N-1]<out_left[767]);
+    assert(params->get_value(p,1,&value) && value==0);
+    // Invalid event ordering or malformed snapshot rejects the entire block/automation list.
+    mixed.event[0]=&on.header; mixed.event[1]=&zero.header;
+    assert(p->process(p,&block)==CLAP_PROCESS_ERROR);
+    assert(params->get_value(p,1,&value) && value==0);
+    mixed.event[0]=&zero.header; mixed.event[1]=&on.header;
+    transport.tempo=NAN;
+    assert(p->process(p,&block)==CLAP_PROCESS_ERROR);
+    assert(params->get_value(p,1,&value) && value==0);
+    block.transport=NULL; block.in_events=&ev;
     ev.ctx=NULL;
     block.frames_count=N+1;
     assert(p->process(p,&block)==CLAP_PROCESS_ERROR);

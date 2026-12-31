@@ -26,3 +26,7 @@ Unit tests exercise invalid lifecycle transitions, bounds, route isolation, samp
 Build the optional library with `cargo build --locked --release -p signalweft-plugin --features clap`. Default builds do not enable the CLAP exports. The [upstream spec](https://github.com/free-audio/clap/tree/1.2.11) checkout is required for `scripts/check-clap-abi.sh`; its commit and header integrity are checked. The independent C host loads only the exact self-built Linux library, then verifies entry, factory, independent instances, stereo ports, gain metadata, sample-timed gain, silence, reset, in-place processing, malformed blocks, and reactivation. This does not establish actual DAW compatibility.
 
 License notices for the optional bindings and CLAP spec are retained in `licenses/clap-sys/`.
+
+## Host transport and automation
+
+The callback consumes validated block-start and sample-timed CLAP transport events, and timed global gain changes in the same ordered list. A fixed 1,024-event scratch buffer is allocated with the instance, not during rendering. Malformed or unsorted recognized events and invalid initial transport reject the block before mutating parameters. Tempo 20–300 BPM, signed Q31 host beat seeks, play/stop, and bounded per-sample tempo ramps are supported. Negative host preroll pauses the nonnegative internal rack clock until a nonnegative host snapshot arrives. Time signatures, bar labels, loop metadata, and note-specific automation aren't yet used by the fixed stereo routing graph. Tests use independent constant signals only.

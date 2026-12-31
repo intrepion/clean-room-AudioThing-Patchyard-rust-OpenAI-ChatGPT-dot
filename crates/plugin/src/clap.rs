@@ -1,7 +1,7 @@
 //! Optional CLAP adapter. Host-owned pointers must meet the CLAP ABI contract.
 //! Only the documented exclusive lifecycle/audio callbacks access the core;
 //! concurrent parameter queries use atomic bits. No native plugin host here.
-use crate::{GAIN_ID, MAX_GAIN, PluginCore};
+use crate::{GAIN_ID, HostTransport, MAX_GAIN, PluginCore};
 use clap_sys::{
     audio_buffer::clap_audio_buffer,
     entry::clap_plugin_entry,
@@ -42,15 +42,49 @@ static DESCRIPTOR: clap_plugin_descriptor = clap_plugin_descriptor {
     features: FEATURES.0.as_ptr(),
 };
 
-#[derive(Clone, Copy, Default)]
-struct GainEvent {
+#[derive(Clone, Copy)]
+enum Control {
+    Gain(f64),
+    Transport(HostTransport),
+}
+#[derive(Clone, Copy)]
+struct TimedEvent {
     time: u32,
-    value: f64,
+    control: Control,
+}
+impl Default for TimedEvent {
+    fn default() -> Self {
+        Self {
+            time: 0,
+            control: Control::Gain(0.0),
+        }
+    }
+}
+fn host_snapshot(event: &clap_event_transport) -> Option<HostTransport> {
+    if event.header.size < size_of::<clap_event_transport>() as u32
+        || event.header.space_id != CLAP_CORE_EVENT_SPACE_ID
+        || event.header.type_ != CLAP_EVENT_TRANSPORT
+    {
+        return None;
+    }
+    let tempo = (event.flags & CLAP_TRANSPORT_HAS_TEMPO != 0).then_some(event.tempo);
+    let snapshot = HostTransport {
+        tempo,
+        increment: if tempo.is_some() {
+            event.tempo_inc
+        } else {
+            0.0
+        },
+        beat_q31: (event.flags & CLAP_TRANSPORT_HAS_BEATS_TIMELINE != 0)
+            .then_some(event.song_pos_beats),
+        playing: event.flags & CLAP_TRANSPORT_IS_PLAYING != 0,
+    };
+    snapshot.valid().then_some(snapshot)
 }
 struct Instance {
     core: UnsafeCell<PluginCore>,
     gain: AtomicU64,
-    events: UnsafeCell<[GainEvent; EVENT_CAP]>,
+    events: UnsafeCell<[TimedEvent; EVENT_CAP]>,
 }
 
 // SAFETY: audio/lifecycle writes follow the host's exclusive callback contract;
@@ -97,7 +131,7 @@ unsafe extern "C" fn create(
     let data = Box::new(Instance {
         core: UnsafeCell::new(PluginCore::default()),
         gain: AtomicU64::new(0),
-        events: UnsafeCell::new([GainEvent::default(); EVENT_CAP]),
+        events: UnsafeCell::new([TimedEvent::default(); EVENT_CAP]),
     });
     Box::into_raw(Box::new(clap_plugin {
         desc: &DESCRIPTOR,
@@ -208,7 +242,7 @@ fn valid_aliases(input: [*mut f32; 2], output: [*mut f32; 2], frames: usize) -> 
 unsafe fn read_events(
     list: *const clap_input_events,
     frames: u32,
-    scratch: &mut [GainEvent; EVENT_CAP],
+    scratch: &mut [TimedEvent; EVENT_CAP],
 ) -> Option<usize> {
     let Some(list_ref) = (unsafe { list.as_ref() }) else {
         return Some(0);
@@ -221,7 +255,8 @@ unsafe fn read_events(
     let mut count = 0;
     let mut previous = 0;
     for index in 0..size {
-        let event = unsafe { get(list, index as u32).as_ref()? };
+        let event_ptr = unsafe { get(list, index as u32) };
+        let event = unsafe { event_ptr.as_ref()? };
         if event.size < size_of::<clap_event_header>() as u32
             || event.time >= frames
             || event.time < previous
@@ -229,14 +264,28 @@ unsafe fn read_events(
             return None;
         }
         previous = event.time;
-        if event.space_id != CLAP_CORE_EVENT_SPACE_ID || event.type_ != CLAP_EVENT_PARAM_VALUE {
+        if event.space_id != CLAP_CORE_EVENT_SPACE_ID {
+            continue;
+        }
+        if event.type_ == CLAP_EVENT_TRANSPORT {
+            if event.size < size_of::<clap_event_transport>() as u32 {
+                return None;
+            }
+            let change = unsafe { ptr::read_unaligned(event_ptr.cast::<clap_event_transport>()) };
+            scratch[count] = TimedEvent {
+                time: event.time,
+                control: Control::Transport(host_snapshot(&change)?),
+            };
+            count += 1;
+            continue;
+        }
+        if event.type_ != CLAP_EVENT_PARAM_VALUE {
             continue;
         }
         if event.size < size_of::<clap_event_param_value>() as u32 {
             return None;
         }
-        let change =
-            unsafe { ptr::read_unaligned(ptr::from_ref(event).cast::<clap_event_param_value>()) };
+        let change = unsafe { ptr::read_unaligned(event_ptr.cast::<clap_event_param_value>()) };
         if change.param_id != GAIN_ID
             || change.note_id != -1
             || change.port_index != -1
@@ -248,17 +297,24 @@ unsafe fn read_events(
         if !change.value.is_finite() || !(0.0..=MAX_GAIN).contains(&change.value) {
             return None;
         }
-        scratch[count] = GainEvent {
+        scratch[count] = TimedEvent {
             time: event.time,
-            value: change.value,
+            control: Control::Gain(change.value),
         };
         count += 1;
     }
     Some(count)
 }
-fn apply(i: &Instance, core: &mut PluginCore, event: GainEvent) {
-    if core.set_gain(event.value) {
-        i.gain.store(event.value.to_bits(), Ordering::Release);
+fn apply(i: &Instance, core: &mut PluginCore, event: TimedEvent) {
+    match event.control {
+        Control::Gain(value) => {
+            if core.set_gain(value) {
+                i.gain.store(value.to_bits(), Ordering::Release);
+            }
+        }
+        Control::Transport(host) => {
+            core.host_transport(host);
+        }
     }
 }
 
@@ -289,7 +345,20 @@ unsafe extern "C" fn process(
         return CLAP_PROCESS_ERROR;
     }
     let scratch = unsafe { &mut *i.events.get() };
-    let Some(count) = (unsafe { read_events(block.in_events, block.frames_count, scratch) }) else {
+    let initial = if block.transport.is_null() {
+        Some(HostTransport {
+            tempo: None,
+            increment: 0.0,
+            beat_q31: None,
+            playing: false,
+        })
+    } else {
+        unsafe { block.transport.as_ref() }
+            .and_then(host_snapshot)
+            .filter(|_| unsafe { (*block.transport).header.time == 0 })
+    };
+    let parsed = initial.zip(unsafe { read_events(block.in_events, block.frames_count, scratch) });
+    let Some((initial, count)) = parsed else {
         for channel in output {
             unsafe { ptr::write_bytes(channel, 0, frames) };
         }
@@ -298,6 +367,7 @@ unsafe extern "C" fn process(
         }
         return CLAP_PROCESS_ERROR;
     };
+    core.host_transport(initial);
     let mut event = 0;
     for frame in 0..frames {
         while event < count && scratch[event].time == frame as u32 {
@@ -458,7 +528,9 @@ unsafe extern "C" fn flush(
     let scratch = unsafe { &mut *i.events.get() };
     if let Some(count) = unsafe { read_events(list, 1, scratch) } {
         for event in &scratch[..count] {
-            apply(i, core, *event);
+            if matches!(event.control, Control::Gain(_)) {
+                apply(i, core, *event);
+            }
         }
     }
 }

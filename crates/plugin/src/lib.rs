@@ -17,12 +17,32 @@ pub enum Phase {
     Processing,
 }
 
+/// Host beat positions use signed Q31, as in the CLAP transport contract.
+#[derive(Debug, Clone, Copy)]
+pub struct HostTransport {
+    pub tempo: Option<f64>,
+    pub increment: f64,
+    pub beat_q31: Option<i64>,
+    pub playing: bool,
+}
+impl HostTransport {
+    pub fn valid(self) -> bool {
+        self.tempo
+            .is_none_or(|v| v.is_finite() && (20.0..=300.0).contains(&v))
+            && self.increment.is_finite()
+            && self.increment.abs() <= 280.0
+            && (self.tempo.is_some() || self.increment == 0.0)
+    }
+}
+
 pub struct PluginCore {
     phase: Phase,
     plan: Option<RenderPlan>,
     min: u32,
     max: u32,
     gain: f64,
+    tempo: f64,
+    increment: f64,
 }
 
 impl Default for PluginCore {
@@ -33,6 +53,8 @@ impl Default for PluginCore {
             min: 0,
             max: 0,
             gain: 0.0,
+            tempo: 120.0,
+            increment: 0.0,
         }
     }
 }
@@ -69,6 +91,8 @@ impl PluginCore {
             return false;
         }
         self.plan = Some(plan);
+        self.tempo = 120.0;
+        self.increment = 0.0;
         self.min = min;
         self.max = max;
         self.phase = Phase::Active;
@@ -98,7 +122,13 @@ impl PluginCore {
         true
     }
     pub fn reset(&mut self) -> bool {
-        self.plan.as_mut().is_some_and(RenderPlan::reset_io_state)
+        if self.plan.as_mut().is_some_and(RenderPlan::reset_io_state) {
+            self.tempo = 120.0;
+            self.increment = 0.0;
+            true
+        } else {
+            false
+        }
     }
     pub fn set_gain(&mut self, value: f64) -> bool {
         if self.phase == Phase::Created || !value.is_finite() || !(0.0..=MAX_GAIN).contains(&value)
@@ -120,9 +150,19 @@ impl PluginCore {
         if self.phase != Phase::Processing {
             return [0.0; 2];
         }
-        self.plan
-            .as_mut()
-            .map_or([0.0; 2], |plan| plan.sample_stereo_input(frame))
+        let Some(plan) = &mut self.plan else {
+            return [0.0; 2];
+        };
+        let result = plan.sample_stereo_input(frame);
+        if self.increment != 0.0 {
+            let next = (self.tempo + self.increment).clamp(20.0, 300.0);
+            self.tempo = next;
+            plan.set_tempo(next);
+            if next == 20.0 || next == 300.0 {
+                self.increment = 0.0;
+            }
+        }
+        result
     }
     pub fn process(&mut self, input: &[[f32; 2]], output: &mut [[f32; 2]]) -> bool {
         if input.len() != output.len()
@@ -142,13 +182,29 @@ impl PluginCore {
         self.plan.as_ref().map(RenderPlan::transport_position)
     }
     pub fn set_transport(&mut self, tempo: f64, playing: bool) -> bool {
+        self.host_transport(HostTransport {
+            tempo: Some(tempo),
+            increment: 0.0,
+            beat_q31: None,
+            playing,
+        })
+    }
+    pub fn host_transport(&mut self, host: HostTransport) -> bool {
+        if !host.valid() {
+            return false;
+        }
         let Some(plan) = &mut self.plan else {
             return false;
         };
-        if !plan.set_tempo(tempo) {
-            return false;
+        if let Some(tempo) = host.tempo {
+            plan.set_tempo(tempo);
+            self.tempo = tempo;
         }
-        plan.play_transport(playing);
+        self.increment = host.increment;
+        let nonnegative = host
+            .beat_q31
+            .is_none_or(|beat| plan.sync_host_beat_q31(beat));
+        plan.play_transport(host.playing && nonnegative);
         true
     }
 }
@@ -261,3 +317,49 @@ mod tests {
 
 #[cfg(feature = "clap")]
 mod clap;
+
+#[cfg(test)]
+mod host_clock_tests {
+    use super::*;
+    fn active() -> PluginCore {
+        let mut core = PluginCore::default();
+        assert!(core.init() && core.activate(48000.0, 1, 16384) && core.start());
+        core
+    }
+    #[test]
+    fn host_seek_ramp_and_preroll() {
+        let mut core = active();
+        let initial = HostTransport {
+            tempo: Some(120.0),
+            increment: 0.25,
+            beat_q31: Some(3 * (1 << 31) + (1 << 30)),
+            playing: true,
+        };
+        assert!(core.host_transport(initial));
+        let start = core.transport_position().unwrap();
+        assert_eq!(start.beat, 3);
+        assert_eq!(start.phase_numerator, start.phase_denominator / 2);
+        for _ in 0..100 {
+            core.sample([0.0; 2]);
+        }
+        let pos = core.transport_position().unwrap();
+        assert_eq!(pos.phase_numerator - start.phase_numerator, 13_237_500_000);
+        assert!(!core.host_transport(HostTransport {
+            tempo: Some(f64::NAN),
+            ..initial
+        }));
+        assert_eq!(core.transport_position().unwrap(), pos);
+        assert!(core.host_transport(HostTransport {
+            beat_q31: Some(-1),
+            ..initial
+        }));
+        assert!(!core.transport_position().unwrap().playing);
+        assert_eq!(core.transport_position().unwrap().beat, 0);
+        assert!(core.host_transport(HostTransport {
+            beat_q31: Some(12 * (1 << 31)),
+            increment: 0.0,
+            ..initial
+        }));
+        assert_eq!(core.transport_position().unwrap().beat, 12);
+    }
+}

@@ -55,6 +55,27 @@ impl Transport {
         self.pending = true;
         self.epoch = self.epoch.wrapping_add(1);
     }
+    /// Synchronize a nonnegative host beat encoded in signed Q31.
+    /// Suppress tiny rounding differences at ordinary block boundaries.
+    pub(crate) fn sync_q31(&mut self, beat: i64) -> bool {
+        if beat < 0 {
+            self.reset();
+            self.play(false);
+            return false;
+        }
+        let denominator = u128::from(self.position.phase_denominator);
+        let target = (beat as u128 * denominator + (1 << 30)) >> 31;
+        let actual = u128::from(self.position.beat) * denominator
+            + u128::from(self.position.phase_numerator);
+        // Half a sample is enough to absorb Q31 quantization, but not a real seek.
+        if actual.abs_diff(target) > u128::from(self.tempo_micro / 2) {
+            self.position.beat = (target / denominator) as u64;
+            self.position.phase_numerator = (target % denominator) as u64;
+            self.pending = self.position.phase_numerator == 0;
+            self.epoch = self.epoch.wrapping_add(1);
+        }
+        true
+    }
     pub(crate) fn position(&self) -> TransportPosition {
         self.position
     }
