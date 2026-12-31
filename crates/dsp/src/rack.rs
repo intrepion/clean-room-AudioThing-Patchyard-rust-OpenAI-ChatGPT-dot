@@ -148,6 +148,7 @@ pub enum ModuleKind {
     WindowComparator,
     AsymmetricSlew,
     StereoCrossfade,
+    DualSampleHold,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -292,6 +293,7 @@ impl ModuleKind {
         Self::WindowComparator,
         Self::AsymmetricSlew,
         Self::StereoCrossfade,
+        Self::DualSampleHold,
     ];
     /// Dry bypass paths, independent of modulation/sidechain sockets. A unit
     /// feedback delay, source, sink, recorder, or channel-format converter
@@ -448,6 +450,11 @@ impl ModuleKind {
     }
     pub const fn descriptor(self) -> Descriptor {
         match self {
+            Self::DualSampleHold => Descriptor {
+                name: "Dual sample and hold",
+                inputs: 4,
+                outputs: 2,
+            },
             Self::StereoCrossfade => Descriptor {
                 name: "Stereo A/B crossfader",
                 inputs: 4,

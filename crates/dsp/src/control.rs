@@ -799,3 +799,57 @@ mod asymmetric_curve_tests {
         }
     }
 }
+
+/// Two independent held values with shared or separate Schmitt triggers.
+/// Socket order is values A/B then triggers A/B, not an audio stereo pair.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct DualSampleHold {
+    edges: [Edge; 2],
+    values: [f64; 2],
+    shared: bool,
+}
+impl DualSampleHold {
+    pub(crate) fn control(&mut self, id: u32, value: f64) -> bool {
+        match id {
+            499 if value == 0. || value == 1. => self.shared = value == 1.,
+            500..=501 if (-16. ..=16.).contains(&value) => self.values[(id - 500) as usize] = value,
+            _ => return false,
+        }
+        true
+    }
+    pub(crate) fn sample(&mut self, [a, b, ta, tb]: [f64; 4]) -> [f64; 2] {
+        let b_trigger = if self.shared { ta } else { tb };
+        for (i, (value, trigger)) in [(a, ta), (b, b_trigger)].into_iter().enumerate() {
+            if self.edges[i].update(trigger) && value.is_finite() {
+                self.values[i] = value.clamp(-16., 16.);
+            }
+        }
+        self.values
+    }
+}
+#[cfg(test)]
+mod dual_hold_tests {
+    use super::*;
+    #[test]
+    fn separate_and_shared_sampling_preserve_independence_and_hysteresis() {
+        let mut s = DualSampleHold::default();
+        assert!(s.control(500, 0.25));
+        assert!(s.control(501, -0.25));
+        assert_eq!(s.sample([1., -1., 0.5, 0.5]), [0.25, -0.25]);
+        assert_eq!(s.sample([1., -1., 0.6, 0.5]), [1., -0.25]);
+        assert_eq!(s.sample([2., -2., 0.5, 0.6]), [1., -2.]);
+        assert_eq!(s.sample([3., -3., 0.4, 0.4]), [1., -2.]);
+        assert_eq!(s.sample([4., -4., 0.6, 0.5]), [4., -2.]);
+        let mut shared = DualSampleHold::default();
+        assert!(shared.control(499, 1.));
+        assert_eq!(shared.sample([1., -1., 0., 1.]), [0., 0.]);
+        assert_eq!(shared.sample([2., -2., 0.6, 0.]), [2., -2.]);
+        assert_eq!(shared.sample([3., -3., 0.5, 1.]), [2., -2.]);
+        assert_eq!(shared.sample([3., -3., 0.4, 1.]), [2., -2.]);
+        assert_eq!(shared.sample([f64::NAN, 20., 1., 0.]), [2., 16.]);
+        for (id, v) in [(499, 0.5), (500, -16.1), (501, 16.1), (999, 0.)] {
+            assert!(!shared.control(id, v));
+            assert!(!shared.control(id, f64::NAN));
+        }
+    }
+}

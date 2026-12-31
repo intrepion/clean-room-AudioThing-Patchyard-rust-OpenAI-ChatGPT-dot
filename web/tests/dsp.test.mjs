@@ -2297,3 +2297,16 @@ test('stereo A/B crossfade uses equal power and live exact endpoint with channel
  const id=ids.get(2);assert.equal(dsp.patch_control_live(id,498,0),1);for(let i=0;i<240;i++)dsp.patch_input_frame(.4,-.4);assert.ok(Math.abs(dsp.patch_input_frame(.4,-.4)-.02)<1e-7);
  assert.equal(dsp.patch_control_live(id,497,1),1);for(let i=0;i<240;i++)dsp.patch_input_frame(.4,-.4);assert.equal(dsp.patch_input_frame(.4,-.4),0);assert.ok(Math.abs(dsp.patch_right()+.04)<1e-7);
 });
+
+test('dual sample and hold independently or jointly captures both values on rising trigger',async()=>{
+ const module=await WebAssembly.compile(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url)));
+ const dsps=[new WebAssembly.Instance(module).exports,new WebAssembly.Instance(module).exports],modules=catalog(dsps[0]),code=name=>modules.find(m=>m.name===name).code;assert.equal(code('Dual sample and hold'),133);
+ for(let shared=0;shared<=1;shared++){
+  const dsp=dsps[shared],ids=compilePatch(dsp,{nodes:[{id:1,code:code('Stereo audio input')},{id:2,code:133,controls:{499:shared,500:.25,501:-.25}},{id:3,code:code('Stereo monitor')}],cables:[{from:1,out:0,to:2,in:0},{from:1,out:1,to:2,in:1},{from:1,out:0,to:2,in:2},{from:1,out:1,to:2,in:3},{from:2,out:0,to:3,in:0},{from:2,out:1,to:3,in:1}]},48000);
+  dsp.patch_level(.1);for(let i=0;i<8192;i++)dsp.patch_input_frame(0,0);
+  for(const [a,b,al,br] of [[.7,.2,.7,shared?.2:-.25],[.5,.8,.7,shared?.2:.8],[.39,-.5,.7,shared?.2:.8],[.9,.1,.9,shared?.1:.8]]){
+   const left=dsp.patch_input_frame(a,b);assert.ok(Math.abs(left-al*.1)<1e-7);assert.ok(Math.abs(dsp.patch_right()-br*.1)<1e-7);
+  }
+  assert.equal(dsp.patch_control_live(ids.get(2),499,1),0);
+ }
+});

@@ -281,3 +281,5 @@ The fixed 2,048-sample spectrum supports periodic Hann, rectangular, Hamming, an
 - **131, Asymmetric curve slew:** independent live rise/fall times, selectable linear unit-per-time or exponential time-constant response, explicit track-now gate, and exact zero-time endpoints. Track updates retained state, so removing the gate does not jump to a stale value; the original rate-based slew retains all old behavior.
 
 - **132, Stereo A/B crossfader:** first two inputs are stereo A, last two stereo B. One linked blend and a live linear-to-equal-power law control preserve stereo coherence, with exact A/B endpoints and hard output bounds. Equal-power uses square-root gains for uncorrelated sources, while linear suits correlated sources. Standard automatic pair wiring applies to A; connect B's two sockets individually.
+
+- **133, Dual sample and hold:** values A/B are inputs 1/2, Schmitt rising-edge triggers are inputs 3/4. In shared mode input 3 clocks both lanes and input 4 is ignored. Independent initial held values and mode are preparation-only, invalid input cannot replace a held value, and outputs are CV, not a stereo audio pair.

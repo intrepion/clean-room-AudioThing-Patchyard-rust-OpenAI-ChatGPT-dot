@@ -419,6 +419,11 @@ fn recent_module_control_dispatch_validates_native_plan_targets_and_live_policy(
             &[(344, -0.5, false), (345, 19., false)],
         ),
         (
+            DualSampleHold,
+            RenderPlan::set_dual_sample_hold_control,
+            &[(499, 1., false), (500, 0.2, false), (501, -0.2, false)],
+        ),
+        (
             StereoCrossfade,
             RenderPlan::set_stereo_crossfade_control,
             &[(497, 0.5, true), (498, 0.5, true)],

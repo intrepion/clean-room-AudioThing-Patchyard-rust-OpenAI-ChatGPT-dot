@@ -1482,3 +1482,22 @@ fn stereo_crossfade_validates_live_blend_and_law() {
     base["patch"]["macros"][0]["mappings"] = json!([{"id":1,"parameter":497,"from":0,"to":1}]);
     assert!(validate(&base.to_string()).is_ok());
 }
+
+#[test]
+fn dual_hold_presets_validate_shared_mode_and_initial_values() {
+    let mut base = patch("Dual sample and hold");
+    base["patch"]["nodes"][0]["code"] = json!(code(ModuleKind::DualSampleHold));
+    base["patch"]["nodes"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("hz");
+    base["patch"]["nodes"][0]["controls"] = json!({"499":1,"500":0.5,"501":-0.5});
+    assert!(validate(&base.to_string()).is_ok());
+    for (id, v) in [("499", 0.5), ("500", -16.1), ("501", 16.1)] {
+        let mut invalid = base.clone();
+        invalid["patch"]["nodes"][0]["controls"][id] = json!(v);
+        assert!(validate(&invalid.to_string()).is_err(), "{id}");
+    }
+    base["patch"]["macros"][0]["mappings"] = json!([{"id":1,"parameter":499,"from":0,"to":1}]);
+    assert!(validate(&base.to_string()).is_err());
+}

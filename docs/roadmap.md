@@ -294,7 +294,7 @@ The first 128 milestones remain an internal checkpoint. Use documented capabilit
 - [x] v0.281.0 — dual-output hysteretic window comparator with distinct entry and exit boundaries
 - [x] v0.282.0 — asymmetric linear/exponential slew with editable rise and fall times
 - [x] v0.283.0 — equal-power stereo A/B crossfader with phase-coherent endpoint behavior
-- [ ] v0.284.0 — dual independent sample-and-hold with shared or separate trigger modes
+- [x] v0.284.0 — dual independent sample-and-hold with shared or separate trigger modes
 - [ ] v0.285.0 — clocked seeded random scale-step source with deterministic restart and bounded choices
 - [ ] v0.286.0 — clock multiplier with measured-period interpolation and missing-clock timeout
 - [ ] v0.287.0 — hysteretic bipolar logic module with selectable AND, OR, XOR, and NAND

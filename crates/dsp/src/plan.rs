@@ -1,8 +1,8 @@
 //! Compile rack into an allocation-free, sample-clock execution plan.
 use crate::cellular::Cellular;
 use crate::control::{
-    Adsr, AdsrSettings, Affine, AsymmetricSlew, Edge, Follower, Quantizer, SampleHold, Slew,
-    Trigger,
+    Adsr, AdsrSettings, Affine, AsymmetricSlew, DualSampleHold, Edge, Follower, Quantizer,
+    SampleHold, Slew, Trigger,
 };
 use crate::convolution::{Convolver, MAX_PLAN_IR_TAPS};
 use crate::delay::{
@@ -160,6 +160,7 @@ enum State {
     WindowComparator(WindowComparator),
     AsymmetricSlew(AsymmetricSlew),
     StereoCrossfade(StereoCrossfade),
+    DualSampleHold(DualSampleHold),
     Limiter(Limiter),
     MultibandLimiter(Box<MultibandLimiter>),
     NoiseGate(NoiseGate),
@@ -484,6 +485,7 @@ impl RenderPlan {
                     ModuleKind::RingMod => State::RingMod(RingMod::default()),
                     ModuleKind::DcBlock => State::DcBlock(DcBlock::new(sample_rate)),
                     ModuleKind::Math => State::Math(MathMode::default()),
+                    ModuleKind::DualSampleHold => State::DualSampleHold(DualSampleHold::default()),
                     ModuleKind::StereoCrossfade => {
                         State::StereoCrossfade(StereoCrossfade::new(sample_rate))
                     }
@@ -1184,6 +1186,15 @@ impl RenderPlan {
             return false;
         };
         spring.control(parameter, value, false)
+    }
+    pub fn set_dual_sample_hold_control(&mut self, id: NodeId, parameter: u32, value: f64) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        let State::DualSampleHold(c) = &mut self.steps[i].state else {
+            return false;
+        };
+        c.control(parameter, value)
     }
     pub fn set_stereo_crossfade_control(&mut self, id: NodeId, parameter: u32, value: f64) -> bool {
         let Some(&i) = self.index.get(&id) else {
@@ -2803,6 +2814,11 @@ impl RenderPlan {
                     let [l, r] = reverb.sample([input, inputs[1]]);
                     self.secondary[index] = r;
                     l
+                }
+                State::DualSampleHold(c) => {
+                    let [a, b] = c.sample(inputs);
+                    self.secondary[index] = b;
+                    a
                 }
                 State::StereoCrossfade(c) => {
                     let [l, r] = c.sample(inputs);

@@ -8,6 +8,7 @@ import os
 
 root=Path(__file__).resolve().parent.parent/"crates/dsp"
 mutants=[
+ ("control.rs","let b_trigger = if self.shared { ta } else { tb };","let b_trigger = if self.shared { tb } else { ta };","dual hold independent versus shared trigger"),
  ("utility.rs","let ga = a + (a.sqrt() - a) * law;","let ga = a;","crossfader equal-power A gain"),
  ("control.rs","let direction = usize::from(change < 0.);","let direction = usize::from(change > 0.);","asymmetric slew direction"),
  ("utility.rs","self.width + if self.inside { self.margin } else { 0. }","self.width + if self.inside { 0. } else { self.margin }","window comparator exit hysteresis"),

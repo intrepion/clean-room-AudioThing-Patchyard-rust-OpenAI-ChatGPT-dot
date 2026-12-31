@@ -1605,3 +1605,19 @@ test('stereo A/B crossfader blend and law roundtrip silently',async({page})=>{
  await page.getByRole('button',{name:'Import patch'}).click();await expect(page.locator('#file-status')).toContainText('Patch imported');
  await expect(page.getByRole('slider',{name:'Stereo A/B crossfader a/b blend'})).toHaveValue('0.7');await expect(page.locator('#status')).toHaveText('Silent');
 });
+
+test('dual sample and hold shared trigger and initial A/B values roundtrip silently',async({page})=>{
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Silent');
+ await page.getByRole('searchbox',{name:'Search modules'}).fill('Dual sample and hold');
+ await page.getByRole('button',{name:'Add Dual sample and hold',exact:true}).click();
+ await page.getByRole('checkbox',{name:'Dual sample and hold shared trigger (input 3)'}).check();
+ await page.getByRole('slider',{name:'Dual sample and hold initial a'}).fill('.75');
+ await page.getByRole('slider',{name:'Dual sample and hold initial b'}).fill('-.25');
+ await page.locator('#patch-file summary').click();const downloaded=page.waitForEvent('download');await page.getByRole('button',{name:'Download patch'}).click();
+ const file=await downloaded,stream=await file.createReadStream();let data='';for await(const c of stream)data+=c.toString();
+ expect(JSON.parse(data).patch.nodes.find(n=>n.code===133).controls).toMatchObject({499:1,500:.75,501:-.25});
+ await page.getByRole('checkbox',{name:'Dual sample and hold shared trigger (input 3)'}).uncheck();
+ await page.getByLabel('Choose patch file').setInputFiles({name:'dual-hold.json',mimeType:'application/json',buffer:Buffer.from(data)});
+ await page.getByRole('button',{name:'Import patch'}).click();await expect(page.locator('#file-status')).toContainText('Patch imported');
+ await expect(page.getByRole('checkbox',{name:'Dual sample and hold shared trigger (input 3)'})).toBeChecked();await expect(page.locator('#status')).toHaveText('Silent');
+});
