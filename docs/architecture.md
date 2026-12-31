@@ -343,3 +343,5 @@ The fixed 2,048-sample spectrum supports periodic Hann, rectangular, Hamming, an
 - Local sample reversal maps playback-order indices to the selected source range without modifying it. Fades and normalization then use playback order, and the isolated WASM preview and exported PCM16 copy share the same transform.
 
 - Explicit local sample channel operations share the playback-order transform and output stereo PCM16 copies: swap, left-to-both, right-to-both, or average-to-mono. Peak and waveform preview use the transformed channels, then fades and shared normalization. Invalid channel codes are rejected at the WASM boundary.
+
+- Sample DC correction measures the selected range in f64, then prepares a bounded offline f32 buffer with shared protective scaling. Preview and export reuse the corrected buffer, avoiding repeated range scans per waveform bin. No render callback allocation or source mutation is introduced.

@@ -31,21 +31,26 @@ export function openSamplePreview(module,bytes){
   validate(start,end);
   if(!Number.isInteger(fadeIn)||!Number.isInteger(fadeOut)||fadeIn<0||fadeOut<0||fadeIn+fadeOut>end-start)throw Error('Fade lengths must fit the selected frame range.');
  };
- return {frames,rate,preview(start,end,normalize=false,bins=160,fadeIn=0,fadeOut=0,reverse=false,channelMode=0){
+ return {frames,rate,preview(start,end,normalize=false,bins=160,fadeIn=0,fadeOut=0,reverse=false,channelMode=0,removeDc=false){
   validateFades(start,end,fadeIn,fadeOut);
   if(!Number.isInteger(channelMode)||channelMode<0||channelMode>4)throw Error("Invalid sample channel mode");
   if(!Number.isInteger(bins)||bins<1||bins>512)throw Error('Invalid waveform resolution');
-  const peak=dsp.sample_preview_channel_peak(start,end,fadeIn,fadeOut,Number(Boolean(reverse))+2*channelMode),gain=normalize&&peak>0?(32767/32768)/peak:1;
+  if(!dsp.sample_preview_dc_prepare(start,end,channelMode,Number(Boolean(removeDc))))throw Error("DC measurement failed");
+  const dcMean=[dsp.sample_preview_dc_stat(0),dsp.sample_preview_dc_stat(1)],dcScale=dsp.sample_preview_dc_stat(2);
+  if(removeDc){end-=start;start=0;channelMode=0;}
+  const peak=dsp.sample_preview_channel_peak(start,end,fadeIn,fadeOut,Number(Boolean(reverse))+2*channelMode+(removeDc?10:0)),gain=normalize&&peak>0?(32767/32768)/peak:1;
   const count=Math.min(bins,end-start),channels=[[],[]];
   for(let i=0;i<count;i++){
    const a=start+Math.floor((end-start)*i/count),b=start+Math.floor((end-start)*(i+1)/count);
-   for(let c=0;c<2;c++)channels[c].push([dsp.sample_preview_channel_bound(start,end,a,b,c*2+(reverse?4:0)+8*channelMode,fadeIn,fadeOut)*gain,dsp.sample_preview_channel_bound(start,end,a,b,c*2+1+(reverse?4:0)+8*channelMode,fadeIn,fadeOut)*gain]);
+   for(let c=0;c<2;c++)channels[c].push([dsp.sample_preview_channel_bound(start,end,a,b,c*2+(reverse?4:0)+8*channelMode+(removeDc?40:0),fadeIn,fadeOut)*gain,dsp.sample_preview_channel_bound(start,end,a,b,c*2+1+(reverse?4:0)+8*channelMode+(removeDc?40:0),fadeIn,fadeOut)*gain]);
   }
-  return {peak,gain,channels};
- },edit(start,end,normalize=false,fadeIn=0,fadeOut=0,reverse=false,channelMode=0){
+  return {peak,gain,channels,dcMean,dcScale};
+ },edit(start,end,normalize=false,fadeIn=0,fadeOut=0,reverse=false,channelMode=0,removeDc=false){
   validateFades(start,end,fadeIn,fadeOut);
   if(!Number.isInteger(channelMode)||channelMode<0||channelMode>4)throw Error("Invalid sample channel mode");
-  const ptr=dsp.sample_preview_channel_edit(start,end,Number(Boolean(normalize))+(reverse?2:0)+4*channelMode,fadeIn,fadeOut),length=dsp.sample_preview_edit_len();
+  if(!dsp.sample_preview_dc_prepare(start,end,channelMode,Number(Boolean(removeDc))))throw Error("DC measurement failed");
+  if(removeDc){end-=start;start=0;channelMode=0;}
+  const ptr=dsp.sample_preview_channel_edit(start,end,Number(Boolean(normalize))+(reverse?2:0)+4*channelMode+(removeDc?20:0),fadeIn,fadeOut),length=dsp.sample_preview_edit_len();
   if(!ptr||length!==44+(end-start)*4||length>MAX_WAV_BYTES)throw Error('Sample edit failed');
   return new Uint8Array(dsp.memory.buffer,ptr,length).slice();
  }};

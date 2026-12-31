@@ -376,6 +376,47 @@ impl SampleBuffer {
             _ => [l, r],
         }
     }
+    /// Measure the selected transformed channels without altering source data.
+    pub fn range_dc(&self, range: [usize; 2], mode: u32) -> Option<[f32; 2]> {
+        let [start, end] = range;
+        if mode > 4 || start >= end || end > self.frames.len() {
+            return None;
+        }
+        let mut sum = [0.0_f64; 2];
+        for i in 0..end - start {
+            let x = self.transform_frame(start, end, i, false, mode);
+            sum[0] += f64::from(x[0]);
+            sum[1] += f64::from(x[1]);
+        }
+        Some(sum.map(|x| (x / (end - start) as f64) as f32))
+    }
+    /// Make a bounded, float-precision selected copy before playback-order edits.
+    /// A single common attenuation prevents clipping without changing balance.
+    pub fn dc_corrected(&self, range: [usize; 2], mode: u32) -> Option<(Self, [f32; 2], f32)> {
+        let mean = self.range_dc(range, mode)?;
+        let [start, end] = range;
+        let mut frames: Vec<_> = (0..end - start)
+            .map(|i| {
+                let x = self.transform_frame(start, end, i, false, mode);
+                [x[0] - mean[0], x[1] - mean[1]]
+            })
+            .collect();
+        let peak = frames.iter().flatten().fold(0.0_f32, |m, x| m.max(x.abs()));
+        let scale = if peak > 1.0 { 1.0 / peak } else { 1.0 };
+        if scale < 1.0 {
+            for x in frames.iter_mut().flatten() {
+                *x *= scale;
+            }
+        }
+        Some((
+            Self {
+                rate: self.rate,
+                frames: frames.into(),
+            },
+            mean,
+            scale,
+        ))
+    }
     pub fn range_peak_fades(
         &self,
         start: usize,
@@ -1708,5 +1749,43 @@ mod sample_channels_tests {
                 .is_none()
         );
         assert_eq!(s.frame(0), Some([0.25, -0.125]));
+    }
+}
+
+#[cfg(test)]
+mod sample_dc_tests {
+    use super::*;
+    #[test]
+    fn selected_dc_removal_preserves_source_and_stereo_balance() {
+        let s = SampleBuffer {
+            rate: 48000,
+            frames: vec![[1., 1.], [0.25, -0.5], [0.75, 0.], [1., 1.]].into(),
+        };
+        assert_eq!(s.range_dc([1, 3], 0), Some([0.5, -0.25]));
+        let (copy, mean, scale) = s.dc_corrected([1, 3], 0).unwrap();
+        assert_eq!(mean, [0.5, -0.25]);
+        assert_eq!(scale, 1.);
+        assert_eq!(copy.frame(0), Some([-0.25, -0.25]));
+        assert_eq!(copy.frame(1), Some([0.25, 0.25]));
+        assert_eq!(copy.range_dc([0, 2], 0), Some([0., 0.]));
+        assert_eq!(s.frame(1), Some([0.25, -0.5]));
+        assert_eq!(s.range_dc([1, 3], 4), Some([0.125; 2]));
+        assert!(s.range_dc([2, 2], 0).is_none());
+        assert!(s.range_dc([0, 5], 0).is_none());
+        assert!(s.range_dc([0, 1], 5).is_none());
+        let extreme = SampleBuffer {
+            rate: 48000,
+            frames: vec![[-1., 0.], [1., 0.5], [1., 0.5]].into(),
+        };
+        let (copy, _, scale) = extreme.dc_corrected([0, 3], 0).unwrap();
+        assert!((scale - 0.75).abs() < 1e-6);
+        assert!((copy.frame(0).unwrap()[0] + 1.).abs() < 1e-6);
+        assert!((copy.frame(0).unwrap()[1] + 0.25).abs() < 1e-6);
+        assert!(
+            copy.range_dc([0, 3], 0)
+                .unwrap()
+                .iter()
+                .all(|m| m.abs() < 1e-6)
+        );
     }
 }

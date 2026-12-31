@@ -2650,3 +2650,13 @@ test('sample channel operation preview and explicit copy share exact values',asy
  }
  assert.throws(()=>preview.edit(0,1,false,0,0,false,5),/channel mode/);assert.equal(v.getInt16(44,true),8192);
 });
+
+test('sample DC measurement and correction preserve the original selection and stereo scale',async()=>{
+ const module=await WebAssembly.compile(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url))),{openSamplePreview}=await import('../public/sample-file.js'),{wavHeader}=await import('../public/bounce.js');
+ const bytes=wavHeader(2,48000),v=new DataView(bytes.buffer);[8192,-16384,24576,0].forEach((n,i)=>v.setInt16(44+2*i,n,true));
+ const preview=openSamplePreview(module,bytes),raw=preview.preview(0,2,false,2),dc=preview.preview(0,2,false,2,0,0,false,0,true);
+ assert.deepEqual(raw.dcMean,[.5,-.25]);assert.deepEqual(dc.dcMean,[.5,-.25]);assert.equal(dc.dcScale,1);
+ assert.deepEqual(dc.channels,[[[-.25,-.25],[.25,.25]],[[-.25,-.25],[.25,.25]]]);
+ const out=new DataView(preview.edit(0,2,false,0,0,false,0,true).buffer);assert.deepEqual([0,1,2,3].map(i=>out.getInt16(44+2*i,true)),[-8192,-8192,8192,8192]);
+ assert.equal(v.getInt16(44,true),8192);assert.deepEqual(preview.preview(0,2,false,2).channels,raw.channels);
+});

@@ -21,3 +21,5 @@ Frame-aligned linear fade-in and fade-out can be previewed and applied to the se
 The Reverse selected range option reverses the frame order before applying any fades or shared normalization, so preview and export use the same playback order. The original source is never modified.
 
 Channel processing can preserve stereo, swap left/right, duplicate either selected channel, or average the two to a mono signal duplicated in the canonical stereo copy. The channel operation occurs before playback-order fades and shared normalization.
+
+Selected-range DC measurement reports the mean of each transformed channel before fades. Explicit correction subtracts these means and attenuates both channels equally only if a corrected peak would exceed full scale. It uses a bounded float-precision copy, keeping original data intact; fades, reverse, normalization, and PCM16 export then use that copy.

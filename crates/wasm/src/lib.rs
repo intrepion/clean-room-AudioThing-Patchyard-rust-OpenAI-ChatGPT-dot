@@ -57,6 +57,8 @@ struct Patch {
     sample_upload: Vec<u8>,
     cable_upload: Vec<u8>,
     sample_preview: Option<signalweft_dsp::sample::SampleBuffer>,
+    dc_preview: Option<signalweft_dsp::sample::SampleBuffer>,
+    dc_stats: [f32; 3],
     preview_output: Vec<u8>,
 }
 thread_local! {static PATCH:RefCell<Patch>=RefCell::new(Patch::default());}
@@ -252,6 +254,8 @@ pub extern "C" fn sample_preview_commit() -> u32 {
         let mut p = p.borrow_mut();
         let bytes = std::mem::take(&mut p.sample_upload);
         p.preview_output.clear();
+        p.dc_preview = None;
+        p.dc_stats = [f32::NAN; 3];
         p.sample_preview = signalweft_dsp::sample::SampleBuffer::from_wav(&bytes).ok();
         u32::from(p.sample_preview.is_some())
     })
@@ -448,6 +452,42 @@ pub extern "C" fn sample_preview_transform_edit(
     })
 }
 #[unsafe(no_mangle)]
+pub extern "C" fn sample_preview_dc_prepare(
+    start: usize,
+    end: usize,
+    mode: u32,
+    correct: u32,
+) -> u32 {
+    PATCH.with(|p| {
+        let mut p = p.borrow_mut();
+        p.dc_preview = None;
+        p.dc_stats = [f32::NAN; 3];
+        if correct > 1 {
+            return 0;
+        }
+        let Some(source) = p.sample_preview.as_ref() else {
+            return 0;
+        };
+        if correct == 1 {
+            let Some((copy, [l, r], scale)) = source.dc_corrected([start, end], mode) else {
+                return 0;
+            };
+            p.dc_preview = Some(copy);
+            p.dc_stats = [l, r, scale];
+        } else {
+            let Some([l, r]) = source.range_dc([start, end], mode) else {
+                return 0;
+            };
+            p.dc_stats = [l, r, 1.];
+        }
+        1
+    })
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn sample_preview_dc_stat(index: usize) -> f32 {
+    PATCH.with(|p| p.borrow().dc_stats.get(index).copied().unwrap_or(f32::NAN))
+}
+#[unsafe(no_mangle)]
 pub extern "C" fn sample_preview_channel_peak(
     start: usize,
     end: usize,
@@ -455,17 +495,25 @@ pub extern "C" fn sample_preview_channel_peak(
     fade_out: usize,
     flags: u32,
 ) -> f32 {
-    if flags >= 10 {
+    if flags >= 12 {
         return f32::NAN;
     }
     PATCH.with(|p| {
-        p.borrow()
-            .sample_preview
-            .as_ref()
-            .and_then(|b| {
-                b.range_peak_channels([start, end], [fade_in, fade_out], flags & 1 != 0, flags / 2)
-            })
-            .unwrap_or(f32::NAN)
+        let p = p.borrow();
+        let b = if flags >= 10 {
+            p.dc_preview.as_ref()
+        } else {
+            p.sample_preview.as_ref()
+        };
+        b.and_then(|b| {
+            b.range_peak_channels(
+                [start, end],
+                [fade_in, fade_out],
+                flags & 1 != 0,
+                (flags % 10) / 2,
+            )
+        })
+        .unwrap_or(f32::NAN)
     })
 }
 #[unsafe(no_mangle)]
@@ -478,25 +526,28 @@ pub extern "C" fn sample_preview_channel_bound(
     fade_in: usize,
     fade_out: usize,
 ) -> f32 {
-    if selector >= 40 {
+    if selector >= 48 {
         return f32::NAN;
     }
     PATCH.with(|p| {
-        p.borrow()
-            .sample_preview
-            .as_ref()
-            .and_then(|buf| {
-                buf.range_bounds_channels(
-                    [start, end],
-                    [a, b],
-                    (selector % 4) / 2,
-                    [fade_in, fade_out],
-                    selector & 4 != 0,
-                    (selector / 8) as u32,
-                )
-            })
-            .and_then(|bounds| bounds.get(selector % 2).copied())
-            .unwrap_or(f32::NAN)
+        let p = p.borrow();
+        let buf = if selector >= 40 {
+            p.dc_preview.as_ref()
+        } else {
+            p.sample_preview.as_ref()
+        };
+        buf.and_then(|buf| {
+            buf.range_bounds_channels(
+                [start, end],
+                [a, b],
+                (selector % 4) / 2,
+                [fade_in, fade_out],
+                selector % 8 >= 4,
+                ((selector % 40) / 8) as u32,
+            )
+        })
+        .and_then(|bounds| bounds.get(selector % 2).copied())
+        .unwrap_or(f32::NAN)
     })
 }
 #[unsafe(no_mangle)]
@@ -510,16 +561,21 @@ pub extern "C" fn sample_preview_channel_edit(
     PATCH.with(|p| {
         let mut p = p.borrow_mut();
         p.preview_output.clear();
-        if flags >= 20 {
+        if flags >= 24 {
             return 0;
         }
-        let Some(bytes) = p.sample_preview.as_ref().and_then(|b| {
+        let buf = if flags >= 20 {
+            p.dc_preview.as_ref()
+        } else {
+            p.sample_preview.as_ref()
+        };
+        let Some(bytes) = buf.and_then(|b| {
             b.edited_wav_channels(
                 [start, end],
                 flags & 1 != 0,
                 [fade_in, fade_out],
-                flags & 2 != 0,
-                flags / 4,
+                flags % 4 >= 2,
+                (flags % 20) / 4,
             )
         }) else {
             return 0;
