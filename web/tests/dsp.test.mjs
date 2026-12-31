@@ -361,3 +361,17 @@ test('spectral peak estimates frequency between FFT bins and reports silence',as
  assert.ok(Math.abs(reader.peaks[0].amplitude-.25)<.015);
  assert.equal(peakText(reader.peaks[1],rate,n),'No peak');
 });
+test('shared WASM impulse and sweep generators emit once, respect duration, and reject live settings',async()=>{
+ const bytes=await readFile(new URL('../public/generated/dsp.wasm',import.meta.url));const {instance}=await WebAssembly.instantiate(bytes);
+ const dsp=instance.exports,modules=catalog(dsp),code=name=>modules.find(m=>m.name===name).code;
+ const out={id:2,code:code('Stereo monitor'),x:280,y:64};
+ for(const rate of [8000,48000]){
+  let patch={nodes:[{id:1,code:code('Test impulse'),x:32,y:64},out],cables:[{from:1,out:0,to:2,in:0}]};
+  compilePatch(dsp,patch,rate);dsp.patch_level(.1);
+  for(let i=0;i<rate*.1;i++){const l=dsp.patch_left();if(i===Math.round(rate*.05))assert.ok(l>.09);else assert.equal(l,0);}
+  patch.nodes[0]={id:1,code:code('Linear frequency sweep'),controls:{8:100,9:1000,10:.1}};
+  const ids=compilePatch(dsp,patch,rate);dsp.patch_level(.1);let peak=0;
+  for(let i=0;i<rate*.1;i++)peak=Math.max(peak,Math.abs(dsp.patch_left()));
+  assert.ok(peak>.08&&peak<=.1);assert.equal(dsp.patch_left(),0);assert.equal(dsp.patch_control_live(ids.get(1),8,200),0);
+ }
+});

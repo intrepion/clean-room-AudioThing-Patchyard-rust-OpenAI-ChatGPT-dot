@@ -14,6 +14,7 @@ const panels={
  'Low-pass filter':[cutoff,resonance],
  'High-pass filter':[cutoff,resonance],
  'Band-pass filter':[cutoff,resonance],
+ 'Linear frequency sweep':[{...slider(8,'Start frequency',1,3500,1,20,' Hz'),restart:true},{...slider(9,'End frequency',1,3500,1,2000,' Hz'),restart:true},{...slider(10,'Duration',.02,10,.01,2,' s'),restart:true}],
 };
 export function controlsFor(name){return panels[name]??[];}
 export function controlValue(node,control){return node.controls?.[control.id]??(control.id===0?node.hz:undefined)??control.value;}

@@ -5,7 +5,7 @@ const base=import.meta.env.BASE_URL;
 <html lang="en">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Signalweft · Modular rack</title><link rel="icon" href={base+"icon.svg"}><link rel="manifest" href={base+"manifest.webmanifest"}></head>
 <body data-base={base}>
-<header><div class="brand">SIGNAL<span>WEFT</span><small> / MODULAR AUDIO</small></div><small>MODULAR AUDIO / 0.92.0</small></header>
+<header><div class="brand">SIGNAL<span>WEFT</span><small> / MODULAR AUDIO</small></div><small>MODULAR AUDIO / 0.93.0</small></header>
 <main>
 <div class="top"><div><div class="eyebrow">01 / PATCH WORKSPACE</div><h1>Modular rack</h1><p>Patch independent modules into a signal chain. Audio starts only when enabled.</p></div><div class="monitor"><label for="level">Monitor <output id="percent">25%</output></label><input id="level" type="range" min="0" max="100" value="25"><button id="toggle" disabled>Enable audio</button><span id="status" role="status">Loading engine…</span></div></div>
 <div class="workspace">
@@ -161,7 +161,7 @@ function macroBounds(){
 }
 function refreshMacros(){
  const old=macroTarget.value,options=[];
- for(const n of model.nodes)for(const c of controlsFor(meta(n.code).name).filter((c:any)=>!c.toggle)){
+ for(const n of model.nodes)for(const c of controlsFor(meta(n.code).name).filter((c:any)=>!c.toggle&&!c.restart)){
   const o=el('option',meta(n.code).name+' '+n.id+' '+c.label) as HTMLOptionElement;
   o.value=n.id+':'+c.id;options.push(o);
  }
@@ -446,7 +446,7 @@ function render(){
   const panel=controlsFor(m.name);
   if(!panel.length)body.append(el('p',m.inputs+' inputs · '+m.outputs+' outputs'));
   for(const control of panel){
-   const lbl=el('label',control.label+' '),input=el('input') as HTMLInputElement;
+   const lbl=el('label',control.label+(control.restart?' (next playback) ':' ')),input=el('input') as HTMLInputElement;
    const name=m.name+' '+control.label.toLowerCase();
    input.setAttribute('aria-label',name);input.dataset.control=n.id+':'+control.id;
    const value=controlValue(n,control);
@@ -464,7 +464,7 @@ function render(){
     const value=control.toggle?Number(input.checked):Number(input.value);
     (n.controls??={})[control.id]=value;
     output.textContent=display(value);
-    node?.port.postMessage({id:n.id,control:{id:control.id,value}});refreshModulation();refreshSnapshots();
+    if(!control.restart)node?.port.postMessage({id:n.id,control:{id:control.id,value}});refreshModulation();refreshSnapshots();
    });
   }
   const ports=el('div',undefined,'ports');

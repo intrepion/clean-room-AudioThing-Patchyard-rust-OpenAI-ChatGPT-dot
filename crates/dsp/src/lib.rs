@@ -16,6 +16,7 @@ mod noise;
 mod nonlinear;
 mod oscillator;
 pub mod plan;
+mod probe;
 pub mod rack;
 mod ramp;
 mod reverb;

@@ -67,6 +67,8 @@ pub enum ModuleKind {
     Arpeggiator,
     MidiMono,
     PolySynth,
+    TestImpulse,
+    LinearSweep,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -130,6 +132,8 @@ impl ModuleKind {
         Self::Arpeggiator,
         Self::MidiMono,
         Self::PolySynth,
+        Self::TestImpulse,
+        Self::LinearSweep,
     ];
     /// Only true left/right audio pairs qualify; pitch/gate and M/S sockets do not.
     pub const fn stereo_inputs(self) -> bool {
@@ -402,6 +406,16 @@ impl ModuleKind {
             },
             Self::PolySynth => Descriptor {
                 name: "Polyphonic voice bank",
+                inputs: 0,
+                outputs: 1,
+            },
+            Self::TestImpulse => Descriptor {
+                name: "Test impulse",
+                inputs: 0,
+                outputs: 1,
+            },
+            Self::LinearSweep => Descriptor {
+                name: "Linear frequency sweep",
                 inputs: 0,
                 outputs: 1,
             },

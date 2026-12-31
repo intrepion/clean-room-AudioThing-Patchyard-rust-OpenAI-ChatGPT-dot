@@ -14,6 +14,7 @@ use crate::modulation::{CHORUS_SECONDS, Chorus, FLANGER_SECONDS, Flanger, Phaser
 use crate::noise::Noise;
 use crate::nonlinear::{Crusher, ShapeMode, Shaper};
 use crate::oscillator::{Oscillator, Waveform};
+use crate::probe::{Impulse, Sweep};
 use crate::rack::{Cable, ModuleKind, NodeId, Rack, RackError};
 use crate::ramp::Ramp;
 use crate::reverb::Reverb;
@@ -27,6 +28,8 @@ use std::collections::BTreeMap;
 enum State {
     Oscillator(Oscillator),
     Noise(Noise),
+    Impulse(Impulse),
+    Sweep(Sweep),
     Constant(Ramp),
     Lfo(Lfo),
     Adsr(Adsr),
@@ -149,6 +152,8 @@ impl RenderPlan {
                     ModuleKind::Noise => State::Noise(Noise::new(
                         u64::from(id.get()).wrapping_mul(0x9e3779b97f4a7c15),
                     )),
+                    ModuleKind::TestImpulse => State::Impulse(Impulse::default()),
+                    ModuleKind::LinearSweep => State::Sweep(Sweep::default()),
                     ModuleKind::Constant => State::Constant(Ramp::new(0.0)),
                     ModuleKind::Lfo => State::Lfo(Lfo::default()),
                     ModuleKind::Adsr => State::Adsr(Adsr::default()),
@@ -323,6 +328,16 @@ impl RenderPlan {
         }
     }
 
+    /// Configure a sweep before its first frame; changes never restart a live signal.
+    pub fn set_sweep_control(&mut self, id: NodeId, parameter: u32, value: f64) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        let State::Sweep(sweep) = &mut self.steps[i].state else {
+            return false;
+        };
+        sweep.set(parameter, value, self.rate)
+    }
     pub fn set_tempo(&mut self, bpm: f64) -> bool {
         self.transport.set_tempo(bpm)
     }
@@ -1058,6 +1073,8 @@ impl RenderPlan {
                     (input * cv * level.tick()).clamp(-16.0, 16.0)
                 }
                 State::Noise(noise) => noise.sample(),
+                State::Impulse(impulse) => impulse.sample(self.rate),
+                State::Sweep(sweep) => sweep.sample(self.rate),
                 State::Filter(filter) => filter.sample(input, inputs[1]),
                 State::Through => input,
                 State::Gain {

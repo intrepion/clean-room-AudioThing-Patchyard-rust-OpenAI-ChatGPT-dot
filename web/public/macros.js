@@ -2,7 +2,7 @@ import {controlsFor} from './module-controls.js';
 export const newMacros=()=>Array.from({length:4},()=>({value:0,mappings:[]}));
 const descriptor=(model,modules,id,parameter)=>{
  const node=model.nodes.find(n=>n.id===id);
- return node&&controlsFor(modules[node.code].name).find(c=>c.id===parameter&&!c.toggle);
+ return node&&controlsFor(modules[node.code].name).find(c=>c.id===parameter&&!c.toggle&&!c.restart);
 };
 export function addMapping(model,modules,slot,mapping){
  const macro=model.macros?.[slot],{id,parameter,from,to}=mapping;

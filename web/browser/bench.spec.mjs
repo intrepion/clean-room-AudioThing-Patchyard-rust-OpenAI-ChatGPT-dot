@@ -386,3 +386,13 @@ test('spectral peak readout identifies the actual isolated 220 Hz test oscillato
  await expect.poll(async()=>Math.abs(Number((await page.locator('#peak-status').textContent())?.match(/L ([\d.]+) Hz/)?.[1]??0)-220)).toBeLessThan(1.5);
  await page.getByRole('button',{name:'Stop audio'}).click();await expect(page.locator('#peak-status')).toHaveText('No peak');
 });
+test('original measurement generators are patchable with next-playback sweep settings',async({page})=>{
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Silent');
+ await page.getByRole('searchbox',{name:'Search modules'}).fill('Linear frequency sweep');await page.getByRole('button',{name:'Add Linear frequency sweep'}).click();
+ await page.getByRole('slider',{name:'Linear frequency sweep start frequency'}).fill('100');
+ await page.getByRole('slider',{name:'Linear frequency sweep end frequency'}).fill('1500');
+ await page.getByRole('button',{name:'Linear frequency sweep 3 output 1'}).click();await page.getByRole('button',{name:'Stereo monitor 2 input 1'}).click();
+ await expect(page.locator('#summary')).toHaveText('3 modules · 3 cables');
+ await page.getByRole('searchbox',{name:'Search modules'}).fill('Test impulse');await page.getByRole('button',{name:'Add Test impulse'}).click();
+ await expect(page.locator('#summary')).toHaveText('4 modules · 3 cables');
+});
