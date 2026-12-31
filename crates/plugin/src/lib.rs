@@ -6,6 +6,7 @@ use signalweft_dsp::{
 };
 
 pub mod discovery;
+pub mod host_route;
 
 pub const MAX_FRAMES: u32 = 16384;
 pub const GAIN_ID: u32 = 1;

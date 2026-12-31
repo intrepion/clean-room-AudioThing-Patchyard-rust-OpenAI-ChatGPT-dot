@@ -34,3 +34,7 @@ The callback consumes validated block-start and sample-timed CLAP transport even
 ## Inert discovery
 
 `cargo run --locked -p signalweft-plugin --bin inspect-clap -- DIRECTORY` accepts an explicit directory only. It examines at most 512 entries, reads at most 4 KiB from each eligible regular .clap file, rejects symlinks, skips nested bundles and files larger than 256 MiB, and reports recognizable 64-bit ELF, PE, and Mach-O headers. Universal Mach-O is explicitly unverified. A header match does not establish CLAP exports, integrity, license, compatibility, or authorization. This is a local convenience inspector, not a sandbox for a hostile mutable filesystem. It never searches standard plugin directories by default, launches processes, or opens a dynamic library.
+
+## Opt-in first-party routing
+
+The native host routing API defaults to no route and zero output. An explicit `OwnedStereo` request prepares the independently compiled effect on the control thread; gain still defaults to zero. A rejected replacement leaves the prior route unchanged, and disabling it retires the plan and silences the next callback. A discovery result cannot turn into a plugin load: external candidates are rejected by this initial host implementation. Independent routes, rate and block validation, gain, reset, revocation, and reactivation are tested with synthetic stereo inputs only. Third-party CLAP hosting and DAW integration remain future work.

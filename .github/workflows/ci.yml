@@ -18,6 +18,15 @@ jobs:
       - run: cargo fmt --all --check
       - run: cargo clippy --locked --workspace --all-targets -- -D warnings
       - run: cargo test --locked --workspace
+      - run: cargo clippy --locked -p signalweft-plugin --features clap --all-targets -- -D warnings
+      - run: cargo test --locked -p signalweft-plugin --features clap
+      - if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          spec="$(mktemp -d)"
+          trap 'rm -rf -- "$spec"' EXIT
+          git clone --quiet --depth 1 --branch 1.2.11 https://github.com/free-audio/clap.git "$spec"
+          CLAP_SPEC_DIR="$spec" scripts/check-clap-abi.sh
       - run: cargo build --locked --release --workspace
       - run: python scripts/package-desktop.py --self-test
       - if: runner.os != 'Linux'

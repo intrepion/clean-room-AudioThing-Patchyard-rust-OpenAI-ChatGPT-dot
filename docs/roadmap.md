@@ -118,7 +118,7 @@ One implementation branch, one PR only after v0.1024. Each numbered item is a te
 - [x] v0.114.0 — optional open plugin adapter
 - [x] v0.115.0 — host transport and automation
 - [x] v0.116.0 — safe plugin discovery without automatic execution
-- [ ] v0.117.0 — opt-in host routing
+- [x] v0.117.0 — opt-in host routing
 - [ ] v0.118.0 — optional Axum/ConnectRPC patch service
 - [ ] v0.119.0 — SQLite storage and versioned patch sync
 - [ ] v0.120.0 — local-first conflict resolution and permissions
