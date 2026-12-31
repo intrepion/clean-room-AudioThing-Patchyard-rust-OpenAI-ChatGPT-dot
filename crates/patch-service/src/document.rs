@@ -93,6 +93,7 @@ fn control(kind: ModuleKind, id: u32) -> Option<(f64, f64, bool)> {
         (Waveshape | Wavefold, 17) => Some((0.0, 1.0, false)),
         (Waveshape | Wavefold, 18) => Some((0.1, 20.0, false)),
         (Waveshape | Wavefold, 19) => Some((0.0, 1.0, false)),
+        (StereoMatrix, 24..=27) => Some((-2.0, 2.0, true)),
         (Unison, 22) => Some((1.0, 7.0, true)),
         (Unison, 23) => Some((0.0, 100.0, true)),
         (Sine | Additive | Sub, 21) => Some((0.0, 1.0, true)),

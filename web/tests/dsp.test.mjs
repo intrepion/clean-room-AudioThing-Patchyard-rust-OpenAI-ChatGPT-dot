@@ -647,3 +647,23 @@ test('unison normalized voice bank matches sine when detune is zero and spreads 
  for(let i=0;i<240;i++){a.patch_left();b.patch_left();}
  for(let i=0;i<512;i++)assert.ok(Math.abs(a.patch_left()-b.patch_left())<1e-7);
 });
+
+test('stereo matrix keeps true stereo ports and supports signed width and crossfeed',async()=>{
+ const {instance}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url)));
+ const dsp=instance.exports,modules=catalog(dsp),code=name=>modules.find(m=>m.name===name).code;
+ const matrix=modules[code('Mid/side matrix')];
+ assert.equal(matrix.code,64);assert.ok(matrix.stereoIn&&matrix.stereoOut);
+ const model={nodes:[{id:1,code:code('Stereo audio input')},{id:2,code:64,controls:{24:1,25:1,26:0,27:0}},{id:3,code:code('Stereo monitor')}],cables:[{from:1,out:0,to:2,in:0},{from:1,out:1,to:2,in:1},{from:2,out:0,to:3,in:0},{from:2,out:1,to:3,in:1}]};
+ const ids=compilePatch(dsp,model,48000);dsp.patch_level(.1);
+ let left;
+ for(let i=0;i<8192;i++)left=dsp.patch_input_frame(.5,-.25);
+ assert.ok(Math.abs(left+2*dsp.patch_right())<1e-7);
+ assert.equal(dsp.patch_control_live(ids.get(2),25,-1),1);
+ for(let i=1;i<=240;i++){
+  const l=dsp.patch_input_frame(.5,-.25),r=dsp.patch_right();
+  assert.ok(Math.abs((l-r)/(l+r)-3*(1-2*i/240))<1e-5);
+ }
+ assert.equal(dsp.patch_control(ids.get(2),24,2.1),0);
+ for(const [id,value] of [[24,0],[25,0],[26,1],[27,1]])assert.equal(dsp.patch_control(ids.get(2),id,value),1);
+ const l=dsp.patch_input_frame(.5,-.25),r=dsp.patch_right();assert.ok(Math.abs(l-2*r)<1e-7);
+});

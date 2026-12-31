@@ -22,6 +22,7 @@ const panels={
  'Gain / mute':[slider(2,'Gain',0,2,.01,1),{id:3,label:'Mute',value:0,toggle:true}],
  'Constant control':[slider(4,'Value',-10,10,.01,0)],
  'Stereo width':[slider(11,'Width',0,2,.01,1,'×')],
+ 'Mid/side matrix':[slider(24,'Mid gain',-2,2,.01,1,'×'),slider(25,'Side gain',-2,2,.01,1,'×'),slider(26,'Mid to side',-2,2,.01,0,'×'),slider(27,'Side to mid',-2,2,.01,0,'×')],
  'Voltage-controlled amplifier':[slider(5,'Level',0,2,.01,1)],
  'Low-pass filter':[cutoff,resonance],
  'High-pass filter':[cutoff,resonance],

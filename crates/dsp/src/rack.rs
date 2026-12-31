@@ -79,6 +79,7 @@ pub enum ModuleKind {
     Additive,
     Sub,
     Unison,
+    StereoMatrix,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -154,6 +155,7 @@ impl ModuleKind {
         Self::Additive,
         Self::Sub,
         Self::Unison,
+        Self::StereoMatrix,
     ];
     /// Only true left/right audio pairs qualify; pitch/gate and M/S sockets do not.
     pub const fn stereo_inputs(self) -> bool {
@@ -165,6 +167,7 @@ impl ModuleKind {
                 | Self::MonoMerge
                 | Self::MidSideEncode
                 | Self::StereoWidth
+                | Self::StereoMatrix
         )
     }
     pub const fn stereo_outputs(self) -> bool {
@@ -178,11 +181,17 @@ impl ModuleKind {
                 | Self::MidSideDecode
                 | Self::StereoInput
                 | Self::StereoWidth
+                | Self::StereoMatrix
                 | Self::SamplePlayer
         )
     }
     pub const fn descriptor(self) -> Descriptor {
         match self {
+            Self::StereoMatrix => Descriptor {
+                name: "Mid/side matrix",
+                inputs: 2,
+                outputs: 2,
+            },
             Self::Unison => Descriptor {
                 name: "Unison oscillator",
                 inputs: 2,

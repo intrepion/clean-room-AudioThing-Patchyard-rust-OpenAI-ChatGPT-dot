@@ -98,3 +98,75 @@ mod tests {
         assert_eq!(MathMode::Multiply.sample(15.0, 15.0), 16.0);
     }
 }
+
+/// Independently smoothed signed mid/side transform, decoded back to L/R.
+#[derive(Debug, Clone)]
+pub(crate) struct StereoMatrix {
+    coefficients: [crate::ramp::Ramp; 4],
+}
+impl Default for StereoMatrix {
+    fn default() -> Self {
+        use crate::ramp::Ramp;
+        Self {
+            coefficients: [
+                Ramp::new(1.0),
+                Ramp::new(1.0),
+                Ramp::new(0.0),
+                Ramp::new(0.0),
+            ],
+        }
+    }
+}
+impl StereoMatrix {
+    pub(crate) fn control(&mut self, parameter: u32, value: f64, rate: Option<f64>) -> bool {
+        if !(24..=27).contains(&parameter) || !(-2.0..=2.0).contains(&value) {
+            return false;
+        }
+        let r = &mut self.coefficients[(parameter - 24) as usize];
+        if let Some(rate) = rate {
+            r.target(value, rate);
+        } else {
+            r.set_now(value);
+        }
+        true
+    }
+
+    pub(crate) fn sample(&mut self, left: f64, right: f64) -> [f64; 2] {
+        let mid = (left + right) * 0.5;
+        let side = (left - right) * 0.5;
+        let [mm, ss, ms, sm] = self.coefficients.each_mut().map(|r| r.tick());
+        let m = mid * mm + side * sm;
+        let s = side * ss + mid * ms;
+        [(m + s).clamp(-16.0, 16.0), (m - s).clamp(-16.0, 16.0)]
+    }
+}
+
+#[cfg(test)]
+mod matrix_tests {
+    use super::*;
+    #[test]
+    fn mid_side_matrix_identity_width_swap_crossfeed_and_ramps() {
+        let mut matrix = StereoMatrix::default();
+        assert_eq!(matrix.sample(0.5, -0.25), [0.5, -0.25]);
+        assert!(matrix.control(25, 0.0, None));
+        assert_eq!(matrix.sample(0.5, -0.25), [0.125, 0.125]);
+        assert!(matrix.control(25, -1.0, None));
+        assert_eq!(matrix.sample(0.5, -0.25), [-0.25, 0.5]);
+        assert!(matrix.control(24, 0.0, None));
+        assert!(matrix.control(25, 0.0, None));
+        assert!(matrix.control(26, 1.0, None));
+        assert!(matrix.control(27, 1.0, None));
+        assert_eq!(matrix.sample(0.5, -0.25), [0.5, 0.25]);
+        for (id, bad) in [(23, 1.0), (28, 1.0), (24, f64::NAN), (25, -2.1), (26, 2.1)] {
+            assert!(!matrix.control(id, bad, None));
+        }
+        assert!(matrix.control(26, -1.0, Some(8000.0)));
+        for i in 1..=40 {
+            let side = 0.125 * (1.0 - 2.0 * f64::from(i) / 40.0);
+            let [l, r] = matrix.sample(0.5, -0.25);
+            assert!((l - (0.375 + side)).abs() < 1e-12);
+            assert!((r - (0.375 - side)).abs() < 1e-12);
+        }
+        assert_eq!(matrix.sample(1000.0, -1000.0), [16.0, 16.0]);
+    }
+}
