@@ -232,3 +232,64 @@ mod phaser_tests {
         );
     }
 }
+
+/// Bipolar balanced modulator with optional unipolar AM; no oscillator is built in.
+#[derive(Debug, Clone)]
+pub(crate) struct RingMod {
+    mix: f64,
+    am: bool,
+}
+impl Default for RingMod {
+    fn default() -> Self {
+        Self {
+            mix: 1.0,
+            am: false,
+        }
+    }
+}
+impl RingMod {
+    pub(crate) fn configure(&mut self, mix: f64, am: bool) -> bool {
+        if !mix.is_finite() || !(0.0..=1.0).contains(&mix) {
+            return false;
+        }
+        self.mix = mix;
+        self.am = am;
+        true
+    }
+    pub(crate) fn sample(&self, carrier: f64, modulation: f64) -> f64 {
+        let carrier = carrier.clamp(-16.0, 16.0);
+        let modulation = modulation.clamp(-1.0, 1.0);
+        let factor = if self.am {
+            (1.0 + modulation) * 0.5
+        } else {
+            modulation
+        };
+        carrier * (1.0 - self.mix) + carrier * factor * self.mix
+    }
+}
+#[cfg(test)]
+mod ring_tests {
+    use super::*;
+    #[test]
+    fn ring_product_and_am_sidebands() {
+        let mut r = RingMod::default();
+        assert_eq!(r.sample(0.5, -0.5), -0.25);
+        let mut difference = 0.0;
+        let mut sum = 0.0;
+        let mut carrier = 0.0;
+        for i in 0..8000 {
+            let t = f64::from(i) / 8000.0;
+            let x = r.sample((TAU * 440.0 * t).sin(), (TAU * 100.0 * t).sin());
+            difference += x * (TAU * 340.0 * t).cos();
+            sum += x * (TAU * 540.0 * t).cos();
+            carrier += x * (TAU * 440.0 * t).sin();
+        }
+        assert!((difference / 4000.0 - 0.5).abs() < 1e-10);
+        assert!((sum / 4000.0 + 0.5).abs() < 1e-10);
+        assert!(carrier.abs() < 1e-8);
+        assert!(r.configure(1.0, true));
+        assert_eq!(r.sample(0.5, 0.0), 0.25);
+        assert_eq!(r.sample(0.5, -1.0), 0.0);
+        assert!(!r.configure(f64::NAN, false));
+    }
+}

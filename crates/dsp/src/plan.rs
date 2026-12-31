@@ -7,7 +7,7 @@ use crate::filter::{Filter, FilterMode};
 use crate::lfo::Lfo;
 use crate::meter::{Meter, MeterReading};
 use crate::mixer::Mixer;
-use crate::modulation::{CHORUS_SECONDS, Chorus, FLANGER_SECONDS, Flanger, Phaser};
+use crate::modulation::{CHORUS_SECONDS, Chorus, FLANGER_SECONDS, Flanger, Phaser, RingMod};
 use crate::noise::Noise;
 use crate::nonlinear::{Crusher, ShapeMode, Shaper};
 use crate::oscillator::{Oscillator, Waveform};
@@ -55,6 +55,7 @@ enum State {
     Phaser(Phaser),
     Shaper(Shaper),
     Crusher(Crusher),
+    RingMod(RingMod),
 }
 
 #[derive(Debug, Clone)]
@@ -145,6 +146,7 @@ impl RenderPlan {
                     ModuleKind::Waveshape => State::Shaper(Shaper::new(ShapeMode::Soft)),
                     ModuleKind::Wavefold => State::Shaper(Shaper::new(ShapeMode::Fold)),
                     ModuleKind::Crusher => State::Crusher(Crusher::default()),
+                    ModuleKind::RingMod => State::RingMod(RingMod::default()),
                     ModuleKind::Mixer => State::Mixer(Mixer::default()),
                     ModuleKind::MonoSplit => State::MonoSplit,
                     ModuleKind::MonoMerge => State::MonoMerge,
@@ -466,6 +468,16 @@ impl RenderPlan {
         crusher.configure(bits, period, mix)
     }
 
+    pub fn set_ring_mod(&mut self, id: NodeId, mix: f64, am: bool) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        let State::RingMod(ring) = &mut self.steps[i].state else {
+            return false;
+        };
+        ring.configure(mix, am)
+    }
+
     pub fn set_noise_seed(&mut self, id: NodeId, seed: u64) -> bool {
         let Some(&i) = self.index.get(&id) else {
             return false;
@@ -564,6 +576,7 @@ impl RenderPlan {
                 State::Phaser(phaser) => phaser.sample(input),
                 State::Shaper(shaper) => shaper.sample(input),
                 State::Crusher(crusher) => crusher.sample(input),
+                State::RingMod(ring) => ring.sample(input, inputs[1]),
                 State::Chorus(chorus) => {
                     let [l, r] = chorus.sample(input);
                     self.secondary[index] = r;
@@ -1544,6 +1557,31 @@ mod tests {
         }
         assert_eq!(a, b);
         assert!(a.iter().any(|v| v.abs() > 0.1));
+    }
+
+    #[test]
+    fn ring_modulator_carrier_and_modulation_ports_are_distinct() {
+        let mut rack = Rack::default();
+        let carrier = rack.add(ModuleKind::Constant).unwrap();
+        let cv = rack.add(ModuleKind::Constant).unwrap();
+        let ring = rack.add(ModuleKind::RingMod).unwrap();
+        connect(&mut rack, carrier, ring);
+        rack.connect(Cable {
+            source: Port { node: cv, index: 0 },
+            destination: Port {
+                node: ring,
+                index: 1,
+            },
+        })
+        .unwrap();
+        let mut plan = RenderPlan::compile(&rack, 48000).unwrap();
+        plan.set_constant(carrier, 0.5);
+        plan.set_constant(cv, -0.5);
+        plan.sample();
+        assert_eq!(plan.values[plan.index[&ring]], -0.25);
+        assert!(plan.set_ring_mod(ring, 0.0, false));
+        plan.sample();
+        assert_eq!(plan.values[plan.index[&ring]], 0.5);
     }
 
     #[test]

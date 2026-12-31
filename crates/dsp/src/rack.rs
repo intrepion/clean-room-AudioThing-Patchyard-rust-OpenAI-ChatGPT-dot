@@ -49,6 +49,7 @@ pub enum ModuleKind {
     Waveshape,
     Wavefold,
     Crusher,
+    RingMod,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -234,6 +235,11 @@ impl ModuleKind {
             Self::Crusher => Descriptor {
                 name: "Sample / bit reducer",
                 inputs: 1,
+                outputs: 1,
+            },
+            Self::RingMod => Descriptor {
+                name: "Ring / AM modulator",
+                inputs: 2,
                 outputs: 1,
             },
             Self::StereoOutput => Descriptor {
