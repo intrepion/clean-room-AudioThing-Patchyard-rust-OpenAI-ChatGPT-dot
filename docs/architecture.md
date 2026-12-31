@@ -353,3 +353,5 @@ The fixed 2,048-sample spectrum supports periodic Hann, rectangular, Hamming, an
 - Sample playback controls 580/581 select optional bounded cubic interpolation for one-shot/loop and polyphonic sample voices. It uses four local samples without per-frame allocation, respects independently authored slice/loop boundaries, and retains default linear behavior for old patches. Changes require plan restart.
 
 - Exact offline media compatibility rehearsal extends the two-tree service-worker upgrade test with actual prior-version PCM16 bundle export in a separate ephemeral browser context, verified restoration in the upgraded offline app, and exact new PCM24 bundle roundtrip. Only synthetic local fixtures are used. Run `SIGNALWEFT_MEDIA_UPGRADE=1 scripts/check-offline-upgrade.sh <v0.302-commit>` under the same isolated QA environment.
+
+- One-shot WAV playback control 582 uses a fixed source-rate × 2^(semitones/12) advance with 16-bit fractional precision, computed outside the sample loop. Existing unpitched patches retain exact source/device-rate traversal; explicit pitch changes are restart-only and macro-ineligible.

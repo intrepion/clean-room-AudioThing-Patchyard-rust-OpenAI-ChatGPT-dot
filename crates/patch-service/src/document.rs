@@ -397,6 +397,7 @@ fn control(kind: ModuleKind, id: u32) -> Option<(f64, f64, bool)> {
         (PolySample, 204) => Some((0., 1., true)),
         (PolySample, 201) => Some((0., 1., true)),
         (SamplePlayer, 194..=196) => Some((0., 1., false)),
+        (SamplePlayer, 582) => Some((-24., 24., false)),
         (SamplePlayer, 580) | (PolySample, 581) => Some((0., 1., false)),
         (SamplePlayer, 198) => Some((0., 1., false)),
         (SamplePlayer, 199) => Some((0., 2., false)),

@@ -2075,3 +2075,11 @@ test('both sample modules retain optional cubic mode in silent patch export',asy
  await page.locator('#patch-file summary').click();const downloaded=page.waitForEvent('download');await page.getByRole('button',{name:'Download patch'}).click();const file=await downloaded,stream=await file.createReadStream();let data='';for await(const c of stream)data+=c.toString();
  const nodes=JSON.parse(data).patch.nodes;expect(nodes.some(n=>n.controls?.[580]===1)).toBe(true);expect(nodes.some(n=>n.controls?.[581]===1)).toBe(true);await expect(page.locator('#status')).toHaveText('Silent');
 });
+
+test('one-shot WAV sample playback pitch is authored and exported silently',async({page})=>{
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Silent');await page.getByRole('searchbox',{name:'Search modules'}).fill('WAV sample player');await page.getByRole('button',{name:'Add WAV sample player',exact:true}).click();
+ const pitch=page.getByRole('slider',{name:'WAV sample player playback pitch'});await pitch.fill('-12.5');
+ await page.locator('#patch-file summary').click();const downloaded=page.waitForEvent('download');await page.getByRole('button',{name:'Download patch'}).click();
+ const file=await downloaded,stream=await file.createReadStream();let data='';for await(const c of stream)data+=c.toString();
+ expect(JSON.parse(data).patch.nodes.some(n=>n.controls?.[582]===-12.5)).toBe(true);await expect(page.locator('#status')).toHaveText('Silent');
+});

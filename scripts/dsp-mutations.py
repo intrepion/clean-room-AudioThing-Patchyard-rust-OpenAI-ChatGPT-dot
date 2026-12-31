@@ -8,6 +8,7 @@ import os
 
 root=Path(__file__).resolve().parent.parent/"crates/dsp"
 mutants=[
+ ('sample.rs', 'self.advance = self.buffer.as_ref().map_or(0, |b| {\n            (f64::from(b.rate) * PITCH_UNITS as f64 * (self.pitch / 12.).exp2())', 'self.advance = self.buffer.as_ref().map_or(0, |b| {\n            (f64::from(b.rate) * PITCH_UNITS as f64 * (self.pitch / 24.).exp2())', 'sample semitone octave ratio'),
  ('sample.rs', 'let m = slope(a - p, b - a);', 'let m = b - a;', 'shape-preserving cubic slope'),
  ('sample.rs', 'let weight = right.min((j + 1) * dst) - left.max(j * dst);', 'let weight = dst;', 'sample area-weighted reduction'),
  ('sample.rs', 'tail[0] * (1. - t) + head[0] * t', 'tail[0] * t + head[0] * (1. - t)', 'sample seam overlap endpoints'),
@@ -52,7 +53,7 @@ mutants=[
  ("ramp.rs","self.current = self.target;","self.current += self.delta * 0.5;","ramp exact endpoint"),
  ("sample.rs","\n        if frames > MAX_SAMPLE_FRAMES {","\n        if frames > MAX_SAMPLE_FRAMES + 1 {","sample frame limit"),
  ("sample.rs","if (connected && high && !self.held) || (!connected && !self.started) {\n            match (self.settings.retrigger, self.active) {","if (connected && high && self.held) || (!connected && !self.started) {\n            match (self.settings.retrigger, self.active) {","sample rising edge"),
- ("sample.rs","self.position += u64::from(buffer.rate);","self.position += u64::from(rate);","source-rate interpolation"),
+ ("sample.rs","self.advance = self.buffer.as_ref().map_or(0, |b| {\n            (f64::from(b.rate) * PITCH_UNITS as f64 * (self.pitch / 12.).exp2())","self.advance = self.buffer.as_ref().map_or(0, |b| {\n            (48000. * PITCH_UNITS as f64 * (self.pitch / 12.).exp2())","source-rate interpolation"),
  ("plan.rs","let side = (inputs[0] - inputs[1]) * 0.5 * width.tick();","let side = (inputs[0] - inputs[1]) * 0.5 * (width.tick()*0.0+1.0);","width control"),
  ("rack.rs","self.cables = original;","drop(original);","transaction rollback"),
  ("rack.rs","if draft.insert(cable, gain).is_some() {","if draft.insert(cable, gain).is_none() {","duplicate cable check"),

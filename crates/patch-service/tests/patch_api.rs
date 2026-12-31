@@ -1944,3 +1944,20 @@ fn optional_sample_cubic_control_is_boolean_and_non_macro() {
         assert!(validate(&base.to_string()).is_err());
     }
 }
+
+#[test]
+fn playback_pitch_accepts_fractional_semitones_and_rejects_macro() {
+    let mut base = patch("Playback pitch");
+    base["patch"]["nodes"][0]["code"] = json!(code(ModuleKind::SamplePlayer));
+    base["patch"]["nodes"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("hz");
+    base["patch"]["nodes"][0]["controls"] = json!({"582":-12.5});
+    assert!(validate(&base.to_string()).is_ok());
+    base["patch"]["macros"][0]["mappings"] = json!([{"id":1,"parameter":582,"from":-24,"to":24}]);
+    assert!(validate(&base.to_string()).is_err());
+    base["patch"]["macros"][0]["mappings"] = json!([]);
+    base["patch"]["nodes"][0]["controls"] = json!({"582":25});
+    assert!(validate(&base.to_string()).is_err());
+}

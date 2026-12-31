@@ -817,12 +817,22 @@ pub(crate) struct Player {
     end: usize,
     overlap: usize,
     cubic: bool,
+    pitch: f64,
+    advance: u64,
 }
 impl Player {
     pub(crate) fn load(&mut self, buffer: SampleBuffer) {
         self.buffer = Some(buffer);
+        self.update_advance();
         self.reset_voice();
         self.update_region();
+    }
+    fn update_advance(&mut self) {
+        self.advance = self.buffer.as_ref().map_or(0, |b| {
+            (f64::from(b.rate) * PITCH_UNITS as f64 * (self.pitch / 12.).exp2())
+                .round()
+                .max(1.) as u64
+        });
     }
     fn reset_voice(&mut self) {
         self.position = 0;
@@ -854,6 +864,10 @@ impl Player {
     }
     pub(crate) fn control(&mut self, id: u32, value: f64) -> bool {
         match id {
+            582 if (-24.0..=24.0).contains(&value) => {
+                self.pitch = value;
+                self.update_advance();
+            }
             580 if value == 0. || value == 1. => self.cubic = value == 1.,
             194 if value == 0. || value == 1. => self.settings.enabled = value == 1.,
             195 if (0.0..=1.0).contains(&value) => self.settings.a = value,
@@ -916,7 +930,7 @@ impl Player {
         let Some(buffer) = self.buffer.as_ref() else {
             return [0.0; 2];
         };
-        let den = u64::from(rate);
+        let den = u64::from(rate) * PITCH_UNITS;
         let length = (self.end - self.start) as u64 * den;
         let overlap = self.overlap as u64 * den;
         if !self.settings.enabled && self.position >= length {
@@ -948,7 +962,7 @@ impl Player {
             let next = self.read_region(buffer, head, den);
             value = [0, 1].map(|c| value[c] * (1. - f) + next[c] * f);
         }
-        self.position += u64::from(buffer.rate);
+        self.position += self.advance;
         value
     }
 }
@@ -2064,5 +2078,45 @@ mod cubic_playback_tests {
         for _ in 0..12 {
             assert_eq!(sliced.sample([0.; 3], false, 48000), [0.; 2]);
         }
+    }
+}
+
+#[cfg(test)]
+mod pitched_player_tests {
+    use super::*;
+    #[test]
+    fn semitone_pitch_uses_exact_source_phase_and_preserves_default() {
+        let buffer = SampleBuffer {
+            rate: 24000,
+            frames: vec![[0.; 2], [0.25, -0.25], [0.5, -0.5], [0.75, -0.75]].into(),
+        };
+        let mut p = Player::default();
+        p.load(buffer.clone());
+        assert_eq!(p.advance, 24000 * PITCH_UNITS);
+        assert_eq!(p.sample(0., false, 48000), [0.; 2]);
+        assert_eq!(p.sample(0., false, 48000), [0.125, -0.125]);
+        assert!(p.control(582, 12.));
+        assert_eq!(p.advance, 48000 * PITCH_UNITS);
+        for x in [0., 0.25, 0.5, 0.75, 0.] {
+            assert_eq!(p.sample(0., false, 48000), [x, -x]);
+        }
+        assert!(p.control(582, -12.));
+        assert_eq!(p.advance, 12000 * PITCH_UNITS);
+        assert_eq!(p.sample(0., false, 48000), [0.; 2]);
+        assert_eq!(p.sample(0., false, 48000), [0.0625, -0.0625]);
+        assert!(!p.control(582, 25.));
+        assert!(!p.control(582, f64::NAN));
+        assert!(p.control(582, 0.25));
+        p.load(buffer);
+        assert_eq!(
+            p.advance,
+            (24000. * PITCH_UNITS as f64 * 2_f64.powf(0.25 / 12.)).round() as u64
+        );
+        assert!(p.control(194, 1.));
+        assert!(p.control(198, 1.));
+        assert!(p.control(582, 24.));
+        assert_eq!(p.sample(0., false, 48000), [0.75, -0.75]);
+        assert_eq!(p.sample(0., false, 48000), [0.25, -0.25]);
+        assert_eq!(p.sample(0., false, 48000), [0.75, -0.75]);
     }
 }
