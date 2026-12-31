@@ -2407,3 +2407,14 @@ test('clocked sequential switch reverse order wrap and held gate',async()=>{
  check(0,.02,.1);for(const [value,index] of [[-.04,.05],[.04,0],[.02,.1],[-.04,.05]]){check(1,value,index);check(.5,value,index);check(.39,value,index);}
  assert.equal(dsp.patch_control_live(ids.get(2),525,0),0);
 });
+
+test('attack hold release envelope exact curved segments and active gate',async()=>{
+ const {instance}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url))),dsp=instance.exports;
+ const modules=catalog(dsp),code=name=>modules.find(m=>m.name===name).code;assert.equal(code('Attack hold release envelope'),143);
+ const patch={nodes:[{id:1,code:code('Stereo audio input')},{id:2,code:143,controls:{526:4/48000,527:2/48000,528:4/48000,529:2,530:0,531:0}},{id:3,code:code('Stereo monitor')}],cables:[{from:1,out:0,to:2,in:0},{from:1,out:1,to:2,in:1},{from:2,out:0,to:3,in:0},{from:2,out:1,to:3,in:1}]};
+ const ids=compilePatch(dsp,patch,48000);dsp.patch_level(.1);for(let i=0;i<8192;i++)dsp.patch_input_frame(0,0);
+ for(const [i,want] of [0.0625,0.25,0.5625,1,1,1,0.5625,0.25,0.0625,0,0].entries()){
+  assert.ok(Math.abs(dsp.patch_input_frame(i===0?1:0,0)-want*.1)<1e-7);assert.ok(Math.abs(dsp.patch_right()-(want>0?.1:0))<1e-7);
+ }
+ assert.equal(dsp.patch_control_live(ids.get(2),529,3),0);
+});

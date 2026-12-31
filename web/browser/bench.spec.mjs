@@ -1760,3 +1760,19 @@ test('clocked sequential switch direction and initial lane roundtrip silently',a
  await page.getByRole('button',{name:'Import patch'}).click();await expect(page.locator('#file-status')).toContainText('Patch imported');
  await expect(page.getByRole('checkbox',{name:'Clocked sequential switch reverse direction'})).toBeChecked();await expect(page.locator('#status')).toHaveText('Silent');
 });
+
+test('attack hold release envelope curve gate and retrigger roundtrip silently',async({page})=>{
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Silent');
+ await page.getByRole('searchbox',{name:'Search modules'}).fill('Attack hold release envelope');
+ await page.getByRole('button',{name:'Add Attack hold release envelope',exact:true}).click();
+ await page.getByRole('slider',{name:'Attack hold release envelope curvature'}).fill('2');
+ await page.getByRole('checkbox',{name:'Attack hold release envelope hold while gate high'}).uncheck();
+ await page.getByRole('slider',{name:'Attack hold release envelope retrigger (0 reset, 1 continue, 2 ignore)'}).fill('1');
+ await page.locator('#patch-file summary').click();const downloaded=page.waitForEvent('download');await page.getByRole('button',{name:'Download patch'}).click();
+ const file=await downloaded,stream=await file.createReadStream();let data='';for await(const c of stream)data+=c.toString();
+ expect(JSON.parse(data).patch.nodes.find(n=>n.code===143).controls).toMatchObject({529:2,530:0,531:1});
+ await page.getByRole('checkbox',{name:'Attack hold release envelope hold while gate high'}).check();
+ await page.getByLabel('Choose patch file').setInputFiles({name:'ahr.json',mimeType:'application/json',buffer:Buffer.from(data)});
+ await page.getByRole('button',{name:'Import patch'}).click();await expect(page.locator('#file-status')).toContainText('Patch imported');
+ await expect(page.getByRole('checkbox',{name:'Attack hold release envelope hold while gate high'})).not.toBeChecked();await expect(page.locator('#status')).toHaveText('Silent');
+});

@@ -419,6 +419,18 @@ fn recent_module_control_dispatch_validates_native_plan_targets_and_live_policy(
             &[(344, -0.5, false), (345, 19., false)],
         ),
         (
+            AhrEnvelope,
+            RenderPlan::set_ahr_envelope_control,
+            &[
+                (526, 0.02, false),
+                (527, 0.1, false),
+                (528, 0.2, false),
+                (529, 2., false),
+                (530, 0., false),
+                (531, 1., false),
+            ],
+        ),
+        (
             SequentialSwitch,
             RenderPlan::set_sequential_switch_control,
             &[(523, 1., false), (524, 0., false), (525, 2., false)],

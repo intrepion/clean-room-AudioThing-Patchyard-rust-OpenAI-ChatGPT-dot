@@ -1621,3 +1621,182 @@ mod sequential_switch_tests {
         }
     }
 }
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum AhrPhase {
+    Idle,
+    Attack,
+    Hold,
+    Release,
+}
+/// Sample-count attack, minimum hold, and release. A held gate can extend the
+/// hold, while the second input supplies an independent retrigger edge.
+#[derive(Debug, Clone)]
+pub(crate) struct AhrEnvelope {
+    rate: u32,
+    gate: Edge,
+    trigger: Edge,
+    times: [u32; 3],
+    curve: f64,
+    gate_hold: bool,
+    policy: u8,
+    phase: AhrPhase,
+    elapsed: u32,
+    start: f64,
+    value: f64,
+}
+impl AhrEnvelope {
+    pub(crate) fn new(rate: u32) -> Self {
+        let frames = |s: f64| (s * f64::from(rate)).round() as u32;
+        Self {
+            rate,
+            gate: Edge::default(),
+            trigger: Edge::default(),
+            times: [frames(0.01), frames(0.1), frames(0.2)],
+            curve: 1.,
+            gate_hold: true,
+            policy: 0,
+            phase: AhrPhase::Idle,
+            elapsed: 0,
+            start: 0.,
+            value: 0.,
+        }
+    }
+    pub(crate) fn control(&mut self, id: u32, value: f64) -> bool {
+        match id {
+            526..=528 if (0. ..=30.).contains(&value) => {
+                self.times[(id - 526) as usize] = (value * f64::from(self.rate)).round() as u32
+            }
+            529 if (0.25..=4.).contains(&value) => self.curve = value,
+            530 if value == 0. || value == 1. => self.gate_hold = value == 1.,
+            531 if (0. ..=2.).contains(&value) && value.fract() == 0. => self.policy = value as u8,
+            _ => return false,
+        }
+        true
+    }
+    fn start_attack(&mut self) {
+        if self.policy == 2 && self.phase != AhrPhase::Idle {
+            return;
+        }
+        self.start = if self.policy == 1 { self.value } else { 0. };
+        self.elapsed = 0;
+        if self.times[0] == 0 {
+            self.phase = AhrPhase::Hold;
+            self.value = 1.;
+        } else {
+            self.phase = AhrPhase::Attack;
+            self.value = self.start;
+        }
+    }
+    fn release_tick(&mut self) {
+        self.elapsed = self.elapsed.saturating_add(1);
+        if self.elapsed >= self.times[2] {
+            self.phase = AhrPhase::Idle;
+            self.value = 0.;
+        } else {
+            let progress = f64::from(self.elapsed) / f64::from(self.times[2]);
+            self.value = self.start * (1. - progress).powf(self.curve);
+        }
+    }
+    pub(crate) fn sample(&mut self, gate: f64, trigger: f64) -> [f64; 2] {
+        let gate_rise = self.gate.update(gate);
+        let trigger_rise = self.trigger.update(trigger);
+        if gate_rise || trigger_rise {
+            self.start_attack();
+        }
+        match self.phase {
+            AhrPhase::Idle => {}
+            AhrPhase::Attack => {
+                self.elapsed = self.elapsed.saturating_add(1);
+                if self.elapsed >= self.times[0] {
+                    self.value = 1.;
+                    self.phase = AhrPhase::Hold;
+                    self.elapsed = 0;
+                } else {
+                    let p = f64::from(self.elapsed) / f64::from(self.times[0]);
+                    self.value = self.start + (1. - self.start) * p.powf(self.curve);
+                }
+            }
+            AhrPhase::Hold => {
+                if self.elapsed < self.times[1] {
+                    self.elapsed += 1;
+                } else if !(self.gate_hold && self.gate.high()) {
+                    self.phase = AhrPhase::Release;
+                    self.elapsed = 0;
+                    self.start = self.value;
+                    self.release_tick();
+                }
+            }
+            AhrPhase::Release => self.release_tick(),
+        }
+        [self.value, f64::from(self.phase != AhrPhase::Idle)]
+    }
+}
+#[cfg(test)]
+mod ahr_tests {
+    use super::*;
+    #[test]
+    fn exact_curved_one_shot_minimum_hold_and_zero_times() {
+        let mut a = AhrEnvelope::new(8000);
+        for (id, v) in [
+            (526, 0.0005),
+            (527, 0.00025),
+            (528, 0.0005),
+            (529, 2.),
+            (530, 0.),
+        ] {
+            assert!(a.control(id, v));
+        }
+        for (i, want) in [
+            0.0625, 0.25, 0.5625, 1., 1., 1., 0.5625, 0.25, 0.0625, 0., 0.,
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            assert_eq!(
+                a.sample(f64::from(i == 0), 0.),
+                [want, f64::from(want > 0.)]
+            );
+        }
+        assert!(a.control(526, 0.));
+        assert!(a.control(527, 0.));
+        assert!(a.control(528, 0.));
+        assert_eq!(a.sample(1., 0.), [0., 0.]);
+        assert!(a.control(530, 1.));
+        assert_eq!(a.sample(0., 0.), [0., 0.]);
+        assert_eq!(a.sample(1., 0.), [1., 1.]);
+        for _ in 0..20 {
+            assert_eq!(a.sample(1., 0.), [1., 1.]);
+        }
+        assert_eq!(a.sample(0., 0.), [0., 0.]);
+    }
+    #[test]
+    fn retrigger_modes_preserve_or_reset_attack_and_validate_ranges() {
+        for (policy, expected) in [(0, 0.25), (1, 0.625), (2, 0.75)] {
+            let mut a = AhrEnvelope::new(8000);
+            for (id, v) in [
+                (526, 0.0005),
+                (527, 0.),
+                (528, 0.001),
+                (529, 1.),
+                (531, f64::from(policy)),
+            ] {
+                assert!(a.control(id, v));
+            }
+            assert_eq!(a.sample(1., 0.)[0], 0.25);
+            assert_eq!(a.sample(0., 0.)[0], 0.5);
+            assert_eq!(a.sample(0., 1.)[0], expected);
+            for (id, v) in [
+                (526, -1.),
+                (528, 31.),
+                (529, 0.1),
+                (530, 0.5),
+                (531, 1.5),
+                (999, 0.),
+            ] {
+                assert!(!a.control(id, v));
+                assert!(!a.control(id, f64::NAN));
+            }
+        }
+    }
+}

@@ -8,6 +8,7 @@ import os
 
 root=Path(__file__).resolve().parent.parent/"crates/dsp"
 mutants=[
+ ("control.rs","self.elapsed < self.times[1]","self.elapsed <= self.times[1]","AHR minimum hold sample count"),
  ("control.rs","self.blend.selected + if self.reverse { 2 } else { 1 }","self.blend.selected + if self.reverse { 1 } else { 2 }","sequential switch direction and wrap"),
  ("control.rs","x >= (index + 1) as f64 / 3. + self.hysteresis","x >= (index + 1) as f64 / 3. - self.hysteresis","CV selector entry hysteresis"),
  ("control.rs","self.width < self.age","self.width > self.age","pulse measurement complete-cycle validity"),

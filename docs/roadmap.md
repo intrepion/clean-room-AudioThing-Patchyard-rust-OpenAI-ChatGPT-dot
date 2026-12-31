@@ -304,7 +304,7 @@ The first 128 milestones remain an internal checkpoint. Use documented capabilit
 - [x] v0.291.0 — pulse width and period measurement with validity and missing-clock expiry
 - [x] v0.292.0 — CV-addressed three-way signal selector with optional bounded transition smoothing
 - [x] v0.293.0 — clocked three-way sequential signal switch with deterministic direction and wrap
-- [ ] v0.294.0 — attack-hold-release envelope with gated hold, curvature, and explicit retrigger policy
+- [x] v0.294.0 — attack-hold-release envelope with gated hold, curvature, and explicit retrigger policy
 - [ ] v0.295.0 — seeded bounded random-walk drift source with independent step and slew rates
 - [ ] v0.296.0 — stereo precedence microdelay with independent dry channels and mono-compatibility blend
 - [ ] v0.297.0 — stereo through-comb flanger with fractional delay modulation and signed feedback

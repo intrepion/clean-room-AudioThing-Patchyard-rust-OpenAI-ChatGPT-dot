@@ -181,6 +181,10 @@ fn control(kind: ModuleKind, id: u32) -> Option<(f64, f64, bool)> {
         (MidiMono | PolySynth, 344) => Some((-12., 12., false)),
         (MidiMono | PolySynth, 345) => Some((1., 128., false)),
         (MidiMono | PolySynth, 346 | 347) => Some((0., 127., false)),
+        (AhrEnvelope, 526..=528) => Some((0., 30., false)),
+        (AhrEnvelope, 529) => Some((0.25, 4., false)),
+        (AhrEnvelope, 530) => Some((0., 1., false)),
+        (AhrEnvelope, 531) => Some((0., 2., false)),
         (SequentialSwitch, 523 | 524) => Some((0., 1., false)),
         (SequentialSwitch, 525) => Some((0., 2., false)),
         (VoltageSelector, 521) => Some((0., 0.1, true)),
@@ -593,11 +597,12 @@ pub fn validate(raw: &str) -> Result<Metadata, &'static str> {
                         | 522
                         | 523
                         | 524
+                        | 530
                 ) && value != 0.0
                     && value != 1.0)
                 || (matches!(
                     id,
-                    29 | 32 | 42 | 64 | 69 | 80 | 98 | 130..=134 | 155 | 199 | 200 | 202 | 205 | 238..=269 | 302..=334 | 337 | 338 | 341..=343 | 345..=349 | 353 | 376 | 382 | 409 | 410 | 413 | 415 | 455 | 456 | 502..=505 | 506..=507 | 508 | 514 | 515 | 525
+                    29 | 32 | 42 | 64 | 69 | 80 | 98 | 130..=134 | 155 | 199 | 200 | 202 | 205 | 238..=269 | 302..=334 | 337 | 338 | 341..=343 | 345..=349 | 353 | 376 | 382 | 409 | 410 | 413 | 415 | 455 | 456 | 502..=505 | 506..=507 | 508 | 514 | 515 | 525 | 531
                 ) && value.fract() != 0.0)
             {
                 return Err("invalid control");

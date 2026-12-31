@@ -158,6 +158,7 @@ pub enum ModuleKind {
     PulseMeasurement,
     VoltageSelector,
     SequentialSwitch,
+    AhrEnvelope,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -312,6 +313,7 @@ impl ModuleKind {
         Self::PulseMeasurement,
         Self::VoltageSelector,
         Self::SequentialSwitch,
+        Self::AhrEnvelope,
     ];
     /// Dry bypass paths, independent of modulation/sidechain sockets. A unit
     /// feedback delay, source, sink, recorder, or channel-format converter
@@ -469,6 +471,11 @@ impl ModuleKind {
     }
     pub const fn descriptor(self) -> Descriptor {
         match self {
+            Self::AhrEnvelope => Descriptor {
+                name: "Attack hold release envelope",
+                inputs: 2,
+                outputs: 2,
+            },
             Self::SequentialSwitch => Descriptor {
                 name: "Clocked sequential switch",
                 inputs: 4,

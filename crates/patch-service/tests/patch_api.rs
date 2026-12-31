@@ -1678,3 +1678,29 @@ fn sequential_switch_validates_direction_smoothing_initial_lane() {
     base["patch"]["macros"][0]["mappings"] = json!([{"id":1,"parameter":525,"from":0,"to":2}]);
     assert!(validate(&base.to_string()).is_err());
 }
+
+#[test]
+fn ahr_envelope_validates_times_curve_gate_and_retrigger() {
+    let mut base = patch("AHR envelope");
+    base["patch"]["nodes"][0]["code"] = json!(code(ModuleKind::AhrEnvelope));
+    base["patch"]["nodes"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("hz");
+    base["patch"]["nodes"][0]["controls"] =
+        json!({"526":0.001,"527":0.1,"528":0.2,"529":2,"530":1,"531":2});
+    assert!(validate(&base.to_string()).is_ok());
+    for (id, v) in [
+        ("526", -1.),
+        ("528", 31.),
+        ("529", 0.1),
+        ("530", 0.5),
+        ("531", 1.5),
+    ] {
+        let mut invalid = base.clone();
+        invalid["patch"]["nodes"][0]["controls"][id] = json!(v);
+        assert!(validate(&invalid.to_string()).is_err(), "{id}");
+    }
+    base["patch"]["macros"][0]["mappings"] = json!([{"id":1,"parameter":529,"from":0.25,"to":4}]);
+    assert!(validate(&base.to_string()).is_err());
+}
