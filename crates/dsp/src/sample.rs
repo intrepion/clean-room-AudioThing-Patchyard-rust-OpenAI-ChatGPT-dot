@@ -331,10 +331,89 @@ impl SampleBuffer {
                 .fold([1., -1.], |[lo, hi], x| [lo.min(x), hi.max(x)]),
         )
     }
+    fn fade_valid(&self, start: usize, end: usize, fade_in: usize, fade_out: usize) -> bool {
+        start < end
+            && end <= self.frames.len()
+            && fade_in
+                .checked_add(fade_out)
+                .is_some_and(|n| n <= end - start)
+    }
+    fn fade_weight(i: usize, len: usize, fade_in: usize, fade_out: usize) -> f32 {
+        if i < fade_in {
+            if fade_in == 1 {
+                0.
+            } else {
+                i as f32 / (fade_in - 1) as f32
+            }
+        } else if i >= len - fade_out {
+            if fade_out == 1 {
+                0.
+            } else {
+                (len - 1 - i) as f32 / (fade_out - 1) as f32
+            }
+        } else {
+            1.
+        }
+    }
+    pub fn range_peak_fades(
+        &self,
+        start: usize,
+        end: usize,
+        fade_in: usize,
+        fade_out: usize,
+    ) -> Option<f32> {
+        if !self.fade_valid(start, end, fade_in, fade_out) {
+            return None;
+        }
+        Some(
+            self.frames[start..end]
+                .iter()
+                .enumerate()
+                .fold(0.0_f32, |peak, (i, x)| {
+                    peak.max(
+                        x[0].abs().max(x[1].abs())
+                            * Self::fade_weight(i, end - start, fade_in, fade_out),
+                    )
+                }),
+        )
+    }
+    pub fn range_bounds_fades(
+        &self,
+        range: [usize; 2],
+        bin: [usize; 2],
+        channel: usize,
+        fades: [usize; 2],
+    ) -> Option<[f32; 2]> {
+        let [start, end] = range;
+        let [bin_start, bin_end] = bin;
+        let [fade_in, fade_out] = fades;
+        if !self.fade_valid(start, end, fade_in, fade_out)
+            || channel >= 2
+            || !(start <= bin_start && bin_start < bin_end && bin_end <= end)
+        {
+            return None;
+        }
+        Some((bin_start..bin_end).fold([1., -1.], |[lo, hi], i| {
+            let x = self.frames[i][channel]
+                * Self::fade_weight(i - start, end - start, fade_in, fade_out);
+            [lo.min(x), hi.max(x)]
+        }))
+    }
     /// Canonical stereo PCM16 at the original source rate; explicit edit only.
     /// Normalization uses a single shared gain to preserve stereo balance.
     pub fn edited_wav(&self, start: usize, end: usize, normalize: bool) -> Option<Vec<u8>> {
-        let peak = self.range_peak(start, end)?;
+        self.edited_wav_fades(start, end, normalize, 0, 0)
+    }
+    pub fn edited_wav_fades(
+        &self,
+        start: usize,
+        end: usize,
+        normalize: bool,
+        fade_in: usize,
+        fade_out: usize,
+    ) -> Option<Vec<u8>> {
+        let peak = self.range_peak_fades(start, end, fade_in, fade_out)?;
+        let peak = f64::from(peak);
         let gain = if normalize && peak > 0. {
             (32767.0 / 32768.0) / peak
         } else {
@@ -355,9 +434,14 @@ impl SampleBuffer {
         out.extend(16_u16.to_le_bytes());
         out.extend(b"data");
         out.extend(bytes.to_le_bytes());
-        for x in frames.iter().flatten() {
-            let pcm = (x * gain * 32768.).round().clamp(-32768., 32767.) as i16;
-            out.extend(pcm.to_le_bytes());
+        for (i, frame) in frames.iter().enumerate() {
+            let fade = Self::fade_weight(i, frames.len(), fade_in, fade_out);
+            for x in frame {
+                let pcm = (f64::from(*x * fade) * gain * 32768.)
+                    .round()
+                    .clamp(-32768., 32767.) as i16;
+                out.extend(pcm.to_le_bytes());
+            }
         }
         Some(out)
     }
@@ -1417,5 +1501,59 @@ mod aiff_conversion_tests {
             aiff_to_wav(&aiff(1, 16, 0, 48000, 0, &[])),
             Err(WaveError::Empty)
         );
+    }
+}
+
+#[cfg(test)]
+mod sample_fade_tests {
+    use super::*;
+    #[test]
+    fn sample_fade_boundaries_preview_and_post_fade_normalization() {
+        let sample = SampleBuffer {
+            rate: 48000,
+            frames: vec![[0.5, -0.25]; 6].into(),
+        };
+        let edited =
+            SampleBuffer::from_wav(&sample.edited_wav_fades(0, 6, false, 3, 3).unwrap()).unwrap();
+        for (i, want) in [0., 0.25, 0.5, 0.5, 0.25, 0.].into_iter().enumerate() {
+            assert_eq!(edited.frame(i), Some([want, -want * 0.5]));
+        }
+        assert_eq!(
+            sample.range_bounds_fades([0, 6], [0, 3], 0, [3, 3]),
+            Some([0., 0.5])
+        );
+        assert_eq!(
+            sample.range_bounds_fades([0, 6], [3, 6], 1, [3, 3]),
+            Some([-0.25, 0.])
+        );
+        assert_eq!(
+            sample.edited_wav_fades(0, 6, false, 0, 0),
+            sample.edited_wav(0, 6, false)
+        );
+        let s = SampleBuffer {
+            rate: 48000,
+            frames: vec![[1., -1.], [0.25, -0.125], [0.5, -0.25], [1., -1.]].into(),
+        };
+        assert_eq!(s.range_peak_fades(0, 4, 1, 1), Some(0.5));
+        let normalized =
+            SampleBuffer::from_wav(&s.edited_wav_fades(0, 4, true, 1, 1).unwrap()).unwrap();
+        assert_eq!(normalized.frame(0), Some([0., 0.]));
+        assert_eq!(normalized.frame(2).unwrap()[0], 32767. / 32768.);
+        assert_eq!(s.frame(0), Some([1., -1.]));
+        let tiny = f32::from_bits(1);
+        let sub = SampleBuffer {
+            rate: 48000,
+            frames: vec![[tiny, -tiny], [tiny, -tiny]].into(),
+        };
+        let normalized_sub =
+            SampleBuffer::from_wav(&sub.edited_wav_fades(0, 2, true, 1, 0).unwrap()).unwrap();
+        assert_eq!(normalized_sub.frame(0), Some([0., 0.]));
+        assert_eq!(
+            normalized_sub.frame(1),
+            Some([32767. / 32768., -32767. / 32768.])
+        );
+        assert!(s.edited_wav_fades(0, 4, false, 3, 2).is_none());
+        assert!(s.range_bounds_fades([0, 4], [2, 5], 0, [0, 0]).is_none());
+        assert!(s.range_peak_fades(0, 0, 0, 0).is_none());
     }
 }

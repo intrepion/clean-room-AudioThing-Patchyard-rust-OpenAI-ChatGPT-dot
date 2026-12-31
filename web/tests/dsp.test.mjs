@@ -2613,3 +2613,22 @@ test('AIFF conversion remains explicit, retains source bytes, and bundles only c
  const result=await importPatchBundle(module,modules,raw,p=>compilePatch(dsp,p,48000));assert.deepEqual(result.assets[0].bytes,converted.bytes);assert.deepEqual(result.patch.nodes[0].asset,ref);
  const bad=source.slice();bad[53]=1;assert.throws(()=>convertAiff(module,bad),/Invalid/);
 });
+
+test('sample edit fade preview and canonical PCM copy have identical exact frame weights',async()=>{
+ const module=await WebAssembly.compile(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url))),{openSamplePreview}=await import('../public/sample-file.js'),{wavHeader}=await import('../public/bounce.js');
+ const bytes=wavHeader(6,48000),v=new DataView(bytes.buffer);for(let i=0;i<6;i++){v.setInt16(44+i*4,16384,true);v.setInt16(46+i*4,-8192,true);}
+ const original=bytes.slice(),preview=openSamplePreview(module,bytes),p=preview.preview(0,6,false,6,3,3);
+ const expected=[0,.25,.5,.5,.25,0];assert.deepEqual(p.channels,[expected.map(x=>[x,x]),expected.map(x=>[-x*.5,-x*.5])]);
+ const edited=preview.edit(0,6,false,3,3),e=new DataView(edited.buffer);for(let i=0;i<6;i++){assert.equal(e.getInt16(44+i*4,true),expected[i]*32768);assert.equal(e.getInt16(46+i*4,true),expected[i]===0?0:-expected[i]*16384);}
+ assert.deepEqual(bytes,original);assert.throws(()=>preview.edit(0,6,false,4,3),/Fade lengths/);
+});
+
+test('sample normalization remains finite for smallest decoded float32 values',async()=>{
+ const module=await WebAssembly.compile(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url))),{openSamplePreview}=await import('../public/sample-file.js');
+ const bytes=new Uint8Array(52),v=new DataView(bytes.buffer);
+ for(const [at,s] of [[0,'RIFF'],[8,'WAVE'],[12,'fmt '],[36,'data']])for(let i=0;i<4;i++)bytes[at+i]=s.charCodeAt(i);
+ v.setUint32(4,44,true);v.setUint32(16,16,true);v.setUint16(20,3,true);v.setUint16(22,2,true);v.setUint32(24,48000,true);v.setUint32(28,384000,true);v.setUint16(32,8,true);v.setUint16(34,32,true);v.setUint32(40,8,true);v.setUint32(44,1,true);v.setUint32(48,0x80000001,true);
+ const preview=openSamplePreview(module,bytes),p=preview.preview(0,1,true,1);
+ assert.ok(Number.isFinite(p.gain));assert.equal(p.channels[0][0][0],32767/32768);assert.equal(p.channels[1][0][0],-32767/32768);
+ const e=new DataView(preview.edit(0,1,true).buffer);assert.equal(e.getInt16(44,true),32767);assert.equal(e.getInt16(46,true),-32767);
+});

@@ -2007,3 +2007,15 @@ test('AIFF local conversion explicit download attach and verified bundle restore
  await page.reload();await page.locator('#patch-file summary').click();await page.getByLabel('Choose patch bundle').setInputFiles({name:'private-conversion.json',mimeType:'application/json',buffer:bundle});
  await page.getByRole('button',{name:'Restore bundle'}).click();await expect(page.locator('#bundle-status')).toContainText('1 verified WAV');await expect(page.locator('#status')).toHaveText('Silent');
 });
+
+test('sample frame fades preview and apply an explicit local copy silently',async({page})=>{
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Silent');
+ await page.getByRole('button',{name:'Remove Sine oscillator 1'}).click();await page.getByRole('searchbox',{name:'Search modules'}).fill('WAV sample');await page.getByRole('button',{name:'Add WAV sample player',exact:true}).click();
+ await page.locator('#sample-player summary').click();
+ const bytes=Buffer.alloc(68);bytes.write('RIFF');bytes.writeUInt32LE(60,4);bytes.write('WAVEfmt ',8);bytes.writeUInt32LE(16,16);bytes.writeUInt16LE(1,20);bytes.writeUInt16LE(2,22);bytes.writeUInt32LE(48000,24);bytes.writeUInt32LE(192000,28);bytes.writeUInt16LE(4,32);bytes.writeUInt16LE(16,34);bytes.write('data',36);bytes.writeUInt32LE(24,40);for(let i=0;i<6;i++){bytes.writeInt16LE(16384,44+i*4);bytes.writeInt16LE(-8192,46+i*4);}
+ await page.getByLabel('Choose PCM WAV').setInputFiles({name:'numeric-fade.wav',mimeType:'audio/wav',buffer:bytes});await page.getByRole('button',{name:'Attach sample'}).click();await expect(page.locator('#sample-status')).toContainText('Attached numeric-fade.wav');
+ await page.getByLabel('Fade in (frames)').fill('3');await page.getByLabel('Fade out (frames)').fill('3');await expect(page.locator('#sample-edit-status')).toContainText('Not applied');
+ await page.getByRole('button',{name:'Apply sample edit'}).click();await expect(page.locator('#sample-status')).toContainText('Attached Edited sample.wav');await expect(page.locator('#status')).toHaveText('Silent');
+ await page.locator('#patch-file summary').click();const downloaded=page.waitForEvent('download');await page.getByRole('button',{name:'Export patch and attached WAVs'}).click();const file=await downloaded,stream=await file.createReadStream(),chunks=[];for await(const chunk of stream)chunks.push(chunk);
+ const wav=Buffer.from(JSON.parse(Buffer.concat(chunks).toString()).media[0].wav,'base64');expect([0,1,2,3,4,5].map(i=>wav.readInt16LE(44+i*4))).toEqual([0,8192,16384,16384,8192,0]);expect(bytes.readInt16LE(44)).toBe(16384);
+});
