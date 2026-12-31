@@ -347,6 +347,22 @@ The first 128 milestones remain an internal checkpoint. Use documented capabilit
 - [ ] v0.334.0 — responsive zoomable sample waveform with frame-accurate marker navigation
 - [ ] v0.335.0 — sample slice audition through explicit offline renders, never automatic playback
 - [ ] v0.336.0 — integrated sample workflow CPU and memory benchmark plus exact private bundle rehearsal
+- [ ] v0.337.0 — reusable bounded overlap-add transform core with exact identity latency and numerical reconstruction tests
+- [ ] v0.338.0 — frequency-domain stereo band isolation with authored pass/reject range and latency-aligned wet mix
+- [ ] v0.339.0 — bin-adaptive spectral gate with independently bounded threshold, gain floor, and smoothing
+- [ ] v0.340.0 — two-signal spectral magnitude morph retaining the selected phase reference
+- [ ] v0.341.0 — multi-band envelope vocoder with independent carrier and modulator routing
+- [ ] v0.342.0 — selective frequency-range spectral hold with live low/high boundary controls
+- [ ] v0.343.0 — bounded spectral frequency remapping with measured phase continuity and explicit quality limits
+- [ ] v0.344.0 — frequency-selective spectral delay with capped history and per-band feedback
+- [ ] v0.345.0 — spectral flux feature detector for control routing, with validity and threshold test fixtures
+- [ ] v0.346.0 — explicit latency declaration and measured parallel-route alignment for the new bounded spectral processors
+- [ ] v0.347.0 — deterministic multi-rate spectral identity, leakage, and transient regression suite
+- [ ] v0.348.0 — uninstrumented spectral processing p99 block benchmark and allocation accounting
+- [ ] v0.349.0 — stereo phase scope with bounded in-memory vectors and channel correlation
+- [ ] v0.350.0 — spectrum band cursors and exact numerical peak/energy inspection
+- [ ] v0.351.0 — local spectral measurement export containing aggregate measurements only
+- [ ] v0.352.0 — integrated spectral signal chain, offline reproduction receipt, and exact cross-layout rehearsal
 
 
 ## Extended development through v0.1024
