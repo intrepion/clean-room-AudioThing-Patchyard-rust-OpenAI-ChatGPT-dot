@@ -19,7 +19,7 @@ use crate::granular::Granular;
 use crate::lfo::Lfo;
 use crate::meter::{Meter, MeterReading};
 use crate::midi::{
-    MidiCc, MidiClock, MidiEvent, MidiMono, MidiRealtime, MpeZone, NoteId, PolySynth,
+    MidiCc, MidiClock, MidiEvent, MidiMono, MidiRealtime, MidiRoute, MpeZone, NoteId, PolySynth,
     VoiceModulation,
 };
 use crate::mixer::Mixer;
@@ -150,6 +150,7 @@ struct Step {
     state: State,
     sources: Vec<(usize, usize, usize, f64)>,
     amplitude_connected: bool,
+    midi_route: MidiRoute,
 }
 
 #[derive(Debug, Clone)]
@@ -438,6 +439,7 @@ impl RenderPlan {
                     state,
                     sources,
                     amplitude_connected,
+                    midi_route: MidiRoute::default(),
                 })
             })
             .collect::<Result<Vec<_>, RackError>>()?;
@@ -1682,6 +1684,43 @@ impl RenderPlan {
         };
         midi.set_channel(channel)
     }
+    pub fn set_midi_route_control(&mut self, id: NodeId, parameter: u32, value: f64) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        if parameter == 343 {
+            if !(0.0..=15.0).contains(&value) || value.fract() != 0. {
+                return false;
+            }
+            return self.set_midi_channel(id, value as u8);
+        }
+        let step = &mut self.steps[i];
+        if !matches!(
+            step.state,
+            State::MidiMono(_) | State::PolySynth(_) | State::MidiCc(_)
+        ) {
+            return false;
+        }
+        if !step.midi_route.control(parameter, value) {
+            return false;
+        }
+        // A route change cannot leave notes held under the old destination.
+        match &mut step.state {
+            State::MidiMono(m) => {
+                for c in 0..16 {
+                    m.silence_channel(c);
+                }
+            }
+            State::PolySynth(p) => {
+                for c in 0..16 {
+                    p.silence_channel(c);
+                }
+            }
+            State::MidiCc(cc) => cc.silence(),
+            _ => unreachable!(),
+        }
+        true
+    }
     pub fn midi_realtime_event(&mut self, id: NodeId, event: MidiRealtime) -> bool {
         let Some(&i) = self.index.get(&id) else {
             return false;
@@ -1694,6 +1733,9 @@ impl RenderPlan {
     }
     pub fn midi_event(&mut self, id: NodeId, event: MidiEvent) -> bool {
         let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        let Some(event) = self.steps[i].midi_route.map(event) else {
             return false;
         };
         match &mut self.steps[i].state {
@@ -1709,6 +1751,9 @@ impl RenderPlan {
             return false;
         }
         let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        let Some(channel) = self.steps[i].midi_route.channel(channel) else {
             return false;
         };
         match &mut self.steps[i].state {

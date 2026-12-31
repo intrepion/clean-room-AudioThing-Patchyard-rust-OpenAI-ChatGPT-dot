@@ -547,6 +547,7 @@ pub extern "C" fn patch_control(id: u32, parameter: u32, value: f64) -> u32 {
             139..=144 => plan.set_wow_control(id, parameter, value),
             145..=146 => plan.set_freeze_control(id, parameter, value),
             147..=149 => plan.set_pitch_shift_control(id, parameter, value),
+            341..=343 => plan.set_midi_route_control(id, parameter, value),
             337..=340 => plan.set_midi_cc_control(id, parameter, value),
             326..=336 => plan.set_cellular_control(id, parameter, value),
             205..=325 => plan.set_pattern_control(id, parameter, value),

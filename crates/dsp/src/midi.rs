@@ -105,6 +105,107 @@ impl MidiEvent {
         }
     }
 }
+/// Host-independent channel route; destination 16 preserves the source.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct MidiRoute {
+    mask: u16,
+    destination: u8,
+}
+impl Default for MidiRoute {
+    fn default() -> Self {
+        Self {
+            mask: u16::MAX,
+            destination: 16,
+        }
+    }
+}
+impl MidiRoute {
+    pub(crate) fn control(&mut self, id: u32, value: f64) -> bool {
+        match id {
+            341 if (0.0..=65535.0).contains(&value) && value.fract() == 0. => {
+                self.mask = value as u16
+            }
+            342 if (0.0..=16.0).contains(&value) && value.fract() == 0. => {
+                self.destination = value as u8
+            }
+            _ => return false,
+        }
+        true
+    }
+    pub(crate) fn channel(&self, source: u8) -> Option<u8> {
+        if source >= 16 || self.mask & (1u16 << source) == 0 {
+            return None;
+        }
+        Some(if self.destination == 16 {
+            source
+        } else {
+            self.destination
+        })
+    }
+    pub(crate) fn map(&self, event: MidiEvent) -> Option<MidiEvent> {
+        if !event.valid() {
+            return None;
+        }
+        let channel = self.channel(event.channel())?;
+        let key = |key: NoteId| NoteId { channel, ..key };
+        Some(match event {
+            MidiEvent::NoteOn { key: k, velocity } => MidiEvent::NoteOn {
+                key: key(k),
+                velocity,
+            },
+            MidiEvent::NoteOff { key: k, velocity } => MidiEvent::NoteOff {
+                key: key(k),
+                velocity,
+            },
+            MidiEvent::PolyPressure { key: k, pressure } => MidiEvent::PolyPressure {
+                key: key(k),
+                pressure,
+            },
+            MidiEvent::ChannelPressure { pressure, .. } => {
+                MidiEvent::ChannelPressure { channel, pressure }
+            }
+            MidiEvent::PitchBend { value, .. } => MidiEvent::PitchBend { channel, value },
+            MidiEvent::Timbre { value, .. } => MidiEvent::Timbre { channel, value },
+            MidiEvent::ControlChange {
+                controller, value, ..
+            } => MidiEvent::ControlChange {
+                channel,
+                controller,
+                value,
+            },
+        })
+    }
+}
+#[cfg(test)]
+mod route_tests {
+    use super::*;
+    #[test]
+    fn channel_filter_and_rewrite_cover_every_event_family() {
+        let mut r = MidiRoute::default();
+        for bytes in [
+            &[0x93, 64, 80][..],
+            &[0x83, 64, 10],
+            &[0xa3, 64, 70],
+            &[0xd3, 70],
+            &[0xe3, 0, 64],
+            &[0xb3, 74, 99],
+            &[0xb3, 7, 100],
+        ] {
+            let event = MidiEvent::parse(bytes).unwrap();
+            assert_eq!(r.map(event), Some(event));
+            let mut mapped = bytes.to_vec();
+            mapped[0] = (mapped[0] & 0xf0) | 2;
+            let mut route = r;
+            assert!(route.control(342, 2.));
+            assert_eq!(route.map(event), MidiEvent::parse(&mapped));
+            assert!(route.control(341, 1.));
+            assert_eq!(route.map(event), None);
+        }
+        assert!(!r.control(341, 0.5));
+        assert!(!r.control(342, 17.));
+        assert_eq!(r.channel(16), None);
+    }
+}
 /// Complete single-byte realtime messages. No MIDI device is opened here.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MidiRealtime {
@@ -239,6 +340,11 @@ impl MidiCc {
             _ => return false,
         }
         true
+    }
+    pub(crate) fn silence(&mut self) {
+        self.value = 0;
+        self.pending = false;
+        self.learn = false;
     }
     pub(crate) fn arm(&mut self, armed: bool) {
         self.learn = armed;
