@@ -350,3 +350,13 @@ test('all six demonstration probes are local and load silently',async({page})=>{
  }
  await expect(page.locator('#automation-points li')).toHaveCount(2);
 });
+test('live stereo scope observes muted real worklet signal and clears when stopped',async({page})=>{
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Silent');
+ await page.locator('#measure summary').click();
+ await expect(page.locator('#scope-status')).toHaveText('Silent');
+ await page.getByRole('button',{name:'Enable audio'}).click();await expect(page.locator('#status')).toHaveText('Monitoring');
+ await expect.poll(async()=>{const t=await page.locator('#scope-status').textContent();return Number(t?.match(/L peak ([\d.]+)/)?.[1]??0);}).toBeGreaterThan(.01);
+ await expect.poll(async()=>{const t=await page.locator('#scope-status').textContent();return Number(t?.match(/R peak ([\d.]+)/)?.[1]??0);}).toBeGreaterThan(.01);
+ expect(await page.locator('#scope').evaluate(c=>{const a=c.getContext('2d').getImageData(0,0,c.width,c.height).data;for(let i=0;i<a.length;i+=4)if(a[i+1]>150)return true;return false;})).toBe(true);
+ await page.getByRole('button',{name:'Stop audio'}).click();await expect(page.locator('#scope-status')).toHaveText('Silent');
+});

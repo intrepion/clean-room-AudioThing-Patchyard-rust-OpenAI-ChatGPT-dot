@@ -330,3 +330,8 @@ test('six original demonstration probes compile and render bounded deterministic
   assert.ok(peak>.005,demo.metadata.name);
  }
 });
+import {peakOf} from '../public/scope.js';
+test('scope peak measurement handles silence, negative polarity, and bounded signals',()=>{
+ assert.equal(peakOf(new Float32Array(2048)),0);
+ assert.equal(peakOf(Float32Array.of(.125,-.25,.0625)),.25);
+});
