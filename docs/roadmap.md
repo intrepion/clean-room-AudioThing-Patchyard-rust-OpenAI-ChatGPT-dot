@@ -9,7 +9,7 @@ One implementation branch, one PR only after v0.128. Each numbered item is a tes
 - [x] v0.5.0 — multiple sources summed per input
 - [x] v0.6.0 — fan-out and disconnect
 - [x] v0.7.0 — gain and mute nodes
-- [ ] v0.8.0 — explicit delay feedback cycle
+- [x] v0.8.0 — explicit delay feedback cycle
 - [ ] v0.9.0 — saw oscillator
 - [ ] v0.10.0 — triangle oscillator
 - [ ] v0.11.0 — pulse oscillator and width

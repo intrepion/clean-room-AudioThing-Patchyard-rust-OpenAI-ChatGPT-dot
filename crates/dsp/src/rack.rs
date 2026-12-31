@@ -15,6 +15,7 @@ pub enum ModuleKind {
     Sine,
     Through,
     Gain,
+    UnitDelay,
     Output,
 }
 
@@ -40,6 +41,11 @@ impl ModuleKind {
             },
             Self::Gain => Descriptor {
                 name: "Gain / mute",
+                inputs: 1,
+                outputs: 1,
+            },
+            Self::UnitDelay => Descriptor {
+                name: "One-sample feedback delay",
                 inputs: 1,
                 outputs: 1,
             },
@@ -131,6 +137,9 @@ impl Rack {
     pub fn order(&self) -> Result<Vec<NodeId>, RackError> {
         let mut degree: BTreeMap<_, usize> = self.nodes.keys().map(|&id| (id, 0)).collect();
         for cable in &self.cables {
+            if self.kind(cable.destination.node) == Some(ModuleKind::UnitDelay) {
+                continue;
+            }
             *degree
                 .get_mut(&cable.destination.node)
                 .ok_or(RackError::UnknownNode)? += 1;
@@ -142,7 +151,9 @@ impl Rack {
         let mut order = Vec::with_capacity(self.nodes.len());
         while let Some(id) = ready.pop_first() {
             order.push(id);
-            for cable in self.cables.iter().filter(|c| c.source.node == id) {
+            for cable in self.cables.iter().filter(|c| {
+                c.source.node == id && self.kind(c.destination.node) != Some(ModuleKind::UnitDelay)
+            }) {
                 let d = degree
                     .get_mut(&cable.destination.node)
                     .ok_or(RackError::UnknownNode)?;
@@ -207,6 +218,23 @@ mod tests {
         assert_eq!(rack.order().unwrap(), [source, pass, out, work]);
         assert_eq!(rack.connect(cable(work, work)), Err(RackError::Cycle));
         assert_eq!(rack.cables().count(), 2);
+    }
+
+    #[test]
+    fn only_explicit_sample_delay_breaks_a_feedback_cycle() {
+        let mut rack = Rack::default();
+        let a = rack.add(ModuleKind::Through).unwrap();
+        let b = rack.add(ModuleKind::Gain).unwrap();
+        let d = rack.add(ModuleKind::UnitDelay).unwrap();
+        rack.connect(cable(a, b)).unwrap();
+        assert_eq!(rack.connect(cable(b, a)), Err(RackError::Cycle));
+        rack.connect(cable(b, d)).unwrap();
+        rack.connect(cable(d, a)).unwrap();
+        assert_eq!(rack.order().unwrap(), [d, a, b]);
+        assert_eq!(rack.connect(cable(b, a)), Err(RackError::Cycle));
+        assert_eq!(rack.cables().count(), 3);
+        rack.remove(d).unwrap();
+        assert_eq!(rack.cables().collect::<Vec<_>>(), [cable(a, b)]);
     }
 
     #[test]

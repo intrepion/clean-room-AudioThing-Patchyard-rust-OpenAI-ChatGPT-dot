@@ -13,6 +13,9 @@ enum State {
         target: f64,
         muted: bool,
     },
+    UnitDelay {
+        memory: f64,
+    },
     Output,
 }
 
@@ -51,6 +54,7 @@ impl RenderPlan {
                         target: 1.0,
                         muted: false,
                     },
+                    ModuleKind::UnitDelay => State::UnitDelay { memory: 0.0 },
                     ModuleKind::Output => State::Output,
                 };
                 let sources = rack
@@ -126,11 +130,24 @@ impl RenderPlan {
                     *current += (goal - *current) / (self.rate * 0.005);
                     (input * *current).clamp(-16.0, 16.0)
                 }
+                State::UnitDelay { memory } => *memory,
                 State::Output => {
                     output += input;
                     0.0
                 }
             };
+        }
+        // Delayed inputs are captured only after all current-sample nodes run.
+        for step in &mut self.steps {
+            if let State::UnitDelay { memory } = &mut step.state {
+                *memory = step
+                    .sources
+                    .iter()
+                    .map(|&i| self.values[i])
+                    .sum::<f64>()
+                    .clamp(-1.0, 1.0)
+                    * 0.5;
+            }
         }
         self.monitor += (self.target - self.monitor) / (self.rate * 0.005);
         (output.clamp(-1.0, 1.0) * self.monitor) as f32
@@ -226,6 +243,34 @@ mod tests {
         plan.render(&mut buf);
         let peak = buf[3800..].iter().map(|v| v.abs()).fold(0.0, f32::max);
         assert!((peak - 0.05).abs() < 0.0001);
+    }
+
+    #[test]
+    fn explicit_feedback_delay_has_real_sample_latency_and_bounded_memory() {
+        let mut rack = Rack::default();
+        let out = rack.add(ModuleKind::Output).unwrap();
+        let d = rack.add(ModuleKind::UnitDelay).unwrap();
+        let source = rack.add(ModuleKind::Sine).unwrap();
+        connect(&mut rack, source, d);
+        connect(&mut rack, d, d);
+        connect(&mut rack, d, out);
+        let mut plan = RenderPlan::compile(&rack, 48000).unwrap();
+        plan.set_monitor(0.2);
+        assert_eq!(plan.sample(), 0.0); // first oscillator sample is zero
+        assert_eq!(plan.sample(), 0.0); // delay memory still zero
+        let expected =
+            (220.0 / 48000.0 * TAU).sin() * 0.5 * 0.2 * (1.0 - (1.0 - 1.0 / 240.0_f64).powi(3));
+        assert!((f64::from(plan.sample()) - expected).abs() < 1e-9);
+        let mut twin = plan.clone();
+        let mut a = [0.0; 4096];
+        let mut b = [0.0; 4096];
+        plan.render(&mut a);
+        for block in b.chunks_mut(71) {
+            twin.render(block);
+        }
+        assert_eq!(a, b);
+        assert!(a.iter().all(|v| v.is_finite() && v.abs() <= 0.1));
+        assert!(a.iter().any(|v| v.abs() > 0.01));
     }
 
     #[test]
