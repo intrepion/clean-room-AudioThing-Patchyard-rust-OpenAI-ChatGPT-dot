@@ -204,3 +204,18 @@ test('snapshot recall is transactional and produces a validated detached patch',
  assert.deepEqual(recalled,original);
  recalled.nodes[0].hz=777;assert.equal(snapshots[0].patch.nodes[0].hz,220);
 });
+import {PatchHistory} from '../public/history.js';
+test('bounded patch history validates transactions, coalesces identical states, and discards redo on divergence',async()=>{
+ const bytes=await readFile(new URL('../public/generated/dsp.wasm',import.meta.url));const {instance}=await WebAssembly.instantiate(bytes);
+ const dsp=instance.exports,modules=catalog(dsp),model=newRack(modules);model.macros=newMacros();model.automation=[];
+ const validate=m=>{compilePatch(dsp,m,48000);compileAutomation(m,modules,48000);};
+ const h=new PatchHistory(model,2);assert.equal(h.record(model),false);
+ for(const hz of [330,440,550]){model.nodes[0].hz=hz;assert.ok(h.record(model));}
+ assert.equal(h.move('undo',()=>{throw Error('reject');}),null);
+ assert.equal(h.move('undo',validate).nodes[0].hz,440);
+ assert.equal(h.move('undo',validate).nodes[0].hz,330);
+ assert.equal(h.move('undo',validate),null);
+ const redo=h.move('redo',validate);assert.equal(redo.nodes[0].hz,440);
+ redo.nodes[0].hz=660;assert.ok(h.record(redo));assert.equal(h.canRedo,false);
+ assert.equal(h.move('undo',validate).nodes[0].hz,440);
+});

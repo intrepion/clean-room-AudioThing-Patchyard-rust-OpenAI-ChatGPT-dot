@@ -249,3 +249,17 @@ test('recall restores controls and connections while leaving monitoring silent',
  await expect(page.locator('#snapshot-list')).toContainText('Matches current patch.');
  await expect(page.getByRole('button',{name:'Recall snapshot Before'})).toBeFocused();
 });
+test('undo and redo restore controls, structural edits, and clear a divergent future',async({page})=>{
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Silent');
+ const undo=page.getByRole('button',{name:'Undo',exact:true}),redo=page.getByRole('button',{name:'Redo',exact:true});
+ await expect(undo).toBeDisabled();await page.locator('#pitch').fill('440');
+ await expect(undo).toBeEnabled();await undo.click();await expect(page.locator('#pitch')).toHaveValue('220');
+ await redo.click();await expect(page.locator('#pitch')).toHaveValue('440');
+ await page.getByRole('searchbox',{name:'Search modules'}).fill('Gain / mute');await page.getByRole('button',{name:'Add Gain / mute',exact:true}).click();
+ await expect(page.locator('#summary')).toHaveText('3 modules · 2 cables');
+ await page.getByRole('button',{name:'Enable audio'}).click();await expect(page.locator('#status')).toHaveText('Monitoring');
+ await undo.click();await expect(page.locator('#summary')).toHaveText('2 modules · 2 cables');await expect(page.locator('#status')).toHaveText('Silent');
+ await redo.click();await expect(page.locator('#summary')).toHaveText('3 modules · 2 cables');
+ await undo.click();await expect(page.locator('#summary')).toHaveText('2 modules · 2 cables');
+ await page.locator('#pitch').fill('660');await expect(redo).toBeDisabled();
+});
