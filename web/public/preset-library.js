@@ -121,3 +121,18 @@ export function renamePreset(library,name,replacement,modules,validate){
  const updated={...entry,metadata:next,file:encodePatch(patch,next)};
  return {...library,entries:library.entries.map(e=>e===entry?updated:e),recent:library.recent.map(n=>n===name?next.name:n)};
 }
+
+// Compare observed serialized storage before replacing a library. This detects
+// stale independent tabs; it is not a cross-process locking protocol.
+export function writeLibraryChecked(storage,expectedRaw,library){
+ if(storage.getItem(LIBRARY_KEY)!==expectedRaw)throw Error('Preset library changed in another tab; reload or export your patch first');
+ writeLibrary(storage,library);
+ return storage.getItem(LIBRARY_KEY);
+}
+export function replacePreset(library,name,model,tags,modules,validate){
+ const entry=library.entries.find(e=>e.metadata.name===name);
+ if(!entry)throw Error('Preset no longer exists');
+ const metadata=patchMetadata(name,tags),file=encodePatch(model,metadata);
+ decodePatch(file,modules,validate);
+ return {...library,entries:library.entries.map(e=>e===entry?{...e,metadata,file}:e)};
+}

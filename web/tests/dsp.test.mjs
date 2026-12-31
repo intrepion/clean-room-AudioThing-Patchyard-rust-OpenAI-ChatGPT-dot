@@ -253,7 +253,7 @@ test('strict patch import round-trips and rejects malformed, oversized, cyclic, 
  assert.equal(model.nodes.length,256);assert.ok(model.nodes.every(n=>n.x<=8192&&n.y<=8192));
  assert.doesNotThrow(()=>decodePatch(encodePatch(model,metadata),modules,validate));
 });
-import {newLibrary,readLibrary,writeLibrary,savePreset,removePreset,searchPresets,renamePreset} from '../public/preset-library.js';
+import {newLibrary,readLibrary,writeLibrary,savePreset,removePreset,searchPresets,renamePreset,writeLibraryChecked,replacePreset} from '../public/preset-library.js';
 test('local preset library has deterministic name and tag filters and preserves old data on rejected writes',async()=>{
  const bytes=await readFile(new URL('../public/generated/dsp.wasm',import.meta.url));const {instance}=await WebAssembly.instantiate(bytes);
  const modules=catalog(instance.exports),model=newRack(modules);model.macros=newMacros();model.automation=[];
@@ -3325,4 +3325,18 @@ test('preset rename preserves immutable patch, favorites, tags, and recent refer
  assert.throws(()=>renamePreset(library,'Alpha','beta',[],validate),/unique/);
  assert.throws(()=>renamePreset(library,'Missing','New',[],validate),/no longer exists/);
  assert.throws(()=>renamePreset(library,'Alpha','',[],validate));assert.throws(()=>renamePreset(library,'Alpha','Good',[],()=>{throw Error('Invalid');}));
+});
+
+test('preset replacement preserves identity and stale independent library writers are rejected',()=>{
+ const model={next:1,nodes:[],cables:[],macros:Array.from({length:4},()=>({value:0,mappings:[]})),automation:[]},validate=()=>{};
+ let library=savePreset(newLibrary(),model,{name:'Alpha',tags:['old']});library=toggleFavorite(library,'Alpha');library=markRecent(library,'Alpha');
+ const replacement=replacePreset(library,'Alpha',model,['new'],[],validate);
+ assert.equal(replacement.entries[0].metadata.name,'Alpha');assert.deepEqual(replacement.entries[0].metadata.tags,['new']);assert.equal(replacement.entries[0].favorite,true);assert.deepEqual(replacement.recent,['Alpha']);assert.deepEqual(library.entries[0].metadata.tags,['old']);
+ assert.throws(()=>replacePreset(library,'Missing',model,[],[],validate),/no longer exists/);
+ assert.throws(()=>replacePreset(library,'Alpha',model,[],[],()=>{throw Error('Invalid');}));
+ let raw=null;const storage={getItem:()=>raw,setItem:(_key,value)=>{raw=value;}};
+ const observed=writeLibraryChecked(storage,null,library);assert.equal(observed,raw);
+ const current=writeLibraryChecked(storage,observed,replacement);assert.equal(current,raw);assert.notEqual(observed,current);
+ assert.throws(()=>writeLibraryChecked(storage,observed,library),/another tab/);assert.equal(raw,current);
+ const faulty={getItem:()=>current,setItem:()=>{throw Error('quota');}};assert.throws(()=>writeLibraryChecked(faulty,current,library),/quota/);
 });

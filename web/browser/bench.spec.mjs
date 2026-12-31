@@ -2561,3 +2561,14 @@ test('preset rename changes only local entry and retains favorite',async({page})
  await page.getByRole('button',{name:'Rename preset Alpha',exact:true}).click();await expect(page.getByRole('button',{name:'Favorite preset Renamed',exact:true})).toHaveAttribute('aria-pressed','true');await expect(page.getByLabel('Patch name',{exact:true})).toHaveValue('Alpha');
  await expect(page.getByRole('button',{name:'Load preset Renamed',exact:true})).toBeVisible();await expect(page.locator('#status')).toHaveText('Silent');
 });
+
+test('preset replacement reviews changes and does not overwrite from a stale tab',async({page,context})=>{
+ await page.goto('./');await page.locator('#patch-file summary').click();await page.locator('#presets summary').click();await page.getByLabel('Patch name',{exact:true}).fill('Alpha');await page.getByRole('button',{name:'Save current as preset'}).click();
+ const second=await context.newPage();await second.goto(page.url());await second.locator('#presets summary').click();
+ await page.getByLabel('Search modules').fill('Gain / mute');await page.getByRole('button',{name:'Add Gain / mute',exact:true}).click();
+ await page.getByRole('button',{name:'Preview replacement of Alpha',exact:true}).click();await expect(page.locator('#preset-replace-message')).toContainText('2 → 3 modules');
+ await second.getByRole('button',{name:'Favorite preset Alpha',exact:true}).click();
+ await page.getByRole('button',{name:'Replace reviewed preset',exact:true}).click();await expect(page.locator('#preset-status')).toContainText('another tab');
+ await page.reload();await page.locator('#presets summary').click();await expect(page.getByRole('button',{name:'Favorite preset Alpha',exact:true})).toHaveAttribute('aria-pressed','true');await page.getByRole('button',{name:'Load preset Alpha',exact:true}).click();
+ await expect(page.locator('#summary')).toHaveText('2 modules · 2 cables');await expect(page.locator('#status')).toHaveText('Silent');await second.close();
+});
