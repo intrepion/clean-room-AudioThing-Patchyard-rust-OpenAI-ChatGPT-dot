@@ -25,7 +25,7 @@ export function validateMidiTimeline(model,modules){
  for(const e of model.midi){
   if(!e||Object.getPrototypeOf(e)!==Object.prototype||Object.keys(e).length!==6||!targets.has(e.id)||!Number.isInteger(e.ms)||e.ms<0||e.ms>600000||e.ms<prior||!Number.isInteger(e.status)||e.status<128||e.status>239||!Number.isInteger(e.a)||e.a<0||e.a>127||!Number.isInteger(e.b)||e.b<0||e.b>127)throw Error('Invalid MIDI timeline event');
   const type=e.status&240;
-  if(![128,144,160,176,208,224].includes(type)||e.length!==(type===208?2:3)||(type===176&&e.a>=120)||(type===208&&e.b!==0))throw Error('Invalid MIDI packet');
+  if(![128,144,160,176,208,224].includes(type)||e.length!==(type===208?2:3)||(type===176&&e.a>=120&&(![120,123].includes(e.a)||e.b!==0))||(type===208&&e.b!==0))throw Error('Invalid MIDI packet');
   prior=e.ms;
  }
 }

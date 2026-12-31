@@ -573,7 +573,7 @@ fn transport_and_midi_expression_timeline_schema_and_routes_are_strict() {
         json!({"341":8,"342":0,"343":0,"344":0.5,"345":19,"346":60,"347":80});
     p["patch"]["transport"] =
         json!({"bpm":120.0,"playing":true,"changes":[{"ms":100,"bpm":180.0}]});
-    p["patch"]["midi"] = json!([{"id":1,"ms":10,"status":147,"a":69,"b":100,"length":3},{"id":1,"ms":10,"status":163,"a":69,"b":127,"length":3}]);
+    p["patch"]["midi"] = json!([{"id":1,"ms":10,"status":147,"a":69,"b":100,"length":3},{"id":1,"ms":10,"status":163,"a":69,"b":127,"length":3},{"id":1,"ms":20,"status":176,"a":123,"b":0,"length":3},{"id":1,"ms":30,"status":176,"a":120,"b":0,"length":3}]);
     assert!(validate(&p.to_string()).is_ok());
     for (key, bad) in [
         (
@@ -591,7 +591,15 @@ fn transport_and_midi_expression_timeline_schema_and_routes_are_strict() {
         ),
         (
             "midi",
-            json!([{"id":1,"ms":10,"status":176,"a":123,"b":0,"length":3}]),
+            json!([{"id":1,"ms":10,"status":176,"a":123,"b":1,"length":3}]),
+        ),
+        (
+            "midi",
+            json!([{"id":1,"ms":10,"status":176,"a":120,"b":1,"length":3}]),
+        ),
+        (
+            "midi",
+            json!([{"id":1,"ms":10,"status":176,"a":122,"b":0,"length":3}]),
         ),
     ] {
         let mut bad_patch = p.clone();

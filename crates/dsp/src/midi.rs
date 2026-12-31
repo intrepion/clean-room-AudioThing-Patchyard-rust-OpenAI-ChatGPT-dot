@@ -73,11 +73,13 @@ impl MidiEvent {
                 channel: key.channel,
                 value: bytes[2],
             }),
-            0xb0 if bytes[1] < 120 => Some(Self::ControlChange {
-                channel: key.channel,
-                controller: bytes[1],
-                value: bytes[2],
-            }),
+            0xb0 if bytes[1] < 120 || (matches!(bytes[1], 120 | 123) && bytes[2] == 0) => {
+                Some(Self::ControlChange {
+                    channel: key.channel,
+                    controller: bytes[1],
+                    value: bytes[2],
+                })
+            }
             0xe0 => Some(Self::PitchBend {
                 channel: key.channel,
                 value: u16::from(bytes[1]) | (u16::from(bytes[2]) << 7),
@@ -101,7 +103,11 @@ impl MidiEvent {
                 channel,
                 controller,
                 value,
-            } => channel < 16 && controller < 120 && value < 128,
+            } => {
+                channel < 16
+                    && ((controller < 120 && value < 128)
+                        || (matches!(controller, 120 | 123) && value == 0))
+            }
         }
     }
 }
@@ -446,7 +452,8 @@ mod cc_tests {
         assert_eq!(c.sample(), [-1., 1.]);
         assert!(!c.control(337, 16.));
         assert!(!c.control(338, 120.));
-        assert!(MidiEvent::parse(&[0xb0, 123, 0]).is_none());
+        assert!(MidiEvent::parse(&[0xb0, 123, 0]).is_some());
+        assert!(MidiEvent::parse(&[0xb0, 123, 1]).is_none());
     }
 }
 fn bend_octaves(value: u16, range: f64) -> f64 {
@@ -557,6 +564,21 @@ impl MidiMono {
                 return false;
             }
             self.bend = value;
+            return true;
+        }
+        if let MidiEvent::ControlChange {
+            channel,
+            controller: mode @ (120 | 123),
+            ..
+        } = event
+        {
+            if channel != self.channel {
+                return false;
+            }
+            self.physical.fill(false);
+            if mode == 120 || !self.sustain {
+                self.len = 0;
+            }
             return true;
         }
         if let MidiEvent::ControlChange {
@@ -1063,6 +1085,31 @@ impl PolySynth {
             }
             MidiEvent::ControlChange {
                 channel,
+                controller: mode @ (120 | 123),
+                ..
+            } => {
+                let master = self.zone.master() == Some(channel);
+                let pedals = self.sustain;
+                let zone = self.zone;
+                let release = self.release;
+                for voice in &mut self.voices[..self.limit] {
+                    if let Some(key) = voice.key {
+                        if key.channel == channel || master && zone.member(key.channel) {
+                            if mode == 120 {
+                                *voice = PolyVoice::default();
+                            } else if voice.held {
+                                voice.physical = false;
+                                if !Self::sustained(&pedals, zone, key.channel) {
+                                    Self::release_voice(voice, release);
+                                }
+                            }
+                        }
+                    }
+                }
+                true
+            }
+            MidiEvent::ControlChange {
+                channel,
                 controller: 64,
                 value,
             } => {
@@ -1553,5 +1600,49 @@ mod poly_sustain_tests {
         assert!(p.event(pedal(0, 127)));
         p.recover();
         assert!(p.sustain.iter().all(|v| !*v));
+    }
+}
+
+#[cfg(test)]
+mod channel_mode_tests {
+    use super::*;
+    #[test]
+    fn channel_mode_distinguishes_all_notes_release_and_immediate_sound_off() {
+        let mut m = MidiMono::default();
+        let mut p = PolySynth::new(8000);
+        let voice = |channel| MidiEvent::NoteOn {
+            key: NoteId { channel, note: 69 },
+            velocity: 100,
+        };
+        let cc = |channel, controller, value| MidiEvent::ControlChange {
+            channel,
+            controller,
+            value,
+        };
+        assert!(m.event(voice(0)));
+        assert!(p.event(voice(0)));
+        assert!(p.event(voice(1)));
+        assert!(m.event(cc(0, 64, 127)));
+        assert!(p.event(cc(0, 64, 127)));
+        assert!(m.event(cc(0, 123, 0)));
+        assert!(p.event(cc(0, 123, 0)));
+        assert_eq!(m.sample()[1], 1.);
+        assert_eq!(p.active(), 2);
+        assert!(m.event(cc(0, 120, 0)));
+        assert!(p.event(cc(0, 120, 0)));
+        assert_eq!(m.sample()[1], 0.);
+        assert_eq!(p.active(), 1);
+        assert!(
+            p.voices
+                .iter()
+                .any(|v| v.key.is_some_and(|k| k.channel == 1))
+        );
+        assert!(!m.event(cc(1, 120, 0)));
+        assert!(!p.event(cc(1, 120, 1)));
+        assert!(p.configure_behavior(0., 0.01, false));
+        assert!(p.event(cc(1, 123, 0)));
+        assert!(p.voices.iter().any(|v| v.key.is_some() && !v.held));
+        assert!(p.event(cc(1, 120, 0)));
+        assert_eq!(p.active(), 0);
     }
 }

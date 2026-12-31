@@ -24,21 +24,13 @@ pub struct MidiReader(Arc<Queue>);
 enum Message {
     Event(MidiEvent),
     Realtime(MidiRealtime),
-    Silence(u8),
 }
 fn decode(bytes: &[u8]) -> Option<Message> {
-    if bytes.len() == 3
-        && bytes[0] & 0xf0 == 0xb0
-        && matches!(bytes[1], 120 | 123)
-        && bytes[2] < 128
-    {
-        Some(Message::Silence(bytes[0] & 15))
-    } else {
-        MidiRealtime::parse(bytes)
-            .map(Message::Realtime)
-            .or_else(|| MidiEvent::parse(bytes).map(Message::Event))
-    }
+    MidiRealtime::parse(bytes)
+        .map(Message::Realtime)
+        .or_else(|| MidiEvent::parse(bytes).map(Message::Event))
 }
+
 pub fn queue() -> (MidiWriter, MidiReader) {
     let inner = Arc::new(Queue {
         slots: std::array::from_fn(|_| AtomicU32::new(0)),
@@ -96,9 +88,6 @@ impl MidiReader {
                 }
                 Some(Message::Realtime(event)) => {
                     plan.midi_realtime_event(target, event);
-                }
-                Some(Message::Silence(channel)) => {
-                    plan.silence_midi_channel(target, channel);
                 }
                 None => {}
             }
@@ -283,6 +272,30 @@ mod tests {
             plan.sample_stereo();
         }
         assert!(!writer.push(&[0xfe]));
+    }
+    #[test]
+    fn channel_modes_follow_sustain_and_leave_other_channels_sounding() {
+        let mut rack = Rack::default();
+        let id = rack.add(ModuleKind::PolySynth).unwrap();
+        let mut plan = RenderPlan::compile(&rack, 48000).unwrap();
+        let (mut writer, mut reader) = queue();
+        for packet in [
+            [0x90, 69, 100],
+            [0x91, 70, 100],
+            [0xb0, 64, 127],
+            [0xb0, 123, 0],
+        ] {
+            assert!(writer.push(&packet));
+        }
+        assert!(reader.drain(&mut plan, id));
+        assert_eq!(plan.active_voices(id), Some(2));
+        assert!(!writer.push(&[0xb0, 123, 1]));
+        assert!(writer.push(&[0xb0, 120, 0]));
+        assert!(reader.drain(&mut plan, id));
+        assert_eq!(plan.active_voices(id), Some(1));
+        assert!(writer.push(&[0xb1, 120, 0]));
+        assert!(reader.drain(&mut plan, id));
+        assert_eq!(plan.active_voices(id), Some(0));
     }
     #[test]
     fn ordered_synthetic_midi_and_overflow_fail_closed() {
