@@ -17,6 +17,8 @@ pub(crate) struct SegmentEnvelope {
     length: u32,
     elapsed: u32,
     high: bool,
+    looping: bool,
+    retrigger: u8,
 }
 impl Default for SegmentEnvelope {
     fn default() -> Self {
@@ -46,6 +48,8 @@ impl Default for SegmentEnvelope {
             length: 0,
             elapsed: 0,
             high: false,
+            looping: false,
+            retrigger: 0,
         }
     }
 }
@@ -71,16 +75,30 @@ impl SegmentEnvelope {
                 }
                 true
             }
+            41 if value == 0.0 || value == 1.0 => {
+                self.looping = value == 1.0;
+                true
+            }
+            42 if (0.0..=2.0).contains(&value) && value.fract() == 0.0 => {
+                self.retrigger = value as u8;
+                true
+            }
             _ => false,
         }
     }
 
     pub(crate) fn sample(&mut self, gate: f64, rate: f64) -> f64 {
         let high = gate >= 0.5;
-        if high && !self.high {
+        if high && !self.high && (self.retrigger != 2 || self.segment >= self.count) {
             self.segment = 0;
             self.elapsed = 0;
-            self.value = 0.0;
+            if self.retrigger != 1 {
+                self.value = 0.0;
+            }
+        } else if high && self.looping && self.segment >= self.count {
+            // Loops start from the preceding endpoint, not an implicit zero.
+            self.segment = 0;
+            self.elapsed = 0;
         }
         self.high = high;
         // At most four zero-length stages may be skipped in a frame.
@@ -147,6 +165,56 @@ mod tests {
     }
 
     #[test]
+    fn envelope_loop_finishes_cycle_on_gate_release_and_zero_loop_is_bounded() {
+        let mut env = SegmentEnvelope::default();
+        for (id, v) in [
+            (32, 2.0),
+            (33, 0.00025),
+            (34, 1.0),
+            (35, 0.00025),
+            (36, 0.0),
+            (41, 1.0),
+        ] {
+            assert!(env.control(id, v));
+        }
+        for expected in [0.5, 1.0, 0.5, 0.0, 0.5, 1.0] {
+            assert_eq!(env.sample(1.0, 8000.0), expected);
+        }
+        for expected in [0.5, 0.0, 0.0, 0.0] {
+            assert_eq!(env.sample(0.0, 8000.0), expected);
+        }
+        assert!(env.control(33, 0.0));
+        assert!(env.control(35, 0.0));
+        for _ in 0..128 {
+            assert_eq!(env.sample(1.0, 8000.0), 0.0);
+        }
+    }
+
+    #[test]
+    fn retrigger_policies_restart_continue_or_ignore_an_active_cycle() {
+        for (policy, expected) in [(0.0, 0.25), (1.0, 0.625), (2.0, 0.75)] {
+            let mut env = SegmentEnvelope::default();
+            for (id, v) in [(32, 1.0), (33, 0.0005), (34, 1.0), (42, policy)] {
+                assert!(env.control(id, v));
+            }
+            assert_eq!(env.sample(1.0, 8000.0), 0.25);
+            assert_eq!(env.sample(0.0, 8000.0), 0.5);
+            assert_eq!(env.sample(1.0, 8000.0), expected);
+        }
+        let mut env = SegmentEnvelope::default();
+        assert!(!env.control(41, 0.5));
+        assert!(!env.control(42, 1.5));
+        assert!(!env.control(42, 3.0));
+        assert!(env.control(32, 1.0));
+        assert!(env.control(33, 0.00025));
+        assert!(env.control(34, 0.75));
+        assert!(env.control(42, 2.0));
+        assert_eq!(env.sample(1.0, 8000.0), 0.375);
+        assert_eq!(env.sample(0.0, 8000.0), 0.75);
+        assert_eq!(env.sample(1.0, 8000.0), 0.375);
+    }
+
+    #[test]
     fn envelope_limits_and_zero_time_segments_terminate() {
         let mut env = SegmentEnvelope::default();
         for (id, value) in [
@@ -157,7 +225,7 @@ mod tests {
             (34, -0.1),
             (34, 1.1),
             (34, f64::NAN),
-            (41, 0.0),
+            (43, 0.0),
         ] {
             assert!(!env.control(id, value));
         }

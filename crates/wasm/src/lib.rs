@@ -274,7 +274,7 @@ pub extern "C" fn patch_control(id: u32, parameter: u32, value: f64) -> u32 {
             22..=23 => plan.set_unison_control(id, parameter, value),
             24..=27 => plan.set_stereo_matrix(id, parameter, value),
             28..=31 => plan.set_random_control(id, parameter, value),
-            32..=40 => plan.set_segment_envelope(id, parameter, value),
+            32..=42 => plan.set_segment_envelope(id, parameter, value),
             _ => false,
         })
     })
