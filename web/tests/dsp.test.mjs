@@ -3255,3 +3255,14 @@ test('DAG layout preview is dimension aware, bounded, detached, and rejects cycl
  assert.equal(previewDagLayout({...model,cables:null},ids,sizes,[]),null);assert.equal(previewDagLayout({...model,cables:Array(1025).fill({from:1,to:2})},ids,sizes,[]),null);
  assert.equal(previewDagLayout(model,[1],sizes,[]),null);
 });
+
+import {minimapTransform,minimapPoint,centeredScroll} from '../public/rack-minimap.js';
+test('minimap geometry is letterboxed, zoom independent, and bounded',()=>{
+ const t=minimapTransform(1000,500,200,160);assert.deepEqual(t,{scale:.2,ox:0,oy:30,sceneWidth:1000,sceneHeight:500});
+ assert.deepEqual(minimapPoint(t,100,80),[500,250]);assert.deepEqual(minimapPoint(t,-10,0),[0,0]);assert.deepEqual(minimapPoint(t,250,200),[1000,500]);
+ assert.deepEqual(centeredScroll(t,100,80,2,400,300),[800,350]);assert.deepEqual(centeredScroll(t,200,130,2,400,300),[1600,700]);assert.deepEqual(centeredScroll(t,0,30,1,400,300),[0,0]);
+ assert.deepEqual(centeredScroll(t,100,80,.25,400,300),[0,0]);
+ assert.equal(minimapTransform(0,1,1,1),null);assert.equal(minimapTransform(Infinity,1,1,1),null);
+ assert.equal(minimapPoint(null,0,0),null);assert.equal(minimapPoint(t,NaN,0),null);assert.equal(minimapPoint(t,0,Infinity),null);
+ assert.equal(centeredScroll(null,1,1,1,1,1),null);assert.equal(centeredScroll(t,1,1,0,1,1),null);assert.equal(centeredScroll(t,1,1,1,Infinity,1),null);
+});

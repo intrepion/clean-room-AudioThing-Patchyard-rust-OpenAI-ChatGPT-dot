@@ -2491,3 +2491,13 @@ test('focus selected card at zoom and reveal collapsed subrack only on explicit 
  await expect(page.locator('#summary')).toHaveText('2 modules · 2 cables');
  await expect(page.locator('#status')).toHaveText('Silent');
 });
+
+test('rack overview pans viewport by named buttons and pointer without editing graph',async({page})=>{
+ await page.setViewportSize({width:1000,height:800});await page.goto('./');
+ await page.locator('#rack-minimap-panel summary').click();
+ await page.getByRole('button',{name:'Zoom in',exact:true}).click();await page.getByRole('button',{name:'Zoom in',exact:true}).click();
+ const viewport=page.locator('#viewport'),pan=page.getByRole('group',{name:'Pan rack viewport'});await viewport.evaluate(v=>v.scrollLeft=0);
+ await pan.getByRole('button',{name:'Right',exact:true}).click();await expect.poll(()=>viewport.evaluate(v=>v.scrollLeft)).toBeGreaterThan(0);
+ await page.locator('#rack-minimap').click({position:{x:5,y:60}});await expect.poll(()=>viewport.evaluate(v=>v.scrollLeft)).toBe(0);
+ await expect(page.locator('#summary')).toHaveText('2 modules · 2 cables');await expect(page.locator('#status')).toHaveText('Silent');await expect(page.getByRole('button',{name:'Undo',exact:true})).toBeDisabled();
+});
