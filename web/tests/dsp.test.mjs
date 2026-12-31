@@ -1573,3 +1573,22 @@ test('duplication preserves relative layout and optional MIDI events with remapp
  assert.equal(duplicateSubgraph(model,[4,5],modules,()=>{throw Error('invalid');},true),null);assert.deepEqual(model,before);
  assert.deepEqual(duplicateSubgraph(model,[1],modules,m=>compilePatch(dsp,m,48000)),[6]);assert.deepEqual(model.midi.map(e=>e.id),[1,4]);
 });
+
+import {boundaryPorts} from '../src/lib/rack.mjs';
+test('subrack groups roundtrip and expose only boundary sockets without changing render',async()=>{
+ const {instance}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url)));
+ const dsp=instance.exports,modules=catalog(dsp),m=newRack(modules);m.macros=newMacros();m.automation=[];
+ assert.ok(insertOnCable(m,0,modules.find(x=>x.name==='Gain / mute').code,modules,p=>compilePatch(dsp,p,48000)));
+ const reference=structuredClone(m),group={name:'Voice',nodes:[1,3],collapsed:true};m.groups=[group];
+ assert.deepEqual(boundaryPorts(m,group,modules).filter(p=>p.id===1&&p.side==='out'),[{id:1,side:'out',index:0}]); // shared internal/external output
+ assert.ok(boundaryPorts(m,group,modules).some(p=>p.id===3&&p.side==='out'));
+ assert.ok(!boundaryPorts(m,group,modules).some(p=>p.id===3&&p.side==='in'));
+ const meta={name:'Groups',tags:[]},validate=p=>compilePatch(dsp,p,48000);
+ assert.deepEqual(decodePatch(encodePatch(m,meta),modules,validate).patch,m);
+ const samples=p=>{validate(p);dsp.patch_level(.1);return Array.from({length:128},()=>[dsp.patch_left(),dsp.patch_right()]);};
+ assert.deepEqual(samples(m),samples(reference));
+ for(const groups of [null,[{...group,nodes:[1]}],[{...group,nodes:[1,99]}],[{...group,nodes:[1,1]}],[{...group,collapsed:0}],[group,{...group,name:'Other'}]]){
+  const bad=JSON.parse(encodePatch(m,meta));bad.patch.groups=groups;assert.throws(()=>decodePatch(JSON.stringify(bad),modules,validate),/subrack/i);
+ }
+ removeModule(m,3);assert.deepEqual(m.groups,[]);
+});

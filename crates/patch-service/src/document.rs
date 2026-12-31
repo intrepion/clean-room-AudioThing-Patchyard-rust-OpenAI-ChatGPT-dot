@@ -34,6 +34,15 @@ struct Patch {
     transport: Option<TransportConfig>,
     #[serde(default, deserialize_with = "present")]
     midi: Option<Vec<MidiPoint>>,
+    #[serde(default, deserialize_with = "present")]
+    groups: Option<Vec<SubrackGroup>>,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SubrackGroup {
+    name: String,
+    nodes: Vec<u32>,
+    collapsed: bool,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -394,6 +403,27 @@ pub fn validate(raw: &str) -> Result<Metadata, &'static str> {
         }
         let id = rack.add(kind).map_err(|_| "rack full")?;
         nodes.insert(n.id, (id, kind));
+    }
+    if let Some(groups) = p.groups {
+        if groups.len() > 32 {
+            return Err("too many subrack groups");
+        }
+        let mut names = BTreeSet::new();
+        let mut members = BTreeSet::new();
+        for group in groups {
+            if !valid_signal_label(&group.name)
+                || !names.insert(group.name)
+                || !(2..=256).contains(&group.nodes.len())
+                || group
+                    .nodes
+                    .iter()
+                    .any(|id| !nodes.contains_key(id) || !members.insert(*id))
+            {
+                return Err("invalid subrack group");
+            }
+            // Collapsed is display metadata; both values preserve the same DSP topology.
+            let _collapsed = group.collapsed;
+        }
     }
     let mut edges = Vec::with_capacity(p.cables.len());
     for edge in p.cables {

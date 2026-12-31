@@ -1,7 +1,7 @@
 const MAX_SNAPSHOTS=16;
 // Only patch data; never include device permission, active audio, history, or UI selection.
 export function copyPatch(model){
- return structuredClone({next:model.next,nodes:model.nodes,cables:model.cables,macros:model.macros,automation:model.automation??[],...(model.transport===undefined?{}:{transport:model.transport}),...(model.midi===undefined?{}:{midi:model.midi})});
+ return structuredClone({next:model.next,nodes:model.nodes,cables:model.cables,macros:model.macros,automation:model.automation??[],...(model.transport===undefined?{}:{transport:model.transport}),...(model.midi===undefined?{}:{midi:model.midi}),...(model.groups===undefined?{}:{groups:model.groups})});
 }
 function freezeTree(value){
  if(value&&typeof value==='object'){for(const v of Object.values(value))freezeTree(v);Object.freeze(value);}
@@ -23,7 +23,7 @@ export function snapshotDifference(snapshot,model){
  const added=model.nodes.filter(n=>!previous.nodes.some(m=>m.id===n.id)).length;
  return {nodes:previous.nodes.length,cables:previous.cables.length,
   changed:changed+added,connectionsChanged:!equivalent(previous.cables,model.cables),
-  macrosChanged:!equivalent(previous.macros,model.macros),automationChanged:!equivalent(previous.automation,model.automation??[])};
+  groupsChanged:!equivalent(previous.groups??[],model.groups??[]),macrosChanged:!equivalent(previous.macros,model.macros),automationChanged:!equivalent(previous.automation,model.automation??[])};
 }
 // Prepare a detached candidate; commit it only after graph and automation validation.
 export function recallSnapshot(snapshot,validate){

@@ -884,3 +884,21 @@ test('group selection moves cards rigidly by pointer and keyboard and undoes in 
  await a.focus();await page.keyboard.press('ArrowRight');expect(await positions()).toEqual(before.map(([x,y])=>[x+10,y]));
  await page.getByRole('button',{name:'Undo',exact:true}).click();expect(await positions()).toEqual(before);
 });
+
+test('collapsed subrack retains boundary sockets and restores authored cards',async({page})=>{
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Silent');
+ const search=page.getByRole('searchbox',{name:'Search modules'});await search.fill('Gain / mute');await page.getByRole('button',{name:'Add Gain / mute',exact:true}).click();
+ await page.locator('#group summary').click();await page.getByLabel('Modules to duplicate').selectOption(['1','3']);
+ await page.getByLabel('Subrack name',{exact:true}).fill('Voice chain');
+ await page.getByRole('button',{name:'Create collapsed subrack'}).click();
+ await expect(page.locator('[data-group="Voice chain"]')).toBeVisible();
+ await expect(page.locator('.module-card[data-id="1"]')).toHaveCount(0);
+ await expect(page.locator('[data-group="Voice chain"] [data-port="out-1-0"]')).toHaveCount(1);
+ await expect(page.locator('.wires path[data-cable="1-0-2-0"]')).toHaveCount(1);
+ await expect(page.locator('#summary')).toHaveText('3 modules · 2 cables');
+ await page.getByRole('button',{name:'Expand rack card Voice chain'}).click();
+ await expect(page.locator('.module-card[data-id="1"]')).toBeVisible();
+ await page.getByRole('button',{name:'Undo',exact:true}).click();await expect(page.locator('[data-group="Voice chain"]')).toBeVisible();
+ await page.getByRole('button',{name:'Dissolve subrack Voice chain'}).click();await expect(page.locator('.module-card[data-id="3"]')).toBeVisible();
+ await expect(page.locator('#status')).toHaveText('Silent');
+});

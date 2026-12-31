@@ -32,6 +32,15 @@ const integer=(v,min,max)=>Number.isInteger(v)&&v>=min&&v<=max;
 const finite=(v,min,max)=>Number.isFinite(v)&&v>=min&&v<=max;
 const object=(o,allowed,required=allowed)=>o!==null&&typeof o==='object'&&!Array.isArray(o)&&Object.getPrototypeOf(o)===Object.prototype&&Object.keys(o).every(k=>allowed.includes(k))&&required.every(k=>Object.hasOwn(o,k));
 const requireShape=(condition,message)=>{if(!condition)throw Error(message);};
+export function validateGroups(groups,ids){
+ const used=new Set(),names=new Set();
+ requireShape(Array.isArray(groups)&&groups.length<=32,'Invalid subrack groups');
+ for(const g of groups){
+  requireShape(object(g,['name','nodes','collapsed'])&&validCableLabel(g.name)&&!names.has(g.name)&&typeof g.collapsed==='boolean'&&Array.isArray(g.nodes)&&g.nodes.length>=2&&g.nodes.length<=256,'Invalid subrack group');
+  names.add(g.name);
+  for(const id of g.nodes){requireShape(ids.has(id)&&!used.has(id),'Invalid or overlapping subrack membership');used.add(id);}
+ }
+}
 // Validate before constructing the candidate. No dynamic keys other than known numeric control IDs.
 export function decodePatch(text,modules,validate){
  requireShape(typeof text==='string'&&text.length<=MAX_PATCH_BYTES&&new TextEncoder().encode(text).length<=MAX_PATCH_BYTES,'Patch file exceeds size limit');
@@ -39,7 +48,7 @@ export function decodePatch(text,modules,validate){
  requireShape(object(doc,['schema','version','metadata','patch'])&&doc.schema===SCHEMA&&doc.version===VERSION,'Unsupported patch schema or version');
  requireShape(object(doc.metadata,['name','tags'])&&typeof doc.metadata.name==='string'&&Array.isArray(doc.metadata.tags)&&doc.metadata.tags.length<=12&&doc.metadata.tags.every(t=>typeof t==='string'),'Invalid patch metadata');
  const metadata=patchMetadata(doc.metadata.name,doc.metadata.tags),p=doc.patch;
- requireShape(object(p,['next','nodes','cables','macros','automation','transport','midi'],['next','nodes','cables','macros','automation'])&&integer(p.next,1,1_000_000_000)&&Array.isArray(p.nodes)&&p.nodes.length<=256&&Array.isArray(p.cables)&&p.cables.length<=1024,'Invalid rack size or structure');
+ requireShape(object(p,['next','nodes','cables','macros','automation','transport','midi','groups'],['next','nodes','cables','macros','automation'])&&integer(p.next,1,1_000_000_000)&&Array.isArray(p.nodes)&&p.nodes.length<=256&&Array.isArray(p.cables)&&p.cables.length<=1024,'Invalid rack size or structure');
  const patch={next:p.next,nodes:[],cables:[],macros:newMacros(),automation:[]};
  if(Object.hasOwn(p,'transport')){validateTransport(p.transport);patch.transport=structuredClone(p.transport);}
  const ids=new Map();
@@ -64,6 +73,7 @@ export function decodePatch(text,modules,validate){
   }
   ids.set(node.id,node);patch.nodes.push(node);
  }
+ if(Object.hasOwn(p,'groups')){validateGroups(p.groups,ids);patch.groups=structuredClone(p.groups);}
  const edges=new Set();
  for(const c of p.cables){
   requireShape(object(c,['from','out','to','in','gain','color','label'],['from','out','to','in'])&&ids.has(c.from)&&ids.has(c.to)&&integer(c.out,0,modules[ids.get(c.from).code].outputs-1)&&integer(c.in,0,modules[ids.get(c.to).code].inputs-1)&&(!Object.hasOwn(c,'gain')||finite(c.gain,-2,2))&&(!Object.hasOwn(c,'color')||(typeof c.color==='string'&&Object.hasOwn(CABLE_COLORS,c.color)))&&(!Object.hasOwn(c,'label')||validCableLabel(c.label)),'Invalid cable');

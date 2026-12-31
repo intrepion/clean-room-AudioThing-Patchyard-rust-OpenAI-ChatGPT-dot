@@ -71,7 +71,21 @@ export function removeModule(model,id){
   model.nodes=model.nodes.filter(n=>n.id!==id);
   model.cables=model.cables.filter(c=>c.from!==id&&c.to!==id);
   if(model.midi)model.midi=model.midi.filter(e=>e.id!==id);
+  if(model.groups)model.groups=model.groups.map(g=>({...g,nodes:g.nodes.filter(n=>n!==id)})).filter(g=>g.nodes.length>=2);
   return true;
+}
+// A collapsed subrack exposes each unconnected or externally connected socket;
+// an internal-only socket stays hidden until expansion.
+export function boundaryPorts(model,group,catalog){
+ const members=new Set(group.nodes),ports=[];
+ for(const n of model.nodes.filter(n=>members.has(n.id))){
+  const kind=catalog.find(m=>m.code===n.code);if(!kind)continue;
+  for(const [side,count] of [['in',kind.inputs],['out',kind.outputs]])for(let index=0;index<count;index++){
+   const edges=model.cables.filter(c=>side==='in'?c.to===n.id&&c.in===index:c.from===n.id&&c.out===index);
+   if(!edges.length||edges.some(c=>!members.has(side==='in'?c.from:c.to)))ports.push({id:n.id,side,index});
+  }
+ }
+ return ports;
 }
 export function searchModules(catalog,query){
   const q=query.trim().toLowerCase();

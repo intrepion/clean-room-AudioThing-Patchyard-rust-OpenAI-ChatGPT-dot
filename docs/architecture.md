@@ -155,3 +155,7 @@ Ctrl, Command, or Shift-click adds/removes cards from an ephemeral selection; th
 ## Layout-preserving duplication (v0.212)
 
 Duplicating selected modules creates a detached subgraph and searches for one free translated placement for the whole layout. It allocates fresh IDs, remaps every internal cable (including gain and presentation), and can explicitly duplicate authored MIDI events with stable timestamps and remapped targets. No external cables, macro mappings, sample asset references, device permissions, or active process state are copied. The original and candidate remain separate until capacity and graph validation succeed.
+
+## Visual subrack encapsulation (v0.213)
+
+Named, disjoint groups of at least two modules can collapse into a compact subrack card. Boundary sockets retain their original module/port identities; internal-only sockets and cables hide while externally connected or unconnected sockets remain accessible. Expansion restores original layout and controls, moving a collapsed group translates its members rigidly, and dissolution changes only presentation. Patch import, server validation, history, snapshots, and draft recovery preserve a bounded group list; removing a member prunes undersized groups. The actual DSP graph is identical.

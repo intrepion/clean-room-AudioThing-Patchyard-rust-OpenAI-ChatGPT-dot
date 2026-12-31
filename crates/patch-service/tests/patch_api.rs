@@ -623,3 +623,23 @@ fn cable_presentation_metadata_is_optional_and_bounded() {
         assert!(validate(&bad.to_string()).is_err(), "{field}");
     }
 }
+
+#[test]
+fn subrack_metadata_rejects_overlaps_unknowns_and_invalid_shapes() {
+    let mut p = patch("Subrack");
+    p["patch"]["groups"] = json!([{"name":"Signal chain","nodes":[1,2],"collapsed":true}]);
+    assert!(validate(&p.to_string()).is_ok());
+    p["patch"]["groups"][0]["collapsed"] = json!(false);
+    assert!(validate(&p.to_string()).is_ok());
+    for bad in [
+        json!(null),
+        json!([{"name":"bad","nodes":[1],"collapsed":false}]),
+        json!([{"name":"bad","nodes":[1,3],"collapsed":false}]),
+        json!([{"name":"bad","nodes":[1,1],"collapsed":false}]),
+        json!([{"name":"bad","nodes":[1,2],"collapsed":0}]),
+        json!([{"name":"bad","nodes":[1,2],"collapsed":true},{"name":"other","nodes":[1,2],"collapsed":false}]),
+    ] {
+        p["patch"]["groups"] = bad;
+        assert!(validate(&p.to_string()).is_err());
+    }
+}
