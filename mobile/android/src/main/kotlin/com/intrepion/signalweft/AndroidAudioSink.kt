@@ -10,12 +10,12 @@ import android.media.AudioRouting
 import android.os.Handler
 import android.os.Looper
 import android.os.Process
-import java.util.concurrent.atomic.AtomicBoolean
 
 /** API 26+, stereo PCM float output. No microphone permission or input route. */
 class AndroidAudioSink(context: Context) : StereoSink {
     private val manager = requireNotNull(context.getSystemService(AudioManager::class.java))
-    private val focusLost = AtomicBoolean(false)
+    private val events = OutputEvents()
+    override val interruption: OutputInterruption? get() = events.interruption
     private var hasFocus = false
     private val attributes = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
         .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build()
@@ -24,18 +24,13 @@ class AndroidAudioSink(context: Context) : StereoSink {
         .setAcceptsDelayedFocusGain(false)
         .setWillPauseWhenDucked(true)
         .setOnAudioFocusChangeListener({ change ->
-            if (change != AudioManager.AUDIOFOCUS_GAIN) focusLost.set(true)
+            events.focusChanged(change == AudioManager.AUDIOFOCUS_GAIN)
         }, Handler(Looper.getMainLooper())).build()
-    private val routeChanged = AtomicBoolean(false)
     private val track: AudioTrack
     override val sampleRate: Int
         get() = track.sampleRate
-    private var lastRoute: Int? = null
     private val listener = AudioRouting.OnRoutingChangedListener { route ->
-        val next = route.routedDevice?.id
-        val previous = lastRoute
-        if (previous != null && previous != next) routeChanged.set(true)
-        lastRoute = next
+        events.routeChanged(route.routedDevice?.id)
     }
 
     init {
@@ -69,10 +64,13 @@ class AndroidAudioSink(context: Context) : StereoSink {
         hasFocus = true
         track.play()
         check(track.playState == AudioTrack.PLAYSTATE_PLAYING)
+        // A device may not be available before playback starts. Null is not
+        // treated as a route loss until a real route has been observed.
+        track.routedDevice?.id?.let(events::routeChanged)
     }
 
     override fun write(samples: FloatArray, offset: Int, length: Int): Int {
-        if (routeChanged.get() || focusLost.get()) return -1
+        if (events.interruption != null) return -1
         return track.write(samples, offset, length, AudioTrack.WRITE_NON_BLOCKING)
     }
 

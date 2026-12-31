@@ -133,6 +133,7 @@ class RackActivity : Activity() {
             PlaybackState.PLAYING -> "Monitoring"
             PlaybackState.STARTING -> "Starting audio"
             PlaybackState.STOPPED -> "Audio off"
+            PlaybackState.INTERRUPTED -> "${player.error}. Tap Enable audio to reconnect."
             PlaybackState.FAILED -> "Audio unavailable: ${player.error}"
         }
     }
