@@ -419,6 +419,18 @@ fn recent_module_control_dispatch_validates_native_plan_targets_and_live_policy(
             &[(344, -0.5, false), (345, 19., false)],
         ),
         (
+            StereoTremoloPan,
+            RenderPlan::set_stereo_tremolo_pan_control,
+            &[
+                (452, 1., false),
+                (453, 3., true),
+                (454, 0.7, true),
+                (455, 1., false),
+                (456, 3., false),
+                (457, 0.25, true),
+            ],
+        ),
+        (
             StereoChorus,
             RenderPlan::set_stereo_chorus_control,
             &[

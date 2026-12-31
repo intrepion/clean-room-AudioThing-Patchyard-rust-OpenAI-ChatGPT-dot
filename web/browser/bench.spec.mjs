@@ -1449,3 +1449,19 @@ test('stereo chorus phase spread and signed feedback roundtrip without playback'
  await page.getByRole('button',{name:'Import patch'}).click();await expect(page.locator('#file-status')).toContainText('Patch imported');
  await expect(page.getByRole('slider',{name:'Stereo chorus ensemble phase spread'})).toHaveValue('0.25');await expect(page.locator('#status')).toHaveText('Silent');
 });
+
+test('stereo tremolo autopan tempo and modulation shape survive silent patch roundtrip',async({page})=>{
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Silent');
+ await page.getByRole('searchbox',{name:'Search modules'}).fill('Stereo tremolo / autopan');
+ await page.getByRole('button',{name:'Add Stereo tremolo / autopan',exact:true}).click();
+ await page.getByRole('checkbox',{name:'Stereo tremolo / autopan equal-power autopan'}).check();
+ await page.getByRole('slider',{name:'Stereo tremolo / autopan tempo division (0 free, 1 quarter, 2 half, 3 one, 4 two, 5 four cycles/beat)'}).fill('3');
+ await page.getByRole('slider',{name:'Stereo tremolo / autopan shape (0 sine, 1 triangle, 2 pulse)'}).fill('1');
+ await page.locator('#patch-file summary').click();const downloaded=page.waitForEvent('download');await page.getByRole('button',{name:'Download patch'}).click();
+ const file=await downloaded,stream=await file.createReadStream();let data='';for await(const c of stream)data+=c.toString();
+ expect(JSON.parse(data).patch.nodes.find(n=>n.code===123).controls).toMatchObject({452:1,455:1,456:3});
+ await page.getByRole('checkbox',{name:'Stereo tremolo / autopan equal-power autopan'}).uncheck();
+ await page.getByLabel('Choose patch file').setInputFiles({name:'tremolo.json',mimeType:'application/json',buffer:Buffer.from(data)});
+ await page.getByRole('button',{name:'Import patch'}).click();await expect(page.locator('#file-status')).toContainText('Patch imported');
+ await expect(page.getByRole('checkbox',{name:'Stereo tremolo / autopan equal-power autopan'})).toBeChecked();await expect(page.locator('#status')).toHaveText('Silent');
+});

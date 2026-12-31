@@ -1245,3 +1245,30 @@ fn stereo_chorus_has_bounded_live_controls_and_macro_mapping() {
         assert!(validate(&invalid.to_string()).is_err(), "{id}");
     }
 }
+
+#[test]
+fn tremolo_pan_validates_boolean_mode_and_integral_tempo_shape() {
+    let mut base = patch("Tremolo");
+    base["patch"]["nodes"][0]["code"] = json!(code(ModuleKind::StereoTremoloPan));
+    base["patch"]["nodes"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("hz");
+    base["patch"]["nodes"][0]["controls"] =
+        json!({"452":1,"453":2,"454":0.5,"455":1,"456":3,"457":0.25});
+    assert!(validate(&base.to_string()).is_ok());
+    for (id, v) in [
+        ("452", 0.5),
+        ("453", 0.),
+        ("454", 1.1),
+        ("455", 0.5),
+        ("456", 3.5),
+        ("457", 1.1),
+    ] {
+        let mut invalid = base.clone();
+        invalid["patch"]["nodes"][0]["controls"][id] = json!(v);
+        assert!(validate(&invalid.to_string()).is_err(), "{id}");
+    }
+    base["patch"]["macros"][0]["mappings"] = json!([{"id":1,"parameter":454,"from":0,"to":1}]);
+    assert!(validate(&base.to_string()).is_ok());
+}

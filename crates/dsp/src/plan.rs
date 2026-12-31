@@ -29,7 +29,8 @@ use crate::mixer::Mixer;
 use crate::modal::ModalPercussion;
 use crate::modulation::{
     CHORUS_SECONDS, Chorus, FLANGER_SECONDS, Flanger, FrequencyShift, PITCH_SECONDS, Phaser,
-    PitchShift, ROTARY_SECONDS, RingMod, Rotary, StereoChorus, WOW_FLUTTER_SECONDS, WowFlutter,
+    PitchShift, ROTARY_SECONDS, RingMod, Rotary, StereoChorus, StereoTremoloPan,
+    WOW_FLUTTER_SECONDS, WowFlutter,
 };
 use crate::noise::{Noise, PinkNoise, RandomTrigger, RandomVoltage};
 use crate::nonlinear::{Amp, Crusher, ShapeMode, Shaper, StereoExciter, Tape};
@@ -143,6 +144,7 @@ enum State {
     DuckingStereoDelay(Box<DuckingStereoDelay>),
     CrossFeedbackDelay(Box<CrossFeedbackDelay>),
     StereoChorus(Box<StereoChorus>),
+    StereoTremoloPan(StereoTremoloPan),
     Limiter(Limiter),
     MultibandLimiter(Box<MultibandLimiter>),
     NoiseGate(NoiseGate),
@@ -467,6 +469,9 @@ impl RenderPlan {
                     ModuleKind::RingMod => State::RingMod(RingMod::default()),
                     ModuleKind::DcBlock => State::DcBlock(DcBlock::new(sample_rate)),
                     ModuleKind::Math => State::Math(MathMode::default()),
+                    ModuleKind::StereoTremoloPan => {
+                        State::StereoTremoloPan(StereoTremoloPan::new(sample_rate))
+                    }
                     ModuleKind::StereoChorus => {
                         State::StereoChorus(Box::new(StereoChorus::new(sample_rate)))
                     }
@@ -1140,6 +1145,20 @@ impl RenderPlan {
         };
         spring.control(parameter, value, false)
     }
+    pub fn set_stereo_tremolo_pan_control(
+        &mut self,
+        id: NodeId,
+        parameter: u32,
+        value: f64,
+    ) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        let State::StereoTremoloPan(c) = &mut self.steps[i].state else {
+            return false;
+        };
+        c.control(parameter, value, false)
+    }
     pub fn set_stereo_chorus_control(&mut self, id: NodeId, parameter: u32, value: f64) -> bool {
         let Some(&i) = self.index.get(&id) else {
             return false;
@@ -1417,6 +1436,7 @@ impl RenderPlan {
             (State::Oscillator(o), 0) => o.smooth_frequency(value, self.rate),
             (State::Oscillator(o), 1) => o.smooth_width(value, self.rate),
             (State::Oscillator(o), 12) => o.set_morph(value, Some(self.rate)),
+            (State::StereoTremoloPan(c), 452..=457) => c.control(parameter, value, true),
             (State::StereoChorus(c), 446..=451) => c.control(parameter, value, true),
             (State::CrossFeedbackDelay(d), 445) => d.control(parameter, value, true),
             (State::AnalyticMorph(m), 423..=427) => m.control(parameter, value, true),
@@ -2636,6 +2656,11 @@ impl RenderPlan {
                 }
                 State::Reverb(reverb) => {
                     let [l, r] = reverb.sample([input, inputs[1]]);
+                    self.secondary[index] = r;
+                    l
+                }
+                State::StereoTremoloPan(c) => {
+                    let [l, r] = c.sample([input, inputs[1]], inputs[2], bpm);
                     self.secondary[index] = r;
                     l
                 }

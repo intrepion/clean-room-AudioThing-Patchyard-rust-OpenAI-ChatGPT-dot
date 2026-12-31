@@ -213,6 +213,162 @@ mod stereo_chorus_tests {
     }
 }
 
+/// Stereo gain modulation using a shared sample clock. Tempo changes alter
+/// phase velocity, never phase; the third input is an explicit reset gate.
+#[derive(Debug, Clone)]
+pub(crate) struct StereoTremoloPan {
+    rate: f64,
+    phase: f64,
+    speed: crate::ramp::Ramp,
+    depth: crate::ramp::Ramp,
+    pan: bool,
+    shape: u8,
+    sync: u8,
+    reset_phase: f64,
+    edge: crate::control::Edge,
+}
+impl StereoTremoloPan {
+    pub(crate) fn new(rate: u32) -> Self {
+        Self {
+            rate: f64::from(rate),
+            phase: 0.,
+            speed: crate::ramp::Ramp::new(2.),
+            depth: crate::ramp::Ramp::new(0.5),
+            pan: false,
+            shape: 0,
+            sync: 0,
+            reset_phase: 0.,
+            edge: Default::default(),
+        }
+    }
+    pub(crate) fn control(&mut self, id: u32, value: f64, live: bool) -> bool {
+        let ramp = match id {
+            452 if !live && (value == 0. || value == 1.) => {
+                self.pan = value == 1.;
+                return true;
+            }
+            453 if (0.01..=20.).contains(&value) => &mut self.speed,
+            454 if (0. ..=1.).contains(&value) => &mut self.depth,
+            455 if !live && (0. ..=2.).contains(&value) && value.fract() == 0. => {
+                self.shape = value as u8;
+                return true;
+            }
+            456 if !live && (0. ..=5.).contains(&value) && value.fract() == 0. => {
+                self.sync = value as u8;
+                return true;
+            }
+            457 if (0. ..=1.).contains(&value) => {
+                self.reset_phase = value.rem_euclid(1.);
+                return true;
+            }
+            _ => return false,
+        };
+        if live {
+            ramp.target(value, self.rate);
+        } else {
+            ramp.set_now(value);
+        }
+        true
+    }
+    pub(crate) fn sample(&mut self, input: [f64; 2], gate: f64, bpm: f64) -> [f64; 2] {
+        if self.edge.update(gate) {
+            self.phase = self.reset_phase;
+        }
+        let wave = match self.shape {
+            0 => (self.phase * TAU).sin(),
+            1 => 1. - 4. * (self.phase - 0.5).abs(),
+            _ => {
+                if self.phase < 0.5 {
+                    1.
+                } else {
+                    -1.
+                }
+            }
+        };
+        let speed = self.speed.tick();
+        let depth = self.depth.tick();
+        let hz = if self.sync == 0 {
+            speed
+        } else {
+            bpm / 60. * [0.25, 0.5, 1., 2., 4.][usize::from(self.sync - 1)]
+        };
+        self.phase = (self.phase + hz / self.rate).fract();
+        let dry = input.map(|v| v.clamp(-16., 16.));
+        if depth == 0. {
+            return dry;
+        }
+        let gains = if self.pan {
+            let (s, c) = ((wave * depth + 1.) * std::f64::consts::FRAC_PI_4).sin_cos();
+            [c * std::f64::consts::SQRT_2, s * std::f64::consts::SQRT_2]
+        } else {
+            [1. - depth * (wave + 1.) * 0.5; 2]
+        };
+        std::array::from_fn(|i| (dry[i] * gains[i]).clamp(-16., 16.))
+    }
+}
+#[cfg(test)]
+mod tremolo_tests {
+    use super::*;
+    #[test]
+    fn tremolo_and_pan_have_exact_phase_endpoints_and_no_channel_leakage() {
+        let mut a = StereoTremoloPan::new(8000);
+        assert!(a.control(454, 1., false));
+        for (phase, gain) in [(0., 0.5), (0.25, 0.), (0.75, 1.)] {
+            a.phase = phase;
+            let y = a.sample([0.5, -0.25], 0., 120.);
+            assert!((y[0] - gain * 0.5).abs() < 1e-12 && (y[1] + gain * 0.25).abs() < 1e-12);
+        }
+        assert!(a.control(452, 1., false));
+        for phase in [0., 0.25, 0.5, 0.75] {
+            a.phase = phase;
+            let [l, r] = a.sample([0.5, 0.5], 0., 120.);
+            assert!((l * l + r * r - 0.5).abs() < 1e-12);
+            a.phase = phase;
+            assert_eq!(a.sample([1., 0.], 0., 120.)[1], 0.);
+        }
+        assert!(a.control(454, 0., false));
+        assert_eq!(a.sample([0.3, -0.1], 0., 120.), [0.3, -0.1]);
+    }
+    #[test]
+    fn tempo_sync_changes_velocity_without_phase_jump_and_reset_is_edge_triggered() {
+        for rate in [8000, 48000, 96000, 384000] {
+            let mut t = StereoTremoloPan::new(rate);
+            assert!(t.control(456, 3., false));
+            assert!(t.control(455, 1., false));
+            assert!(t.control(457, 0.25, true));
+            t.sample([0.3, 0.3], 1., 120.);
+            assert!((t.phase - (0.25 + 2. / f64::from(rate))).abs() < 1e-12);
+            let prior = t.phase;
+            t.sample([0.3, 0.3], 1., 60.);
+            assert!((t.phase - prior - 1. / f64::from(rate)).abs() < 1e-12);
+            t.sample([0.3, 0.3], 0., 60.);
+            t.sample([0.3, 0.3], 1., 60.);
+            assert!((t.phase - (0.25 + 1. / f64::from(rate))).abs() < 1e-12);
+            assert!(t.control(455, 2., false));
+            assert!(t.control(454, 0.8, true));
+            for _ in 0..rate / 200 {
+                t.sample([0.3, 0.3], 1., 120.);
+            }
+            assert_eq!(t.depth.current(), 0.8);
+            for (id, v) in [
+                (452, 0.5),
+                (453, 0.),
+                (454, 1.1),
+                (455, 0.5),
+                (456, 6.),
+                (457, -0.1),
+                (999, 1.),
+            ] {
+                assert!(!t.control(id, v, false));
+                assert!(!t.control(id, f64::NAN, true));
+            }
+            for id in [452, 455, 456] {
+                assert!(!t.control(id, 1., true));
+            }
+        }
+    }
+}
+
 pub(crate) const FLANGER_SECONDS: f64 = 0.01;
 #[derive(Debug, Clone)]
 pub(crate) struct Flanger {
