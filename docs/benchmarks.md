@@ -77,3 +77,14 @@ Omarchy ARM64, uninstrumented release, no other build or browser workload during
 | Eight overlapping 60 ms grains, +7 semitones, 20 s modulated room, reflections and diffusion | 31.166 µs | 36.707 µs | 53.623 µs | 75.664 µs | 319.026 ms |
 
 Dense p99 is 2.01% of the 2.667 ms block deadline on this machine; this is a synthetic CPU-only render measurement, not device latency or a real-time guarantee.
+
+### Multiband limiter and stereo utility chain (v0.187.0)
+
+Omarchy ARM64, uninstrumented release, serial and otherwise idle. Run `cargo build --locked --release -p signalweft-dsp --example dynamics_bench && target/release/examples/dynamics_bench`. Five nodes: seeded white noise, three-band lookahead limiter with unequal band ceilings and a final output limit, noise gate, low-side mono balance, and stereo monitor. 512-block warmup and 10,000 measured 128-frame blocks per configuration at 48 kHz, no device or recording.
+
+| Configuration | p50 | p95 | p99 | Maximum | Measured total |
+|---|---:|---:|---:|---:|---:|
+| Sample peaks only | 20.250 µs | 21.416 µs | 44.042 µs | 51.792 µs | 207.755 ms |
+| Quarter-frame cubic estimate | 22.875 µs | 24.334 µs | 46.999 µs | 50.541 µs | 234.941 ms |
+
+Estimator p99 used 1.76% of a 2.667 ms block deadline; median cost grew 13.0%. Both configurations together used 0.455 s process CPU, 0.467 s elapsed, and 10,848 KiB peak RSS. Benchmark executable 478,104 bytes, not a distribution package or device-latency measurement.

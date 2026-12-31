@@ -459,7 +459,7 @@ test('synthetic device-input lease mutes monitor and releases the stream on stop
 });
 test('offline render downloads a genuine stereo PCM WAV while monitor remains silent',async({page})=>{
  await page.goto('./');await expect(page.locator('#status')).toHaveText('Silent');await page.locator('#bounce summary').click();
- await page.getByLabel('Duration (seconds)').fill('.02');const download=page.waitForEvent('download');
+ await page.getByLabel('Duration (seconds)',{exact:true}).fill('.02');const download=page.waitForEvent('download');
  await page.getByRole('button',{name:'Render WAV'}).click();const file=await download;
  expect(file.suggestedFilename()).toBe('Untitled-patch.wav');
  const stream=await file.createReadStream();const chunks=[];for await(const chunk of stream)chunks.push(chunk);const data=Buffer.concat(chunks);
@@ -488,7 +488,7 @@ test('explicit local sample attachment renders a stereo fixture and disappears o
  await page.getByRole('button',{name:'Enable audio'}).click();
  await expect(page.locator('#status')).toHaveText('Monitoring');
  await page.getByRole('button',{name:'Stop audio'}).click();
- await page.locator('#bounce summary').click();await page.getByLabel('Duration (seconds)').fill('.04');
+ await page.locator('#bounce summary').click();await page.getByLabel('Duration (seconds)',{exact:true}).fill('.04');
  const downloaded=page.waitForEvent('download');await page.getByRole('button',{name:'Render WAV'}).click();
  const file=await downloaded,stream=await file.createReadStream(),chunks=[];for await(const chunk of stream)chunks.push(chunk);
  const pcm=Buffer.concat(chunks);
@@ -625,7 +625,7 @@ test('local impulse response attachment renders synthetic coefficients and is ne
  await page.getByRole('button',{name:'Attach sample'}).click();
  await expect(page.locator('#sample-status')).toContainText('Attached synthetic-ir.wav');
  await expect(page.locator('#status')).toHaveText('Silent');
- await page.locator('#bounce summary').click();await page.getByLabel('Duration (seconds)').fill('.05');
+ await page.locator('#bounce summary').click();await page.getByLabel('Duration (seconds)',{exact:true}).fill('.05');
  const downloaded=page.waitForEvent('download');await page.getByRole('button',{name:'Render WAV'}).click();
  const file=await downloaded,stream=await file.createReadStream(),chunks=[];for await(const c of stream)chunks.push(c);
  const pcm=Buffer.concat(chunks);
