@@ -24,7 +24,7 @@ One implementation branch, one PR only after v0.256. Each numbered item is a tes
 - [x] v0.20.0 — sample and hold
 - [x] v0.21.0 — slew limiter
 - [x] v0.22.0 — attenuverter and offset
-- [ ] v0.23.0 — quantizer
+- [x] v0.23.0 — quantizer
 - [ ] v0.24.0 — voltage-controlled amplifier
 - [ ] v0.25.0 — low-pass filter
 - [ ] v0.26.0 — high-pass and band-pass filters

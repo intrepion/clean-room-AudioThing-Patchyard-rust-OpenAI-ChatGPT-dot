@@ -1,5 +1,7 @@
 //! Compile rack into an allocation-free, sample-clock execution plan.
-use crate::control::{Adsr, AdsrSettings, Affine, Edge, Follower, SampleHold, Slew, Trigger};
+use crate::control::{
+    Adsr, AdsrSettings, Affine, Edge, Follower, Quantizer, SampleHold, Slew, Trigger,
+};
 use crate::lfo::Lfo;
 use crate::noise::Noise;
 use crate::oscillator::{Oscillator, Waveform};
@@ -19,6 +21,7 @@ enum State {
     SampleHold(SampleHold),
     Slew(Slew),
     Affine(Affine),
+    Quantizer(Quantizer),
     Through,
     Gain {
         current: f64,
@@ -77,6 +80,7 @@ impl RenderPlan {
                     ModuleKind::SampleHold => State::SampleHold(SampleHold::default()),
                     ModuleKind::Slew => State::Slew(Slew::default()),
                     ModuleKind::Attenuverter => State::Affine(Affine::default()),
+                    ModuleKind::Quantizer => State::Quantizer(Quantizer::default()),
                     ModuleKind::Through => State::Through,
                     ModuleKind::Gain => State::Gain {
                         current: 1.0,
@@ -236,6 +240,16 @@ impl RenderPlan {
         affine.configure(scale, offset)
     }
 
+    pub fn set_quantizer(&mut self, id: NodeId, divisions: u8, root: f64) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        let State::Quantizer(quantizer) = &mut self.steps[i].state else {
+            return false;
+        };
+        quantizer.configure(divisions, root)
+    }
+
     pub fn set_noise_seed(&mut self, id: NodeId, seed: u64) -> bool {
         let Some(&i) = self.index.get(&id) else {
             return false;
@@ -297,6 +311,7 @@ impl RenderPlan {
                 State::SampleHold(hold) => hold.sample(input, inputs[1]),
                 State::Slew(slew) => slew.sample(input, self.rate),
                 State::Affine(affine) => affine.sample(input),
+                State::Quantizer(quantizer) => quantizer.sample(input),
                 State::Noise(noise) => noise.sample(),
                 State::Through => input,
                 State::Gain {
@@ -744,6 +759,23 @@ mod tests {
             plan.sample();
             assert_eq!(plan.values[plan.index[&affine]], want);
         }
+    }
+
+    #[test]
+    fn quantizer_outputs_octave_units_for_oscillator_cv() {
+        let mut rack = Rack::default();
+        let cv = rack.add(ModuleKind::Constant).unwrap();
+        let quant = rack.add(ModuleKind::Quantizer).unwrap();
+        let osc = rack.add(ModuleKind::Sine).unwrap();
+        connect(&mut rack, cv, quant);
+        connect(&mut rack, quant, osc);
+        let mut plan = RenderPlan::compile(&rack, 48000).unwrap();
+        assert!(plan.set_quantizer(quant, 12, 0.0));
+        plan.set_constant(cv, 0.98);
+        plan.sample();
+        assert_eq!(plan.values[plan.index[&quant]], 1.0);
+        plan.sample();
+        assert!((plan.values[plan.index[&osc]] - (440.0 / 48000.0 * TAU).sin()).abs() < 1e-12);
     }
 
     #[test]

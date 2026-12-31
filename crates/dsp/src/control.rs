@@ -466,3 +466,50 @@ mod affine_tests {
         assert_eq!(a.sample(8.0), -1.0);
     }
 }
+
+/// Equal divisions of an octave; pitch voltages are octave units.
+#[derive(Debug, Clone)]
+pub(crate) struct Quantizer {
+    divisions: u8,
+    root: f64,
+}
+impl Default for Quantizer {
+    fn default() -> Self {
+        Self {
+            divisions: 12,
+            root: 0.0,
+        }
+    }
+}
+impl Quantizer {
+    pub(crate) fn configure(&mut self, divisions: u8, root: f64) -> bool {
+        if !(1..=96).contains(&divisions) || !root.is_finite() || !(-1.0..=1.0).contains(&root) {
+            return false;
+        }
+        self.divisions = divisions;
+        self.root = root;
+        true
+    }
+    pub(crate) fn sample(&self, input: f64) -> f64 {
+        let divisions = f64::from(self.divisions);
+        (((input.clamp(-10.0, 10.0) - self.root) * divisions).round() / divisions + self.root)
+            .clamp(-10.0, 10.0)
+    }
+}
+#[cfg(test)]
+mod quantizer_tests {
+    use super::*;
+    #[test]
+    fn rounds_octave_divisions_with_root_and_negative_values() {
+        let mut q = Quantizer::default();
+        assert!((q.sample(0.1) - 1.0 / 12.0).abs() < 1e-12);
+        assert!((q.sample(-0.1) + 1.0 / 12.0).abs() < 1e-12);
+        assert!(q.configure(4, 0.125));
+        assert!(!q.configure(0, 0.125));
+        assert!(!q.configure(100, 0.125));
+        assert!(!q.configure(4, f64::NAN));
+        assert_eq!(q.sample(0.3), 0.375);
+        assert_eq!(q.sample(-0.2), -0.125);
+        assert_eq!(q.sample(1000.0), 10.0);
+    }
+}

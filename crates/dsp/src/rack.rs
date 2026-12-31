@@ -26,6 +26,7 @@ pub enum ModuleKind {
     SampleHold,
     Slew,
     Attenuverter,
+    Quantizer,
     Through,
     Gain,
     UnitDelay,
@@ -109,6 +110,11 @@ impl ModuleKind {
             },
             Self::Attenuverter => Descriptor {
                 name: "Attenuverter / offset",
+                inputs: 1,
+                outputs: 1,
+            },
+            Self::Quantizer => Descriptor {
+                name: "Pitch quantizer",
                 inputs: 1,
                 outputs: 1,
             },
