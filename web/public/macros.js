@@ -79,3 +79,14 @@ export function macroMappingRows(model,modules){
  }
  return rows;
 }
+
+// Edit an existing target without transferring it or changing any authored
+// control value. Both endpoints and response validate before replacing one row.
+export function editMapping(model,modules,slot,id,parameter,replacement){
+ const macro=model.macros?.[slot],owner=mappingOwner(model,id,parameter);
+ if(!macro||owner!==slot||!replacement)return false;
+ const c=descriptor(model,modules,id,parameter),{from,to,curve,invert}=replacement;
+ if(!c||!validResponse(replacement)||![from,to].every(v=>Number.isFinite(v)&&v>=c.min&&v<=c.max))return false;
+ const index=macro.mappings.findIndex(m=>m.id===id&&m.parameter===parameter);
+ macro.mappings[index]={id,parameter,from,to,...(Object.hasOwn(replacement,'curve')?{curve}:{}),...(Object.hasOwn(replacement,'invert')?{invert}:{})};return true;
+}

@@ -3424,7 +3424,7 @@ test('previous preset library recovery is bounded, checked, and explicit for unr
  failKey=LIBRARY_KEY;assert.throws(()=>writeLibraryChecked(storage,br,a),/quota/);assert.equal(storage.getItem(LIBRARY_KEY),br);
 });
 
-import {macroMappingRows} from '../public/macros.js';
+import {macroMappingRows,editMapping} from '../public/macros.js';
 test('macro mapping overview groups stable targets and rejects duplicated ownership',()=>{
  const modules=[{code:0,name:'Gain / mute'},{code:1,name:'Sine oscillator'}],model={nodes:[{id:1,code:0},{id:2,code:1}],macros:Array.from({length:4},()=>({value:.5,mappings:[]}))};
  model.macros[0].mappings=[{id:1,parameter:2,from:0,to:1}];model.macros[2].mappings=[{id:2,parameter:0,from:220,to:440,curve:'ease-in',invert:true}];
@@ -3465,4 +3465,14 @@ test('macro-bearing subgraph paste requires an explicit policy and preserves fre
  const invalid=structuredClone(fragment);invalid.macroMappings[0].slot=4;assert.equal(appendSubgraph(original,invalid,modules,validate,{macroPolicy:'preserve',addMapping}),null);
  invalid.macroMappings[0].slot=0;invalid.macroMappings[0].id=99;assert.equal(appendSubgraph(original,invalid,modules,validate,{macroPolicy:'preserve',addMapping}),null);
  assert.equal(appendSubgraph(original,fragment,modules,()=>{throw Error('reject');},{macroPolicy:'preserve',addMapping}),null);assert.equal(JSON.stringify(original),before);
+});
+
+test('macro mapping edit preserves owner and validates both endpoints before changing a row',()=>{
+ const modules=[{code:0,name:'Gain / mute'}],model={nodes:[{id:1,code:0,controls:{2:.75}}],macros:Array.from({length:4},()=>({value:.5,mappings:[]}))};
+ assert.ok(addMapping(model,modules,0,{id:1,parameter:2,from:0,to:1}));const before=JSON.stringify(model);
+ for(const replacement of [null,{from:-1,to:1},{from:0,to:3},{from:0,to:NaN},{from:0,to:1,curve:'bogus'},{from:0,to:1,invert:1}])assert.equal(editMapping(model,modules,0,1,2,replacement),false);
+ assert.equal(editMapping(model,modules,1,1,2,{from:0,to:1}),false);assert.equal(editMapping(model,modules,9,1,2,{from:0,to:1}),false);assert.equal(JSON.stringify(model),before);
+ assert.ok(editMapping(model,modules,0,1,2,{from:1,to:2,curve:'ease-in',invert:true}));assert.equal(model.nodes[0].controls[2],.75);assert.equal(model.macros[0].value,.5);
+ assert.deepEqual(applyMacro(model,modules,0,.5),[{id:1,parameter:2,value:1.25}]);assert.equal(model.nodes[0].controls[2],1.25);
+ assert.ok(editMapping(model,modules,0,1,2,{from:0,to:1}));assert.equal(Object.hasOwn(model.macros[0].mappings[0],'curve'),false);
 });

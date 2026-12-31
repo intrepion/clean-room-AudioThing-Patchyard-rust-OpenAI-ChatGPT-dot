@@ -2653,3 +2653,12 @@ test('pasting internal macro assignments requires explicit preserve or omit poli
  await expect(page.locator('#macro-mappings')).toContainText('Sine oscillator 3 Frequency');await expect(page.locator('#macro-mappings')).toContainText('Sine oscillator 1 Frequency');
  await page.getByRole('button',{name:'Undo',exact:true}).click();await expect(page.locator('#macro-mappings')).not.toContainText('Sine oscillator 3 Frequency');await expect(page.locator('#status')).toHaveText('Silent');
 });
+
+test('macro range edit is validated and one undo restores prior mapping',async({page})=>{
+ await page.goto('./');await page.locator('#macros > summary').click();await page.locator('#macro-target').selectOption({label:'Sine oscillator 1 Frequency'});
+ await page.locator('#macro-from').fill('220');await page.locator('#macro-to').fill('440');await page.getByRole('button',{name:'Add mapping',exact:true}).click();
+ await page.locator('#macro-overview summary').click();await page.getByRole('button',{name:'Select mapping Sine oscillator 1 Frequency',exact:true}).click();
+ await page.locator('#macro-to').fill('3000');await page.getByRole('button',{name:'Update mapping',exact:true}).click();await expect(page.locator('#macro-status')).toContainText('rejected');await expect(page.locator('#macro-mappings')).toContainText('220 → 440');
+ await page.locator('#macro-to').fill('880');await page.getByRole('button',{name:'Update mapping',exact:true}).click();await expect(page.locator('#macro-mappings')).toContainText('220 → 880');
+ await page.getByRole('button',{name:'Undo',exact:true}).click();await expect(page.locator('#macro-mappings')).toContainText('220 → 440');await expect(page.locator('#status')).toHaveText('Silent');
+});
