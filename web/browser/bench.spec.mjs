@@ -2789,3 +2789,9 @@ test('mono note priority is an explicit restart-only authored setting',async({pa
  await page.getByRole('slider',{name:'MIDI note / gate note priority (0 last, 1 low, 2 high)',exact:true}).fill('2');
  await page.locator('#patch-file summary').click();const pending=page.waitForEvent('download');await page.getByRole('button',{name:'Download patch',exact:true}).click();const stream=await (await pending).createReadStream();let raw='';for await(const c of stream)raw+=c.toString();expect(JSON.parse(raw).patch.nodes.some(n=>n.controls?.[731]===2)).toBe(true);await expect(page.locator('#status')).toHaveText('Silent');
 });
+
+test('polyphonic allocation policy, steal flag and voice limit are explicit local settings',async({page})=>{
+ await page.goto('./');await page.getByLabel('Search modules').fill('Polyphonic voice bank');await page.getByRole('button',{name:'Add Polyphonic voice bank',exact:true}).click();
+ await page.getByRole('slider',{name:'Polyphonic voice bank steal policy (0 released first, 1 oldest, 2 quietest)',exact:true}).fill('2');await page.getByRole('slider',{name:'Polyphonic voice bank allow voice stealing',exact:true}).fill('1');await page.getByRole('slider',{name:'Polyphonic voice bank voice limit',exact:true}).fill('4');
+ await page.locator('#patch-file summary').click();const pending=page.waitForEvent('download');await page.getByRole('button',{name:'Download patch',exact:true}).click();const stream=await (await pending).createReadStream();let raw='';for await(const c of stream)raw+=c.toString();expect(JSON.parse(raw).patch.nodes.some(n=>n.controls?.[732]===2&&n.controls?.[733]===1&&n.controls?.[734]===4)).toBe(true);await expect(page.locator('#status')).toHaveText('Silent');
+});

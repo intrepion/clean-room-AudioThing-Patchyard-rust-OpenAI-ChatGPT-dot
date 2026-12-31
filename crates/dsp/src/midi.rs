@@ -922,6 +922,7 @@ pub(crate) struct PolySynth {
     attack: u32,
     release: u32,
     steal: bool,
+    steal_policy: u8,
     velocity_sensitivity: f64,
     pressure_depth: f64,
     channel_pressure: [u8; 16],
@@ -955,6 +956,7 @@ impl PolySynth {
             attack: 0,
             release: 0,
             steal: false,
+            steal_policy: 0,
             velocity_sensitivity: 0.0,
             pressure_depth: 0.0,
             channel_pressure: [0; 16],
@@ -1088,6 +1090,22 @@ impl PolySynth {
         self.steal = steal;
         true
     }
+    pub(crate) fn allocation_control(&mut self, id: u32, value: f64) -> bool {
+        match id {
+            732 if (0.0..=2.).contains(&value) && value.fract() == 0. => {
+                self.steal_policy = value as u8;
+                true
+            }
+            733 if value == 0. || value == 1. => {
+                self.steal = value == 1.;
+                true
+            }
+            734 if (1.0..=MAX_VOICES as f64).contains(&value) && value.fract() == 0. => {
+                self.set_count(value as usize)
+            }
+            _ => false,
+        }
+    }
     pub(crate) fn set_count(&mut self, count: usize) -> bool {
         if !(1..=MAX_VOICES).contains(&count) || self.active() != 0 {
             return false;
@@ -1130,11 +1148,18 @@ impl PolySynth {
                     .iter()
                     .position(|v| v.key.is_none());
                 let fallback = if self.steal {
-                    self.voices[..self.limit]
-                        .iter()
-                        .enumerate()
-                        .min_by_key(|(_, v)| (v.held, v.age))
-                        .map(|(i, _)| i)
+                    let voices = &self.voices[..self.limit];
+                    let selected = match self.steal_policy {
+                        1 => voices.iter().enumerate().min_by_key(|(_, v)| v.age),
+                        2 => voices.iter().enumerate().min_by(|(_, a), (_, b)| {
+                            a.envelope.total_cmp(&b.envelope).then(a.age.cmp(&b.age))
+                        }),
+                        _ => voices
+                            .iter()
+                            .enumerate()
+                            .min_by_key(|(_, v)| (v.held, v.age)),
+                    };
+                    selected.map(|(i, _)| i)
                 } else {
                     None
                 };
@@ -1946,5 +1971,48 @@ mod mono_priority_tests {
         assert_eq!(m.sample(), [0., 1.]);
         assert!(!m.set_priority(3.));
         assert!(!m.set_priority(1.5));
+    }
+}
+
+#[cfg(test)]
+mod allocation_policy_tests {
+    use super::*;
+    #[test]
+    fn poly_steal_policies_distinguish_released_oldest_and_quietest_without_allocating() {
+        let on = |note| MidiEvent::NoteOn {
+            key: NoteId { channel: 0, note },
+            velocity: 100,
+        };
+        let off = |note| MidiEvent::NoteOff {
+            key: NoteId { channel: 0, note },
+            velocity: 0,
+        };
+        let mut p = PolySynth::new(8000);
+        assert!(p.set_count(2));
+        assert!(p.configure_behavior(0., 0.1, true));
+        assert!(p.event(on(60)));
+        assert!(p.event(on(64)));
+        assert!(p.event(off(64)));
+        p.sample();
+        let mut old = p.clone();
+        let mut quiet = p.clone();
+        assert!(old.allocation_control(732, 1.));
+        assert!(quiet.allocation_control(732, 2.));
+        for v in [&mut p, &mut old, &mut quiet] {
+            assert!(v.event(on(67)));
+            assert_eq!(v.active(), 2);
+        }
+        let has = |v: &PolySynth, note| {
+            v.voices
+                .iter()
+                .any(|voice| voice.key.is_some_and(|k| k.note == note))
+        };
+        assert!(has(&p, 60) && !has(&p, 64));
+        assert!(!has(&old, 60) && has(&old, 64));
+        assert!(has(&quiet, 60) && !has(&quiet, 64));
+        assert!(!quiet.allocation_control(734, 3.));
+        assert!(quiet.allocation_control(733, 0.));
+        assert!(!quiet.event(on(70)));
+        assert!(!quiet.allocation_control(732, 3.));
     }
 }

@@ -3137,6 +3137,15 @@ impl RenderPlan {
         true
     }
 
+    pub fn set_poly_allocation_control(&mut self, id: NodeId, parameter: u32, value: f64) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        let State::PolySynth(p) = &mut self.steps[i].state else {
+            return false;
+        };
+        p.allocation_control(parameter, value)
+    }
     pub fn set_poly_voices(&mut self, id: NodeId, count: usize) -> bool {
         let Some(&i) = self.index.get(&id) else {
             return false;
