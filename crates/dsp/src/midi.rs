@@ -463,6 +463,8 @@ fn bend_octaves(value: u16, range: f64) -> f64 {
 pub(crate) struct MidiMono {
     channel: u8,
     held: [u8; 128],
+    physical: [bool; 128],
+    sustain: bool,
     len: usize,
     pitch: f64,
     bend: u16,
@@ -475,6 +477,8 @@ impl Default for MidiMono {
         Self {
             channel: 0,
             held: [0; 128],
+            physical: [false; 128],
+            sustain: false,
             len: 0,
             pitch: 0.0,
             bend: 8192,
@@ -487,12 +491,16 @@ impl Default for MidiMono {
 impl MidiMono {
     pub(crate) fn recover(&mut self) {
         self.len = 0;
+        self.physical.fill(false);
+        self.sustain = false;
         self.pitch = 0.;
         self.bend = 8192;
     }
     pub(crate) fn silence_channel(&mut self, channel: u8) {
         if self.channel == channel {
             self.len = 0;
+            self.physical.fill(false);
+            self.sustain = false;
             self.pitch = 0.0;
         }
     }
@@ -527,6 +535,8 @@ impl MidiMono {
         }
         self.channel = channel;
         self.len = 0;
+        self.physical.fill(false);
+        self.sustain = false;
         self.pitch = 0.0;
         self.bend = 8192;
         true
@@ -549,12 +559,42 @@ impl MidiMono {
             self.bend = value;
             return true;
         }
+        if let MidiEvent::ControlChange {
+            channel,
+            controller: 64,
+            value,
+        } = event
+        {
+            if channel != self.channel {
+                return false;
+            }
+            let sustain = value >= 64;
+            if self.sustain && !sustain {
+                let mut kept = 0;
+                for index in 0..self.len {
+                    let note = self.held[index];
+                    if self.physical[note as usize] {
+                        self.held[kept] = note;
+                        kept += 1;
+                    }
+                }
+                self.len = kept;
+                self.refresh_tuning();
+            }
+            self.sustain = sustain;
+            return true;
+        }
         let key = match event {
             MidiEvent::NoteOn { key, .. } | MidiEvent::NoteOff { key, .. } => key,
             _ => return false,
         };
         if key.channel != self.channel {
             return false;
+        }
+        let on = matches!(event, MidiEvent::NoteOn { .. });
+        self.physical[key.note as usize] = on;
+        if !on && self.sustain {
+            return true;
         }
         if let Some(index) = self.held[..self.len].iter().position(|&v| v == key.note) {
             self.held.copy_within(index + 1..self.len, index);
@@ -1363,5 +1403,55 @@ mod poly_tests {
         assert!(p.event(off(1, 69)));
         assert_eq!(p.sample(), 0.0);
         assert!(p.set_count(16));
+    }
+}
+
+#[cfg(test)]
+mod mono_sustain_tests {
+    use super::*;
+    #[test]
+    fn mono_sustain_defers_released_keys_and_pedal_up_returns_to_physically_held_note() {
+        let mut m = MidiMono::default();
+        let on = |n| MidiEvent::NoteOn {
+            key: NoteId {
+                channel: 0,
+                note: n,
+            },
+            velocity: 100,
+        };
+        let off = |n| MidiEvent::NoteOff {
+            key: NoteId {
+                channel: 0,
+                note: n,
+            },
+            velocity: 0,
+        };
+        let pedal = |channel, value| MidiEvent::ControlChange {
+            channel,
+            controller: 64,
+            value,
+        };
+        assert!(m.event(on(69)));
+        assert!(m.event(on(81)));
+        assert!(m.event(pedal(0, 127)));
+        assert!(m.event(off(81)));
+        assert_eq!(m.sample(), [1., 1.]);
+        assert!(!m.event(pedal(1, 0)));
+        assert_eq!(m.sample(), [1., 1.]);
+        assert!(m.event(pedal(0, 63)));
+        assert_eq!(m.sample(), [0., 1.]);
+        assert!(m.event(pedal(0, 64)));
+        assert!(m.event(off(69)));
+        assert_eq!(m.sample(), [0., 1.]);
+        assert!(m.event(on(69)));
+        assert!(m.event(pedal(0, 0)));
+        assert_eq!(m.sample(), [0., 1.]);
+        assert!(m.event(off(69)));
+        assert_eq!(m.sample()[1], 0.);
+        assert!(m.event(pedal(0, 127)));
+        assert!(m.event(on(69)));
+        m.recover();
+        assert!(!m.sustain);
+        assert_eq!(m.sample()[1], 0.);
     }
 }

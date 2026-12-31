@@ -3573,3 +3573,10 @@ test('Euclidean accent preview selects exact subset without altering pulse grid'
  assert.equal(euclideanAccentPreview(13,0,0,64,0).accents,0);assert.deepEqual(euclideanAccentPreview(13,5,2,64,0).accentGrid,base.grid);
  for(const args of [[0,0,0,0,0],[8,3,0,-1,0],[8,3,0,65,0],[8,3,0,1.5,0],[8,3,0,1,-1],[8,3,0,1,64],[8,3,0,1,1.5]])assert.equal(euclideanAccentPreview(...args),null);
 });
+
+test('scheduled MIDI mono sustain preserves gate until pedal release in exact WASM',async()=>{
+ const {instance}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url))),dsp=instance.exports,code=name=>catalog(dsp).find(m=>m.name===name).code;
+ const model={nodes:[{id:1,code:code('MIDI note / gate')},{id:2,code:code('Stereo monitor')}],cables:[{from:1,out:1,to:2,in:0}],midi:[
+ {id:1,ms:0,status:0x90,a:69,b:100,length:3},{id:1,ms:1,status:0xb0,a:64,b:127,length:3},{id:1,ms:2,status:0x80,a:69,b:0,length:3},{id:1,ms:4,status:0xb0,a:64,b:0,length:3}]};
+ compilePatch(dsp,model,8000);dsp.patch_level(.1);for(let i=0;i<48;i++){const v=dsp.patch_left();assert.ok(Math.abs(v-(i<32?.1*(1-Math.pow(39/40,i+1)):0))<1e-6);}
+});
