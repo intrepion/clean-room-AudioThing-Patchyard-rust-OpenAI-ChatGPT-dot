@@ -63,107 +63,107 @@ struct Patch {
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct SubrackGroup {
-    name: String,
-    nodes: Vec<u32>,
-    collapsed: bool,
+pub struct SubrackGroup {
+    pub name: String,
+    pub nodes: Vec<u32>,
+    pub collapsed: bool,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct TransportConfig {
-    bpm: f64,
-    playing: bool,
-    changes: Vec<TempoChange>,
+pub struct TransportConfig {
+    pub bpm: f64,
+    pub playing: bool,
+    pub changes: Vec<TempoChange>,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct TempoChange {
-    ms: u32,
-    bpm: f64,
+pub struct TempoChange {
+    pub ms: u32,
+    pub bpm: f64,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct MidiPoint {
-    id: u32,
-    ms: u32,
-    status: u8,
-    a: u8,
-    b: u8,
-    length: u8,
+pub struct MidiPoint {
+    pub id: u32,
+    pub ms: u32,
+    pub status: u8,
+    pub a: u8,
+    pub b: u8,
+    pub length: u8,
     #[serde(default, deserialize_with = "present")]
-    time: Option<MidiTime>,
+    pub time: Option<MidiTime>,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct MidiTime {
-    numerator: u64,
-    ppq: u16,
+pub struct MidiTime {
+    pub numerator: u64,
+    pub ppq: u16,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Node {
-    id: u32,
-    code: usize,
-    x: u32,
-    y: u32,
+pub struct Node {
+    pub id: u32,
+    pub code: usize,
+    pub x: u32,
+    pub y: u32,
     #[serde(default, deserialize_with = "present")]
-    hz: Option<f64>,
+    pub hz: Option<f64>,
     #[serde(default, deserialize_with = "present")]
-    bypassed: Option<bool>,
+    pub bypassed: Option<bool>,
     #[serde(default, deserialize_with = "unique_controls")]
-    controls: Option<BTreeMap<String, f64>>,
+    pub controls: Option<BTreeMap<String, f64>>,
     #[serde(default, deserialize_with = "present")]
-    asset: Option<AssetReference>,
+    pub asset: Option<AssetReference>,
     #[serde(default, deserialize_with = "present")]
-    tuning: Option<String>,
+    pub tuning: Option<String>,
     #[serde(default, rename = "keyMap", deserialize_with = "present")]
-    key_map: Option<String>,
+    pub key_map: Option<String>,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct AssetReference {
-    sha256: String,
-    bytes: usize,
+pub struct AssetReference {
+    pub sha256: String,
+    pub bytes: usize,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Edge {
-    from: u32,
-    out: u8,
-    to: u32,
+pub struct Edge {
+    pub from: u32,
+    pub out: u8,
+    pub to: u32,
     #[serde(rename = "in")]
-    input: u8,
+    pub input: u8,
     #[serde(default, deserialize_with = "present")]
-    gain: Option<f64>,
+    pub gain: Option<f64>,
     #[serde(default, deserialize_with = "present")]
-    color: Option<String>,
+    pub color: Option<String>,
     #[serde(default, deserialize_with = "present")]
-    label: Option<String>,
+    pub label: Option<String>,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Macro {
-    value: f64,
-    mappings: Vec<Mapping>,
+pub struct Macro {
+    pub value: f64,
+    pub mappings: Vec<Mapping>,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Mapping {
-    id: u32,
-    parameter: u32,
-    from: f64,
-    to: f64,
+pub struct Mapping {
+    pub id: u32,
+    pub parameter: u32,
+    pub from: f64,
+    pub to: f64,
     #[serde(default, deserialize_with = "present")]
-    curve: Option<String>,
+    pub curve: Option<String>,
     #[serde(default, deserialize_with = "present")]
-    invert: Option<bool>,
+    pub invert: Option<bool>,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Point {
-    slot: usize,
-    seconds: f64,
-    value: f64,
+pub struct Point {
+    pub slot: usize,
+    pub seconds: f64,
+    pub value: f64,
 }
 
 fn valid_signal_label(v: &str) -> bool {
@@ -625,7 +625,98 @@ fn control(kind: ModuleKind, id: u32) -> Option<(f64, f64, bool)> {
         _ => None,
     }
 }
+
+/// Only produced by the complete bounded validator. Borrowed fields preserve
+/// authored identity; callers cannot mutate the validated document in place.
+pub struct ValidatedPatch {
+    metadata: Metadata,
+    patch: Patch,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PatchFeature {
+    Frequency,
+    Controls,
+    Bypass,
+    Asset,
+    Tuning,
+    KeyboardMap,
+    Macro,
+    Automation,
+    Transport,
+    Midi,
+    Groups,
+    CablePresentation,
+}
+impl ValidatedPatch {
+    pub fn metadata(&self) -> &Metadata {
+        &self.metadata
+    }
+    pub fn next(&self) -> u32 {
+        self.patch.next
+    }
+    pub fn nodes(&self) -> &[Node] {
+        &self.patch.nodes
+    }
+    pub fn cables(&self) -> &[Edge] {
+        &self.patch.cables
+    }
+    pub fn macros(&self) -> &[Macro] {
+        &self.patch.macros
+    }
+    pub fn automation(&self) -> &[Point] {
+        &self.patch.automation
+    }
+    pub fn transport(&self) -> Option<&TransportConfig> {
+        self.patch.transport.as_ref()
+    }
+    pub fn midi(&self) -> Option<&[MidiPoint]> {
+        self.patch.midi.as_deref()
+    }
+    pub fn groups(&self) -> Option<&[SubrackGroup]> {
+        self.patch.groups.as_deref()
+    }
+    /// Explicit authored feature inventory; no implication that a client supports it.
+    pub fn features(&self) -> Vec<PatchFeature> {
+        use PatchFeature::*;
+        let mut result = Vec::new();
+        let ns = &self.patch.nodes;
+        for (present, feature) in [
+            (ns.iter().any(|n| n.hz.is_some()), Frequency),
+            (ns.iter().any(|n| n.controls.is_some()), Controls),
+            (ns.iter().any(|n| n.bypassed.is_some()), Bypass),
+            (ns.iter().any(|n| n.asset.is_some()), Asset),
+            (ns.iter().any(|n| n.tuning.is_some()), Tuning),
+            (ns.iter().any(|n| n.key_map.is_some()), KeyboardMap),
+            (
+                self.patch
+                    .macros
+                    .iter()
+                    .any(|m| m.value != 0. || !m.mappings.is_empty()),
+                Macro,
+            ),
+            (!self.patch.automation.is_empty(), Automation),
+            (self.patch.transport.is_some(), Transport),
+            (self.patch.midi.is_some(), Midi),
+            (self.patch.groups.is_some(), Groups),
+            (
+                self.patch
+                    .cables
+                    .iter()
+                    .any(|e| e.color.is_some() || e.label.is_some()),
+                CablePresentation,
+            ),
+        ] {
+            if present {
+                result.push(feature);
+            }
+        }
+        result
+    }
+}
 pub fn validate(raw: &str) -> Result<Metadata, &'static str> {
+    decode(raw).map(|d| d.metadata)
+}
+pub fn decode(raw: &str) -> Result<ValidatedPatch, &'static str> {
     if raw.len() > MAX_PATCH_BYTES {
         return Err("patch exceeds size limit");
     }
@@ -659,7 +750,7 @@ pub fn validate(raw: &str) -> Result<Metadata, &'static str> {
     }
     let mut rack = Rack::default();
     let mut nodes = BTreeMap::new();
-    for n in p.nodes {
+    for n in &p.nodes {
         let kind = *ModuleKind::ALL.get(n.code).ok_or("unknown module")?;
         if n.id == 0 || n.id >= p.next || n.x > 8192 || n.y > 8192 || nodes.contains_key(&n.id) {
             return Err("invalid module");
@@ -724,10 +815,10 @@ pub fn validate(raw: &str) -> Result<Metadata, &'static str> {
                 return Err("invalid keyboard map");
             }
         }
-        for (key, value) in n.controls.unwrap_or_default() {
+        for (key, &value) in n.controls.iter().flatten() {
             let id = key.parse::<u32>().map_err(|_| "invalid control")?;
             let (min, max, _) = control(kind, id).ok_or("unknown control")?;
-            if id.to_string() != key
+            if id.to_string() != *key
                 || !finite(value, min, max)
                 || (matches!(
                     id,
@@ -783,7 +874,7 @@ pub fn validate(raw: &str) -> Result<Metadata, &'static str> {
         let id = rack.add(kind).map_err(|_| "rack full")?;
         nodes.insert(n.id, (id, kind));
     }
-    if let Some(groups) = p.groups {
+    if let Some(groups) = &p.groups {
         if groups.len() > 32 {
             return Err("too many subrack groups");
         }
@@ -791,7 +882,7 @@ pub fn validate(raw: &str) -> Result<Metadata, &'static str> {
         let mut members = BTreeSet::new();
         for group in groups {
             if !valid_signal_label(&group.name)
-                || !names.insert(group.name)
+                || !names.insert(group.name.as_str())
                 || !(2..=256).contains(&group.nodes.len())
                 || group
                     .nodes
@@ -805,7 +896,7 @@ pub fn validate(raw: &str) -> Result<Metadata, &'static str> {
         }
     }
     let mut edges = Vec::with_capacity(p.cables.len());
-    for edge in p.cables {
+    for edge in &p.cables {
         if edge
             .color
             .as_deref()
@@ -830,11 +921,11 @@ pub fn validate(raw: &str) -> Result<Metadata, &'static str> {
     }
     rack.connect_batch(&edges).map_err(|_| "invalid cable")?;
     let mut mappings = BTreeSet::new();
-    for bank in p.macros {
+    for bank in &p.macros {
         if !finite(bank.value, 0.0, 1.0) || bank.mappings.len() > 64 {
             return Err("invalid macro");
         }
-        for m in bank.mappings {
+        for m in &bank.mappings {
             let kind = nodes.get(&m.id).ok_or("unknown macro module")?.1;
             let (lo, hi, automatable) =
                 control(kind, m.parameter).ok_or("unknown macro control")?;
@@ -852,13 +943,13 @@ pub fn validate(raw: &str) -> Result<Metadata, &'static str> {
         }
     }
     let mut points = Vec::new();
-    if let Some(t) = p.transport {
+    if let Some(t) = &p.transport {
         let _playing = t.playing;
         if !(20.0..=300.0).contains(&t.bpm) || t.changes.len() > 128 {
             return Err("invalid transport timeline");
         }
         let mut prior = None;
-        for event in t.changes {
+        for event in &t.changes {
             if event.ms > 600000
                 || prior.is_some_and(|v| event.ms <= v)
                 || !(20.0..=300.0).contains(&event.bpm)
@@ -868,7 +959,7 @@ pub fn validate(raw: &str) -> Result<Metadata, &'static str> {
             prior = Some(event.ms);
         }
     }
-    if let Some(events) = p.midi {
+    if let Some(events) = &p.midi {
         if events.len() > 128 {
             return Err("MIDI timeline limit");
         }
@@ -909,7 +1000,7 @@ pub fn validate(raw: &str) -> Result<Metadata, &'static str> {
             prior = (num, den);
         }
     }
-    for point in p.automation {
+    for point in &p.automation {
         if point.slot >= 4
             || !finite(point.seconds, 0.0, 600.0)
             || !finite(point.value, 0.0, 1.0)
@@ -919,7 +1010,7 @@ pub fn validate(raw: &str) -> Result<Metadata, &'static str> {
         }
         points.push((point.slot, point.seconds));
     }
-    Ok(metadata)
+    Ok(ValidatedPatch { metadata, patch: p })
 }
 
 #[cfg(test)]
@@ -938,5 +1029,41 @@ mod shared_format_tests {
         let mut bad = source;
         bad["version"] = serde_json::json!(2);
         assert!(validate(&bad.to_string()).is_err());
+    }
+}
+
+#[cfg(test)]
+mod typed_tests {
+    use super::*;
+    #[test]
+    fn typed_document_retains_authored_ids_and_explicit_feature_presence() {
+        let code = ModuleKind::ALL
+            .iter()
+            .position(|k| *k == ModuleKind::Sine)
+            .unwrap();
+        let sink = ModuleKind::ALL
+            .iter()
+            .position(|k| *k == ModuleKind::StereoOutput)
+            .unwrap();
+        let doc = serde_json::json!({"schema":"signalweft.patch","version":1,"metadata":{"name":" Numeric ","tags":["TEST"]},"patch":{"next":99,"nodes":[{"id":4,"code":code,"x":12,"y":34,"hz":440},{"id":8,"code":sink,"x":48,"y":50}],"cables":[{"from":4,"out":0,"to":8,"in":0,"gain":-0.5,"label":"numeric"}],"macros":[{"value":0,"mappings":[]},{"value":0,"mappings":[]},{"value":0,"mappings":[]},{"value":0,"mappings":[]}],"automation":[],"midi":[]}});
+        let d = decode(&doc.to_string()).unwrap();
+        assert_eq!(d.metadata().name, "Numeric");
+        assert_eq!(d.metadata().tags, ["test"]);
+        assert_eq!(d.next(), 99);
+        assert_eq!(
+            (d.nodes()[0].id, d.nodes()[0].x, d.nodes()[0].y),
+            (4, 12, 34)
+        );
+        assert_eq!(d.cables()[0].gain, Some(-0.5));
+        assert_eq!(d.cables()[0].label.as_deref(), Some("numeric"));
+        assert_eq!(
+            d.features(),
+            [
+                PatchFeature::Frequency,
+                PatchFeature::Midi,
+                PatchFeature::CablePresentation
+            ]
+        );
+        assert_eq!(d.midi().unwrap().len(), 0);
     }
 }
