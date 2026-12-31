@@ -455,7 +455,7 @@ The first 128 milestones remain an internal checkpoint. Use documented capabilit
 - [x] v0.440.0 — explicit local scale specification export and exact re-import, no private patch/device data, not authored music
 - [x] v0.441.0 — bounded Standard MIDI File import parser for caller-provided bytes; type 0 and type 1 scope, VLQ/channel/running-status strictness, no playback or external data
 - [x] v0.442.0 — exact PPQ tempo event conversion to absolute time; reject unsupported SMPTE/ambiguous forms clearly, sample partition invariance and event caps
-- [ ] v0.443.0 — user-initiated MIDI import preview with event/track/channel counts, duration and unsupported-event report; never attach or perform before explicit choice
+- [x] v0.443.0 — user-initiated MIDI import preview with event/track/channel counts, duration and unsupported-event report; never attach or perform before explicit choice
 - [ ] v0.444.0 — explicit mapping of selected imported event lanes to existing MIDI nodes, clipped/capped time window and atomic undo, no silent cross-channel broadcast
 - [ ] v0.445.0 — explicit local SMF export of caller-authored events, deterministic tick/tempo and note-off handling; no built-in musical sequences
 - [ ] v0.446.0 — synthetic SMF parser/export roundtrip, independent header/delta/tempo fixtures, sample-accurate dispatch and migration

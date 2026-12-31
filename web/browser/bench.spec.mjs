@@ -2831,3 +2831,11 @@ test('standalone scale file review restores only preview fields and stays silent
  const pending=page.waitForEvent('download');await page.getByRole('button',{name:'Download scale specification',exact:true}).click();const stream=await(await pending).createReadStream();let text='';for await(const c of stream)text+=c.toString();await page.getByLabel('Scala scale text').fill('changed');
  await page.getByLabel('Choose scale file').setInputFiles({name:'scale.json',mimeType:'application/json',buffer:Buffer.from(text)});await page.getByRole('button',{name:'Review local scale file',exact:true}).click();await expect(page.getByLabel('Scala scale text')).toHaveValue('Fixture\n2\n700.0\n2');await expect(page.locator('#scale-rows tr').nth(70)).toContainText('Unmapped');await expect(page.locator('#status')).toHaveText('Silent');
 });
+
+test('local MIDI review reports controller packet lanes without making a patch or playing',async({page})=>{
+ await page.goto('./');await page.locator('#midi-file-panel summary').click();
+ const bytes=Buffer.from([77,84,104,100,0,0,0,6,0,0,0,1,1,224,77,84,114,107,0,0,0,12,0,0xb2,7,40,0x81,0,7,0,0,0xff,0x2f,0]);
+ const before=await page.locator('#summary').textContent();await page.getByLabel('Choose MIDI file').setInputFiles({name:'numeric.mid',mimeType:'audio/midi',buffer:bytes});
+ await page.getByRole('button',{name:'Review MIDI file',exact:true}).click();await expect(page.locator('#midi-file-status')).toContainText('2 supported packets');await expect(page.getByRole('list',{name:'MIDI file lanes'})).toContainText('Track 1 · channel 3 · 2 packets');await expect(page.locator('#summary')).toHaveText(before);await expect(page.locator('#status')).toHaveText('Silent');
+ await page.getByLabel('Choose MIDI file').setInputFiles({name:'invalid.mid',mimeType:'audio/midi',buffer:Buffer.from([0])});await expect(page.locator('#midi-file-lanes li')).toHaveCount(0);
+});

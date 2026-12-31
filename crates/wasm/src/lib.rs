@@ -1631,3 +1631,95 @@ pub extern "C" fn tuning_map_preview_configure(note: u32, hz: f64) -> u32 {
         1
     })
 }
+
+// Explicit local file staging, independent of the authored patch.
+use signalweft_dsp::smf::{MAX_SMF_BYTES, TimedSmf, parse_smf};
+struct SmfPreview {
+    upload: Vec<u8>,
+    timed: Option<TimedSmf>,
+    format: u16,
+    tracks: u16,
+    ppq: u16,
+    ignored: usize,
+    lanes: [u32; 512],
+}
+impl Default for SmfPreview {
+    fn default() -> Self {
+        Self {
+            upload: Vec::new(),
+            timed: None,
+            format: 0,
+            tracks: 0,
+            ppq: 0,
+            ignored: 0,
+            lanes: [0; 512],
+        }
+    }
+}
+thread_local! {static SMF_PREVIEW:RefCell<SmfPreview>=RefCell::new(SmfPreview::default());}
+#[unsafe(no_mangle)]
+pub extern "C" fn smf_preview_begin(length: usize) -> usize {
+    SMF_PREVIEW.with(|state| {
+        let mut state = state.borrow_mut();
+        *state = SmfPreview::default();
+        if !(1..=MAX_SMF_BYTES).contains(&length) {
+            return 0;
+        }
+        state.upload.resize(length, 0);
+        state.upload.as_mut_ptr() as usize
+    })
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn smf_preview_commit() -> u32 {
+    SMF_PREVIEW.with(|state| {
+        let mut state = state.borrow_mut();
+        let bytes = std::mem::take(&mut state.upload);
+        *state = SmfPreview::default();
+        let Ok(file) = parse_smf(&bytes) else {
+            return 0;
+        };
+        let Some(timed) = file.timed() else {
+            return 0;
+        };
+        if timed.duration.micros().is_none_or(|us| us > 86_400_000_000) {
+            return 0;
+        }
+        for e in &timed.packets {
+            state.lanes[usize::from(e.packet.track) * 16 + usize::from(e.packet.status & 15)] += 1;
+        }
+        state.format = file.format;
+        state.tracks = file.tracks;
+        state.ppq = file.ppq;
+        state.ignored = file.ignored;
+        state.timed = Some(timed);
+        1
+    })
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn smf_preview_info(index: u32) -> u64 {
+    SMF_PREVIEW.with(|state| {
+        let state = state.borrow();
+        let Some(t) = &state.timed else {
+            return 0;
+        };
+        match index {
+            0 => u64::from(state.format),
+            1 => u64::from(state.tracks),
+            2 => u64::from(state.ppq),
+            3 => t.packets.len() as u64,
+            4 => state.ignored as u64,
+            5 => t.duration.micros().unwrap_or(0),
+            _ => 0,
+        }
+    })
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn smf_preview_lane_count(track: u32, channel: u32) -> u32 {
+    SMF_PREVIEW.with(|state| {
+        let state = state.borrow();
+        if track >= u32::from(state.tracks) || channel >= 16 {
+            return 0;
+        }
+        state.lanes[track as usize * 16 + channel as usize]
+    })
+}

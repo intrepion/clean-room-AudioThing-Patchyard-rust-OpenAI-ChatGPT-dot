@@ -3697,3 +3697,13 @@ test('standalone scale specification is exact, bounded, and rejects unknown or i
  const noMap={...dsp,tuning_map_preview_begin:()=>0};assert.throws(()=>inspectScale(noMap,spec),/map preview buffer unavailable/);
  assert.equal(inspectScale(dsp,{...spec,keyMap:''}).values[70]!==null,true);
 });
+
+test('local MIDI file preview reports only supported aggregate lanes and clears invalid state',async()=>{
+ const {instance:{exports:dsp}}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url))),{inspectLocalSmf,MAX_SMF_BYTES}=await import('../public/smf-preview.js');
+ // Abstract controller transition; no musical phrase or external material.
+ const bytes=Uint8Array.from([77,84,104,100,0,0,0,6,0,0,0,1,1,224,77,84,114,107,0,0,0,12,0,0xb2,7,40,0x81,0,7,0,0,0xff,0x2f,0]);
+ assert.deepEqual(inspectLocalSmf(dsp,bytes),{format:0,tracks:1,ppq:480,events:2,ignored:0,durationMicros:133333,lanes:[{track:0,channel:2,count:2}]});
+ assert.throws(()=>inspectLocalSmf(dsp,bytes.slice(0,-1)),/Invalid or unsupported/);assert.equal(dsp.smf_preview_info(3),0n);assert.equal(dsp.smf_preview_lane_count(0,2),0);
+ for(const input of [null,new Uint8Array(0),new Uint8Array(MAX_SMF_BYTES+1)])assert.throws(()=>inspectLocalSmf(dsp,input),/no larger/);
+ assert.throws(()=>inspectLocalSmf({smf_preview_begin:()=>0},bytes),/buffer unavailable/);
+});
