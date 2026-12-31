@@ -13,10 +13,15 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libasound2-dev libxkbcommon-dev
       - run: cargo fmt --all --check
       - run: cargo clippy --locked --workspace --all-targets -- -D warnings
       - run: cargo test --locked --workspace
       - run: cargo build --locked --release --workspace
+      - run: python scripts/package-desktop.py --self-test
+      - if: runner.os != 'Linux'
+        run: python scripts/package-desktop.py --use-built
   web:
     runs-on: ubuntu-latest
     defaults:

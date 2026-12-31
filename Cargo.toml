@@ -4,7 +4,7 @@ members = ["crates/dsp", "crates/wasm", "crates/desktop"]
 default-members = ["crates/dsp", "crates/wasm"]
 
 [workspace.package]
-version = "0.103.0"
+version = "0.104.0"
 edition = "2024"
 rust-version = "1.100"
 license = "MIT"

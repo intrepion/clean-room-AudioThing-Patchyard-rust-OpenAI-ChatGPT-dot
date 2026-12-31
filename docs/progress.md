@@ -2,6 +2,6 @@
 
 Target: v0.1024.0. Branch: dev/v0.128. No PR before all 1024 milestones are implemented and verified. Work on Omarchy, serial builds, bounded disk. No cloud resources, system installs, or publication without authorization.
 
-Current: v0.103.0 — Linux desktop packaging and tests. Private host-architecture Linux release package script with stripped locked build, deterministic archive metadata, binary/library inspection, file and archive SHA-256, and exact extracted GPU readback. No public release, actual audio device use, or unsupported architecture claim.
+Current: v0.104.0 — Windows/macOS candidates and honest hardware verification. Unsigned Windows/macOS private candidate archive script, PE64/Mach-O architecture and exact archive checks, and CI candidate preparation. Windows x64, Windows ARM64, and macOS ARM64 cross-target cargo checks passed on Omarchy; native link/GPU/audio hardware remain unverified. No hosted builds triggered.
 
-Next: v0.104.0 — Windows/macOS candidates and honest hardware verification.
+Next: v0.105.0 — native Swift engine bridge.

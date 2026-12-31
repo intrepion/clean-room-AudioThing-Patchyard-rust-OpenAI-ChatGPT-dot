@@ -105,7 +105,7 @@ One implementation branch, one PR only after v0.1024. Each numbered item is a te
 - [x] v0.101.0 — native patch editor
 - [x] v0.102.0 — native meter visualization
 - [x] v0.103.0 — Linux desktop packaging and tests
-- [ ] v0.104.0 — Windows/macOS candidates and honest hardware verification
+- [x] v0.104.0 — Windows/macOS candidates and honest hardware verification
 - [ ] v0.105.0 — native Swift engine bridge
 - [ ] v0.106.0 — iOS audio session
 - [ ] v0.107.0 — iOS Metal rack UI

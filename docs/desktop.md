@@ -40,3 +40,19 @@ a working GPU driver. It is not a statically linked universal package.
 Other architectures/OSes, actual audio/MIDI hardware, window interaction,
 and third-party redistribution notices require separate verification before
 a public release.
+
+## Windows and macOS candidates
+
+On a native Windows or macOS host, `python3 scripts/package-desktop.py`
+builds an unsigned private ZIP and verifies its exact archive contents and
+PE64/Mach-O architecture. `--verify-render` additionally runs the extracted
+binary's headless GPU test; it never opens audio or MIDI hardware.
+`--self-test` tests the format and archive logic without requiring either OS.
+The workflow prepares candidates but does not publish them.
+
+On Omarchy, the v0.104 candidate was type-checked using the installed
+`x86_64-pc-windows-msvc`, `aarch64-pc-windows-msvc`, and
+`aarch64-apple-darwin` Rust targets. Cross-target type-check success is not a
+linked Windows/macOS executable, native GPU run, or hardware playback result.
+The Intel Mac check remains in hosted CI; no hosted job or release was triggered
+for this development checkpoint.
