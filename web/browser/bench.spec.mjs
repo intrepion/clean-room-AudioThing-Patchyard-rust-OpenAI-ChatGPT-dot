@@ -197,3 +197,34 @@ test('macro slider maps oscillator pitch and inverted gain and removes stale map
  await page.getByRole('button',{name:'Remove Gain / mute 3',exact:true}).click();
  await expect(page.locator('#macro-mappings li')).toHaveCount(1);
 });
+test('macro automation renders at exact sample positions in actual offline worklet',async({page})=>{
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Silent');
+ const result=await page.evaluate(async()=>{
+  const base=document.body.dataset.base;
+  const {catalog,compilePatch}=await import(base+'rack-bridge.js');
+  const {newMacros,addMapping}=await import(base+'macros.js');
+  const {addPoint,compileAutomation}=await import(base+'automation.js');
+  const module=await WebAssembly.compileStreaming(fetch(base+'generated/dsp.wasm'));
+  const dsp=new WebAssembly.Instance(module).exports,modules=catalog(dsp);
+  const code=name=>modules.find(m=>m.name===name).code;
+  const patch={nodes:[{id:1,code:code('Constant control')},{id:2,code:code('Stereo monitor')}],cables:[{from:1,out:0,to:2,in:0}],macros:newMacros()};
+  addMapping(patch,modules,0,{id:1,parameter:4,from:0,to:1});
+  addPoint(patch,{slot:0,seconds:.01,value:1});addPoint(patch,{slot:0,seconds:.03,value:0});
+  const rate=48000,frames=2101;
+  const ids=compilePatch(dsp,patch,rate),events=compileAutomation(patch,modules,rate);dsp.patch_level(.1);
+  const offline=new OfflineAudioContext(2,frames,rate);
+  await offline.audioWorklet.addModule(base+'worklet.js');
+  const node=new AudioWorkletNode(offline,'signalweft-voice',{numberOfInputs:0,outputChannelCount:[2],processorOptions:{module,patch,gain:.1,automation:events}});node.connect(offline.destination);
+  const rendered=await offline.startRendering(),l=rendered.getChannelData(0),r=rendered.getChannelData(1);
+  let maxError=0,j=0;
+  for(let i=0;i<frames;i++){
+   if(j<events.length&&events[j].frame===i){for(const c of events[j++].controls)dsp.patch_control_live(ids.get(c.id),c.parameter,c.value);}
+   maxError=Math.max(maxError,Math.abs(l[i]-dsp.patch_left()),Math.abs(r[i]-dsp.patch_right()));
+  }
+  return {maxError,pre:l[479],start:l[480],peak:l[1000],end:l[1900]};
+ });
+ expect(result.maxError).toBe(0);expect(result.pre).toBe(0);expect(result.start).toBeGreaterThan(0);expect(result.peak).toBeGreaterThan(.09);expect(result.end).toBe(0);
+ await page.locator('#macros summary').click();
+ await page.getByLabel('Time (seconds)').fill('.05');await page.getByLabel('Macro value (0–1)').fill('.8');
+ await page.getByRole('button',{name:'Add automation point'}).click();await expect(page.locator('#automation-points')).toContainText('Macro 1 at 0.05 s → 80%');
+});

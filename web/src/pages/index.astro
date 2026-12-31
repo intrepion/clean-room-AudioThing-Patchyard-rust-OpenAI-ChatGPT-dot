@@ -5,12 +5,12 @@ const base=import.meta.env.BASE_URL;
 <html lang="en">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Signalweft · Modular rack</title><link rel="icon" href="data:,"></head>
 <body data-base={base}>
-<header><div class="brand">SIGNAL<span>WEFT</span><small> / MODULAR AUDIO</small></div><small>MODULAR AUDIO / 0.76.0</small></header>
+<header><div class="brand">SIGNAL<span>WEFT</span><small> / MODULAR AUDIO</small></div><small>MODULAR AUDIO / 0.77.0</small></header>
 <main>
 <div class="top"><div><div class="eyebrow">01 / PATCH WORKSPACE</div><h1>Modular rack</h1><p>Patch independent modules into a signal chain. Audio starts only when enabled.</p></div><div class="monitor"><label for="level">Monitor <output id="percent">25%</output></label><input id="level" type="range" min="0" max="100" value="25"><button id="toggle" disabled>Enable audio</button><span id="status" role="status">Loading engine…</span></div></div>
 <div class="workspace">
 <aside><div class="aside-top"><h2>Module library</h2><span id="module-count"></span></div><label for="search" class="sr">Search modules</label><input id="search" type="search" placeholder="Search modules…"><ul id="library"></ul></aside>
-<section class="editor" aria-label="Rack workspace"><div class="editorbar"><strong>Untitled patch</strong><label class="pair-toggle"><input id="stereo-pair" type="checkbox" checked> Link stereo pairs</label><div class="view-controls"><button id="zoom-out" aria-label="Zoom out">−</button><output id="zoom-display" aria-label="Zoom level">100%</output><button id="zoom-in" aria-label="Zoom in">+</button><button id="fit">Fit patch</button></div><span id="summary"></span></div><div id="viewport"><div id="stage"><div id="canvas" aria-label="Patch canvas" aria-describedby="keyboard-help"></div></div></div><div class="help" id="notice" role="status">Select an output socket, then an input socket to connect.</div><details class="patch-manager"><summary>Keyboard patch manager</summary><form id="manager-form"><label for="manager-source">From output</label><select id="manager-source"></select><label for="manager-dest">To input</label><select id="manager-dest"></select><button type="submit" id="manager-connect">Connect sockets</button></form><p id="keyboard-help">Select a module header and use arrow keys to move it. Hold Shift for smaller steps. Use the named socket menus or Tab and Enter to connect cables. Escape cancels a pending connection.</p></details><details class="patch-manager" id="modulation"><summary>Modulation range preview</summary><p>Static probe at steady state, not a measured signal: constants use their configured value, and other sources are swept independently from −1 to +1. Select a module to inspect.</p><div id="modulation-rows" aria-live="polite"></div></details><details class="patch-manager" id="macros"><summary>Macro controls</summary><p>Map one knob to multiple module controls. Ranges can run in either direction; each control has one macro owner.</p><form id="macro-form"><label for="macro-slot">Macro</label><select id="macro-slot"><option value="0">Macro 1</option><option value="1">Macro 2</option><option value="2">Macro 3</option><option value="3">Macro 4</option></select><label for="macro-value">Value <output id="macro-readout">0%</output></label><input id="macro-value" type="range" min="0" max="1" step=".01" value="0"><label for="macro-target">Target control</label><select id="macro-target"></select><label for="macro-from">From</label><input id="macro-from" type="number" step="any" required><label for="macro-to">To</label><input id="macro-to" type="number" step="any" required><button type="submit">Add mapping</button></form><ul id="macro-mappings"></ul><p id="macro-status" role="status"></p></details><details class="wire-list"><summary>Patch cables</summary><ul id="cables"></ul></details></section>
+<section class="editor" aria-label="Rack workspace"><div class="editorbar"><strong>Untitled patch</strong><label class="pair-toggle"><input id="stereo-pair" type="checkbox" checked> Link stereo pairs</label><div class="view-controls"><button id="zoom-out" aria-label="Zoom out">−</button><output id="zoom-display" aria-label="Zoom level">100%</output><button id="zoom-in" aria-label="Zoom in">+</button><button id="fit">Fit patch</button></div><span id="summary"></span></div><div id="viewport"><div id="stage"><div id="canvas" aria-label="Patch canvas" aria-describedby="keyboard-help"></div></div></div><div class="help" id="notice" role="status">Select an output socket, then an input socket to connect.</div><details class="patch-manager"><summary>Keyboard patch manager</summary><form id="manager-form"><label for="manager-source">From output</label><select id="manager-source"></select><label for="manager-dest">To input</label><select id="manager-dest"></select><button type="submit" id="manager-connect">Connect sockets</button></form><p id="keyboard-help">Select a module header and use arrow keys to move it. Hold Shift for smaller steps. Use the named socket menus or Tab and Enter to connect cables. Escape cancels a pending connection.</p></details><details class="patch-manager" id="modulation"><summary>Modulation range preview</summary><p>Static probe at steady state, not a measured signal: constants use their configured value, and other sources are swept independently from −1 to +1. Select a module to inspect.</p><div id="modulation-rows" aria-live="polite"></div></details><details class="patch-manager" id="macros"><summary>Macro controls</summary><p>Map one knob to multiple module controls. Ranges can run in either direction; each control has one macro owner.</p><form id="macro-form"><label for="macro-slot">Macro</label><select id="macro-slot"><option value="0">Macro 1</option><option value="1">Macro 2</option><option value="2">Macro 3</option><option value="3">Macro 4</option></select><label for="macro-value">Value <output id="macro-readout">0%</output></label><input id="macro-value" type="range" min="0" max="1" step=".01" value="0"><label for="macro-target">Target control</label><select id="macro-target"></select><label for="macro-from">From</label><input id="macro-from" type="number" step="any" required><label for="macro-to">To</label><input id="macro-to" type="number" step="any" required><button type="submit">Add mapping</button></form><ul id="macro-mappings"></ul><p id="macro-status" role="status"></p><h2>Macro automation</h2><p>Schedule points in seconds from Enable audio. Changes take effect on the next playback. The audio engine applies points at exact sample positions without changing the manual knobs.</p><form id="automation-form"><label for="automation-time">Time (seconds)</label><input id="automation-time" type="number" min="0" max="600" step=".001" value="0" required><label for="automation-value">Macro value (0–1)</label><input id="automation-value" type="number" min="0" max="1" step=".01" value=".5" required><button type="submit">Add automation point</button></form><ul id="automation-points"></ul><p id="automation-status" role="status"></p></details><details class="wire-list"><summary>Patch cables</summary><ul id="cables"></ul></details></section>
 </div>
 <p class="footnote">Original implementation · Local signal processing · Keep monitoring volume low.</p>
 </main>
@@ -24,6 +24,7 @@ const {catalog,compilePatch}=await import(/* @vite-ignore */ base+'rack-bridge.j
 const {controlsFor,controlValue}=await import(/* @vite-ignore */ base+'module-controls.js');
 const {previews}=await import(/* @vite-ignore */ base+'modulation-preview.js');
 const {newMacros,addMapping,pruneMappings,applyMacro}=await import(/* @vite-ignore */ base+'macros.js');
+const {addPoint,compileAutomation}=await import(/* @vite-ignore */ base+'automation.js');
 let module:WebAssembly.Module, model:any, modules:any[],validator:any;
 let context:AudioContext|undefined,node:AudioWorkletNode|undefined;
 let selected:number|undefined;
@@ -174,6 +175,20 @@ function showMacroEdits(edits:any[]){
  }
  refreshModulation();
 }
+function refreshAutomation(){
+ by('automation-points').replaceChildren(...model.automation.map((point:any,i:number)=>{
+  const label='Macro '+(point.slot+1)+' at '+point.seconds+' s';
+  const li=el('li',label+' → '+Math.round(point.value*100)+'% ');
+  const remove=el('button','Remove');remove.setAttribute('type','button');remove.setAttribute('aria-label','Remove '+label);
+  remove.addEventListener('click',()=>{model.automation.splice(i,1);refreshAutomation();});li.append(remove);return li;
+ }));
+}
+by('automation-form').addEventListener('submit',e=>{
+ e.preventDefault();
+ const point={slot:Number(macroSlot.value),seconds:Number((by('automation-time') as HTMLInputElement).value),value:Number((by('automation-value') as HTMLInputElement).value)};
+ if(addPoint(model,point)){refreshAutomation();by('automation-status').textContent='Point added for next playback.';}
+ else by('automation-status').textContent='Point rejected: duplicate, invalid value, or point limit.';
+});
 macroSlot.addEventListener('change',()=>refreshMacros());
 macroTarget.addEventListener('change',macroBounds);
 macroValue.addEventListener('input',()=>{
@@ -266,21 +281,21 @@ function render(){
  const w=Math.max(980,...model.nodes.map((n:any)=>n.x+235)),h=Math.max(580,...model.nodes.map((n:any)=>n.y+Math.max(215,(canvas.querySelector<HTMLElement>('[data-id="'+n.id+'"]')?.offsetHeight??0)+20)));
  canvas.style.width=w+'px';canvas.style.height=h+'px';applyZoom();
  by('summary').textContent=model.nodes.length+' modules · '+model.cables.length+' cables';
- drawCables();refreshCableList();refreshManager();refreshModulation();refreshMacros();
+ drawCables();refreshCableList();refreshManager();refreshModulation();refreshMacros();refreshAutomation();
 }
 async function stop(){if(context){const c=context;context=undefined;node=undefined;await c.close().catch(()=>{});}status.textContent='Silent';toggle.textContent='Enable audio';refreshModulation();}
 async function start(){
- compilePatch(validator,model,48000);
+ compilePatch(validator,model,48000);compileAutomation(model,modules,48000);
  context=new AudioContext();await context.resume();
  await context.audioWorklet.addModule(base+'worklet.js');
  const gain=Number(level.value)*0.002;
- node=new AudioWorkletNode(context,'signalweft-voice',{numberOfInputs:0,outputChannelCount:[2],processorOptions:{module,patch:model,gain}});
+ node=new AudioWorkletNode(context,'signalweft-voice',{numberOfInputs:0,outputChannelCount:[2],processorOptions:{module,patch:model,gain,automation:compileAutomation(model,modules,context.sampleRate)}});
  await new Promise<void>((resolve,reject)=>{const timer=setTimeout(()=>reject(Error('Audio engine did not respond')),3000);node!.port.onmessage=({data})=>{if(data.ready){clearTimeout(timer);resolve();}};node!.onprocessorerror=()=>{clearTimeout(timer);reject(Error('Audio engine failed'));};});
  node.connect(context.destination);status.textContent='Monitoring';refreshModulation();toggle.textContent='Stop audio';
 }
 try{
  module=await WebAssembly.compileStreaming(fetch(base+'generated/dsp.wasm'));
- validator=new WebAssembly.Instance(module).exports;modules=catalog(validator);model=newRack(modules);model.macros=newMacros();
+ validator=new WebAssembly.Instance(module).exports;modules=catalog(validator);model=newRack(modules);model.macros=newMacros();model.automation=[];
  refreshLibrary();render();status.textContent='Silent';toggle.disabled=false;
 }catch(e){status.textContent='Engine unavailable';notice.textContent=String(e);}
 search.addEventListener('input',refreshLibrary);

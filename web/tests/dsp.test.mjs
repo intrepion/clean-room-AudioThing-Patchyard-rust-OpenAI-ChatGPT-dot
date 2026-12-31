@@ -159,3 +159,17 @@ test('macros map multiple controls, allow inverted ranges, reject duplicate and 
  compilePatch(dsp,model,48000);
  removeModule(model,3);pruneMappings(model);assert.equal(model.macros[0].mappings.length,1);
 });
+import {addPoint,compileAutomation} from '../public/automation.js';
+test('automation points compile to ordered sample-clock events and reject duplicates',async()=>{
+ const bytes=await readFile(new URL('../public/generated/dsp.wasm',import.meta.url));const {instance}=await WebAssembly.instantiate(bytes);
+ const modules=catalog(instance.exports),model=newRack(modules);model.macros=newMacros();
+ addMapping(model,modules,0,{id:1,parameter:0,from:220,to:440});
+ assert.equal(addPoint(model,{slot:0,seconds:.12,value:.75}),true);
+ assert.equal(addPoint(model,{slot:0,seconds:.02,value:.5}),true);
+ assert.equal(addPoint(model,{slot:0,seconds:.02,value:.9}),false);
+ assert.equal(addPoint(model,{slot:0,seconds:-1,value:.5}),false);
+ const events=compileAutomation(model,modules,44100);
+ assert.deepEqual(events.map(e=>e.frame),[882,5292]);
+ assert.deepEqual(events.map(e=>e.controls[0].value),[330,385]);
+ assert.throws(()=>compileAutomation(model,modules,0),/sample rate/);
+});

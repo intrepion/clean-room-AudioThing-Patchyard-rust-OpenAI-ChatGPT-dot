@@ -5,6 +5,9 @@ class SignalVoice extends AudioWorkletProcessor {
     this.dsp=new WebAssembly.Instance(options.processorOptions.module).exports;
     this.ids=compilePatch(this.dsp,options.processorOptions.patch,sampleRate);
     this.dsp.patch_level(options.processorOptions.gain);
+    // Resolve target IDs and point order once, outside the render loop.
+    this.automation=(options.processorOptions.automation??[]).map(e=>({frame:e.frame,controls:e.controls.map(c=>({id:this.ids.get(c.id)||0,parameter:c.parameter,value:c.value}))}));
+    this.frame=0;this.nextEvent=0;
     this.port.onmessage=({data})=>{
       if(data.gain!==undefined)this.dsp.patch_level(data.gain);
       if(data.cable){const c=data.cable;this.dsp.patch_gain(this.ids.get(c.from)||0,c.out,this.ids.get(c.to)||0,c.in,c.gain);}
@@ -17,6 +20,13 @@ class SignalVoice extends AudioWorkletProcessor {
     const channels=outputs[0];
     if(!channels?.length)return true;
     for(let i=0;i<channels[0].length;i++){
+      while(this.nextEvent<this.automation.length&&this.automation[this.nextEvent].frame===this.frame){
+        const controls=this.automation[this.nextEvent++].controls;
+        for(let j=0;j<controls.length;j++){
+          const c=controls[j];this.dsp.patch_control_live(c.id,c.parameter,c.value);
+        }
+      }
+      this.frame++;
       const left=this.dsp.patch_left(),right=this.dsp.patch_right();
       channels[0][i]=left;
       if(channels.length>1)channels[1][i]=right;
