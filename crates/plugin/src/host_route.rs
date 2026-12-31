@@ -1,6 +1,9 @@
 //! Explicit first-party host routing. No external binary is ever loaded here.
 //! The owner manages graph changes outside the callback, and supplies buffers.
-use crate::{HostTransport, PluginCore};
+use crate::{
+    HostTransport, PluginCore,
+    timeline::{HostSnapshot, HostTimeline},
+};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RouteRequest {
@@ -53,6 +56,14 @@ impl HostRoute {
         self.core
             .as_mut()
             .is_some_and(|core| core.host_transport(position))
+    }
+    pub fn snapshot(&mut self, snapshot: HostSnapshot) -> bool {
+        self.core
+            .as_mut()
+            .is_some_and(|core| core.host_snapshot(snapshot))
+    }
+    pub fn timeline(&self) -> Option<HostTimeline> {
+        self.core.as_ref()?.host_timeline()
     }
     pub fn reset(&mut self) -> bool {
         self.core.as_mut().is_some_and(PluginCore::reset)

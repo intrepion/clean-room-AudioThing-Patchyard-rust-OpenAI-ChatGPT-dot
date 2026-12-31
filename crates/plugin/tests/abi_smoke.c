@@ -121,6 +121,11 @@ int main(int argc,char **argv) {
     transport.header.size=sizeof transport; transport.header.type=CLAP_EVENT_TRANSPORT;
     transport.flags=CLAP_TRANSPORT_HAS_TEMPO|CLAP_TRANSPORT_HAS_BEATS_TIMELINE|CLAP_TRANSPORT_IS_PLAYING;
     transport.tempo=120; transport.song_pos_beats=3*CLAP_BEATTIME_FACTOR;
+    transport.flags|=CLAP_TRANSPORT_HAS_TIME_SIGNATURE|CLAP_TRANSPORT_HAS_SECONDS_TIMELINE|CLAP_TRANSPORT_IS_LOOP_ACTIVE;
+    transport.tsig_num=7;transport.tsig_denom=8;
+    transport.loop_start_beats=0;transport.loop_end_beats=16*CLAP_BEATTIME_FACTOR;
+    transport.song_pos_seconds=2*CLAP_SECTIME_FACTOR;
+    transport.loop_start_seconds=0;transport.loop_end_seconds=8*CLAP_SECTIME_FACTOR;
     seek=transport; seek.header.time=512; seek.tempo=90; seek.song_pos_beats=9*CLAP_BEATTIME_FACTOR;
     clap_event_param_value_t zero=gain(0,0), on=gain(.2,256), off=gain(0,768);
     EventList mixed={4,{&zero.header,&on.header,&seek.header,&off.header}};
@@ -137,6 +142,13 @@ int main(int argc,char **argv) {
     assert(p->process(p,&block)==CLAP_PROCESS_ERROR);
     assert(params->get_value(p,1,&value) && value==0);
     mixed.event[0]=&zero.header; mixed.event[1]=&on.header;
+    transport.tsig_denom=0;
+    assert(p->process(p,&block)==CLAP_PROCESS_ERROR);
+    assert(params->get_value(p,1,&value) && value==0);
+    transport.tsig_denom=8;transport.loop_end_beats=0;
+    assert(p->process(p,&block)==CLAP_PROCESS_ERROR);
+    assert(params->get_value(p,1,&value) && value==0);
+    transport.loop_end_beats=16*CLAP_BEATTIME_FACTOR;
     transport.tempo=NAN;
     assert(p->process(p,&block)==CLAP_PROCESS_ERROR);
     assert(params->get_value(p,1,&value) && value==0);

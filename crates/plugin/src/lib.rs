@@ -8,6 +8,8 @@ use signalweft_dsp::{
 pub mod discovery;
 pub mod host_route;
 pub mod parameter;
+pub mod timeline;
+use timeline::{HostSnapshot, HostTimeline};
 
 pub const MAX_FRAMES: u32 = 16384;
 pub const GAIN_ID: u32 = 1;
@@ -47,6 +49,7 @@ pub struct PluginCore {
     gain: f64,
     tempo: f64,
     increment: f64,
+    timeline: Option<HostTimeline>,
 }
 
 impl Default for PluginCore {
@@ -59,6 +62,7 @@ impl Default for PluginCore {
             gain: 0.0,
             tempo: 120.0,
             increment: 0.0,
+            timeline: None,
         }
     }
 }
@@ -97,6 +101,7 @@ impl PluginCore {
         self.plan = Some(plan);
         self.tempo = 120.0;
         self.increment = 0.0;
+        self.timeline = None;
         self.min = min;
         self.max = max;
         self.phase = Phase::Active;
@@ -108,6 +113,7 @@ impl PluginCore {
         }
         // Main-thread operation: the host must have quiesced its audio thread.
         self.plan = None;
+        self.timeline = None;
         self.phase = Phase::Initialized;
         true
     }
@@ -129,6 +135,7 @@ impl PluginCore {
         if self.plan.as_mut().is_some_and(RenderPlan::reset_io_state) {
             self.tempo = 120.0;
             self.increment = 0.0;
+            self.timeline = None;
             true
         } else {
             false
@@ -194,13 +201,24 @@ impl PluginCore {
             playing,
         })
     }
+    pub fn host_timeline(&self) -> Option<HostTimeline> {
+        self.timeline
+    }
     pub fn host_transport(&mut self, host: HostTransport) -> bool {
-        if !host.valid() {
+        self.host_snapshot(HostSnapshot {
+            transport: host,
+            timeline: HostTimeline::default(),
+        })
+    }
+    pub fn host_snapshot(&mut self, snapshot: HostSnapshot) -> bool {
+        if !snapshot.valid() {
             return false;
         }
         let Some(plan) = &mut self.plan else {
             return false;
         };
+        let host = snapshot.transport;
+        self.timeline = Some(snapshot.timeline);
         if let Some(tempo) = host.tempo {
             plan.set_tempo(tempo);
             self.tempo = tempo;

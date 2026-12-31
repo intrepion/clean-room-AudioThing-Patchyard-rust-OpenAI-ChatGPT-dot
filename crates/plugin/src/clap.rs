@@ -4,6 +4,7 @@
 use crate::{
     GAIN_ID, HostTransport, PluginCore,
     parameter::{self, PARAMETERS},
+    timeline::{HostSnapshot, HostTimeline},
 };
 use clap_sys::{
     audio_buffer::clap_audio_buffer,
@@ -48,7 +49,7 @@ static DESCRIPTOR: clap_plugin_descriptor = clap_plugin_descriptor {
 #[derive(Clone, Copy)]
 enum Control {
     Gain(f64),
-    Transport(HostTransport),
+    Transport(HostSnapshot),
 }
 #[derive(Clone, Copy)]
 struct TimedEvent {
@@ -63,7 +64,7 @@ impl Default for TimedEvent {
         }
     }
 }
-fn host_snapshot(event: &clap_event_transport) -> Option<HostTransport> {
+fn host_snapshot(event: &clap_event_transport) -> Option<HostSnapshot> {
     if event.header.size < size_of::<clap_event_transport>() as u32
         || event.header.space_id != CLAP_CORE_EVENT_SPACE_ID
         || event.header.type_ != CLAP_EVENT_TRANSPORT
@@ -71,7 +72,7 @@ fn host_snapshot(event: &clap_event_transport) -> Option<HostTransport> {
         return None;
     }
     let tempo = (event.flags & CLAP_TRANSPORT_HAS_TEMPO != 0).then_some(event.tempo);
-    let snapshot = HostTransport {
+    let transport = HostTransport {
         tempo,
         increment: if tempo.is_some() {
             event.tempo_inc
@@ -81,6 +82,25 @@ fn host_snapshot(event: &clap_event_transport) -> Option<HostTransport> {
         beat_q31: (event.flags & CLAP_TRANSPORT_HAS_BEATS_TIMELINE != 0)
             .then_some(event.song_pos_beats),
         playing: event.flags & CLAP_TRANSPORT_IS_PLAYING != 0,
+    };
+    let has_beats = event.flags & CLAP_TRANSPORT_HAS_BEATS_TIMELINE != 0;
+    let has_seconds = event.flags & CLAP_TRANSPORT_HAS_SECONDS_TIMELINE != 0;
+    let loop_active = event.flags & CLAP_TRANSPORT_IS_LOOP_ACTIVE != 0;
+    let snapshot = HostSnapshot {
+        transport,
+        timeline: HostTimeline {
+            seconds_q31: has_seconds.then_some(event.song_pos_seconds),
+            bar: has_beats.then_some((event.bar_number, event.bar_start)),
+            signature: (event.flags & CLAP_TRANSPORT_HAS_TIME_SIGNATURE != 0)
+                .then_some((event.tsig_num, event.tsig_denom)),
+            loop_active,
+            loop_beats: (loop_active && has_beats)
+                .then_some((event.loop_start_beats, event.loop_end_beats)),
+            loop_seconds: (loop_active && has_seconds)
+                .then_some((event.loop_start_seconds, event.loop_end_seconds)),
+            recording: event.flags & CLAP_TRANSPORT_IS_RECORDING != 0,
+            preroll: event.flags & CLAP_TRANSPORT_IS_WITHIN_PRE_ROLL != 0,
+        },
     };
     snapshot.valid().then_some(snapshot)
 }
@@ -316,7 +336,7 @@ fn apply(i: &Instance, core: &mut PluginCore, event: TimedEvent) {
             }
         }
         Control::Transport(host) => {
-            core.host_transport(host);
+            core.host_snapshot(host);
         }
     }
 }
@@ -349,11 +369,14 @@ unsafe extern "C" fn process(
     }
     let scratch = unsafe { &mut *i.events.get() };
     let initial = if block.transport.is_null() {
-        Some(HostTransport {
-            tempo: None,
-            increment: 0.0,
-            beat_q31: None,
-            playing: false,
+        Some(HostSnapshot {
+            transport: HostTransport {
+                tempo: None,
+                increment: 0.0,
+                beat_q31: None,
+                playing: false,
+            },
+            timeline: HostTimeline::default(),
         })
     } else {
         unsafe { block.transport.as_ref() }
@@ -370,7 +393,7 @@ unsafe extern "C" fn process(
         }
         return CLAP_PROCESS_ERROR;
     };
-    core.host_transport(initial);
+    core.host_snapshot(initial);
     let mut event = 0;
     for frame in 0..frames {
         while event < count && scratch[event].time == frame as u32 {
