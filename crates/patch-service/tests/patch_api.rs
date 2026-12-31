@@ -2258,3 +2258,19 @@ fn rational_clock_swing_controls_require_integer_bounded_configuration() {
     base["patch"]["nodes"][0]["controls"] = json!({"722":499});
     assert!(validate(&base.to_string()).is_err());
 }
+
+#[test]
+fn independent_transport_bar_counter_accepts_only_bounded_integer_meter() {
+    let mut base = patch("Bar counter");
+    base["patch"]["nodes"][0]["code"] = json!(code(ModuleKind::TransportBar));
+    base["patch"]["nodes"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("hz");
+    base["patch"]["nodes"][0]["controls"] = json!({"724":3});
+    assert!(validate(&base.to_string()).is_ok());
+    for v in [0., 3.5, 33.] {
+        base["patch"]["nodes"][0]["controls"] = json!({"724":v});
+        assert!(validate(&base.to_string()).is_err());
+    }
+}

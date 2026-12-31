@@ -22,6 +22,7 @@ const midiRoute=[{...slider(341,"Input channel bitmask",0,65535,1,65535),integer
 const noteRange=[{...slider(346,"Note range endpoint A",0,127,1,0),integer:true,restart:true},{...slider(347,"Note range endpoint B",0,127,1,127),integer:true,restart:true}];
 const tuningControls=[{...slider(344,"Fractional scale degree offset",-12,12,.01,0),restart:true},{...slider(345,"Equal octave divisions",1,128,1,12),integer:true,restart:true}];
 const panels={
+ "Transport bar counter":[{...slider(724,"Beats per bar",1,32,1,4),integer:true,restart:true}],
  "Clock divide / multiply":[{...slider(723,"Subdivision phase offset (permille)",0,999,1,0),integer:true,restart:true},{...slider(720,"Clock numerator",1,64,1,1),integer:true,restart:true},{...slider(721,"Clock denominator",1,64,1,1),integer:true,restart:true},{...slider(722,"Swing first interval (permille)",500,750,1,500),integer:true,restart:true}],
  "Coupled string resonators":[slider(646,"Left resonance",20,4000,1,220," Hz"),slider(647,"Right resonance",20,4000,1,330," Hz"),slider(648,"Decay T60",.05,10,.01,1.5," s"),slider(649,"Sympathetic coupling",0,.5,.01,.15),slider(650,"Loop damping",0,.99,.01,.25),slider(652,"Right decay ratio",.25,4,.01,1,"×"),slider(653,"Right damping bias",-.5,.5,.01,0)].map(c=>({...c,restart:true})).concat({id:651,label:"Invert cross coupling",value:0,toggle:true,restart:true}),
  "Stereo latency alignment":[{...slider(641,"Alignment delay (frames)",0,16384,1,1024," frames"),integer:true,restart:true}],

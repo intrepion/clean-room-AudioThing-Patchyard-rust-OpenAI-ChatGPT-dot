@@ -419,3 +419,63 @@ mod subdivision_offset_tests {
         assert_eq!(clock.sample(t.tick()), [1., 0.2]);
     }
 }
+
+/// Shared transport beat and downbeat pulses. No additional phase accumulator.
+#[derive(Debug, Clone)]
+pub(crate) struct BarCounter {
+    beats: u8,
+}
+impl Default for BarCounter {
+    fn default() -> Self {
+        Self { beats: 4 }
+    }
+}
+impl BarCounter {
+    pub(crate) fn control(&mut self, id: u32, value: f64) -> bool {
+        if id != 724 || !(1.0..=32.).contains(&value) || value.fract() != 0. {
+            return false;
+        }
+        self.beats = value as u8;
+        true
+    }
+    pub(crate) fn sample(&self, frame: ClockFrame) -> [f64; 2] {
+        let beat = frame.position.playing && frame.beat_pulse;
+        [
+            f64::from(beat),
+            f64::from(beat && frame.position.beat.is_multiple_of(u64::from(self.beats))),
+        ]
+    }
+}
+#[cfg(test)]
+mod bar_tests {
+    use super::*;
+    #[test]
+    fn bar_counter_shares_exact_beat_and_downbeat_events_and_respects_seek() {
+        let mut t = Transport::new(8000);
+        let mut b = BarCounter::default();
+        assert!(b.control(724, 3.));
+        assert!(!b.control(724, 0.));
+        assert!(!b.control(724, 3.5));
+        t.play(true);
+        let mut beats = Vec::new();
+        let mut bars = Vec::new();
+        for i in 0..24001 {
+            let [beat, bar] = b.sample(t.tick());
+            if beat == 1. {
+                beats.push(i);
+            }
+            if bar == 1. {
+                bars.push(i);
+            }
+        }
+        assert_eq!(beats, [0, 4000, 8000, 12000, 16000, 20000, 24000]);
+        assert_eq!(bars, [0, 12000, 24000]);
+        t.play(false);
+        assert_eq!(b.sample(t.tick()), [0.; 2]);
+        t.play(true);
+        t.reset();
+        assert_eq!(b.sample(t.tick()), [1.; 2]);
+        assert!(t.sync_q31(2 * (1 << 31)));
+        assert_eq!(b.sample(t.tick()), [1., 0.]);
+    }
+}

@@ -55,6 +55,7 @@ use crate::spectral::{
     StereoSpectralHold, StereoSpectralMorph, StereoSpectralShift, StereoVocoder,
 };
 use crate::spring::Spring;
+use crate::transport::BarCounter;
 use crate::transport::{Division, Transport, TransportPosition};
 use crate::tuning::Tuning;
 use crate::utility::{
@@ -211,6 +212,7 @@ enum State {
     Granular(Box<Granular>),
     Transport,
     Division(Division),
+    BarCounter(BarCounter),
     StepGate(Box<Sequence>),
     PitchSequence(Box<Sequence>),
     PatternSequencer(Box<PatternSequencer>),
@@ -877,6 +879,7 @@ impl RenderPlan {
                     ModuleKind::Granular => State::Granular(Box::new(Granular::new(sample_rate))),
                     ModuleKind::Transport => State::Transport,
                     ModuleKind::ClockDivision => State::Division(Division::default()),
+                    ModuleKind::TransportBar => State::BarCounter(BarCounter::default()),
                     ModuleKind::StepGate => State::StepGate(Box::default()),
                     ModuleKind::Cellular => State::Cellular(Cellular::default()),
                     ModuleKind::PatternSequencer => State::PatternSequencer(Box::default()),
@@ -2762,6 +2765,15 @@ impl RenderPlan {
         granular.set_frozen(frozen);
         true
     }
+    pub fn set_bar_control(&mut self, id: NodeId, parameter: u32, value: f64) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        let State::BarCounter(b) = &mut self.steps[i].state else {
+            return false;
+        };
+        b.control(parameter, value)
+    }
     pub fn set_clock_division_control(&mut self, id: NodeId, parameter: u32, value: f64) -> bool {
         let Some(&i) = self.index.get(&id) else {
             return false;
@@ -3388,6 +3400,11 @@ impl RenderPlan {
                     let [gate, step] = sequence.sample(input, inputs[1], self.rate);
                     self.secondary[index] = step;
                     gate
+                }
+                State::BarCounter(b) => {
+                    let [beat, bar] = b.sample(clock);
+                    self.secondary[index] = bar;
+                    beat
                 }
                 State::Division(div) => {
                     let [pulse, phase] = div.sample(clock);

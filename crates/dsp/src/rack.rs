@@ -181,6 +181,7 @@ pub enum ModuleKind {
     SpectralFlux,
     StereoLatencyAlign,
     CoupledStrings,
+    TransportBar,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -358,6 +359,7 @@ impl ModuleKind {
         Self::SpectralFlux,
         Self::StereoLatencyAlign,
         Self::CoupledStrings,
+        Self::TransportBar,
     ];
     /// Dry bypass paths, independent of modulation/sidechain sockets. A unit
     /// feedback delay, source, sink, recorder, or channel-format converter
@@ -1355,6 +1357,11 @@ impl ModuleKind {
             },
             Self::Transport => Descriptor {
                 name: "Master transport",
+                inputs: 0,
+                outputs: 2,
+            },
+            Self::TransportBar => Descriptor {
+                name: "Transport bar counter",
                 inputs: 0,
                 outputs: 2,
             },

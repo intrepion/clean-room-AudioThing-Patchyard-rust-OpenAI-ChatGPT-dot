@@ -2739,3 +2739,9 @@ test('clock subdivision offset is authorable without enabling the monitor',async
  await page.locator('#patch-file summary').click();const pending=page.waitForEvent('download');await page.getByRole('button',{name:'Download patch',exact:true}).click();const stream=await (await pending).createReadStream();let raw='';for await(const c of stream)raw+=c.toString();
  expect(JSON.parse(raw).patch.nodes.some(n=>n.controls?.[723]===250)).toBe(true);await expect(page.locator('#status')).toHaveText('Silent');
 });
+
+test('transport bar counter exposes independent nonstereo control outputs and meter control',async({page})=>{
+ await page.goto('./');await page.getByLabel('Search modules').fill('Transport bar counter');await page.getByRole('button',{name:'Add Transport bar counter',exact:true}).click();
+ await page.getByRole('slider',{name:'Transport bar counter beats per bar',exact:true}).fill('3');
+ await expect(page.getByRole('button',{name:'Transport bar counter 3 output 1',exact:true})).toBeVisible();await expect(page.getByRole('button',{name:'Transport bar counter 3 output 2',exact:true})).toBeVisible();await expect(page.locator('#status')).toHaveText('Silent');
+});
