@@ -421,3 +421,5 @@ The fixed 2,048-sample spectrum supports periodic Hann, rectangular, Hamming, an
 - Optional seeded pluck excitation smoothing changes the noise burst spectrum without modifying loop damping, pitch, or decay. Zero smoothing follows the previous exact noise stream. Filter state clears per strike, and the single-scalar state requires no additional allocation.
 
 - Inharmonic modal percussion accepts optional fourth-port strike velocity. Unconnected velocity is unity, nonfinite values map to zero, and a connected 0–1 signal scales only the rising-edge gate strike. Independent external excitation, tuning, and decay remain unchanged.
+
+- Optional driven-waveguide pressure smoothing gives the nonlinear junction a sample-rate-correct 0–500 ms time constant. Zero preserves the direct response exactly. A coefficient computed at configuration and a single scalar state implement bounded attack and release without per-sample exponentiation or extra storage.

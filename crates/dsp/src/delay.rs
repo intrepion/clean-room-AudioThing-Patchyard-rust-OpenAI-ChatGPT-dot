@@ -231,6 +231,8 @@ pub(crate) struct DrivenWaveguide {
     strength: f64,
     reed: bool,
     previous: f64,
+    pressure_coefficient: f64,
+    pressure_memory: f64,
 }
 impl DrivenWaveguide {
     pub(crate) fn new(rate: u32) -> Self {
@@ -244,6 +246,8 @@ impl DrivenWaveguide {
             strength: 0.5,
             reed: false,
             previous: 0.,
+            pressure_coefficient: 1.,
+            pressure_memory: 0.,
         }
     }
     pub(crate) fn control(&mut self, id: u32, value: f64) -> bool {
@@ -254,6 +258,13 @@ impl DrivenWaveguide {
             386 if (0.1..=8.).contains(&value) => self.drive = value,
             387 if (0. ..=1.).contains(&value) => self.strength = value,
             388 if value == 0. || value == 1. => self.reed = value == 1.,
+            645 if (0.0..=500.).contains(&value) => {
+                self.pressure_coefficient = if value == 0. {
+                    1.
+                } else {
+                    -(-1000. / (value * self.rate)).exp_m1()
+                };
+            }
             _ => return false,
         }
         true
@@ -271,7 +282,17 @@ impl DrivenWaveguide {
         let damped = delayed * (1. - self.damping) + self.previous * self.damping;
         self.previous = delayed;
         let reflected = if self.reed { -damped } else { damped };
-        let p = pressure.clamp(0., 1.) * self.strength;
+        let target = if pressure.is_finite() {
+            pressure.clamp(0., 1.)
+        } else {
+            0.
+        };
+        self.pressure_memory = if self.pressure_coefficient == 1. {
+            target
+        } else {
+            self.pressure_memory + (target - self.pressure_memory) * self.pressure_coefficient
+        };
+        let p = self.pressure_memory * self.strength;
         let junction = p * (self.drive * (p - reflected)).tanh();
         self.line
             .write(excitation.clamp(-16., 16.) + self.reflection * reflected + junction);
@@ -1573,5 +1594,37 @@ mod pluck_color_tests {
         let raw = noise.sample();
         colored.sample(0., 1., 0.);
         assert!((colored.noise_memory - raw * 0.25).abs() < 1e-12);
+    }
+}
+
+#[cfg(test)]
+mod pressure_smoothing_tests {
+    use super::*;
+    #[test]
+    fn pressure_envelope_has_rate_correct_attack_release_and_exact_zero_time() {
+        for rate in [8000, 48000, 96000, 384000] {
+            let mut w = DrivenWaveguide::new(rate);
+            let mut base = w.clone();
+            assert!(w.control(645, 10.));
+            assert!(!w.control(645, 501.));
+            assert!(!w.control(645, f64::NAN));
+            let count = rate / 100;
+            for _ in 0..count {
+                assert!(w.sample(0., 1., 0.).is_finite());
+            }
+            let expected = 1. - (-1_f64).exp();
+            assert!((w.pressure_memory - expected).abs() < 1e-12);
+            for _ in 0..count {
+                assert!(w.sample(0., 0., 0.).is_finite());
+            }
+            assert!((w.pressure_memory - expected * (-1_f64).exp()).abs() < 1e-12);
+            let mut same = base.clone();
+            assert!(same.control(645, 0.));
+            for i in 0..256 {
+                let p = if i < 128 { 0.7 } else { 0. };
+                assert_eq!(base.sample(0., p, 0.), same.sample(0., p, 0.));
+            }
+            assert!(w.sample(0., f64::NAN, 0.).is_finite());
+        }
     }
 }

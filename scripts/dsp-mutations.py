@@ -8,6 +8,7 @@ import os
 
 root=Path(__file__).resolve().parent.parent/"crates/dsp"
 mutants=[
+ ('delay.rs', '(target - self.pressure_memory) * self.pressure_coefficient', '(target + self.pressure_memory) * self.pressure_coefficient', 'waveguide pressure smoothing direction'),
  ('modal.rs', 'velocity.clamp(0., 1.)', '1.', 'modal strike velocity scale'),
  ('delay.rs', 'raw * (1. - self.noise_smoothing) + self.noise_memory * self.noise_smoothing', 'raw * (1. - self.noise_smoothing) - self.noise_memory * self.noise_smoothing', 'seeded pluck smoothing feedback sign'),
  ('delay.rs', 'delayed - self.pickup_amount * self.line.read(self.distance * self.pickup_position)', 'delayed + self.pickup_amount * self.line.read(self.distance * self.pickup_position)', 'differential string pickup polarity'),

@@ -975,7 +975,7 @@ fn driven_waveguide_controls_require_bounded_reflection_and_binary_polarity() {
         .unwrap()
         .remove("hz");
     base["patch"]["nodes"][0]["controls"] =
-        json!({"383":220,"384":0.9,"385":0.25,"386":3,"387":0.5,"388":1});
+        json!({"383":220,"384":0.9,"385":0.25,"386":3,"387":0.5,"388":1,"645":10});
     assert!(validate(&base.to_string()).is_ok());
     for (id, v) in [
         ("383", 19.),

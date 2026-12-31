@@ -3049,3 +3049,12 @@ test('modal optional fourth input scales gate strikes at trigger without changin
  };
  const a=run(0,false),b=run(.5,true),c=run(0,true);assert.ok(a.some(v=>Math.abs(v)>1e-4));assert.ok(b.every((x,i)=>Math.abs(x-a[i]/2)<1e-7));assert.ok(c.every(x=>x===0));
 });
+
+test('driven waveguide pressure smoothing is optional and deterministic',async()=>{
+ const module=await WebAssembly.compile(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url))),run=time=>{
+  const d=new WebAssembly.Instance(module).exports,code=name=>catalog(d).find(m=>m.name===name).code,controls={383:1000,384:.5,385:0,387:.5};if(time!==null)controls[645]=time;
+  const patch={nodes:[{id:1,code:code('Stereo audio input')},{id:2,code:code('Driven waveguide resonator'),controls},{id:3,code:code('Stereo monitor')}],cables:[{from:1,out:1,to:2,in:1},{from:2,out:0,to:3,in:0}]};compilePatch(d,patch,48000);d.patch_level(.1);for(let i=0;i<8192;i++)d.patch_input_frame(0,0);
+  return Array.from({length:4096},(_,i)=>d.patch_input_frame(0,i<2048?1:0));
+ };
+ const direct=run(null),soft=run(10);assert.deepEqual(direct,run(0));assert.deepEqual(soft,run(10));assert.notDeepEqual(soft,direct);assert.ok(soft.every(Number.isFinite));assert.ok(soft.some(v=>Math.abs(v)>1e-5));
+});

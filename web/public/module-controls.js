@@ -74,7 +74,7 @@ const panels={
  "Stereo harmonic exciter":[...[slider(403,"Harmonic crossover",80,10000,1,1200," Hz"),slider(404,"Drive",.1,8,.1,3,"×"),slider(405,"Excitation amount",0,1,.01,.4),slider(406,"Even harmonic blend",0,1,.01,.25),slider(408,"Wet mix",0,1,.01,1)].map(c=>({...c,restart:true})),{id:407,label:"Match wet level",value:1,toggle:true,restart:true}],
  "Inharmonic modal percussion":[slider(389,"Base frequency",20,2000,1,220," Hz"),...[[1,.8,.8],[1.47,.6,.5],[2.31,.3,.35],[3.72,.15,.2]].flatMap(([ratio,decay,level],i)=>[slider(390+i,"Mode "+(i+1)+" ratio",.5,12,.01,ratio,"×"),slider(394+i,"Mode "+(i+1)+" T60",.01,10,.01,decay," s"),slider(398+i,"Mode "+(i+1)+" level",0,1,.01,level)]),slider(402,"Gate strike",0,1,.01,.5)].map(c=>({...c,restart:true})),
  "Driven waveguide resonator":[...[
- slider(383,"Frequency",20,4000,1,220," Hz"),slider(384,"Loop reflection",0,.98,.01,.9),slider(385,"Loop damping",0,.99,.01,.25),slider(386,"Junction drive",.1,8,.1,3,"×"),slider(387,"Pressure amount",0,1,.01,.5)
+ slider(383,"Frequency",20,4000,1,220," Hz"),slider(384,"Loop reflection",0,.98,.01,.9),slider(385,"Loop damping",0,.99,.01,.25),slider(386,"Junction drive",.1,8,.1,3,"×"),slider(387,"Pressure amount",0,1,.01,.5),slider(645,"Pressure smoothing",0,500,1,0," ms")
  ].map(c=>({...c,restart:true})),{id:388,label:"Reed-like polarity",value:0,toggle:true,restart:true}],
  "Plucked string resonator":[...[
  slider(378,"Frequency",20,4000,1,220," Hz"),slider(379,"Decay T60",.05,10,.01,1.5," s"),slider(380,"Loop damping",0,.99,.01,.5),slider(381,"Gate excitation",0,1,.01,.2),slider(642,"Pickup position",.05,.95,.01,.5),slider(643,"Differential pickup amount",0,1,.01,0),slider(644,"Excitation smoothing",0,.95,.01,0)
