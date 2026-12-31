@@ -1,3 +1,4 @@
+import {parseStrictJson} from './strict-json.js';
 import {encodePatch,decodePatch,patchMetadata,SCHEMA,VERSION} from './patch-file.js';
 import {controlsFor} from './module-controls.js';
 export const LIBRARY_KEY='signalweft.presets.v1';
@@ -6,12 +7,12 @@ export function newLibrary(){return {version:1,entries:[],recent:[]};}
 export function readLibrary(storage){
  const raw=storage.getItem(LIBRARY_KEY);if(raw===null)return newLibrary();
  if(raw.length>MAX_SIZE)throw Error('Preset library too large');
- const value=JSON.parse(raw);
+ const value=parseStrictJson(raw);
  if(value.version!==1||!Array.isArray(value.entries)||value.entries.length>MAX_ENTRIES)throw Error('Invalid preset library');
  const names=new Set();
  const entries=value.entries.map(entry=>{
   if(typeof entry.file!=='string')throw Error('Invalid preset entry');
-  const doc=JSON.parse(entry.file);
+  const doc=parseStrictJson(entry.file);
   if(doc.schema!==SCHEMA||doc.version!==VERSION)throw Error('Unsupported preset file');
   const metadata=patchMetadata(doc.metadata.name,doc.metadata.tags);
   const key=metadata.name.toLowerCase();if(names.has(key))throw Error('Duplicate preset names');names.add(key);
@@ -40,7 +41,7 @@ export function presetContent(entry,modules){
  const cached=indexCache.get(entry);if(cached?.modules===modules)return cached.rows;
  let rows=[];
  try{
-  const doc=JSON.parse(entry.file);
+  const doc=parseStrictJson(entry.file);
   if(doc.schema!==SCHEMA||doc.version!==VERSION||!Array.isArray(doc.patch?.nodes)||doc.patch.nodes.length>256)throw Error('Invalid preset content');
   rows=doc.patch.nodes.flatMap(n=>{
    const kind=modules[n.code];if(!kind||kind.code!==n.code)return [];
@@ -86,7 +87,7 @@ export function exportPresetBundle(library){
 }
 export function mergePresetBundle(library,raw,modules,validate){
  if(typeof raw!=='string'||raw.length>MAX_SIZE||bytes(raw)>MAX_SIZE)throw Error('Preset bundle exceeds size limit');
- const doc=JSON.parse(raw);
+ const doc=parseStrictJson(raw);
  if(!exactObject(doc,['schema','version','entries','recent'])||doc.schema!=='signalweft.preset-library'||doc.version!==1||!Array.isArray(doc.entries)||doc.entries.length>MAX_ENTRIES||!Array.isArray(doc.recent)||doc.recent.length>10)throw Error('Invalid preset bundle');
  const entries=library.entries.map(e=>({...e})),incoming=new Set(),canonicalNames=new Map();
  for(const entry of doc.entries){

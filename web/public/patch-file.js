@@ -1,3 +1,4 @@
+import {parseStrictJson} from './strict-json.js';
 import {copyPatch} from './snapshots.js';
 import {validateTransport,validateMidiTimeline} from './rack-bridge.js';
 import {validSampleReference,acceptsSampleKind} from './sample-file.js';
@@ -44,7 +45,7 @@ export function validateGroups(groups,ids){
 // Validate before constructing the candidate. No dynamic keys other than known numeric control IDs.
 export function decodePatch(text,modules,validate){
  requireShape(typeof text==='string'&&text.length<=MAX_PATCH_BYTES&&new TextEncoder().encode(text).length<=MAX_PATCH_BYTES,'Patch file exceeds size limit');
- const doc=JSON.parse(text);
+ const doc=parseStrictJson(text);
  requireShape(object(doc,['schema','version','metadata','patch'])&&doc.schema===SCHEMA&&doc.version===VERSION,'Unsupported patch schema or version');
  requireShape(object(doc.metadata,['name','tags'])&&typeof doc.metadata.name==='string'&&Array.isArray(doc.metadata.tags)&&doc.metadata.tags.length<=12&&doc.metadata.tags.every(t=>typeof t==='string'),'Invalid patch metadata');
  const metadata=patchMetadata(doc.metadata.name,doc.metadata.tags),p=doc.patch;
@@ -104,7 +105,7 @@ export function encodeSubgraph(fragment){
 }
 export function decodeSubgraph(text,modules,validate){
  requireShape(typeof text==='string'&&text.length<=MAX_PATCH_BYTES&&new TextEncoder().encode(text).length<=MAX_PATCH_BYTES,'Subgraph exceeds size limit');
- const doc=JSON.parse(text);
+ const doc=parseStrictJson(text);
  requireShape(object(doc,['schema','version','fragment'])&&doc.schema==='signalweft.subgraph'&&doc.version===1,'Unsupported subgraph schema');
  const f=doc.fragment;
  requireShape(object(f,['nodes','cables','midi'])&&Array.isArray(f.nodes)&&f.nodes.length>0&&f.nodes.length<=256&&Array.isArray(f.cables)&&f.cables.length<=1024&&Array.isArray(f.midi)&&f.midi.length<=128,'Invalid subgraph');

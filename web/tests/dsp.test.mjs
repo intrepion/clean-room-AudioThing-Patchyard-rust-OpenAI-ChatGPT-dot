@@ -1899,3 +1899,35 @@ test('stale separate draft writers cannot override an observed newer saved patch
  patch.nodes[0].hz=330;assert.throws(()=>writeDraft(storage,b,patch,metadata),/another tab/);
  assert.equal(readDrafts(storage,modules,validate).current.patch.nodes[0].hz,220);
 });
+
+test('strict JSON scanner rejects escape-equivalent duplicate keys and excessive nesting',async()=>{
+ const {parseStrictJson}=await import('../public/strict-json.js');
+ for(const raw of ['{"a":1,"a":2}','{"a":1,"\\u0061":2}','{"n":{"x":1,"x":2}}','[{"a":1,"a":2}]','{"x":1,','['.repeat(66)+'0'+']'.repeat(66)])assert.throws(()=>parseStrictJson(raw));
+ const valid=' { "a": [null,true,false,-3.1e+2,{"x":"quoted \\" braces { } \\u0061"}], "b": {"x":2} } ';
+ assert.deepEqual(parseStrictJson(valid),JSON.parse(valid));assert.deepEqual(parseStrictJson('[]'),[]);
+ assert.deepEqual(parseStrictJson('{}'),{});assert.equal(parseStrictJson('"hello"'),'hello');assert.equal(parseStrictJson('42'),42);
+});
+test('deterministic generated patch and preset corruptions reject without altering prior library',async()=>{
+ const {instance}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url))),dsp=instance.exports,modules=catalog(dsp);
+ const validate=p=>{compilePatch(dsp,p,48000);compileAutomation(p,modules,48000);};
+ let seed=0x93713581;const next=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed;};
+ const base=newRack(modules);base.macros=newMacros();base.automation=[];
+ let library=savePreset(newLibrary(),base,{name:'Untouched',tags:['probe']});const before=structuredClone(library);
+ for(let i=0;i<40;i++){
+  const model=structuredClone(base),hz=40+next()%1961;model.nodes[0].hz=hz;
+  const metadata={name:'Generated '+i,tags:['probe']},valid=encodePatch(model,metadata);
+  assert.equal(encodePatch(decodePatch(valid,modules,validate).patch,metadata),valid);
+  const bundle=exportPresetBundle(savePreset(newLibrary(),model,metadata));
+  assert.equal(mergePresetBundle(library,bundle,modules,validate).entries.length,2);
+  const bad=JSON.parse(valid);bad.patch.nodes[0].hz=2001+next()%1000;
+  const duplicate=valid.replace('"hz": '+hz,'"hz": '+hz+', "\\u0068z": '+hz);
+  assert.notEqual(duplicate,valid);
+  const cut=valid.slice(0,1+next()%(valid.trimEnd().length-1));
+  for(const broken of [JSON.stringify(bad),duplicate,cut]){
+   assert.throws(()=>decodePatch(broken,modules,validate));
+   const invalid=JSON.parse(bundle);invalid.entries[0].file=broken;
+   assert.throws(()=>mergePresetBundle(library,JSON.stringify(invalid),modules,validate));
+   assert.deepEqual(library,before);
+  }
+ }
+});

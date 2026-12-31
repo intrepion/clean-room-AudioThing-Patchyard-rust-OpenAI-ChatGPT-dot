@@ -807,3 +807,24 @@ async fn portable_connect_rpc_owner_import_reader_export_and_stale_write() {
         store.get("original").unwrap().document
     );
 }
+
+#[test]
+fn generated_duplicate_and_corrupt_patch_documents_are_rejected_before_store_mutation() {
+    let store = MemoryStore::default();
+    let mut baseline = patch("Strict");
+    baseline["patch"]["nodes"][0]["controls"] = json!({"0":220});
+    let valid = baseline.to_string();
+    store.put("strict", 0, &valid).unwrap();
+    for bad in [
+        valid.replace("\"0\":220", "\"0\":220,\"\\u0030\":330"),
+        valid.replace("\"version\":1", "\"version\":1,\"version\":1"),
+        valid.replace("\"controls\":{", "\"controls\":null,\"controls\":{"),
+    ] {
+        assert_ne!(bad, valid);
+        assert!(store.put("strict", 1, &bad).is_err());
+        assert_eq!(store.get("strict").unwrap().document, valid);
+    }
+    for i in (1..valid.len()).step_by(13) {
+        assert!(validate(&valid[..i]).is_err());
+    }
+}

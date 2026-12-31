@@ -1,3 +1,4 @@
+import {parseStrictJson} from './strict-json.js';
 // Explicit, offline, file-only transfer review. No server URL, credential,
 // network call, device state, or automatic synchronization is accepted.
 import {decodePatch} from './patch-file.js';
@@ -5,7 +6,7 @@ export const MAX_TRANSFER_BYTES=1_100_000;
 const fields=['schema','version','sourceId','sourceRevision','documentJson'];
 export function inspectTransfer(text,modules,validate){
  if(typeof text!=='string'||text.length>MAX_TRANSFER_BYTES||new TextEncoder().encode(text).length>MAX_TRANSFER_BYTES)throw Error('Transfer exceeds size limit');
- const t=JSON.parse(text);
+ const t=parseStrictJson(text);
  if(!t||Object.getPrototypeOf(t)!==Object.prototype||Object.keys(t).length!==fields.length||fields.some(k=>!Object.hasOwn(t,k))||
  t.schema!=='signalweft.patch-transfer'||t.version!==1||typeof t.sourceId!=='string'||!/^[A-Za-z0-9_-]{1,64}$/.test(t.sourceId)||
  typeof t.sourceRevision!=='string'||!/^[1-9][0-9]{0,18}$/.test(t.sourceRevision)||BigInt(t.sourceRevision)>9223372036854775807n||

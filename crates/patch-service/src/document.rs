@@ -8,6 +8,30 @@ pub const MAX_PATCH_BYTES: usize = 512 * 1024;
 fn present<'de, D: Deserializer<'de>, T: Deserialize<'de>>(d: D) -> Result<Option<T>, D::Error> {
     T::deserialize(d).map(Some)
 }
+fn unique_controls<'de, D: Deserializer<'de>>(
+    d: D,
+) -> Result<Option<BTreeMap<String, f64>>, D::Error> {
+    struct Unique;
+    impl<'de> serde::de::Visitor<'de> for Unique {
+        type Value = BTreeMap<String, f64>;
+        fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            f.write_str("a control object with unique keys")
+        }
+        fn visit_map<A: serde::de::MapAccess<'de>>(
+            self,
+            mut map: A,
+        ) -> Result<Self::Value, A::Error> {
+            let mut result = BTreeMap::new();
+            while let Some((key, value)) = map.next_entry::<String, f64>()? {
+                if result.insert(key, value).is_some() {
+                    return Err(serde::de::Error::custom("duplicate control key"));
+                }
+            }
+            Ok(result)
+        }
+    }
+    d.deserialize_map(Unique).map(Some)
+}
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Metadata {
@@ -78,7 +102,7 @@ struct Node {
     hz: Option<f64>,
     #[serde(default, deserialize_with = "present")]
     bypassed: Option<bool>,
-    #[serde(default, deserialize_with = "present")]
+    #[serde(default, deserialize_with = "unique_controls")]
     controls: Option<BTreeMap<String, f64>>,
     #[serde(default, deserialize_with = "present")]
     asset: Option<AssetReference>,

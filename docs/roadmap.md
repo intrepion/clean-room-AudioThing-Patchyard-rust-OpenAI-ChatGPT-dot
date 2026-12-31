@@ -258,7 +258,7 @@ The first 128 milestones remain an internal checkpoint. Use documented capabilit
 - [x] v0.249.0 — compiled graph memory/allocation regression at wide fan-out
 - [x] v0.250.0 — large patch performance on at least two sample rates
 - [x] v0.251.0 — numerical DSP regression and sample-block partition invariance for all modules
-- [ ] v0.252.0 — deterministic corruption/property tests for patch and preset import
+- [x] v0.252.0 — deterministic corruption/property tests for patch and preset import
 - [ ] v0.253.0 — mutation and coverage gate refinement per component
 - [ ] v0.254.0 — browser offline update and migration of real saved patches
 - [ ] v0.255.0 — cross-platform release candidate rehearsal with explicit unsupported-platform report

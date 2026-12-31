@@ -1,3 +1,4 @@
+import {parseStrictJson} from './strict-json.js';
 import {encodePatch,decodePatch,MAX_PATCH_BYTES} from './patch-file.js';
 export const DRAFT_KEYS=['signalweft.draft.v1.a','signalweft.draft.v1.b'];
 export function readDrafts(storage,modules,validate){
@@ -6,7 +7,7 @@ export function readDrafts(storage,modules,validate){
   const raw=rawSlots[slot];if(raw===null)continue;
   try{
    if(raw.length>MAX_PATCH_BYTES*2)throw Error('Draft too large');
-   const d=JSON.parse(raw);
+   const d=parseStrictJson(raw);
    if(d.version!==1||!Number.isSafeInteger(d.revision)||d.revision<1||typeof d.file!=='string')throw Error('Invalid draft record');
    const result=decodePatch(d.file,modules,validate);
    valid.push({slot,revision:d.revision,file:d.file,...result});

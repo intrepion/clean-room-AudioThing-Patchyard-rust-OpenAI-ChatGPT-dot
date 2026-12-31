@@ -1,3 +1,4 @@
+import {parseStrictJson} from './strict-json.js';
 // Explicit local bundle of authored patch data and user-attached PCM WAV bytes.
 // No device permissions, file paths, session state, or external media are fetched.
 import {encodePatch,decodePatch,MAX_PATCH_BYTES} from './patch-file.js';
@@ -40,7 +41,7 @@ export async function exportPatchBundle(module,modules,patch,metadata,assets){
 }
 export async function importPatchBundle(module,modules,text,validate){
  if(typeof text!=='string'||text.length>MAX_BUNDLE_BYTES||size(text)>MAX_BUNDLE_BYTES)throw Error('Bundle exceeds size limit');
- const doc=JSON.parse(text);
+ const doc=parseStrictJson(text);
  if(!shape(doc,['schema','version','patch','media'])||doc.schema!=='signalweft.bundle'||doc.version!==1||typeof doc.patch!=='string'||doc.patch.length>MAX_PATCH_BYTES||!Array.isArray(doc.media)||doc.media.length>MAX_ATTACHMENTS)throw Error('Invalid patch bundle');
  const result=decodePatch(doc.patch,modules,validate),assets=[],seen=new Set();let total=0;
  for(const item of doc.media){
