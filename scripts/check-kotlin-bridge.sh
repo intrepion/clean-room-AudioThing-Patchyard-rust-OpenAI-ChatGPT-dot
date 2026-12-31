@@ -12,3 +12,5 @@ kotlinc mobile/android/src/RackEngine.kt mobile/android/test/BridgeSmoke.kt -inc
 LD_LIBRARY_PATH="$target/debug:${LD_LIBRARY_PATH:-}" java --enable-native-access=ALL-UNNAMED -Djava.library.path="$scratch" -jar "$scratch/smoke.jar"
 kotlinc mobile/android/src/RackEngine.kt mobile/android/src/PlaybackController.kt mobile/android/test/PlaybackSmoke.kt -include-runtime -d "$scratch/playback.jar"
 LD_LIBRARY_PATH="$target/debug:${LD_LIBRARY_PATH:-}" java --enable-native-access=ALL-UNNAMED -Djava.library.path="$scratch" -jar "$scratch/playback.jar"
+kotlinc mobile/android/src/RackEngine.kt mobile/android/src/RackScene.kt mobile/android/test/SceneSmoke.kt -include-runtime -d "$scratch/scene.jar"
+LD_LIBRARY_PATH="$target/debug:${LD_LIBRARY_PATH:-}" java --enable-native-access=ALL-UNNAMED -Djava.library.path="$scratch" -jar "$scratch/scene.jar"

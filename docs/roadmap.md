@@ -112,7 +112,7 @@ One implementation branch, one PR only after v0.1024. Each numbered item is a te
 - [x] v0.108.0 — iOS touch editing and accessibility
 - [x] v0.109.0 — native Kotlin bridge
 - [x] v0.110.0 — Android low-latency audio adapter
-- [ ] v0.111.0 — Android rack UI
+- [x] v0.111.0 — Android rack UI
 - [ ] v0.112.0 — mobile lifecycle and package verification
 - [ ] v0.113.0 — plugin contract and ABI review
 - [ ] v0.114.0 — optional open plugin adapter
