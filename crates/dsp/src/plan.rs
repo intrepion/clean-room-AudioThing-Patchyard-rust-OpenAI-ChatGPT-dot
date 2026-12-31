@@ -244,6 +244,15 @@ pub enum DeclaredPathLatency {
     Known { earliest: u32, latest: u32 },
 }
 impl DeclaredPathLatency {
+    /// Shared C/WASM diagnostic representation. Nonnegative encodes the
+    /// earliest/latest 32-bit frame fields; -1 unknown, -2 disconnected.
+    pub fn packed(self) -> i64 {
+        match self {
+            Self::Known { earliest, latest } => (i64::from(earliest) << 32) | i64::from(latest),
+            Self::Unknown => -1,
+            Self::Disconnected => -2,
+        }
+    }
     fn merge(self, other: Self) -> Self {
         match (self, other) {
             (Self::Unknown, _) | (_, Self::Unknown) => Self::Unknown,

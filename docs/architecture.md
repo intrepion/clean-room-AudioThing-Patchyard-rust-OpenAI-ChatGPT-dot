@@ -459,3 +459,5 @@ The fixed 2,048-sample spectrum supports periodic Hann, rectangular, Hamming, an
 - The dependency-light native rack editor exposes the same conservative Rust path diagnostic on K while stopped at its explicit 48 kHz reference rate. It distinguishes unknown and disconnected paths in the native rendered status bar and title, does not open audio devices or edit the graph, and has synthetic native tests for all status classes.
 
 - Native J cycles the declared path inspection reference among 44.1, 48, and 96 kHz while stopped, and K repeats the selected-node query. This changes neither the graph nor device settings. A native synthetic limiter regression verifies the exact rounded 221/240/480-frame values.
+
+- The mobile C ABI exposes the same declared algorithmic buffering metadata and a stopped/exclusive selected-node query. It shares the packed range encoding with WASM; unknown, disconnected, and invalid remain distinct. It is not called in the render callback, and synthetic native tests verify actual graph changes and invalid handles.

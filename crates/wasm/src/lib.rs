@@ -1409,12 +1409,7 @@ pub extern "C" fn patch_declared_path_latency(id: u32) -> i64 {
     })
 }
 fn encode_path_latency(path: signalweft_dsp::plan::DeclaredPathLatency) -> i64 {
-    use signalweft_dsp::plan::DeclaredPathLatency::{Disconnected, Known, Unknown};
-    match path {
-        Known { earliest, latest } => (i64::from(earliest) << 32) | i64::from(latest),
-        Unknown => -1,
-        Disconnected => -2,
-    }
+    path.packed()
 }
 /// Fresh bounded array of (stable engine ID, packed latency); the caller must
 /// copy immediately. The next snapshot or reset may invalidate the pointer.

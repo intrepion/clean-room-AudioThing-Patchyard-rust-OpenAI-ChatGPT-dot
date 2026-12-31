@@ -179,6 +179,28 @@ pub unsafe extern "C" fn sw_frequency(engine: *mut SignalweftEngine, id: u32, hz
     };
     u32::from(e.state.get_mut().plan.set_frequency(id, hz))
 }
+/// Explicit static declaration at a reference rate. -1 denotes unknown.
+#[unsafe(no_mangle)]
+pub extern "C" fn sw_module_declared_latency_frames(code: u32, rate: u32) -> i32 {
+    ModuleKind::ALL
+        .get(code as usize)
+        .and_then(|k| k.declared_latency_frames(rate))
+        .map_or(-1, |n| n as i32)
+}
+/// # Safety
+/// Engine must be live or null. Stop and join rendering and hold exclusive
+/// engine ownership before requesting this non-render snapshot.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sw_declared_path_latency(engine: *mut SignalweftEngine, id: u32) -> i64 {
+    let (Some(e), Some(id)) = (unsafe { engine.as_mut() }, NodeId::from_raw(id)) else {
+        return -3;
+    };
+    e.state
+        .get_mut()
+        .plan
+        .declared_path_latency(id)
+        .map_or(-3, |p| p.packed())
+}
 /// # Safety
 /// Engine must remain live during the call. This isolated atomic operation may overlap rendering.
 #[unsafe(no_mangle)]
@@ -311,6 +333,51 @@ mod tests {
             sw_destroy(a);
             sw_destroy(b);
             sw_destroy(std::ptr::null_mut());
+        }
+    }
+}
+
+#[cfg(test)]
+mod mobile_buffering_tests {
+    use super::*;
+    fn code(kind: ModuleKind) -> u32 {
+        ModuleKind::ALL.iter().position(|&k| k == kind).unwrap() as u32
+    }
+    #[test]
+    fn stopped_mobile_buffering_query_matches_shared_graph_and_distinct_statuses() {
+        assert_eq!(
+            sw_module_declared_latency_frames(code(ModuleKind::Limiter), 44100),
+            221
+        );
+        assert_eq!(
+            sw_module_declared_latency_frames(code(ModuleKind::MultibandLimiter), 96000),
+            960
+        );
+        assert_eq!(
+            sw_module_declared_latency_frames(code(ModuleKind::Delay), 48000),
+            -1
+        );
+        assert_eq!(sw_module_declared_latency_frames(u32::MAX, 48000), -1);
+        let e = sw_create(48000);
+        unsafe {
+            assert_eq!(sw_declared_path_latency(std::ptr::null_mut(), 1), -3);
+            assert_eq!(sw_declared_path_latency(e, 0), -3);
+            assert_eq!(sw_declared_path_latency(e, 2), 0);
+            let band = sw_add(e, code(ModuleKind::StereoSpectralBand));
+            assert_ne!(band, 0);
+            assert_eq!(sw_declared_path_latency(e, band), -2);
+            assert_eq!(sw_connect(e, 1, 0, band, 0, 1.), 1);
+            assert_eq!(sw_connect(e, band, 0, 2, 0, 1.), 1);
+            assert_eq!(sw_declared_path_latency(e, 2), 1024);
+            let delay = sw_add(e, code(ModuleKind::Delay));
+            assert_ne!(delay, 0);
+            assert_eq!(sw_connect(e, 1, 0, delay, 0, 1.), 1);
+            assert_eq!(sw_connect(e, delay, 0, 2, 0, 1.), 1);
+            assert_eq!(sw_declared_path_latency(e, 2), -1);
+            assert_eq!(sw_remove(e, delay), 1);
+            assert_eq!(sw_declared_path_latency(e, delay), -3);
+            assert_eq!(sw_declared_path_latency(e, 2), 1024);
+            sw_destroy(e);
         }
     }
 }

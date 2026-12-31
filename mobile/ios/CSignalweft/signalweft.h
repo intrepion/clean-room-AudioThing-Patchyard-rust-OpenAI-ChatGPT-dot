@@ -17,6 +17,11 @@ uint32_t sw_remove(SignalweftEngine *e, uint32_t id);
 uint32_t sw_connect(SignalweftEngine *e,uint32_t from,uint8_t out,uint32_t to,uint8_t in,double gain);
 uint32_t sw_disconnect(SignalweftEngine *e,uint32_t from,uint8_t out,uint32_t to,uint8_t in);
 uint32_t sw_frequency(SignalweftEngine *e,uint32_t id,double hz);
+/* Declared buffering, not device latency. Path query requires stopped exclusive ownership.
+   Nonnegative packs earliest in high 32 bits, latest in low 32 bits.
+   -1 unknown, -2 disconnected, -3 invalid engine/node. */
+int32_t sw_module_declared_latency_frames(uint32_t code,uint32_t rate);
+int64_t sw_declared_path_latency(SignalweftEngine *e,uint32_t id);
 /* Monitor mailbox can be changed while a single render callback runs. */
 uint32_t sw_monitor(const SignalweftEngine *e,double gain);
 /* Caller owns valid, nonoverlapping arrays. Maximum 16384 frames per call.

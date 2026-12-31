@@ -2041,3 +2041,26 @@ fn batched_declared_path_snapshot_matches_individual_queries_and_stays_sorted() 
         Some(signalweft_dsp::plan::DeclaredPathLatency::Disconnected)
     );
 }
+
+#[test]
+fn declared_path_packed_encoding_is_exact_and_keeps_sentinels_distinct() {
+    use signalweft_dsp::plan::DeclaredPathLatency::{Disconnected, Known, Unknown};
+    assert_eq!(
+        Known {
+            earliest: 123,
+            latest: 456
+        }
+        .packed(),
+        (123i64 << 32) | 456
+    );
+    assert_eq!(
+        Known {
+            earliest: 0,
+            latest: 0
+        }
+        .packed(),
+        0
+    );
+    assert_eq!(Unknown.packed(), -1);
+    assert_eq!(Disconnected.packed(), -2);
+}
