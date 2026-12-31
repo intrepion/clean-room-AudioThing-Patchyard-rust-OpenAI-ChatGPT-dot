@@ -264,6 +264,14 @@ struct MorphStage {
     s2: f64,
 }
 impl MorphStage {
+    fn normalized_band(&mut self, x: f64, [a1, a2, a3, k]: [f64; 4]) -> f64 {
+        let v3 = x - self.s2;
+        let v1 = a1 * self.s1 + a2 * v3;
+        let v2 = self.s2 + a2 * self.s1 + a3 * v3;
+        self.s1 = (2. * v1 - self.s1).clamp(-64., 64.);
+        self.s2 = (2. * v2 - self.s2).clamp(-64., 64.);
+        k * v1
+    }
     fn sample(&mut self, input: f64, [a1, a2, a3, k]: [f64; 4]) -> [f64; 2] {
         let x = input.clamp(-16., 16.);
         let v3 = x - self.s2;
@@ -1486,13 +1494,7 @@ impl StereoBandNotch {
         let mix = self.mix.tick();
         std::array::from_fn(|i| {
             let x = input[i].clamp(-16., 16.);
-            let state = &mut self.states[i];
-            let v3 = x - state.s2;
-            let v1 = a1 * state.s1 + a2 * v3;
-            let v2 = state.s2 + a2 * state.s1 + a3 * v3;
-            state.s1 = (2. * v1 - state.s1).clamp(-64., 64.);
-            state.s2 = (2. * v2 - state.s2).clamp(-64., 64.);
-            let band = k * v1;
+            let band = self.states[i].normalized_band(x, [a1, a2, a3, k]);
             let wet = band * (1. - response) + (x - band) * response;
             if mix == 0. {
                 x
@@ -1547,6 +1549,128 @@ mod stereo_band_notch_tests {
             for (id, v) in [(546, 19.), (547, 8.1), (548, -0.1), (549, 1.1), (999, 0.)] {
                 assert!(!s.control(id, v, false));
                 assert!(!s.control(id, f64::NAN, true));
+            }
+        }
+    }
+}
+
+/// Parallel unity-normalized band response adds a signed peak delta to the
+/// original signal. Gain is precisely the requested dB value at center.
+#[derive(Debug, Clone)]
+pub(crate) struct StereoPeakingEq {
+    states: [MorphStage; 2],
+    rate: f64,
+    frequency: Ramp,
+    q: Ramp,
+    gain: Ramp,
+    mix: Ramp,
+    effective_hz: f64,
+    effective_q: f64,
+    effective_gain: f64,
+    delta: f64,
+    coefficients: [f64; 4],
+}
+impl StereoPeakingEq {
+    pub(crate) fn new(rate: u32) -> Self {
+        Self {
+            states: [MorphStage::default(); 2],
+            rate: f64::from(rate),
+            frequency: Ramp::new(1000.),
+            q: Ramp::new(1.),
+            gain: Ramp::new(0.),
+            mix: Ramp::new(1.),
+            effective_hz: 0.,
+            effective_q: 0.,
+            effective_gain: 0.,
+            delta: 0.,
+            coefficients: [0.; 4],
+        }
+    }
+    pub(crate) fn control(&mut self, id: u32, value: f64, live: bool) -> bool {
+        let ramp = match id {
+            550 if (20. ..=16000.).contains(&value) => &mut self.frequency,
+            551 if (0.5..=8.).contains(&value) => &mut self.q,
+            552 if (-18. ..=18.).contains(&value) => &mut self.gain,
+            553 if (0. ..=1.).contains(&value) => &mut self.mix,
+            _ => return false,
+        };
+        if live {
+            ramp.target(value, self.rate);
+        } else {
+            ramp.set_now(value);
+        }
+        true
+    }
+    pub(crate) fn sample(&mut self, input: [f64; 2], cv: f64) -> [f64; 2] {
+        let base = self.frequency.tick();
+        let hz = (if cv == 0. {
+            base
+        } else {
+            base * cv.clamp(-10., 10.).exp2()
+        })
+        .clamp(5., self.rate * 0.45);
+        let q = self.q.tick();
+        let gain = self.gain.tick();
+        let mix = self.mix.tick();
+        if hz != self.effective_hz || q != self.effective_q {
+            self.effective_hz = hz;
+            self.effective_q = q;
+            let g = (PI * hz / self.rate).tan();
+            let k = 1. / q;
+            let a1 = 1. / (1. + g * (g + k));
+            let a2 = g * a1;
+            self.coefficients = [a1, a2, g * a2, k];
+        }
+        if gain != self.effective_gain {
+            self.effective_gain = gain;
+            self.delta = 10_f64.powf(gain / 20.) - 1.;
+        }
+        std::array::from_fn(|i| {
+            let x = input[i].clamp(-16., 16.);
+            let band = self.states[i].normalized_band(x, self.coefficients);
+            if mix == 0. || self.delta == 0. {
+                x
+            } else {
+                (x + band * self.delta * mix).clamp(-16., 16.)
+            }
+        })
+    }
+}
+#[cfg(test)]
+mod stereo_peaking_tests {
+    use super::*;
+    #[test]
+    fn signed_peak_matches_normalized_band_reference_and_neutral() {
+        for rate in [8000, 48000, 96000, 384000] {
+            for gain in [-18., -6., 0., 6., 18.] {
+                let mut s = StereoPeakingEq::new(rate);
+                for (id, v) in [(550, 1000.), (551, 2.), (552, gain), (553, 0.75)] {
+                    assert!(s.control(id, v, false));
+                }
+                let mut band = Filter::new(f64::from(rate), FilterMode::Resonator);
+                assert!(band.set_cutoff(1000.));
+                assert!(band.set_resonance(2.));
+                let delta = 10_f64.powf(gain / 20.) - 1.;
+                for i in 0..2048 {
+                    let x = if i == 0 {
+                        0.125
+                    } else {
+                        (f64::from(i) * 0.04).sin() * 0.05
+                    };
+                    let b = band.sample(x, 0.);
+                    let y = s.sample([x, 0.], 0.);
+                    assert!((y[0] - (x + 0.75 * delta * b)).abs() < 1e-12);
+                    assert_eq!(y[1], 0.);
+                }
+                assert!(s.control(552, 0., true));
+                for _ in 0..rate / 200 {
+                    s.sample([0.25, -0.125], 0.);
+                }
+                assert_eq!(s.sample([0.25, -0.125], 0.), [0.25, -0.125]);
+                for (id, v) in [(550, 19.), (551, 8.1), (552, -18.1), (553, 1.1), (999, 0.)] {
+                    assert!(!s.control(id, v, false));
+                    assert!(!s.control(id, f64::NAN, true));
+                }
             }
         }
     }

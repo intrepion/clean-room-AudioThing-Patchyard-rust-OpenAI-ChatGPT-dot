@@ -163,6 +163,7 @@ pub enum ModuleKind {
     StereoPrecedence,
     StereoFlanger,
     StereoBandNotch,
+    StereoPeakingEq,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -322,6 +323,7 @@ impl ModuleKind {
         Self::StereoPrecedence,
         Self::StereoFlanger,
         Self::StereoBandNotch,
+        Self::StereoPeakingEq,
     ];
     /// Dry bypass paths, independent of modulation/sidechain sockets. A unit
     /// feedback delay, source, sink, recorder, or channel-format converter
@@ -387,6 +389,7 @@ impl ModuleKind {
             | Self::StereoPrecedence
             | Self::StereoFlanger
             | Self::StereoBandNotch
+            | Self::StereoPeakingEq
             | Self::Reverb
             | Self::StereoWidth
             | Self::StereoMatrix
@@ -423,6 +426,7 @@ impl ModuleKind {
                 | Self::StereoPrecedence
                 | Self::StereoFlanger
                 | Self::StereoBandNotch
+                | Self::StereoPeakingEq
                 | Self::StereoPeakRms
                 | Self::Reverb
                 | Self::Spring
@@ -460,6 +464,7 @@ impl ModuleKind {
                 | Self::StereoPrecedence
                 | Self::StereoFlanger
                 | Self::StereoBandNotch
+                | Self::StereoPeakingEq
                 | Self::Reverb
                 | Self::Spring
                 | Self::StereoCompressor
@@ -488,6 +493,11 @@ impl ModuleKind {
     }
     pub const fn descriptor(self) -> Descriptor {
         match self {
+            Self::StereoPeakingEq => Descriptor {
+                name: "Stereo parametric peaking EQ",
+                inputs: 3,
+                outputs: 2,
+            },
             Self::StereoBandNotch => Descriptor {
                 name: "Stereo band-pass notch morph",
                 inputs: 3,

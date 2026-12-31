@@ -1789,3 +1789,22 @@ fn stereo_band_notch_morph_control_bounds_and_live_mapping() {
     base["patch"]["macros"][0]["mappings"] = json!([{"id":1,"parameter":548,"from":0,"to":1}]);
     assert!(validate(&base.to_string()).is_ok());
 }
+
+#[test]
+fn stereo_parametric_peak_eq_gain_frequency_q_and_mix_validate() {
+    let mut base = patch("Peak EQ");
+    base["patch"]["nodes"][0]["code"] = json!(code(ModuleKind::StereoPeakingEq));
+    base["patch"]["nodes"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("hz");
+    base["patch"]["nodes"][0]["controls"] = json!({"550":1000,"551":2,"552":-12,"553":1});
+    assert!(validate(&base.to_string()).is_ok());
+    for (id, v) in [("550", 19.), ("551", 8.1), ("552", -18.1), ("553", 1.1)] {
+        let mut invalid = base.clone();
+        invalid["patch"]["nodes"][0]["controls"][id] = json!(v);
+        assert!(validate(&invalid.to_string()).is_err(), "{id}");
+    }
+    base["patch"]["macros"][0]["mappings"] = json!([{"id":1,"parameter":552,"from":-18,"to":18}]);
+    assert!(validate(&base.to_string()).is_ok());
+}

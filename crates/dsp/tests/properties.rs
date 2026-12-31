@@ -419,6 +419,16 @@ fn recent_module_control_dispatch_validates_native_plan_targets_and_live_policy(
             &[(344, -0.5, false), (345, 19., false)],
         ),
         (
+            StereoPeakingEq,
+            RenderPlan::set_stereo_peaking_eq_control,
+            &[
+                (550, 1800., true),
+                (551, 2., true),
+                (552, -8., true),
+                (553, 0.8, true),
+            ],
+        ),
+        (
             StereoBandNotch,
             RenderPlan::set_stereo_band_notch_control,
             &[

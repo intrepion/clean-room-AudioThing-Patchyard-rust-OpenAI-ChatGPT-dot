@@ -2457,3 +2457,15 @@ test('stereo band notch frequency responses complement at each sample and isolat
  let energy=[0,0];for(let i=0;i<4800;i++){const x=.2*Math.sin(2*Math.PI*1000*i/48000),a=dsps[0].patch_input_frame(x,0),b=dsps[1].patch_input_frame(x,0);assert.ok(Math.abs(a+b-x*.1)<1e-7);assert.equal(dsps[0].patch_right(),0);assert.equal(dsps[1].patch_right(),0);if(i>=2400){energy[0]+=a*a;energy[1]+=b*b;}}
  assert.ok(energy[0]>.45);assert.ok(energy[1]<1e-8);
 });
+
+test('stereo parametric peaking EQ exact center gain in dB and neutral live endpoint',async()=>{
+ const module=await WebAssembly.compile(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url)));
+ const dsps=[new WebAssembly.Instance(module).exports,new WebAssembly.Instance(module).exports],modules=catalog(dsps[0]),code=name=>modules.find(m=>m.name===name).code;assert.equal(code('Stereo parametric peaking EQ'),148);
+ for(let j=0;j<2;j++){
+  const dsp=dsps[j],ids=compilePatch(dsp,{nodes:[{id:1,code:code('Stereo audio input')},{id:2,code:148,controls:{550:1000,551:2,552:j===0?-12:12,553:1}},{id:3,code:code('Stereo monitor')}],cables:[{from:1,out:0,to:2,in:0},{from:2,out:0,to:3,in:0},{from:2,out:1,to:3,in:1}]},48000);
+  dsp.patch_level(.1);for(let i=0;i<8192;i++)dsp.patch_input_frame(0,0);
+  let xEnergy=0,yEnergy=0;for(let i=0;i<4800;i++){const x=.1*Math.sin(2*Math.PI*1000*i/48000),y=dsp.patch_input_frame(x,0);assert.equal(dsp.patch_right(),0);if(i>=2400){xEnergy+=x*x;yEnergy+=y*y;}}
+  assert.ok(Math.abs(10*Math.log10(yEnergy/(xEnergy*.01))-(j===0?-12:12))<1e-5);
+  assert.equal(dsp.patch_control_live(ids.get(2),552,0),1);for(let i=0;i<240;i++)dsp.patch_input_frame(.2,0);assert.ok(Math.abs(dsp.patch_input_frame(.2,0)-.02)<1e-7);
+ }
+});
