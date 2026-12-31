@@ -8,6 +8,8 @@ import os
 
 root=Path(__file__).resolve().parent.parent/"crates/dsp"
 mutants=[
+ ('tuning.rs', 'let offset = i32::from(note) - i32::from(self.reference_note);', 'let offset = i32::from(note) - 69;', 'explicit tuning reference note'),
+ ('tuning.rs', 'if len > 0 && map[0] != Some(0) {', 'if len > 0 && map[0] == Some(0) {', 'exact numeric map origin'),
  ('midi.rs', 'self.steal_policy = value as u8;', 'self.steal_policy = 0;', 'authored polyphonic allocation policy'),
  ('midi.rs', 'self.glide_remaining = (self.glide_seconds * rate).round().max(1.) as u32;', 'self.glide_remaining = (self.glide_seconds * rate).round().max(1.) as u32 + 1;', 'exact legato glide endpoint'),
  ('midi.rs', 'if mode == 120 {\n                            *voice = PolyVoice::default();', 'if mode == 123 {\n                            *voice = PolyVoice::default();', 'polyphonic channel sound-off distinction'),

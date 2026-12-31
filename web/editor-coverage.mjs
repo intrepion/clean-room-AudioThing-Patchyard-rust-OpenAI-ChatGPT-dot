@@ -2,6 +2,7 @@
 // Branch floors are measured baselines for each component, not shared averages.
 import {spawnSync} from 'node:child_process';
 const gates=[
+ ["public/scale-file.js",100],
  ["public/euclidean-preview.js",100],
  ['public/preset-compare.js',100],
  ['public/cable-table.js',100],

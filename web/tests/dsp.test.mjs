@@ -3680,3 +3680,20 @@ test('portable keyboard map import enforces target type UTF-8 bound and selected
  const invalid=JSON.parse(text);invalid.patch.nodes[0].keyMap='0 2';
  assert.throws(()=>decodePatch(JSON.stringify(invalid),modules,validate),/Invalid keyboard map/);
 });
+
+test('standalone scale specification is exact, bounded, and rejects unknown or invalid fields',async()=>{
+ const {instance:{exports:dsp}}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url))),{inspectScale,encodeScale,decodeScale}=await import('../public/scale-file.js');
+ const spec={scale:'Fixture\n2\n700.0\n2',keyMap:'0 x 1',note:69,hz:440},encoded=encodeScale(dsp,spec);
+ assert.deepEqual(decodeScale(dsp,encoded),spec);assert.equal(encodeScale(dsp,decodeScale(dsp,encoded)),encoded);
+ const report=inspectScale(dsp,spec);assert.equal(report.count,2);assert.equal(report.values[69],0);assert.equal(report.values[70],null);
+ assert.throws(()=>encodeScale(dsp,{...spec,scale:'invalid'}),/Invalid or unsupported/);
+ for(const bad of [null,[],{...spec,extra:1},{...spec,scale:1},{...spec,keyMap:3},{...spec,note:1.5},{...spec,note:-1},{...spec,note:128},{...spec,hz:NaN},{...spec,hz:219},{...spec,hz:881}])assert.throws(()=>encodeScale(dsp,bad),/Invalid scale specification/);
+ for(const bad of [{...spec,scale:''},{...spec,scale:'a'.repeat(4097)},{...spec,keyMap:'0 '.repeat(513)}])assert.throws(()=>encodeScale(dsp,bad),/size/);
+ assert.throws(()=>encodeScale(dsp,{...spec,keyMap:'0 9'}),/Invalid tuning/);
+ const doc=JSON.parse(encoded);for(const bad of [{...doc,version:2},{...doc,schema:'other'},{...doc,extra:1},null])assert.throws(()=>decodeScale(dsp,JSON.stringify(bad)),/Unsupported/);
+ for(const bad of [false,'a'.repeat(32769),'é'.repeat(20000)])assert.throws(()=>decodeScale(dsp,bad),/too large/);
+ assert.throws(()=>decodeScale(dsp,encoded.replace('"version": 1','"version": 1,"version": 1')),/duplicate/i);
+ const missingPtr={tuning_preview_begin:()=>0};assert.throws(()=>inspectScale(missingPtr,spec),/buffer unavailable/);
+ const noMap={...dsp,tuning_map_preview_begin:()=>0};assert.throws(()=>inspectScale(noMap,spec),/map preview buffer unavailable/);
+ assert.equal(inspectScale(dsp,{...spec,keyMap:''}).values[70]!==null,true);
+});
