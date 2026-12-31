@@ -7,7 +7,7 @@ use crate::filter::{Filter, FilterMode};
 use crate::lfo::Lfo;
 use crate::meter::{Meter, MeterReading};
 use crate::mixer::Mixer;
-use crate::modulation::{CHORUS_SECONDS, Chorus};
+use crate::modulation::{CHORUS_SECONDS, Chorus, FLANGER_SECONDS, Flanger};
 use crate::noise::Noise;
 use crate::oscillator::{Oscillator, Waveform};
 use crate::rack::{ModuleKind, NodeId, Rack, RackError};
@@ -50,6 +50,7 @@ enum State {
     Delay(Delay),
     StereoDelay([Delay; 2]),
     Chorus(Chorus),
+    Flanger(Flanger),
 }
 
 #[derive(Debug, Clone)]
@@ -83,6 +84,7 @@ impl RenderPlan {
                 ModuleKind::Delay => DelayLine::capacity(sample_rate, MAX_DELAY_SECONDS),
                 ModuleKind::StereoDelay => 2 * DelayLine::capacity(sample_rate, MAX_DELAY_SECONDS),
                 ModuleKind::Chorus => DelayLine::capacity(sample_rate, CHORUS_SECONDS),
+                ModuleKind::Flanger => DelayLine::capacity(sample_rate, FLANGER_SECONDS),
                 _ => 0,
             })
             .sum::<usize>()
@@ -134,6 +136,7 @@ impl RenderPlan {
                     ModuleKind::Output => State::Output,
                     ModuleKind::StereoOutput => State::StereoOutput,
                     ModuleKind::Chorus => State::Chorus(Chorus::new(sample_rate)),
+                    ModuleKind::Flanger => State::Flanger(Flanger::new(sample_rate)),
                     ModuleKind::Mixer => State::Mixer(Mixer::default()),
                     ModuleKind::MonoSplit => State::MonoSplit,
                     ModuleKind::MonoMerge => State::MonoMerge,
@@ -408,6 +411,23 @@ impl RenderPlan {
         chorus.configure(speed, depth, mix)
     }
 
+    pub fn set_flanger(
+        &mut self,
+        id: NodeId,
+        speed: f64,
+        depth: f64,
+        feedback: f64,
+        mix: f64,
+    ) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        let State::Flanger(flanger) = &mut self.steps[i].state else {
+            return false;
+        };
+        flanger.configure(speed, depth, feedback, mix)
+    }
+
     pub fn set_noise_seed(&mut self, id: NodeId, seed: u64) -> bool {
         let Some(&i) = self.index.get(&id) else {
             return false;
@@ -502,6 +522,7 @@ impl RenderPlan {
                     self.secondary[index] = r;
                     l
                 }
+                State::Flanger(flanger) => flanger.sample(input),
                 State::Chorus(chorus) => {
                     let [l, r] = chorus.sample(input);
                     self.secondary[index] = r;
@@ -1406,6 +1427,24 @@ mod tests {
         }
         assert_eq!(a, b);
         assert!(a.iter().any(|[l, r]| (l - r).abs() > 0.03));
+    }
+
+    #[test]
+    fn flanger_mixed_graph_impulse_has_short_delayed_echo() {
+        let mut rack = Rack::default();
+        let source = rack.add(ModuleKind::Constant).unwrap();
+        let f = rack.add(ModuleKind::Flanger).unwrap();
+        connect(&mut rack, source, f);
+        let mut plan = RenderPlan::compile(&rack, 8000).unwrap();
+        assert!(plan.set_flanger(f, 1.0, 0.0, 0.0, 0.5));
+        plan.set_constant(source, 1.0);
+        plan.sample();
+        assert_eq!(plan.values[plan.index[&f]], 0.5);
+        plan.set_constant(source, 0.0);
+        for i in 1..24 {
+            plan.sample();
+            assert_eq!(plan.values[plan.index[&f]], if i == 16 { 0.5 } else { 0.0 });
+        }
     }
 
     #[test]

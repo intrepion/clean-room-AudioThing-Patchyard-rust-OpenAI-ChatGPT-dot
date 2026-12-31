@@ -44,6 +44,7 @@ pub enum ModuleKind {
     Delay,
     StereoDelay,
     Chorus,
+    Flanger,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -205,6 +206,11 @@ impl ModuleKind {
                 name: "Stereo chorus",
                 inputs: 1,
                 outputs: 2,
+            },
+            Self::Flanger => Descriptor {
+                name: "Feedback flanger",
+                inputs: 1,
+                outputs: 1,
             },
             Self::StereoOutput => Descriptor {
                 name: "Stereo monitor",
