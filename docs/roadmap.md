@@ -261,8 +261,28 @@ The first 128 milestones remain an internal checkpoint. Use documented capabilit
 - [x] v0.252.0 — deterministic corruption/property tests for patch and preset import
 - [x] v0.253.0 — mutation and coverage gate refinement per component
 - [x] v0.254.0 — browser offline update and migration of real saved patches
-- [ ] v0.255.0 — cross-platform release candidate rehearsal with explicit unsupported-platform report
+- [x] v0.255.0 — cross-platform release candidate rehearsal with explicit unsupported-platform report
 - [ ] v0.256.0 — v0.256 internal integration, audit, and documented comparison (no PR)
+
+
+### Next DSP and modulation slices (independently verified)
+
+- [ ] v0.257.0 — linked stereo downward expander with adjustable soft knee and sidechain
+- [ ] v0.258.0 — stereo frequency-selective de-esser with gain-reduction metering
+- [ ] v0.259.0 — envelope-controlled dynamic equalizer with independent attack/release
+- [ ] v0.260.0 — adjustable allpass diffusion network with bounded state
+- [ ] v0.261.0 — original plucked-string delay-line resonator with damping and excitation
+- [ ] v0.262.0 — bowed/wind-like driven waveguide feedback resonator with bounded nonlinearity
+- [ ] v0.263.0 — inharmonic modal percussion resonator with independently tuned decay
+- [ ] v0.264.0 — band-selective harmonic exciter with wet/dry level matching
+- [ ] v0.265.0 — seeded optional dither and bounded error feedback for bit reduction
+- [ ] v0.266.0 — subharmonic divider with hysteretic crossing and silence detection
+- [ ] v0.267.0 — quadrature oscillator with independent sine/cosine outputs
+- [ ] v0.268.0 — through-zero linear frequency modulation and negative phase-step regression
+- [ ] v0.269.0 — bounded original/user-authored wavetable frame import and interpolation
+- [ ] v0.270.0 — continuous analytic oscillator waveform morph with phase consistency
+- [ ] v0.271.0 — stereo delay ducking with external or internal detector
+- [ ] v0.272.0 — cross-feedback stereo delay with freeze and bounded diffusion
 
 
 ## Extended development through v0.1024
