@@ -50,3 +50,15 @@ test('signed cable levels apply in the actual WASM stereo graph',async()=>{
  assert.equal(dsp.patch_gain(ids.get(1),0,ids.get(2),1,0),1);
  for(let i=0;i<1024;i++){dsp.patch_left();assert.equal(dsp.patch_right(),0);}
 });
+import {insertOnCable} from '../src/lib/rack.mjs';
+test('atomic insertion preserves old edge gain and rejects invalid replacements',async()=>{
+ const bytes=await readFile(new URL('../public/generated/dsp.wasm',import.meta.url));const {instance}=await WebAssembly.instantiate(bytes);
+ const dsp=instance.exports,modules=catalog(dsp),model=newRack(modules);model.cables[0].gain=-.5;
+ const untouched=structuredClone(model);
+ const source=modules.find(m=>m.name==='White noise');
+ assert.equal(insertOnCable(model,0,source.code,modules,m=>compilePatch(dsp,m,48000)),false);assert.deepEqual(model,untouched);
+ const gain=modules.find(m=>m.name==='Gain / mute');
+ assert.equal(insertOnCable(model,0,gain.code,modules,()=>{throw Error('invalid');}),false);assert.deepEqual(model,untouched);
+ assert.equal(insertOnCable(model,0,gain.code,modules,m=>compilePatch(dsp,m,48000)),true);
+ assert.equal(model.nodes.length,3);assert.equal(model.cables.length,3);assert.equal(model.cables[1].gain,-.5);assert.equal(model.cables[0].to,3);
+});

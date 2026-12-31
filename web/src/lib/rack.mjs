@@ -36,3 +36,16 @@ export function disconnectCable(model,index){
   if(!Number.isInteger(index)||index<0||index>=model.cables.length)return false;
   model.cables.splice(index,1);return true;
 }
+// Validate all proposed changes together; never leave a half-spliced cable.
+export function insertOnCable(model,index,code,catalog,validate){
+  const original=model.cables[index];
+  const kind=catalog.find(m=>m.code===code);
+  if(!original||!kind||kind.inputs<1||kind.outputs<1||model.nodes.length>=256||model.cables.length>=1024)return false;
+  const draft={...model,nodes:model.nodes.map(n=>({...n})),cables:model.cables.map(c=>({...c}))};
+  if(!addModule(draft,code,catalog))return false;
+  const node=draft.nodes.at(-1),source=draft.nodes.find(n=>n.id===original.from),dest=draft.nodes.find(n=>n.id===original.to);
+  moveModule(draft,node.id,(source.x+dest.x)/2,(source.y+dest.y)/2+200);
+  draft.cables.splice(index,1,{from:original.from,out:original.out,to:node.id,in:0,gain:1},{from:node.id,out:0,to:original.to,in:original.in,gain:original.gain??1});
+  try{validate(draft);}catch{return false;}
+  Object.assign(model,draft);return true;
+}

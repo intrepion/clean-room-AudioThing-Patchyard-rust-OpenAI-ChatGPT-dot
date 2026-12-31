@@ -59,3 +59,14 @@ test('cable gain and polarity controls persist across rack re-render',async({pag
  await control.fill('0');await expect(page.locator('#status')).toHaveText('Monitoring');
  await page.getByRole('button',{name:'Stop audio'}).click();
 });
+test('insert a processor in a cable atomically',async({page})=>{
+ await page.goto('/');await expect(page.locator('#status')).toHaveText('Silent');await page.locator('.wire-list summary').click();
+ const label='Sine oscillator 1 output 1 → Stereo monitor 2 input 1';
+ await page.getByRole('combobox',{name:'Insert module on '+label,exact:true}).selectOption({label:'Gain / mute'});
+ await page.getByRole('button',{name:'Insert into '+label,exact:true}).click();
+ await expect(page.locator('#summary')).toHaveText('3 modules · 3 cables');
+ await expect(page.locator('#notice')).toContainText('Module inserted');
+ await expect(page.locator('.wires path[data-cable="1-0-3-0"]')).toHaveCount(1);
+ await expect(page.locator('.wires path[data-cable="3-0-2-0"]')).toHaveCount(1);
+ await expect(page.locator('.wires path[data-cable="1-0-2-0"]')).toHaveCount(0);
+});
