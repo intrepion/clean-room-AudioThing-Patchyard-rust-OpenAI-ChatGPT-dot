@@ -57,6 +57,25 @@ export function moveModule(model,id,x,y){
   node.y=Math.min(8192,Math.max(0,Math.round(y)));
   return true;
 }
+// An immutable origin snapshot makes pointer movement independent of intermediate
+// events and clamps the entire group by one shared translation.
+export function groupOrigins(model,ids){
+ const unique=new Set(ids);
+ if(!unique.size||unique.size!==ids.length)return null;
+ const nodes=model.nodes.filter(n=>unique.has(n.id));
+ return nodes.length===ids.length?nodes.map(({id,x,y})=>({id,x,y})):null;
+}
+export function moveGroup(model,origins,dx,dy){
+ if(!origins?.length||!Number.isFinite(dx)||!Number.isFinite(dy))return false;
+ const ids=new Set(origins.map(o=>o.id));
+ if(ids.size!==origins.length||origins.some(o=>!Number.isInteger(o.x)||o.x<0||o.x>8192||!Number.isInteger(o.y)||o.y<0||o.y>8192))return false;
+ const targets=origins.map(o=>model.nodes.find(n=>n.id===o.id));
+ if(targets.some(n=>!n))return false;
+ const clamp=(v,axis)=>Math.max(-Math.min(...origins.map(o=>o[axis])),Math.min(8192-Math.max(...origins.map(o=>o[axis])),Math.round(v)));
+ const x=clamp(dx,'x'),y=clamp(dy,'y');
+ for(let i=0;i<targets.length;i++){targets[i].x=origins[i].x+x;targets[i].y=origins[i].y+y;}
+ return true;
+}
 export function connectCable(model,cable,validate){
   if(model.cables.length>=1024)return false;
   const candidate={...model,cables:[...model.cables,{...cable}]};

@@ -147,3 +147,7 @@ Signed gain is editable as a slider or an exact numeric value. One-click polarit
 ## Cable presentation (v0.210)
 
 Optional named colors and readable labels are patch data rather than DSP controls. Six fixed colors avoid executable or arbitrary CSS; labels are bounded to 64 Unicode scalar values with control and bidi override characters rejected. Cable polarity remains visible through dashes even with an explicit color. Labels render as plain SVG text with a high-contrast outline. Imports, snapshots, history, duplicate cables, and the patch service preserve the metadata; processor insertion retains it on the downstream edge.
+
+## Group selection and rigid movement (v0.211)
+
+Ctrl, Command, or Shift-click adds/removes cards from an ephemeral selection; the accessible list provides equivalent touch/keyboard access. Drag uses captured origin coordinates and a common clamped delta, so relative positions cannot shear at workspace boundaries. Keyboard arrows move the selected set together. Pointer cancellation restores origins; the completed movement is one history operation, while selection itself is not persisted.

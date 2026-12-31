@@ -868,3 +868,17 @@ test('cable colors and signal labels remain readable, reversible, and exported',
  const file=await downloaded,stream=await file.createReadStream();let data='';for await(const c of stream)data+=c.toString();
  expect(JSON.parse(data).patch.cables[1]).toMatchObject({color:'mint',label:'Pitch <CV>'});
 });
+
+test('group selection moves cards rigidly by pointer and keyboard and undoes in one step',async({page})=>{
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Silent');
+ const a=page.getByRole('button',{name:'Select Sine oscillator 1',exact:true}),b=page.getByRole('button',{name:'Select Stereo monitor 2',exact:true});
+ const positions=()=>page.locator('.module-card').evaluateAll(cards=>cards.map(c=>[parseInt(c.style.left),parseInt(c.style.top)]));
+ const before=await positions();await a.click();await b.click({modifiers:['Control']});
+ await expect(a).toHaveAttribute('aria-pressed','true');await expect(b).toHaveAttribute('aria-pressed','true');
+ const box=await a.boundingBox();await page.mouse.move(box.x+box.width/2,box.y+box.height/2);await page.mouse.down();await page.mouse.move(box.x+box.width/2+40,box.y+box.height/2+20,{steps:5});await page.mouse.up();
+ expect(await positions()).toEqual(before.map(([x,y])=>[x+40,y+20]));
+ await page.getByRole('button',{name:'Undo',exact:true}).click();expect(await positions()).toEqual(before);
+ await page.locator('#group summary').click();await page.getByLabel('Modules to duplicate').selectOption(['1','2']);
+ await a.focus();await page.keyboard.press('ArrowRight');expect(await positions()).toEqual(before.map(([x,y])=>[x+10,y]));
+ await page.getByRole('button',{name:'Undo',exact:true}).click();expect(await positions()).toEqual(before);
+});

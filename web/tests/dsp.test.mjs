@@ -1547,3 +1547,16 @@ test('cable label and color roundtrip, insertion, and validation do not alter DS
  assert.ok(insertOnCable(model,0,modules.find(m=>m.name==='Gain / mute').code,modules,validate));
  assert.equal(model.cables[0].label,undefined);assert.equal(model.cables[1].label,'Pitch CV 演算');assert.equal(model.cables[1].color,'mint');
 });
+
+import {groupOrigins,moveGroup} from '../src/lib/rack.mjs';
+test('group translations clamp as a rigid set, reject stale or duplicate origins, and cancel to origin',()=>{
+ const model={nodes:[{id:1,x:10,y:20},{id:2,x:100,y:200},{id:3,x:500,y:600}]};
+ const origins=groupOrigins(model,[1,2]);assert.ok(origins);
+ assert.ok(moveGroup(model,origins,-200,9000));
+ assert.deepEqual(model.nodes,[{id:1,x:0,y:8012},{id:2,x:90,y:8192},{id:3,x:500,y:600}]);
+ assert.ok(moveGroup(model,origins,2.5,-2.6));
+ assert.deepEqual(model.nodes.slice(0,2),[{id:1,x:13,y:17},{id:2,x:103,y:197}]);
+ assert.ok(moveGroup(model,origins,0,0));assert.deepEqual(model.nodes.slice(0,2),origins);
+ const before=structuredClone(model);assert.equal(groupOrigins(model,[1,1]),null);assert.equal(groupOrigins(model,[9]),null);
+ assert.equal(moveGroup(model,[...origins,{id:9,x:1,y:1}],1,1),false);assert.equal(moveGroup(model,origins,NaN,1),false);assert.deepEqual(model,before);
+});
