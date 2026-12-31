@@ -112,3 +112,27 @@ export function compareMonitorBuffering(dsp,model,modules){
   return {rate,monitors:sinks.map(n=>({id:n.id,...declaredPathLatency(dsp,ids.get(n.id))}))};
  });
 }
+
+// Allowlisted local report: declared buffering only, not audio measurements,
+// user/device identifiers, patch names, graph files, or sample data.
+export function encodeBufferingComparison(reports){
+ const rates=[44100,48000,96000];
+ if(!Array.isArray(reports)||reports.length!==rates.length)return null;
+ let priorIds=null;
+ const result=[];
+ for(let i=0;i<rates.length;i++){
+  const r=reports[i];if(!r||r.rate!==rates[i]||!Array.isArray(r.monitors)||r.monitors.length>256)return null;
+  const ids=new Set(),monitors=[];
+  for(const m of r.monitors){
+   if(!m||!Number.isInteger(m.id)||m.id<1||m.id>=1_000_000_000||ids.has(m.id)||!['known','unknown','disconnected','unavailable'].includes(m.state))return null;
+   ids.add(m.id);
+   if(m.state==='known'){
+    if(!Number.isInteger(m.earliest)||!Number.isInteger(m.latest)||m.earliest<0||m.latest<m.earliest||m.latest>4_194_304||m.spread!==m.latest-m.earliest)return null;
+    monitors.push({id:m.id,state:m.state,earliest:m.earliest,latest:m.latest,spread:m.spread});
+   }else monitors.push({id:m.id,state:m.state});
+  }
+  if(priorIds&&(priorIds.size!==ids.size||[...priorIds].some(id=>!ids.has(id))))return null;
+  priorIds=ids;result.push({rate:r.rate,monitors});
+ }
+ return JSON.stringify({schema:'signalweft.declared-buffering-v1',reports:result},null,2)+'\n';
+}

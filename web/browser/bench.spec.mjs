@@ -2402,3 +2402,10 @@ test('compare reference rates identifies mismatched fixed-frame alignment withou
  await page.getByLabel('Choose patch file').setInputFiles({name:'rate-alignment.json',mimeType:'application/json',buffer:Buffer.from(data)});await page.getByRole('button',{name:'Import patch'}).click();await page.locator('#measure summary').click();await page.getByRole('button',{name:'Compare declared rates'}).click();
  const list=page.getByRole('list',{name:'Declared buffering by reference rate'});await expect(list).toContainText('44100 Hz · Monitor 4: 221–240 frames (spread 19 frames)');await expect(list).toContainText('48000 Hz · Monitor 4: 240–240 frames (spread 0 frames)');await expect(list).toContainText('96000 Hz · Monitor 4: 240–480 frames (spread 240 frames)');await expect(page.locator('#summary')).toHaveText('4 modules · 4 cables');await expect(page.locator('#status')).toHaveText('Silent');
 });
+
+test('explicit buffering comparison export contains only reference-rate integer ranges and expires after edit',async({page})=>{
+ await page.goto('./');await page.locator('#measure summary').click();const download=page.getByRole('button',{name:'Download buffering comparison'});await expect(download).toBeDisabled();await page.getByRole('button',{name:'Compare declared rates'}).click();await expect(download).toBeEnabled();
+ const pending=page.waitForEvent('download');await download.click();const f=await pending,stream=await f.createReadStream();let text='';for await(const c of stream)text+=c.toString();const report=JSON.parse(text);
+ expect(report.schema).toBe('signalweft.declared-buffering-v1');expect(report.reports.map(x=>x.rate)).toEqual([44100,48000,96000]);expect(report.reports[0].monitors).toEqual([{id:2,state:'known',earliest:0,latest:0,spread:0}]);
+ await page.locator('#pitch').fill('440');await expect(download).toBeDisabled();await expect(page.locator('#status')).toHaveText('Silent');
+});
