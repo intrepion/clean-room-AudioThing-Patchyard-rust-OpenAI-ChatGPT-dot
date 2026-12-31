@@ -1627,3 +1627,36 @@ test('no-space group placement and invalid cable removal are atomic',()=>{
  assert.equal(h.canUndo,false);assert.equal(h.move('unknown',()=>{}),null);
  h.record({...model,macros:newMacros(),automation:[],next:3});assert.equal(h.canUndo,true);
 });
+
+import {removeAndReconnect} from '../src/lib/rack.mjs';
+test('dry bypass preserves stereo samples and patch/subgraph state and rejects unsupported modules',async()=>{
+ const {instance}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url)));
+ const dsp=instance.exports,modules=catalog(dsp),code=name=>modules.find(m=>m.name===name).code;
+ const model={next:4,nodes:[{id:1,code:code('Stereo audio input'),x:0,y:0},{id:2,code:code('Stereo delay'),x:300,y:0,bypassed:true},{id:3,code:code('Stereo monitor'),x:600,y:0}],cables:[{from:1,out:0,to:2,in:0},{from:1,out:1,to:2,in:1},{from:2,out:0,to:3,in:0},{from:2,out:1,to:3,in:1}],macros:newMacros(),automation:[]};
+ const validate=m=>compilePatch(dsp,m,48000),ids=validate(model);dsp.patch_level(.1);
+ for(let i=0;i<4096;i++)dsp.patch_input_frame(0,0);
+ assert.ok(Math.abs(dsp.patch_input_frame(.5,-.25)-.05)<1e-7);assert.ok(Math.abs(dsp.patch_right()+.025)<1e-7);
+ assert.equal(dsp.patch_bypass(ids.get(1),1),0);assert.equal(dsp.patch_bypass(ids.get(2),2),0);assert.equal(dsp.patch_bypass(0,1),0);
+ assert.equal(dsp.patch_bypass(ids.get(2),0),1);assert.equal(dsp.patch_input_frame(.5,-.25),0);
+ const meta={name:'Bypass',tags:[]};assert.deepEqual(decodePatch(encodePatch(model,meta),modules,validate).patch,model);
+ const fragment=extractSubgraph(model,[2]);assert.equal(decodeSubgraph(encodeSubgraph(fragment),modules,validate).nodes[0].bypassed,true);
+ for(const [which,value] of [[0,true],[1,null],[1,1]]){const bad=JSON.parse(encodePatch(model,meta));bad.patch.nodes[which].bypassed=value;assert.throws(()=>decodePatch(JSON.stringify(bad),modules,validate),/bypass/);}
+});
+test('reconnect removal composes gains per channel with atomic failure paths',async()=>{
+ const {instance}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url)));
+ const dsp=instance.exports,modules=catalog(dsp),code=name=>modules.find(m=>m.name===name).code;
+ const original={next:5,nodes:[{id:1,code:code('Stereo audio input'),x:0,y:0},{id:2,code:code('Linked stereo compressor'),x:300,y:0},{id:3,code:code('Stereo monitor'),x:600,y:0},{id:4,code:code('Constant control'),x:0,y:400}],cables:[{from:1,out:0,to:2,in:0,gain:-.5},{from:1,out:1,to:2,in:1},{from:4,out:0,to:2,in:2},{from:2,out:0,to:3,in:0,gain:.5,label:'L'},{from:2,out:1,to:3,in:1,color:'sky'}],macros:newMacros(),automation:[]};
+ original.macros[0].mappings=[{id:2,parameter:171,from:.1,to:.5}];
+ const validate=m=>compilePatch(dsp,m,48000),m=structuredClone(original);
+ assert.ok(removeAndReconnect(m,2,modules,validate));
+ assert.deepEqual(m.cables,[{from:1,out:0,to:3,in:0,gain:-.25,label:'L'},{from:1,out:1,to:3,in:1,color:'sky',gain:1}]);assert.equal(m.nodes.length,3);assert.deepEqual(m.macros[0].mappings,[]);
+ for(const mutate of [
+  m=>m.cables=[],m=>m.cables.push({from:2,out:0,to:2,in:0}),
+  m=>m.cables.push({from:1,out:0,to:3,in:0}),m=>{m.cables[0].gain=2;m.cables[3].gain=2;},
+  m=>{m.cables[0].gain=NaN;},
+  m=>{m.cables=m.cables.filter(c=>c.to===2&&c.in===0||c.from===2&&c.out===1);},
+  m=>{m.cables.push(...Array.from({length:1024},()=>({from:4,out:0,to:3,in:0})));},
+ ]){const bad=structuredClone(original);mutate(bad);const saved=structuredClone(bad);assert.equal(removeAndReconnect(bad,2,modules,validate),false);assert.deepEqual(bad,saved);}
+ const rejected=structuredClone(original);assert.equal(removeAndReconnect(rejected,2,modules,()=>{throw Error('reject');}),false);assert.deepEqual(rejected,original);
+ assert.equal(removeAndReconnect(rejected,999,modules,validate),false);assert.equal(removeAndReconnect(rejected,1,modules,validate),false);
+});

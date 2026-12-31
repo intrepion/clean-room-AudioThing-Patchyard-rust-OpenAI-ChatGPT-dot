@@ -163,3 +163,7 @@ Named, disjoint groups of at least two modules can collapse into a compact subra
 ## Portable validated subgraph clipboard (v0.214)
 
 The group panel copies selected internal modules and cables (optionally their authored MIDI events) into bounded, versioned, human-readable subgraph text. Copying to the system clipboard is an explicit action; pasting uses a user-supplied text field and never reads the clipboard automatically. A pasted fragment is checked using the same strict patch decoder and render-plan compiler, then placed into a detached candidate with fresh IDs and a shared translation. Invalid references, malformed data, unsupported controls, excess capacity, media attachments, and invalid topology cannot partially modify the active patch. No device or session state is copied.
+
+## Dry bypass and reconnect removal (v0.215)
+
+An explicit shared Rust capability identifies mono or stereo dry processor paths. Bypass preserves the existing module, control settings, and cables while routing corresponding input samples directly to outputs; processor state remains frozen. Unit feedback delays, recorders, sources, sinks, and incompatible channel converters are excluded. An optional removal transaction composes matching cable gains, preserves downstream presentation, prunes removed ownership, and rejects ambiguous edges, invalid gain, resource overflow, or invalid topology. Auxiliary control and sidechain cables are intentionally discarded by removal.

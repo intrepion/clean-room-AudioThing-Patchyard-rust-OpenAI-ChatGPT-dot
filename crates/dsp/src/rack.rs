@@ -243,6 +243,63 @@ impl ModuleKind {
         Self::MidiCc,
         Self::MidiOutput,
     ];
+    /// Dry bypass paths, independent of modulation/sidechain sockets. A unit
+    /// feedback delay, source, sink, recorder, or channel-format converter
+    /// cannot be bypassed.
+    pub const fn bypass_channels(self) -> u8 {
+        match self {
+            Self::Slew
+            | Self::Attenuverter
+            | Self::Quantizer
+            | Self::Vca
+            | Self::LowPass
+            | Self::HighPass
+            | Self::BandPass
+            | Self::Through
+            | Self::Gain
+            | Self::Delay
+            | Self::Flanger
+            | Self::Phaser
+            | Self::Waveshape
+            | Self::Wavefold
+            | Self::Crusher
+            | Self::RingMod
+            | Self::DcBlock
+            | Self::Compressor
+            | Self::Limiter
+            | Self::Equalizer
+            | Self::Granular
+            | Self::Rectifier
+            | Self::Ladder
+            | Self::Notch
+            | Self::AllPass
+            | Self::ResonatorBank
+            | Self::Formant
+            | Self::Multiband
+            | Self::TransientShaper
+            | Self::DiodeShaper
+            | Self::Tape
+            | Self::Amp
+            | Self::MultiTap
+            | Self::ReverseEcho
+            | Self::WowFlutter
+            | Self::SpectralFreeze
+            | Self::FrequencyShift
+            | Self::MultibandLimiter
+            | Self::NoiseGate => 1,
+            Self::StereoDelay
+            | Self::Reverb
+            | Self::StereoWidth
+            | Self::StereoMatrix
+            | Self::Convolver
+            | Self::Cabinet
+            | Self::PitchShift
+            | Self::Spring
+            | Self::StereoCompressor
+            | Self::StereoBalance => 2,
+            _ => 0,
+        }
+    }
     /// Only true left/right audio pairs qualify; pitch/gate and M/S sockets do not.
     pub const fn stereo_inputs(self) -> bool {
         matches!(

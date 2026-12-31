@@ -643,3 +643,21 @@ fn subrack_metadata_rejects_overlaps_unknowns_and_invalid_shapes() {
         assert!(validate(&p.to_string()).is_err());
     }
 }
+
+#[test]
+fn bypass_metadata_accepts_only_dry_processors() {
+    let mut p = patch("Bypass");
+    p["patch"]["nodes"][0].as_object_mut().unwrap().remove("hz");
+    p["patch"]["nodes"][0]["code"] = json!(code(ModuleKind::Gain));
+    p["patch"]["nodes"][0]["bypassed"] = json!(true);
+    assert!(validate(&p.to_string()).is_ok());
+    p["patch"]["nodes"][0]["bypassed"] = json!(false);
+    assert!(validate(&p.to_string()).is_ok());
+    for invalid in [json!(null), json!(1), json!("true")] {
+        p["patch"]["nodes"][0]["bypassed"] = invalid;
+        assert!(validate(&p.to_string()).is_err());
+    }
+    p["patch"]["nodes"][0]["code"] = json!(code(ModuleKind::UnitDelay));
+    p["patch"]["nodes"][0]["bypassed"] = json!(true);
+    assert!(validate(&p.to_string()).is_err());
+}

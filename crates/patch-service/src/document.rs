@@ -77,6 +77,8 @@ struct Node {
     #[serde(default, deserialize_with = "present")]
     hz: Option<f64>,
     #[serde(default, deserialize_with = "present")]
+    bypassed: Option<bool>,
+    #[serde(default, deserialize_with = "present")]
     controls: Option<BTreeMap<String, f64>>,
     #[serde(default, deserialize_with = "present")]
     asset: Option<AssetReference>,
@@ -366,6 +368,9 @@ pub fn validate(raw: &str) -> Result<Metadata, &'static str> {
         let kind = *ModuleKind::ALL.get(n.code).ok_or("unknown module")?;
         if n.id == 0 || n.id >= p.next || n.x > 8192 || n.y > 8192 || nodes.contains_key(&n.id) {
             return Err("invalid module");
+        }
+        if n.bypassed.is_some() && kind.bypass_channels() == 0 {
+            return Err("invalid module bypass");
         }
         if n.hz
             .is_some_and(|v| control(kind, 0).is_none() || !finite(v, 40.0, 2000.0))

@@ -4,7 +4,7 @@ export function catalog(dsp){
   const decode=new TextDecoder();
   return Array.from({length:dsp.module_count()},(_,code)=>({
     code,name:decode.decode(new Uint8Array(dsp.memory.buffer,dsp.module_name_ptr(code),dsp.module_name_len(code))),
-    inputs:dsp.module_inputs(code),outputs:dsp.module_outputs(code),stereoIn:Boolean(dsp.module_stereo_inputs(code)),stereoOut:Boolean(dsp.module_stereo_outputs(code))
+    inputs:dsp.module_inputs(code),outputs:dsp.module_outputs(code),stereoIn:Boolean(dsp.module_stereo_inputs(code)),stereoOut:Boolean(dsp.module_stereo_outputs(code)),bypassChannels:dsp.module_bypass_channels(code)
   }));
 }
 export function validateTransport(transport){
@@ -52,7 +52,10 @@ export function compilePatch(dsp,model,rate){
     if(!dsp.patch_batch_commit())throw Error('Invalid connection or feedback without delay, or invalid cable gain');
   }
   if(!dsp.patch_compile())throw Error('Patch exceeds engine resource limits');
-  for(const n of model.nodes)applyNodeControls(dsp,ids.get(n.id),n);
+  for(const n of model.nodes){
+   applyNodeControls(dsp,ids.get(n.id),n);
+   if(n.bypassed!==undefined&&(typeof n.bypassed!=='boolean'||!dsp.patch_bypass(ids.get(n.id),Number(n.bypassed))))throw Error('Invalid module bypass');
+  }
   validateTransport(model.transport);
   if(model.transport){
    if(!dsp.patch_transport_tempo(model.transport.bpm)||!dsp.patch_transport_play(Number(model.transport.playing)))throw Error('Invalid transport controls');

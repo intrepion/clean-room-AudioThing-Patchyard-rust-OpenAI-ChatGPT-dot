@@ -53,8 +53,9 @@ export function decodePatch(text,modules,validate){
  if(Object.hasOwn(p,'transport')){validateTransport(p.transport);patch.transport=structuredClone(p.transport);}
  const ids=new Map();
  for(const n of p.nodes){
-  requireShape(object(n,['id','code','x','y','hz','controls','asset'],['id','code','x','y'])&&integer(n.id,1,p.next-1)&&!ids.has(n.id)&&integer(n.code,0,modules.length-1)&&modules[n.code]?.code===n.code&&integer(n.x,0,8192)&&integer(n.y,0,8192),'Invalid or duplicate module');
+  requireShape(object(n,['id','code','x','y','hz','controls','asset','bypassed'],['id','code','x','y'])&&integer(n.id,1,p.next-1)&&!ids.has(n.id)&&integer(n.code,0,modules.length-1)&&modules[n.code]?.code===n.code&&integer(n.x,0,8192)&&integer(n.y,0,8192),'Invalid or duplicate module');
   const panel=controlsFor(modules[n.code].name),node={id:n.id,code:n.code,x:n.x,y:n.y};
+  if(Object.hasOwn(n,'bypassed')){requireShape(typeof n.bypassed==='boolean'&&modules[n.code].bypassChannels>0,'Invalid module bypass');node.bypassed=n.bypassed;}
   if(Object.hasOwn(n,'hz')){
    requireShape(panel.some(c=>c.id===0)&&finite(n.hz,40,2000),'Invalid oscillator frequency');node.hz=n.hz;
   }
@@ -107,7 +108,7 @@ export function decodeSubgraph(text,modules,validate){
  requireShape(object(doc,['schema','version','fragment'])&&doc.schema==='signalweft.subgraph'&&doc.version===1,'Unsupported subgraph schema');
  const f=doc.fragment;
  requireShape(object(f,['nodes','cables','midi'])&&Array.isArray(f.nodes)&&f.nodes.length>0&&f.nodes.length<=256&&Array.isArray(f.cables)&&f.cables.length<=1024&&Array.isArray(f.midi)&&f.midi.length<=128,'Invalid subgraph');
- requireShape(f.nodes.every(n=>object(n,['id','code','x','y','hz','controls'],['id','code','x','y'])&&integer(n.id,1,999_999_999)),'Invalid subgraph module');
+ requireShape(f.nodes.every(n=>object(n,['id','code','x','y','hz','controls','bypassed'],['id','code','x','y'])&&integer(n.id,1,999_999_999)),'Invalid subgraph module');
  const patch={next:Math.max(...f.nodes.map(n=>n.id))+1,nodes:f.nodes,cables:f.cables,midi:f.midi,macros:newMacros(),automation:[]};
  const accepted=decodePatch(JSON.stringify({schema:SCHEMA,version:VERSION,metadata:{name:'Subgraph',tags:[]},patch}),modules,validate).patch;
  return {nodes:accepted.nodes,cables:accepted.cables,midi:accepted.midi};

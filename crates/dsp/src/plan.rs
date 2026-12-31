@@ -151,6 +151,8 @@ struct Step {
     state: State,
     sources: Vec<(usize, usize, usize, f64)>,
     amplitude_connected: bool,
+    bypass_channels: u8,
+    bypassed: bool,
     midi_route: MidiRoute,
 }
 
@@ -257,7 +259,8 @@ impl RenderPlan {
         let steps = order
             .iter()
             .map(|&id| {
-                let state = match rack.kind(id).ok_or(RackError::UnknownNode)? {
+                let kind = rack.kind(id).ok_or(RackError::UnknownNode)?;
+                let state = match kind {
                     ModuleKind::Unison => State::Oscillator(Oscillator::new(Waveform::Unison)),
                     ModuleKind::Sub => State::Oscillator(Oscillator::new(Waveform::Sub)),
                     ModuleKind::Additive => State::Oscillator(Oscillator::new(Waveform::Additive)),
@@ -450,6 +453,8 @@ impl RenderPlan {
                     state,
                     sources,
                     amplitude_connected,
+                    bypass_channels: kind.bypass_channels(),
+                    bypassed: false,
                     midi_route: MidiRoute::default(),
                 })
             })
@@ -1996,6 +2001,20 @@ impl RenderPlan {
         }
     }
 
+    /// Configure a dry path before playback. Bypassed processor state is
+    /// frozen; no feedback-breaking unit delay may be bypassed.
+    pub fn set_bypass(&mut self, id: NodeId, bypassed: bool) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        let step = &mut self.steps[i];
+        if step.bypass_channels == 0 {
+            return false;
+        }
+        step.bypassed = bypassed;
+        true
+    }
+
     pub fn set_cable_gain(&mut self, cable: Cable, gain: f64) -> bool {
         if !gain.is_finite() || !(-2.0..=2.0).contains(&gain) {
             return false;
@@ -2085,6 +2104,13 @@ impl RenderPlan {
             }
             self.secondary[index] = 0.0;
             let input = inputs[0];
+            if step.bypassed {
+                self.values[index] = input;
+                if step.bypass_channels == 2 {
+                    self.secondary[index] = inputs[1];
+                }
+                continue;
+            }
             self.values[index] = match &mut step.state {
                 State::Oscillator(osc) => {
                     let amplitude = if step.amplitude_connected {

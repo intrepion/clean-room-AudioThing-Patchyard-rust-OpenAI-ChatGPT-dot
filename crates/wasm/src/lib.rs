@@ -779,6 +779,28 @@ pub extern "C" fn patch_gain(
 }
 
 #[unsafe(no_mangle)]
+pub extern "C" fn module_bypass_channels(code: u32) -> u32 {
+    kind(code).map_or(0, |k| u32::from(k.bypass_channels()))
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn patch_bypass(id: u32, enabled: u32) -> u32 {
+    let Some(id) = NodeId::from_raw(id) else {
+        return 0;
+    };
+    if enabled > 1 {
+        return 0;
+    }
+    PATCH.with(|p| {
+        u32::from(
+            p.borrow_mut()
+                .plan
+                .as_mut()
+                .is_some_and(|plan| plan.set_bypass(id, enabled == 1)),
+        )
+    })
+}
+
+#[unsafe(no_mangle)]
 pub extern "C" fn module_stereo_inputs(code: u32) -> u32 {
     u32::from(kind(code).is_some_and(ModuleKind::stereo_inputs))
 }

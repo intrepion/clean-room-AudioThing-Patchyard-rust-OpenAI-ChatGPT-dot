@@ -904,3 +904,42 @@ fn recovery_clears_one_target_and_preserves_independent_schedule_and_settings() 
     assert!(p.midi_event(a, on));
     assert_eq!(p.active_voices(a), Some(1));
 }
+
+#[test]
+fn processor_bypass_preserves_dry_mono_and_independent_stereo_and_rejects_feedback_delay() {
+    use ModuleKind::*;
+    for &kind in ModuleKind::ALL {
+        let channels = kind.bypass_channels();
+        let d = kind.descriptor();
+        if channels > 0 {
+            assert_eq!(d.outputs, channels);
+            assert!(d.inputs >= channels);
+        }
+        let mut rack = Rack::default();
+        let input = rack.add(StereoInput).unwrap();
+        let processor = rack.add(kind).unwrap();
+        let out = rack.add(StereoOutput).unwrap();
+        for c in 0..channels {
+            rack.connect(edge(input, c, processor, c)).unwrap();
+            rack.connect(edge(processor, c, out, c)).unwrap();
+        }
+        let mut p = RenderPlan::compile(&rack, 48000).unwrap();
+        assert!(!p.set_bypass(NodeId::from_raw(9999).unwrap(), true));
+        assert_eq!(p.set_bypass(processor, true), channels > 0, "{kind:?}");
+        if channels > 0 {
+            assert!(p.set_monitor(0.1));
+            for _ in 0..4096 {
+                p.sample_stereo_input([0., 0.]);
+            }
+            let y = p.sample_stereo_input([0.5, -0.25]);
+            assert!((y[0] - 0.05).abs() < 1e-6, "{kind:?}");
+            assert!(
+                (y[1] - if channels == 2 { -0.025 } else { 0. }).abs() < 1e-6,
+                "{kind:?}"
+            );
+            assert!(p.set_bypass(processor, false));
+        }
+    }
+    assert_eq!(UnitDelay.bypass_channels(), 0);
+    assert_eq!(GraphRecorder.bypass_channels(), 0);
+}

@@ -26,7 +26,7 @@ export function extractSubgraph(model,selected,copyMidi=false){
  if(!unique.size||unique.size!==selected.length)return null;
  const originals=model.nodes.filter(n=>unique.has(n.id));if(originals.length!==unique.size)return null;
  const minX=Math.min(...originals.map(n=>n.x)),minY=Math.min(...originals.map(n=>n.y));
- const nodes=originals.map(n=>({id:n.id,code:n.code,x:n.x-minX,y:n.y-minY,...(n.hz===undefined?{}:{hz:n.hz}),...(n.controls?{controls:{...n.controls}}:{})}));
+ const nodes=originals.map(n=>({id:n.id,code:n.code,x:n.x-minX,y:n.y-minY,...(n.hz===undefined?{}:{hz:n.hz}),...(n.bypassed===undefined?{}:{bypassed:n.bypassed}),...(n.controls?{controls:{...n.controls}}:{})}));
  const cables=model.cables.filter(c=>unique.has(c.from)&&unique.has(c.to)).map(c=>({...c}));
  const midi=copyMidi?(model.midi??[]).filter(e=>unique.has(e.id)).map(e=>({...e})):[];
  return {nodes,cables,midi};
@@ -54,7 +54,7 @@ export function appendSubgraph(model,fragment,catalog,validate){
  const draft=structuredClone(model),ids=new Map();
  for(const source of fragment.nodes){
   const id=draft.next++;ids.set(source.id,id);
-  draft.nodes.push({id,code:source.code,x:source.x+place.x,y:source.y+place.y,...(source.hz===undefined?{}:{hz:source.hz}),...(source.controls?{controls:{...source.controls}}:{})});
+  draft.nodes.push({id,code:source.code,x:source.x+place.x,y:source.y+place.y,...(source.hz===undefined?{}:{hz:source.hz}),...(source.bypassed===undefined?{}:{bypassed:source.bypassed}),...(source.controls?{controls:{...source.controls}}:{})});
  }
  for(const c of fragment.cables)draft.cables.push({...c,from:ids.get(c.from),to:ids.get(c.to)});
  if(fragment.midi.length)draft.midi=[...(draft.midi??[]),...fragment.midi.map(e=>({...e,id:ids.get(e.id)}))].sort((a,b)=>a.ms-b.ms);
@@ -86,6 +86,30 @@ export function boundaryPorts(model,group,catalog){
   }
  }
  return ports;
+}
+// Remove a dry-bypassable processor, composing the matching input/output
+// gains. Auxiliary connections are intentionally discarded; no cross-channel
+// mapping, ambiguous duplicate, out-of-range gain, or feedback is introduced.
+export function removeAndReconnect(model,id,catalog,validate){
+ const source=model.nodes.find(n=>n.id===id),channels=catalog.find(m=>m.code===source?.code)?.bypassChannels??0;
+ if(!source||!channels)return false;
+ const inbound=model.cables.filter(c=>c.to===id&&c.from!==id&&c.in<channels);
+ const outbound=model.cables.filter(c=>c.from===id&&c.to!==id&&c.out<channels);
+ if(!inbound.length||!outbound.length||model.cables.some(c=>c.from===id&&c.to===id))return false;
+ const draft=structuredClone(model);
+ removeModule(draft,id);
+ const edges=new Set(draft.cables.map(c=>[c.from,c.out,c.to,c.in].join(':')));
+ let created=0;
+ for(const a of inbound)for(const b of outbound)if(a.in===b.out){
+  const gain=(a.gain??1)*(b.gain??1),key=[a.from,a.out,b.to,b.in].join(':');
+  if(!Number.isFinite(gain)||Math.abs(gain)>2||edges.has(key)||draft.cables.length>=1024)return false;
+  edges.add(key);draft.cables.push({...b,from:a.from,out:a.out,gain:gain===0?0:gain});created++;
+ }
+ if(!created)return false;
+ // Keep remaining macro ownership; discard only mappings of removed node.
+ for(const macro of draft.macros??[])macro.mappings=macro.mappings.filter(m=>m.id!==id);
+ try{validate(draft);}catch{return false;}
+ Object.assign(model,draft);return true;
 }
 export function searchModules(catalog,query){
   const q=query.trim().toLowerCase();
