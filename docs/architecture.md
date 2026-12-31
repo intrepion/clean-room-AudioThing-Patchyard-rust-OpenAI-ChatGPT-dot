@@ -139,3 +139,7 @@ Module 107 takes octave pitch and gate CV and captures MIDI note packets into a 
 ## MIDI disconnect recovery (v0.208)
 
 An explicit native/WASM recovery operation resets the selected input target's held voices, bend/pressure/timbre state, pending CC learn/pulses, or realtime clock state, retaining its authored settings. Only that target's queued timeline events are cleared. A packet output instead emits a timestamped panic packet and waits for a fresh low-to-high gate after the panic is drained. A failed or closed desktop MIDI queue clears stale state and remains failed; a fresh synthetic queue demonstrates independent reconnection without replaying old packets. No physical device reopening is attempted automatically.
+
+## Inline cable control (v0.209)
+
+Signed gain is editable as a slider or an exact numeric value. One-click polarity inversion, silence, and unity reset retain the same cable identity, update the current software graph when monitoring, and create one undo entry per committed edit. Invalid changes leave the authored gain intact.

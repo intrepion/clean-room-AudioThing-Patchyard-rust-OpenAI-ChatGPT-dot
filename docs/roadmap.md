@@ -215,7 +215,7 @@ The first 128 milestones remain an internal checkpoint. Use documented capabilit
 - [x] v0.206.0 — note range split and layer routing
 - [x] v0.207.0 — MIDI event output scheduling
 - [x] v0.208.0 — all-notes-off and device reconnect recovery
-- [ ] v0.209.0 — cable gain and polarity inline control
+- [x] v0.209.0 — cable gain and polarity inline control
 - [ ] v0.210.0 — cable color and readable signal labels
 - [ ] v0.211.0 — group select and drag with undo
 - [ ] v0.212.0 — duplicate modules and remap internal connections

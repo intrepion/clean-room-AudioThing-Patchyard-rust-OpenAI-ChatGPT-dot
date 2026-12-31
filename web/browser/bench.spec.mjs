@@ -836,3 +836,19 @@ test('MIDI packet preview shows authored note edges without starting audio',asyn
  await expect(page.locator('#midi-output-status')).toContainText('1 packets previewed');
  await expect(page.locator('#status')).toHaveText('Silent');
 });
+
+test('inline cable numeric gain, polarity, silence, and unity have atomic undo',async({page})=>{
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Silent');
+ await page.locator('.wire-list summary').click();
+ const name='Sine oscillator 1 output 1 → Stereo monitor 2 input 2';
+ const number=page.getByRole('spinbutton',{name:'Exact cable gain '+name,exact:true});
+ const slider=page.getByRole('slider',{name:'Cable gain '+name,exact:true});
+ await number.fill('0.375');await number.press('Enter');await expect(slider).toHaveValue('0.375');
+ await page.getByRole('button',{name:'Invert polarity '+name,exact:true}).click();await expect(number).toHaveValue('-0.375');
+ await page.getByRole('button',{name:'Silence cable '+name,exact:true}).click();await expect(number).toHaveValue('0');
+ await page.getByRole('button',{name:'Unity gain '+name,exact:true}).click();await expect(number).toHaveValue('1');
+ await page.getByRole('button',{name:'Undo',exact:true}).click();await expect(number).toHaveValue('0');
+ await page.getByRole('button',{name:'Undo',exact:true}).click();await expect(number).toHaveValue('-0.375');
+ await number.fill('3');await number.press('Enter');await expect(number).toHaveValue('-0.375');
+ await expect(page.locator('#status')).toHaveText('Silent');
+});
