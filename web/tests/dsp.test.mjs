@@ -3423,3 +3423,16 @@ test('previous preset library recovery is bounded, checked, and explicit for unr
  failKey=LIBRARY_PREVIOUS_KEY;assert.throws(()=>writeLibraryChecked(storage,br,a),/quota/);assert.equal(storage.getItem(LIBRARY_KEY),br);
  failKey=LIBRARY_KEY;assert.throws(()=>writeLibraryChecked(storage,br,a),/quota/);assert.equal(storage.getItem(LIBRARY_KEY),br);
 });
+
+import {macroMappingRows} from '../public/macros.js';
+test('macro mapping overview groups stable targets and rejects duplicated ownership',()=>{
+ const modules=[{code:0,name:'Gain / mute'},{code:1,name:'Sine oscillator'}],model={nodes:[{id:1,code:0},{id:2,code:1}],macros:Array.from({length:4},()=>({value:.5,mappings:[]}))};
+ model.macros[0].mappings=[{id:1,parameter:2,from:0,to:1}];model.macros[2].mappings=[{id:2,parameter:0,from:220,to:440,curve:'ease-in',invert:true}];
+ const before=JSON.stringify(model),rows=macroMappingRows(model,modules);
+ assert.deepEqual(rows.map(r=>[r.slot,r.id,r.parameter,r.label,r.value]),[[0,1,2,'Gain',.5],[2,2,0,'Frequency',275]]);
+ assert.equal(rows[1].invert,true);assert.equal(rows[1].curve,'ease-in');assert.equal(JSON.stringify(model),before);
+ const duplicate=structuredClone(model);duplicate.macros[1].mappings=[{...model.macros[0].mappings[0]}];assert.equal(macroMappingRows(duplicate,modules),null);
+ assert.equal(macroMappingRows({...model,macros:[]},modules),null);
+ const invalid=structuredClone(model);invalid.macros[0].mappings=null;assert.equal(macroMappingRows(invalid,modules),null);invalid.macros[0].mappings=Array(65).fill(model.macros[0].mappings[0]);assert.equal(macroMappingRows(invalid,modules),null);
+ invalid.macros[0].mappings=[{id:99,parameter:1,from:0,to:1}];assert.equal(macroMappingRows(invalid,modules),null);
+});

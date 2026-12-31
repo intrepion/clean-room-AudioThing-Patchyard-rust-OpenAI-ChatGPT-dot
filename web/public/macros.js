@@ -61,3 +61,21 @@ export function applyMacro(model,modules,slot,value){
  for(const e of edits){const n=model.nodes.find(n=>n.id===e.id);(n.controls??={})[e.parameter]=e.value;}
  return edits;
 }
+
+// A detached bounded overview in slot and authored order, with target names
+// sourced from the existing descriptor catalog and not arbitrary patch text.
+export function macroMappingRows(model,modules){
+ if(!Array.isArray(model.macros)||model.macros.length!==4)return null;
+ const rows=[],seen=new Set();
+ for(let slot=0;slot<model.macros.length;slot++){
+  const macro=model.macros[slot];
+  if(!Array.isArray(macro.mappings)||macro.mappings.length>64)return null;
+  const edits=macroEdits(model,modules,slot,macro.value);if(!edits)return null;
+  for(let i=0;i<macro.mappings.length;i++){
+   const m=macro.mappings[i],n=model.nodes.find(n=>n.id===m.id),c=descriptor(model,modules,m.id,m.parameter),key=m.id+':'+m.parameter;
+   if(seen.has(key))return null;seen.add(key);
+   rows.push({slot,id:m.id,parameter:m.parameter,module:modules[n.code].name,label:c.label,from:m.from,to:m.to,curve:m.curve??'linear',invert:m.invert??false,value:edits[i].value});
+  }
+ }
+ return rows;
+}

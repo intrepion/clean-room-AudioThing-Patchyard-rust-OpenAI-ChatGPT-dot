@@ -187,7 +187,7 @@ test('modulation preview updates from actual cable edits and controls',async({pa
 test('macro slider maps oscillator pitch and inverted gain and removes stale mappings',async({page})=>{
  await page.goto('./');await expect(page.locator('#status')).toHaveText('Silent');
  await page.getByRole('searchbox',{name:'Search modules'}).fill('Gain / mute');await page.getByRole('button',{name:'Add Gain / mute',exact:true}).click();
- await page.locator('#macros summary').click();
+ await page.locator('#macros > summary').click();
  const target=page.getByLabel('Target control'),from=page.getByLabel('From',{exact:true}),to=page.getByLabel('To',{exact:true});
  await target.selectOption({label:'Sine oscillator 1 Frequency'});await from.fill('220');await to.fill('440');await page.getByRole('button',{name:'Add mapping'}).click();
  await target.selectOption({label:'Gain / mute 3 Gain'});await from.fill('1');await to.fill('0');await page.getByRole('button',{name:'Add mapping'}).click();
@@ -224,7 +224,7 @@ test('macro automation renders at exact sample positions in actual offline workl
   return {maxError,pre:l[479],start:l[480],peak:l[1000],end:l[1900]};
  });
  expect(result.maxError).toBe(0);expect(result.pre).toBe(0);expect(result.start).toBeGreaterThan(0);expect(result.peak).toBeGreaterThan(.09);expect(result.end).toBe(0);
- await page.locator('#macros summary').click();
+ await page.locator('#macros > summary').click();
  await page.getByLabel('Time (seconds)').fill('.05');await page.getByLabel('Macro value (0–1)').fill('.8');
  await page.getByRole('button',{name:'Add automation point'}).click();await expect(page.locator('#automation-points')).toContainText('Macro 1 at 0.05 s → 80%');
 });
@@ -996,7 +996,7 @@ test('snapshot blend applies continuous midpoint and undo without starting sound
 });
 
 test('macro response curve and inversion are authored together and drive the live control value',async({page})=>{
- await page.goto('./');await expect(page.locator('#status')).toHaveText('Silent');await page.locator('#macros summary').click();
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Silent');await page.locator('#macros > summary').click();
  await page.getByLabel('Target control',{exact:true}).selectOption({label:'Sine oscillator 1 Frequency'});
  await page.getByLabel('From',{exact:true}).fill('220');await page.getByLabel('To',{exact:true}).fill('440');
  await page.getByLabel('Response curve',{exact:true}).selectOption('ease-in');await page.getByLabel('Invert macro direction',{exact:true}).check();
@@ -1006,7 +1006,7 @@ test('macro response curve and inversion are authored together and drive the liv
 });
 
 test('macro ownership feedback prevents duplicate assignment and makes transfer explicit and reversible',async({page})=>{
- await page.goto('./');await expect(page.locator('#status')).toHaveText('Silent');await page.locator('#macros summary').click();
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Silent');await page.locator('#macros > summary').click();
  const target=page.getByLabel('Target control',{exact:true}),slot=page.getByLabel('Macro',{exact:true}),add=page.getByRole('button',{name:'Add mapping',exact:true});
  await target.selectOption({label:'Sine oscillator 1 Frequency'});await add.click();
  await slot.selectOption('1');await expect(page.locator('#macro-owner')).toContainText('Owned by Macro 1');await expect(add).toBeDisabled();
@@ -1017,7 +1017,7 @@ test('macro ownership feedback prevents duplicate assignment and makes transfer 
 });
 
 test('automation lanes select, edit, move, delete, and reverse points by stable identity',async({page})=>{
- await page.goto('./');await expect(page.locator('#status')).toHaveText('Silent');await page.locator('#macros summary').click();
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Silent');await page.locator('#macros > summary').click();
  await page.getByLabel('Time (seconds)',{exact:true}).fill('0.25');await page.getByLabel('Macro value (0–1)',{exact:true}).fill('0.5');await page.getByRole('button',{name:'Add automation point',exact:true}).click();
  const marker=page.getByRole('button',{name:'Select automation Macro 1 at 0.25 s',exact:true});await marker.click();await expect(marker).toHaveAttribute('aria-pressed','true');
  await page.getByLabel('Point lane',{exact:true}).selectOption('2');await page.getByLabel('Point position (s)',{exact:true}).fill('0.75');await page.getByLabel('Point value (0–1)',{exact:true}).fill('0.2');
@@ -1033,7 +1033,7 @@ test('keyboard rack navigation, select-all, and automation point nudging retain 
  await page.keyboard.press('Control+a');await expect(a).toHaveAttribute('aria-pressed','true');await expect(b).toHaveAttribute('aria-pressed','true');
  await page.keyboard.press('ArrowDown');expect(await page.locator('.module-card').evaluateAll(cards=>cards.map(c=>parseInt(c.style.top)))).toEqual([74,74]);
  await page.keyboard.press('Escape');await expect(a).toHaveAttribute('aria-pressed','false');
- await page.locator('#macros summary').click();await page.getByLabel('Time (seconds)',{exact:true}).fill('0.25');await page.getByRole('button',{name:'Add automation point',exact:true}).click();
+ await page.locator('#macros > summary').click();await page.getByLabel('Time (seconds)',{exact:true}).fill('0.25');await page.getByRole('button',{name:'Add automation point',exact:true}).click();
  await page.getByRole('button',{name:'Select automation Macro 1 at 0.25 s',exact:true}).focus();await page.keyboard.press('ArrowRight');await expect(page.getByRole('button',{name:'Select automation Macro 1 at 0.35 s',exact:true})).toBeFocused();
  await page.keyboard.press('Shift+ArrowLeft');await page.keyboard.press('ArrowUp');await expect(page.locator('#automation-points')).toContainText('Macro 1 at 0.34 s → 55%');
  await page.keyboard.press('Delete');await expect(page.locator('#automation-points li')).toHaveCount(0);await expect(page.getByLabel('Time (seconds)',{exact:true})).toBeFocused();
@@ -2635,4 +2635,12 @@ test('previous preset library recovery restores an exact previous local revision
  for(const name of ['One','Two']){await page.getByLabel('Patch name',{exact:true}).fill(name);await page.getByRole('button',{name:'Save current as preset'}).click();}
  await page.getByRole('button',{name:'Review previous library',exact:true}).click();await expect(page.locator('#preset-recovery-status')).toContainText('1 presets');await expect(page.locator('#preset-list li')).toHaveCount(2);
  await page.getByRole('button',{name:'Restore reviewed previous library',exact:true}).click();await expect(page.locator('#preset-list li')).toHaveCount(1);await expect(page.getByRole('button',{name:'Load preset One',exact:true})).toBeVisible();await expect(page.getByLabel('Patch name',{exact:true})).toHaveValue('Two');await expect(page.locator('#status')).toHaveText('Silent');
+});
+
+test('macro overview groups all slots and focuses named target without modifying patch',async({page})=>{
+ await page.goto('./');await page.locator('#macros > summary').click();
+ const target=page.locator('#macro-target');await target.selectOption({label:'Sine oscillator 1 Frequency'});await page.locator('#macro-from').fill('220');await page.locator('#macro-to').fill('440');await page.getByRole('button',{name:'Add mapping',exact:true}).click();
+ await page.locator('#macro-overview summary').click();await expect(page.locator('#macro-overview-rows')).toContainText('Sine oscillator 1 Frequency');
+ await page.getByRole('button',{name:'Select mapping Sine oscillator 1 Frequency',exact:true}).click();await expect(target).toBeFocused();
+ await page.getByRole('button',{name:'Focus mapping target Sine oscillator 1 Frequency',exact:true}).click();await expect(page.getByRole('button',{name:'Select Sine oscillator 1',exact:true})).toBeFocused();await expect(page.locator('#status')).toHaveText('Silent');
 });
