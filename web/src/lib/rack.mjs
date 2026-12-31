@@ -44,8 +44,10 @@ function groupPlacement(existing,nodes){
 }
 // Candidate validation is atomic; accepted copies preserve layout, use new IDs,
 // and retain ordering of equal-time MIDI events.
-export function appendSubgraph(model,fragment,catalog,validate){
- if(fragment?.macroMappings?.length)return null; // Explicit mapping paste policy follows.
+export function appendSubgraph(model,fragment,catalog,validate,options={}){
+ const mappings=fragment?.macroMappings??[];
+ if(!Array.isArray(mappings)||mappings.length>256)return null;
+ if(mappings.length&&(!['preserve','omit'].includes(options.macroPolicy)||options.macroPolicy==='preserve'&&typeof options.addMapping!=='function'))return null;
  if(!fragment?.nodes?.length||fragment.nodes.length+model.nodes.length>256||fragment.cables.length+model.cables.length>1024||
     fragment.midi.length+(model.midi?.length??0)>128||model.next+fragment.nodes.length>1_000_000_000)return null;
  const sourceIds=new Set(fragment.nodes.map(n=>n.id));
@@ -59,6 +61,10 @@ export function appendSubgraph(model,fragment,catalog,validate){
  }
  for(const c of fragment.cables)draft.cables.push({...c,from:ids.get(c.from),to:ids.get(c.to)});
  if(fragment.midi.length)draft.midi=[...(draft.midi??[]),...fragment.midi.map(e=>({...e,id:ids.get(e.id)}))].sort((a,b)=>a.ms-b.ms);
+ if(options.macroPolicy==='preserve')for(const m of mappings){
+  const {slot,...mapping}=m;
+  if(!ids.has(m.id)||!Number.isInteger(slot)||slot<0||slot>3||!options.addMapping(draft,catalog,slot,{...mapping,id:ids.get(m.id)}))return null;
+ }
  try{validate(draft);}catch{return null;}
  Object.assign(model,draft);return [...ids.values()];
 }

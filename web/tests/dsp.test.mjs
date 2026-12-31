@@ -3450,3 +3450,19 @@ test('subgraph version two optionally copies internal macro targets without medi
  }
  assert.equal(appendSubgraph(model,accepted,modules,()=>{}),null);assert.equal(JSON.stringify(model),before);
 });
+
+test('macro-bearing subgraph paste requires an explicit policy and preserves fresh ownership atomically',()=>{
+ const modules=[{code:0,name:'Sine oscillator',inputs:2,outputs:1},{code:1,name:'Gain / mute',inputs:1,outputs:1}],validate=()=>{};
+ const original={next:3,nodes:[{id:1,code:0,x:0,y:0,hz:220},{id:2,code:1,x:250,y:0}],cables:[{from:1,out:0,to:2,in:0}],macros:Array.from({length:4},()=>({value:.75,mappings:[]})),automation:[]};
+ original.macros[0].mappings=[{id:1,parameter:0,from:220,to:440}];
+ const fragment=extractSubgraph(original,[1],false,true),before=JSON.stringify(original);
+ assert.equal(appendSubgraph(original,fragment,modules,validate),null);
+ assert.equal(appendSubgraph(original,fragment,modules,validate,{macroPolicy:'preserve'}),null);
+ assert.equal(appendSubgraph(original,fragment,modules,validate,{macroPolicy:'preserve',addMapping:()=>false}),null);assert.equal(JSON.stringify(original),before);
+ const preserved=structuredClone(original);assert.deepEqual(appendSubgraph(preserved,fragment,modules,validate,{macroPolicy:'preserve',addMapping}),[3]);
+ assert.deepEqual(preserved.macros[0].mappings.map(m=>m.id),[1,3]);assert.equal(preserved.macros[0].value,.75);assert.equal(preserved.nodes[2].hz,220);
+ const omitted=structuredClone(original);assert.deepEqual(appendSubgraph(omitted,fragment,modules,validate,{macroPolicy:'omit'}),[3]);assert.deepEqual(omitted.macros[0].mappings.map(m=>m.id),[1]);
+ const invalid=structuredClone(fragment);invalid.macroMappings[0].slot=4;assert.equal(appendSubgraph(original,invalid,modules,validate,{macroPolicy:'preserve',addMapping}),null);
+ invalid.macroMappings[0].slot=0;invalid.macroMappings[0].id=99;assert.equal(appendSubgraph(original,invalid,modules,validate,{macroPolicy:'preserve',addMapping}),null);
+ assert.equal(appendSubgraph(original,fragment,modules,()=>{throw Error('reject');},{macroPolicy:'preserve',addMapping}),null);assert.equal(JSON.stringify(original),before);
+});

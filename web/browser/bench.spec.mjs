@@ -2644,3 +2644,12 @@ test('macro overview groups all slots and focuses named target without modifying
  await page.getByRole('button',{name:'Select mapping Sine oscillator 1 Frequency',exact:true}).click();await expect(target).toBeFocused();
  await page.getByRole('button',{name:'Focus mapping target Sine oscillator 1 Frequency',exact:true}).click();await expect(page.getByRole('button',{name:'Select Sine oscillator 1',exact:true})).toBeFocused();await expect(page.locator('#status')).toHaveText('Silent');
 });
+
+test('pasting internal macro assignments requires explicit preserve or omit policy',async({page})=>{
+ await page.goto('./');await page.locator('#macros > summary').click();await page.locator('#macro-target').selectOption({label:'Sine oscillator 1 Frequency'});await page.locator('#macro-from').fill('220');await page.locator('#macro-to').fill('440');await page.getByRole('button',{name:'Add mapping',exact:true}).click();
+ await page.locator('#group summary').click();await page.getByLabel('Modules to duplicate').selectOption(['1']);await page.getByLabel('Include internal macro assignments in clipboard').check();await page.getByRole('button',{name:'Copy selected group to text',exact:true}).click();
+ await page.getByRole('button',{name:'Paste validated group',exact:true}).click();await expect(page.locator('#group-status')).toContainText('Choose whether');await expect(page.locator('#summary')).toHaveText('2 modules · 2 cables');
+ await page.getByLabel('Pasted macro assignments',{exact:true}).selectOption('preserve');await page.getByRole('button',{name:'Paste validated group',exact:true}).click();await expect(page.locator('#group-status')).toContainText('Preserved assignments');
+ await expect(page.locator('#macro-mappings')).toContainText('Sine oscillator 3 Frequency');await expect(page.locator('#macro-mappings')).toContainText('Sine oscillator 1 Frequency');
+ await page.getByRole('button',{name:'Undo',exact:true}).click();await expect(page.locator('#macro-mappings')).not.toContainText('Sine oscillator 3 Frequency');await expect(page.locator('#status')).toHaveText('Silent');
+});
