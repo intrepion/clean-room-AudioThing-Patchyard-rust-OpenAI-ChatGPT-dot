@@ -290,6 +290,7 @@ pub extern "C" fn patch_control(id: u32, parameter: u32, value: f64) -> u32 {
             117..=119 => plan.set_rotary_control(id, parameter, value),
             120..=134 => plan.set_multi_tap_control(id, parameter, value),
             135..=138 => plan.set_reverse_control(id, parameter, value),
+            139..=144 => plan.set_wow_control(id, parameter, value),
             _ => false,
         })
     })

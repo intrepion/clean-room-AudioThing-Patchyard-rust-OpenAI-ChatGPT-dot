@@ -17,6 +17,7 @@ use crate::midi::{MidiEvent, MidiMono, MpeZone, NoteId, PolySynth, VoiceModulati
 use crate::mixer::Mixer;
 use crate::modulation::{
     CHORUS_SECONDS, Chorus, FLANGER_SECONDS, Flanger, Phaser, ROTARY_SECONDS, RingMod, Rotary,
+    WOW_FLUTTER_SECONDS, WowFlutter,
 };
 use crate::noise::{Noise, PinkNoise, RandomTrigger, RandomVoltage};
 use crate::nonlinear::{Amp, Crusher, ShapeMode, Shaper, Tape};
@@ -101,6 +102,7 @@ enum State {
     Rotary(Rotary),
     MultiTap(MultiTap),
     ReverseEcho(ReverseEcho),
+    WowFlutter(WowFlutter),
     Crusher(Crusher),
     RingMod(RingMod),
     DcBlock(DcBlock),
@@ -154,6 +156,7 @@ impl RenderPlan {
                 ModuleKind::StereoDelay => 2 * DelayLine::capacity(sample_rate, MAX_DELAY_SECONDS),
                 ModuleKind::Chorus => DelayLine::capacity(sample_rate, CHORUS_SECONDS),
                 ModuleKind::Flanger => DelayLine::capacity(sample_rate, FLANGER_SECONDS),
+                ModuleKind::WowFlutter => DelayLine::capacity(sample_rate, WOW_FLUTTER_SECONDS),
                 ModuleKind::Rotary => DelayLine::capacity(sample_rate, ROTARY_SECONDS),
                 _ => 0,
             })
@@ -289,6 +292,7 @@ impl RenderPlan {
                     ModuleKind::Chorus => State::Chorus(Chorus::new(sample_rate)),
                     ModuleKind::Flanger => State::Flanger(Flanger::new(sample_rate)),
                     ModuleKind::Phaser => State::Phaser(Phaser::new(sample_rate)),
+                    ModuleKind::WowFlutter => State::WowFlutter(WowFlutter::new(sample_rate)),
                     ModuleKind::ReverseEcho => State::ReverseEcho(ReverseEcho::new(sample_rate)),
                     ModuleKind::MultiTap => State::MultiTap(MultiTap::new(sample_rate)),
                     ModuleKind::Rotary => State::Rotary(Rotary::new(sample_rate)),
@@ -751,6 +755,16 @@ impl RenderPlan {
         delay.control(parameter, value, false)
     }
 
+    pub fn set_wow_control(&mut self, id: NodeId, parameter: u32, value: f64) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        let State::WowFlutter(delay) = &mut self.steps[i].state else {
+            return false;
+        };
+        delay.control(parameter, value, false)
+    }
+
     /// Live automation ramps continuous controls for 5 ms. Initial patch setup can
     /// still use the immediate setters. Gain and mute already smooth the output.
     pub fn smooth_control(&mut self, id: NodeId, parameter: u32, value: f64) -> bool {
@@ -801,6 +815,7 @@ impl RenderPlan {
             (State::Rotary(rotary), 117..=119) => rotary.control(parameter, value, true),
             (State::MultiTap(delay), 120..=129) => delay.control(parameter, value, true),
             (State::ReverseEcho(delay), 137..=138) => delay.control(parameter, value, true),
+            (State::WowFlutter(delay), 139..=144) => delay.control(parameter, value, true),
             (State::Constant(r), 4) if (-10.0..=10.0).contains(&value) => {
                 r.target(value, self.rate);
                 true
@@ -1675,6 +1690,7 @@ impl RenderPlan {
                 State::Amp(amp) => amp.sample(input),
                 State::MultiTap(delay) => delay.sample(input, bpm),
                 State::ReverseEcho(delay) => delay.sample(input),
+                State::WowFlutter(delay) => delay.sample(input),
                 State::Rotary(rotary) => {
                     let [l, r] = rotary.sample(input);
                     self.secondary[index] = r;

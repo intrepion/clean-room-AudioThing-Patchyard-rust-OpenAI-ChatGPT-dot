@@ -107,6 +107,7 @@ pub enum ModuleKind {
     Rotary,
     MultiTap,
     ReverseEcho,
+    WowFlutter,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -210,6 +211,7 @@ impl ModuleKind {
         Self::Rotary,
         Self::MultiTap,
         Self::ReverseEcho,
+        Self::WowFlutter,
     ];
     /// Only true left/right audio pairs qualify; pitch/gate and M/S sockets do not.
     pub const fn stereo_inputs(self) -> bool {
@@ -246,6 +248,11 @@ impl ModuleKind {
     }
     pub const fn descriptor(self) -> Descriptor {
         match self {
+            Self::WowFlutter => Descriptor {
+                name: "Wow and flutter delay",
+                inputs: 1,
+                outputs: 1,
+            },
             Self::ReverseEcho => Descriptor {
                 name: "Reverse-buffer echo",
                 inputs: 1,

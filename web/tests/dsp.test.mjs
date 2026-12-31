@@ -1128,3 +1128,17 @@ test('reverse-buffer echo plays the preceding window backwards exactly without e
  assert.equal(dsp.patch_control_live(ids.get(2),135,100),0);
  assert.equal(dsp.patch_control_live(ids.get(2),138,0),1);
 });
+
+test('wow/flutter zero-depth impulse and dry control are sample exact',async()=>{
+ const {instance}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url)));
+ const dsp=instance.exports,modules=catalog(dsp),code=name=>modules.find(m=>m.name===name).code;
+ assert.equal(code('Wow and flutter delay'),92);
+ const model={nodes:[{id:1,code:code('Stereo audio input')},{id:2,code:92,controls:{139:5,141:0,143:0,144:1}},{id:3,code:code('Stereo monitor')}],cables:[{from:1,out:0,to:2,in:0},{from:2,out:0,to:3,in:0}]};
+ const ids=compilePatch(dsp,model,48000);dsp.patch_level(.1);for(let i=0;i<8192;i++)dsp.patch_input_frame(0,0);
+ for(let i=0;i<480;i++){const x=dsp.patch_input_frame(i===0?1:0,0);assert.ok(Math.abs(x-(i===240?.1:0))<1e-7);}
+ assert.equal(dsp.patch_control_live(ids.get(2),141,3),1);
+ assert.equal(dsp.patch_control_live(ids.get(2),143,1),1);
+ assert.equal(dsp.patch_control_live(ids.get(2),144,0),1);
+ for(let i=0;i<240;i++)dsp.patch_input_frame(.25,0);
+ assert.ok(Math.abs(dsp.patch_input_frame(.25,0)-.025)<1e-7);
+});

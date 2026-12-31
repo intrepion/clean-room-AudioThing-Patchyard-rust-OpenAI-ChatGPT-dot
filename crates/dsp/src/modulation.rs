@@ -405,3 +405,133 @@ mod rotary_tests {
         assert_eq!(r.sample(-0.25), [-0.25; 2]);
     }
 }
+
+/// Independent slow and fast delay modulation for original wow/flutter.
+pub(crate) const WOW_FLUTTER_SECONDS: f64 = 0.025;
+#[derive(Debug, Clone)]
+pub(crate) struct WowFlutter {
+    rate: f64,
+    line: crate::delay::DelayLine,
+    wow_phase: f64,
+    flutter_phase: f64,
+    controls: [crate::ramp::Ramp; 6],
+}
+impl WowFlutter {
+    pub(crate) fn new(rate: u32) -> Self {
+        use crate::ramp::Ramp;
+        Self {
+            rate: f64::from(rate),
+            line: crate::delay::DelayLine::new(rate, WOW_FLUTTER_SECONDS),
+            wow_phase: 0.0,
+            flutter_phase: 0.0,
+            controls: [8.0, 0.6, 0.8, 6.0, 0.2, 1.0].map(Ramp::new),
+        }
+    }
+    pub(crate) fn control(&mut self, id: u32, value: f64, live: bool) -> bool {
+        let valid = match id {
+            139 => (5.0..=20.0).contains(&value),
+            140 => (0.1..=2.0).contains(&value),
+            141 => (0.0..=3.0).contains(&value),
+            142 => (2.0..=20.0).contains(&value),
+            143 | 144 => (0.0..=1.0).contains(&value),
+            _ => false,
+        };
+        if !valid {
+            return false;
+        }
+        let ramp = &mut self.controls[(id - 139) as usize];
+        if live {
+            ramp.target(value, self.rate);
+        } else {
+            ramp.set_now(value);
+        }
+        true
+    }
+    pub(crate) fn sample(&mut self, input: f64) -> f64 {
+        let dry = if input.is_finite() {
+            input.clamp(-16.0, 16.0)
+        } else {
+            0.0
+        };
+        let [base, wow_rate, wow_depth, flutter_rate, flutter_depth, mix] =
+            self.controls.each_mut().map(|r| r.tick());
+        let delay = base
+            + wow_depth * (std::f64::consts::TAU * self.wow_phase).sin()
+            + flutter_depth * (std::f64::consts::TAU * self.flutter_phase).sin();
+        let wet = self.line.read(delay * self.rate / 1000.0);
+        self.line.write(dry);
+        self.wow_phase = (self.wow_phase + wow_rate / self.rate).fract();
+        self.flutter_phase = (self.flutter_phase + flutter_rate / self.rate).fract();
+        dry * (1.0 - mix) + wet * mix
+    }
+}
+#[cfg(test)]
+mod wow_tests {
+    use super::*;
+    #[test]
+    fn wow_flutter_matches_independent_fractional_delay_and_phase_reference() {
+        let rate = 8000.0;
+        let mut w = WowFlutter::new(rate as u32);
+        for (id, v) in [
+            (139, 5.0),
+            (140, 1.0),
+            (141, 3.0),
+            (142, 20.0),
+            (143, 1.0),
+            (144, 1.0),
+        ] {
+            assert!(w.control(id, v, false));
+        }
+        let mut history = Vec::<f32>::new();
+        for i in 0..8000 {
+            let t = f64::from(i) / rate;
+            let samples = (5.0
+                + 3.0 * (std::f64::consts::TAU * t).sin()
+                + (std::f64::consts::TAU * 20.0 * t).sin())
+                * rate
+                / 1000.0;
+            let integer = samples.floor() as i32;
+            let frac = samples.fract();
+            let get = |index: i32| {
+                if index < 0 {
+                    0.0
+                } else {
+                    f64::from(history[index as usize])
+                }
+            };
+            let expected = get(i - integer) * (1.0 - frac) + get(i - integer - 1) * frac;
+            let x = (f64::from(i) * 0.17).sin();
+            assert!((w.sample(x) - expected).abs() < 1e-9);
+            history.push(x as f32);
+        }
+    }
+    #[test]
+    fn wow_zero_depth_exact_impulse_and_live_controls_preserve_phase() {
+        let mut w = WowFlutter::new(8000);
+        for (id, v) in [(139, 5.0), (141, 0.0), (143, 0.0)] {
+            assert!(w.control(id, v, false));
+        }
+        for i in 0..80 {
+            assert_eq!(w.sample(if i == 0 { 1.0 } else { 0.0 }), f64::from(i == 40));
+        }
+        let before = w.wow_phase;
+        assert!(w.control(140, 2.0, true));
+        assert!(w.control(144, 0.0, true));
+        assert_eq!(w.wow_phase, before);
+        for _ in 0..40 {
+            w.sample(0.25);
+        }
+        assert_eq!(w.sample(-0.25), -0.25);
+        for (id, bad) in [
+            (139, 4.0),
+            (140, 2.1),
+            (141, 3.1),
+            (142, 1.9),
+            (143, 1.1),
+            (144, f64::NAN),
+            (145, 0.0),
+        ] {
+            assert!(!w.control(id, bad, false));
+        }
+    }
+}
