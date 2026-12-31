@@ -251,3 +251,18 @@ test('strict patch import round-trips and rejects malformed, oversized, cyclic, 
  assert.equal(model.nodes.length,256);assert.ok(model.nodes.every(n=>n.x<=8192&&n.y<=8192));
  assert.doesNotThrow(()=>decodePatch(encodePatch(model,metadata),modules,validate));
 });
+import {newLibrary,readLibrary,writeLibrary,savePreset,removePreset,searchPresets} from '../public/preset-library.js';
+test('local preset library has deterministic name and tag filters and preserves old data on rejected writes',async()=>{
+ const bytes=await readFile(new URL('../public/generated/dsp.wasm',import.meta.url));const {instance}=await WebAssembly.instantiate(bytes);
+ const modules=catalog(instance.exports),model=newRack(modules);model.macros=newMacros();model.automation=[];
+ let library=newLibrary();library=savePreset(library,model,{name:'Utility pulse',tags:['cv','bench']});
+ library=savePreset(library,model,{name:'Filter test',tags:['bench']});
+ assert.deepEqual(searchPresets(library,'utility CV').map(e=>e.metadata.name),['Utility pulse']);
+ assert.equal(searchPresets(library,'','bench').length,2);assert.equal(searchPresets(library,'filter','cv').length,0);
+ assert.throws(()=>savePreset(library,model,{name:'UTILITY PULSE',tags:[]}));
+ let raw=null;const storage={getItem:()=>raw,setItem:(_k,v)=>{raw=v;}};
+ writeLibrary(storage,library);assert.deepEqual(readLibrary(storage),library);const unchanged=raw;
+ assert.throws(()=>writeLibrary(storage,{version:1,entries:Array(65).fill(library.entries[0])}));assert.equal(raw,unchanged);
+ const reduced=removePreset(library,'Filter test');assert.equal(reduced.entries.length,1);
+ assert.equal(library.entries.length,2);
+});

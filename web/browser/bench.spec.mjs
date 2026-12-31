@@ -289,3 +289,14 @@ test('local patch import rejects invalid graph without changing live rack and ac
  await page.getByRole('button',{name:'Import patch'}).click();
  await expect(page.locator('#file-status')).toContainText('Patch imported');await expect(page.locator('#pitch')).toHaveValue('550');await expect(page.locator('#status')).toHaveText('Silent');
 });
+test('preset library searches tags, persists across reload, and loads validated patches',async({page})=>{
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Silent');
+ await page.locator('#patch-file summary').click();await page.locator('#presets summary').click();
+ await page.getByLabel('Patch name').fill('Utility pulse');await page.getByLabel('Tags (comma-separated)').fill('cv, bench');await page.locator('#pitch').fill('550');await page.getByRole('button',{name:'Save current as preset'}).click();
+ await page.getByLabel('Patch name').fill('Filter test');await page.getByLabel('Tags (comma-separated)').fill('bench');await page.locator('#pitch').fill('330');await page.getByRole('button',{name:'Save current as preset'}).click();
+ await page.getByLabel('Search presets').fill('utility');await expect(page.locator('#preset-list li')).toHaveCount(1);
+ await page.reload();await expect(page.locator('#status')).toHaveText('Silent');await page.locator('#presets summary').click();await expect(page.locator('#preset-list li')).toHaveCount(2);
+ await page.getByLabel('Filter by tag').selectOption('cv');await expect(page.locator('#preset-list li')).toHaveCount(1);
+ await page.getByRole('button',{name:'Load preset Utility pulse'}).click();await expect(page.locator('#pitch')).toHaveValue('550');
+ await page.getByRole('button',{name:'Delete preset Utility pulse'}).click();await expect(page.locator('#preset-list')).not.toContainText('Utility pulse');
+});
