@@ -7,7 +7,7 @@ use crate::filter::{Filter, FilterMode};
 use crate::lfo::Lfo;
 use crate::meter::{Meter, MeterReading};
 use crate::mixer::Mixer;
-use crate::modulation::{CHORUS_SECONDS, Chorus, FLANGER_SECONDS, Flanger};
+use crate::modulation::{CHORUS_SECONDS, Chorus, FLANGER_SECONDS, Flanger, Phaser};
 use crate::noise::Noise;
 use crate::oscillator::{Oscillator, Waveform};
 use crate::rack::{ModuleKind, NodeId, Rack, RackError};
@@ -51,6 +51,7 @@ enum State {
     StereoDelay([Delay; 2]),
     Chorus(Chorus),
     Flanger(Flanger),
+    Phaser(Phaser),
 }
 
 #[derive(Debug, Clone)]
@@ -137,6 +138,7 @@ impl RenderPlan {
                     ModuleKind::StereoOutput => State::StereoOutput,
                     ModuleKind::Chorus => State::Chorus(Chorus::new(sample_rate)),
                     ModuleKind::Flanger => State::Flanger(Flanger::new(sample_rate)),
+                    ModuleKind::Phaser => State::Phaser(Phaser::new(sample_rate)),
                     ModuleKind::Mixer => State::Mixer(Mixer::default()),
                     ModuleKind::MonoSplit => State::MonoSplit,
                     ModuleKind::MonoMerge => State::MonoMerge,
@@ -428,6 +430,16 @@ impl RenderPlan {
         flanger.configure(speed, depth, feedback, mix)
     }
 
+    pub fn set_phaser(&mut self, id: NodeId, speed: f64, depth: f64, mix: f64) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        let State::Phaser(phaser) = &mut self.steps[i].state else {
+            return false;
+        };
+        phaser.configure(speed, depth, mix)
+    }
+
     pub fn set_noise_seed(&mut self, id: NodeId, seed: u64) -> bool {
         let Some(&i) = self.index.get(&id) else {
             return false;
@@ -523,6 +535,7 @@ impl RenderPlan {
                     l
                 }
                 State::Flanger(flanger) => flanger.sample(input),
+                State::Phaser(phaser) => phaser.sample(input),
                 State::Chorus(chorus) => {
                     let [l, r] = chorus.sample(input);
                     self.secondary[index] = r;
@@ -1445,6 +1458,25 @@ mod tests {
             plan.sample();
             assert_eq!(plan.values[plan.index[&f]], if i == 16 { 0.5 } else { 0.0 });
         }
+    }
+
+    #[test]
+    fn phaser_graph_dry_mode_is_exact_and_wet_mode_changes_signal() {
+        let mut rack = Rack::default();
+        let s = rack.add(ModuleKind::Sine).unwrap();
+        let p = rack.add(ModuleKind::Phaser).unwrap();
+        connect(&mut rack, s, p);
+        let mut plan = RenderPlan::compile(&rack, 48000).unwrap();
+        assert!(plan.set_phaser(p, 1.0, 0.5, 0.0));
+        for _ in 0..512 {
+            plan.sample();
+            assert_eq!(plan.values[plan.index[&s]], plan.values[plan.index[&p]]);
+        }
+        assert!(plan.set_phaser(p, 1.0, 0.5, 1.0));
+        assert!((0..512).any(|_| {
+            plan.sample();
+            (plan.values[plan.index[&s]] - plan.values[plan.index[&p]]).abs() > 0.1
+        }));
     }
 
     #[test]

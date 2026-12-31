@@ -45,6 +45,7 @@ pub enum ModuleKind {
     StereoDelay,
     Chorus,
     Flanger,
+    Phaser,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -209,6 +210,11 @@ impl ModuleKind {
             },
             Self::Flanger => Descriptor {
                 name: "Feedback flanger",
+                inputs: 1,
+                outputs: 1,
+            },
+            Self::Phaser => Descriptor {
+                name: "Four-stage phaser",
                 inputs: 1,
                 outputs: 1,
             },

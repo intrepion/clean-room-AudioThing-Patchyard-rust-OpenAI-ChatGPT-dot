@@ -148,3 +148,87 @@ mod flanger_tests {
         assert!((0..10000).all(|_| f.sample(100.0).abs() <= 16.0));
     }
 }
+
+#[derive(Debug, Clone)]
+pub(crate) struct Phaser {
+    state: [f64; 4],
+    rate: f64,
+    phase: f64,
+    speed: f64,
+    depth: f64,
+    mix: f64,
+}
+impl Phaser {
+    pub(crate) fn new(rate: u32) -> Self {
+        Self {
+            state: [0.0; 4],
+            rate: f64::from(rate),
+            phase: 0.0,
+            speed: 0.3,
+            depth: 0.7,
+            mix: 0.5,
+        }
+    }
+    pub(crate) fn configure(&mut self, speed: f64, depth: f64, mix: f64) -> bool {
+        if !speed.is_finite()
+            || !(0.01..=10.0).contains(&speed)
+            || !depth.is_finite()
+            || !(0.0..=1.0).contains(&depth)
+            || !mix.is_finite()
+            || !(0.0..=1.0).contains(&mix)
+        {
+            return false;
+        }
+        self.speed = speed;
+        self.depth = depth;
+        self.mix = mix;
+        true
+    }
+    pub(crate) fn sample(&mut self, input: f64) -> f64 {
+        let input = input.clamp(-16.0, 16.0);
+        let hz = (1000.0 * (self.depth * 2.0 * (self.phase * TAU).sin()).exp2())
+            .clamp(5.0, 0.45 * self.rate);
+        let g = (std::f64::consts::PI * hz / self.rate).tan();
+        let a = (g - 1.0) / (g + 1.0);
+        let mut wet = input;
+        for state in &mut self.state {
+            let out = a * wet + *state;
+            *state = (wet - a * out).clamp(-64.0, 64.0);
+            wet = out;
+        }
+        self.phase = (self.phase + self.speed / self.rate).fract();
+        (input * (1.0 - self.mix) + wet * self.mix).clamp(-16.0, 16.0)
+    }
+}
+#[cfg(test)]
+mod phaser_tests {
+    use super::*;
+    fn rms(freq: f64, mix: f64) -> f64 {
+        let mut p = Phaser::new(48000);
+        p.configure(1.0, 0.0, mix);
+        let mut energy = 0.0;
+        for i in 0..48000 {
+            let y = p.sample((f64::from(i) * TAU * freq / 48000.0).sin());
+            if i >= 24000 {
+                energy += y * y;
+            }
+        }
+        (energy / 24000.0).sqrt()
+    }
+    #[test]
+    fn allpass_magnitude_and_mixed_notch() {
+        for f in [100.0, 1000.0, 8000.0] {
+            assert!((rms(f, 1.0) - std::f64::consts::FRAC_1_SQRT_2).abs() < 1e-5);
+        }
+        let ratio = (std::f64::consts::PI / 8.0).tan();
+        let notch = (ratio * (std::f64::consts::PI * 1000.0 / 48000.0).tan()).atan() * 48000.0
+            / std::f64::consts::PI;
+        assert!(rms(notch, 0.5) < 0.00001);
+        let mut p = Phaser::new(8000);
+        assert!(p.configure(10.0, 1.0, 1.0));
+        assert!(!p.configure(1.0, 1.1, 0.5));
+        assert!(
+            (0..10000).all(|i| p.sample(if i % 2 == 0 { 100.0 } else { -100.0 }).abs() <= 16.0)
+        );
+    }
+}
