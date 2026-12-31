@@ -1545,3 +1545,22 @@ fn clock_multiplier_validates_integer_factor_timeout_and_disallows_live_macro() 
     base["patch"]["macros"][0]["mappings"] = json!([{"id":1,"parameter":506,"from":1,"to":8}]);
     assert!(validate(&base.to_string()).is_err());
 }
+
+#[test]
+fn bipolar_logic_operation_and_hysteresis_controls_validate() {
+    let mut base = patch("Bipolar logic");
+    base["patch"]["nodes"][0]["code"] = json!(code(ModuleKind::BipolarLogic));
+    base["patch"]["nodes"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("hz");
+    base["patch"]["nodes"][0]["controls"] = json!({"508":2,"509":0.25,"510":0.125});
+    assert!(validate(&base.to_string()).is_ok());
+    for (id, v) in [("508", 1.5), ("508", 4.), ("509", 10.1), ("510", -0.1)] {
+        let mut invalid = base.clone();
+        invalid["patch"]["nodes"][0]["controls"][id] = json!(v);
+        assert!(validate(&invalid.to_string()).is_err(), "{id}");
+    }
+    base["patch"]["macros"][0]["mappings"] = json!([{"id":1,"parameter":509,"from":-1,"to":1}]);
+    assert!(validate(&base.to_string()).is_ok());
+}

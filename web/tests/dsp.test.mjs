@@ -2331,3 +2331,14 @@ test('clock multiplier emits exact fractional subdivision pulses and times out',
  for(let i=1;i<22;i++)check(0,0,Number([4,8,11,15,19].includes(i)),1);check(0,0,0,0);
  check(1,0,1,0);check(0,1,0,0);assert.equal(dsp.patch_control_live(ids.get(2),506,4),0);
 });
+
+test('bipolar logic preserves independent threshold memory and complementary truth table',async()=>{
+ const {instance}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url))),dsp=instance.exports;
+ const modules=catalog(dsp),code=name=>modules.find(m=>m.name===name).code;assert.equal(code('Hysteretic bipolar logic'),136);
+ const patch={nodes:[{id:1,code:code('Stereo audio input')},{id:2,code:136,controls:{508:2,509:.25,510:.125}},{id:3,code:code('Stereo monitor')}],cables:[{from:1,out:0,to:2,in:0},{from:1,out:1,to:2,in:1},{from:2,out:0,to:3,in:0},{from:2,out:1,to:3,in:1}]};
+ const ids=compilePatch(dsp,patch,48000);dsp.patch_level(.1);for(let i=0;i<8192;i++)dsp.patch_input_frame(0,0);
+ for(const [a,b,want] of [[.375,.25,1],[.125,.375,-1],[.12,.25,1],[.25,.12,-1],[.375,.375,-1],[-1,.25,1]]){
+  const x=dsp.patch_input_frame(a,b);assert.ok(Math.abs(x-want*.1)<1e-7);assert.equal(dsp.patch_right(),-x);
+ }
+ assert.equal(dsp.patch_control_live(ids.get(2),508,0),0);assert.equal(dsp.patch_control_live(ids.get(2),509,0),1);
+});

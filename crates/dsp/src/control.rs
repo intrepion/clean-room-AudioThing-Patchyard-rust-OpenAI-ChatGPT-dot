@@ -986,3 +986,95 @@ mod clock_multiplier_tests {
         assert!(!c.control(507, f64::NAN));
     }
 }
+
+/// Two independent bipolar Schmitt states. Complement uses signed -1/+1
+/// values; the unipolar threshold is configurable for conventional gates.
+#[derive(Debug, Clone)]
+pub(crate) struct BipolarLogic {
+    high: [bool; 2],
+    mode: u8,
+    threshold: f64,
+    margin: f64,
+}
+impl Default for BipolarLogic {
+    fn default() -> Self {
+        Self {
+            high: [false; 2],
+            mode: 0,
+            threshold: 0.,
+            margin: 0.1,
+        }
+    }
+}
+impl BipolarLogic {
+    pub(crate) fn control(&mut self, id: u32, value: f64, live: bool) -> bool {
+        match id {
+            508 if !live && (0. ..=3.).contains(&value) && value.fract() == 0. => {
+                self.mode = value as u8
+            }
+            509 if (-10. ..=10.).contains(&value) => self.threshold = value,
+            510 if (0. ..=2.).contains(&value) => self.margin = value,
+            _ => return false,
+        }
+        true
+    }
+    pub(crate) fn sample(&mut self, a: f64, b: f64) -> [f64; 2] {
+        for (state, input) in self.high.iter_mut().zip([a, b]) {
+            *state = input.is_finite()
+                && input
+                    >= if *state {
+                        self.threshold - self.margin
+                    } else {
+                        self.threshold + self.margin
+                    };
+        }
+        let [a, b] = self.high;
+        let result = match self.mode {
+            0 => a && b,
+            1 => a || b,
+            2 => a ^ b,
+            _ => !(a && b),
+        };
+        let y = if result { 1. } else { -1. };
+        [y, -y]
+    }
+}
+#[cfg(test)]
+mod bipolar_logic_tests {
+    use super::*;
+    #[test]
+    fn independent_schmitt_memory_and_all_truth_tables() {
+        for mode in 0..=3 {
+            let mut c = BipolarLogic::default();
+            assert!(c.control(508, f64::from(mode), false));
+            for a in [false, true] {
+                for b in [false, true] {
+                    let x = if a { 1. } else { -1. };
+                    let y = if b { 1. } else { -1. };
+                    let want = match mode {
+                        0 => a && b,
+                        1 => a || b,
+                        2 => a != b,
+                        _ => !(a && b),
+                    };
+                    let v = if want { 1. } else { -1. };
+                    assert_eq!(c.sample(x, y), [v, -v]);
+                    assert_eq!(c.sample(0., 0.), [v, -v]);
+                }
+            }
+        }
+        let mut c = BipolarLogic::default();
+        assert!(c.control(508, 2., false));
+        assert!(c.control(509, 0.25, true));
+        assert!(c.control(510, 0.125, true));
+        assert_eq!(c.sample(0.375, 0.25), [1., -1.]);
+        assert_eq!(c.sample(0.125, 0.375), [-1., 1.]);
+        assert_eq!(c.sample(0.124, 0.25), [1., -1.]);
+        assert_eq!(c.sample(f64::NAN, f64::NAN), [-1., 1.]);
+        for (id, v) in [(508, 4.), (508, 1.5), (509, 10.1), (510, -0.01), (999, 0.)] {
+            assert!(!c.control(id, v, false));
+            assert!(!c.control(id, f64::NAN, true));
+        }
+        assert!(!c.control(508, 0., true));
+    }
+}

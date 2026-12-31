@@ -151,6 +151,7 @@ pub enum ModuleKind {
     DualSampleHold,
     RandomScaleStep,
     ClockMultiplier,
+    BipolarLogic,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -298,6 +299,7 @@ impl ModuleKind {
         Self::DualSampleHold,
         Self::RandomScaleStep,
         Self::ClockMultiplier,
+        Self::BipolarLogic,
     ];
     /// Dry bypass paths, independent of modulation/sidechain sockets. A unit
     /// feedback delay, source, sink, recorder, or channel-format converter
@@ -454,6 +456,11 @@ impl ModuleKind {
     }
     pub const fn descriptor(self) -> Descriptor {
         match self {
+            Self::BipolarLogic => Descriptor {
+                name: "Hysteretic bipolar logic",
+                inputs: 2,
+                outputs: 2,
+            },
             Self::ClockMultiplier => Descriptor {
                 name: "Clock multiplier",
                 inputs: 2,

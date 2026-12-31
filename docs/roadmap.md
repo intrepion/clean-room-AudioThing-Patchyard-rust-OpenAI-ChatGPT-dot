@@ -297,7 +297,7 @@ The first 128 milestones remain an internal checkpoint. Use documented capabilit
 - [x] v0.284.0 — dual independent sample-and-hold with shared or separate trigger modes
 - [x] v0.285.0 — clocked seeded random scale-step source with deterministic restart and bounded choices
 - [x] v0.286.0 — clock multiplier with measured-period interpolation and missing-clock timeout
-- [ ] v0.287.0 — hysteretic bipolar logic module with selectable AND, OR, XOR, and NAND
+- [x] v0.287.0 — hysteretic bipolar logic module with selectable AND, OR, XOR, and NAND
 - [ ] v0.288.0 — dual-output stereo peak/RMS follower with independent envelope times and linked mode
 - [ ] v0.289.0 — clocked burst generator with exact pulse count, sample spacing, and reset cancellation
 - [ ] v0.290.0 — trigger delay with bounded pending event queue and explicit cancellation

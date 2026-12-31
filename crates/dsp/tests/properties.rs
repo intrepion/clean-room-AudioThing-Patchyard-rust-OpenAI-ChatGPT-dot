@@ -419,6 +419,11 @@ fn recent_module_control_dispatch_validates_native_plan_targets_and_live_policy(
             &[(344, -0.5, false), (345, 19., false)],
         ),
         (
+            BipolarLogic,
+            RenderPlan::set_bipolar_logic_control,
+            &[(508, 2., false), (509, -0.2, true), (510, 0.15, true)],
+        ),
+        (
             ClockMultiplier,
             RenderPlan::set_clock_multiplier_control,
             &[(506, 4., false), (507, 3., false)],
