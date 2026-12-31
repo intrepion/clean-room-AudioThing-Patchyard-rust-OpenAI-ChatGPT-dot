@@ -337,6 +337,18 @@ fn recent_module_control_dispatch_validates_native_plan_targets_and_live_policy(
             &[(147, 7.0, true), (148, 45.0, false), (149, 0.6, true)],
         ),
         (
+            StereoCompressor,
+            RenderPlan::set_stereo_compressor_control,
+            &[
+                (171, 0.25, false),
+                (172, 2., false),
+                (173, 0., false),
+                (174, 0., false),
+                (175, 1., false),
+                (176, 1., false),
+            ],
+        ),
+        (
             Spring,
             RenderPlan::set_spring_control,
             &[

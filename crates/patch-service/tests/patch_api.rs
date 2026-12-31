@@ -437,3 +437,35 @@ fn authored_envelope_gates_and_secondary_controls_are_bounded_and_restart_only()
     p["patch"]["macros"][0]["mappings"] = json!([{"id":1,"parameter":55,"from":0.01,"to":1}]);
     assert!(validate(&p.to_string()).is_err());
 }
+
+#[test]
+fn granular_room_spring_and_linked_compressor_controls_validate_patch_and_macro_policy() {
+    for (kind, id, low, high, macro_allowed, invalid) in [
+        (ModuleKind::Granular, 152, 5., 200., false, 201.),
+        (ModuleKind::Granular, 153, -12., 12., true, 13.),
+        (ModuleKind::Granular, 155, 0., 2., false, 0.5),
+        (ModuleKind::Granular, 156, 0., 1., false, 0.5),
+        (ModuleKind::Reverb, 160, 0.1, 30., false, 31.),
+        (ModuleKind::Reverb, 164, 0., 4., true, 4.1),
+        (ModuleKind::Reverb, 170, 0., 1., false, 0.5),
+        (ModuleKind::Spring, 166, 0., 0.8, true, 0.81),
+        (ModuleKind::Spring, 169, 0., 1., true, 1.01),
+        (ModuleKind::StereoCompressor, 171, 0.001, 1., false, 0.),
+        (ModuleKind::StereoCompressor, 176, 0., 1., false, 0.5),
+    ] {
+        let mut p = patch("Effect controls");
+        p["patch"]["nodes"][0]["code"] = json!(code(kind));
+        p["patch"]["nodes"][0].as_object_mut().unwrap().remove("hz");
+        p["patch"]["nodes"][0]["controls"] = json!({id.to_string(): high});
+        assert!(validate(&p.to_string()).is_ok(), "{kind:?} {id}");
+        p["patch"]["macros"][0]["mappings"] = json!([{"id":1,"parameter":id,"from":low,"to":high}]);
+        assert_eq!(
+            validate(&p.to_string()).is_ok(),
+            macro_allowed,
+            "{kind:?} {id}"
+        );
+        p["patch"]["macros"][0]["mappings"] = json!([]);
+        p["patch"]["nodes"][0]["controls"][id.to_string()] = json!(invalid);
+        assert!(validate(&p.to_string()).is_err(), "{kind:?} {id}");
+    }
+}

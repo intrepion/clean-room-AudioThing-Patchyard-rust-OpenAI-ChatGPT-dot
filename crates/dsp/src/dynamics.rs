@@ -63,7 +63,7 @@ impl Compressor {
         self.release = coefficient(s.release, self.rate);
         true
     }
-    pub(crate) fn sample(&mut self, input: f64, sidechain: f64) -> f64 {
+    fn gain(&mut self, sidechain: f64) -> f64 {
         let detector = sidechain.abs().min(16.0);
         let alpha = if detector > self.envelope {
             self.attack
@@ -71,12 +71,57 @@ impl Compressor {
             self.release
         };
         self.envelope += (detector - self.envelope) * alpha;
-        let gain = if self.envelope > self.settings.threshold {
+        if self.envelope > self.settings.threshold {
             (self.envelope / self.settings.threshold).powf(1.0 / self.settings.ratio - 1.0)
         } else {
             1.0
-        };
+        }
+    }
+    pub(crate) fn sample(&mut self, input: f64, sidechain: f64) -> f64 {
+        let gain = self.gain(sidechain);
         (input.clamp(-16.0, 16.0) * gain * self.settings.makeup).clamp(-16.0, 16.0)
+    }
+}
+/// Linked stereo dynamics; one detector and gain calculation per stereo frame.
+#[derive(Debug, Clone)]
+pub(crate) struct StereoCompressor {
+    compressor: Compressor,
+    external: bool,
+}
+impl StereoCompressor {
+    pub(crate) fn new(rate: u32) -> Self {
+        Self {
+            compressor: Compressor::new(rate),
+            external: false,
+        }
+    }
+    pub(crate) fn control(&mut self, id: u32, value: f64, live: bool) -> bool {
+        if live {
+            return false;
+        }
+        let mut settings = self.compressor.settings;
+        match id {
+            171 => settings.threshold = value,
+            172 => settings.ratio = value,
+            173 => settings.attack = value,
+            174 => settings.release = value,
+            175 => settings.makeup = value,
+            176 if value == 0.0 || value == 1.0 => {
+                self.external = value == 1.0;
+                return true;
+            }
+            _ => return false,
+        }
+        self.compressor.configure(settings)
+    }
+    pub(crate) fn sample(&mut self, input: [f64; 2], sidechain: f64) -> [f64; 2] {
+        let peak = if self.external {
+            sidechain.abs()
+        } else {
+            input[0].abs().max(input[1].abs())
+        };
+        let gain = self.compressor.gain(peak) * self.compressor.settings.makeup;
+        input.map(|x| (x.clamp(-16., 16.) * gain).clamp(-16., 16.))
     }
 }
 #[cfg(test)]
@@ -101,6 +146,23 @@ mod tests {
         }));
         assert_eq!(c.sample(1.0, 1.0), 0.5);
     }
+    #[test]
+    fn linked_stereo_gain_preserves_pan_and_sidechain_is_opt_in() {
+        let mut c = StereoCompressor::new(48000);
+        for (id, value) in [(171, 0.25), (172, 2.), (173, 0.), (174, 0.), (175, 1.)] {
+            assert!(c.control(id, value, false));
+        }
+        assert_eq!(c.sample([1., -0.25], 0.), [0.5, -0.125]);
+        assert_eq!(c.sample([0.125, -0.25], 16.), [0.125, -0.25]);
+        assert!(c.control(176, 1., false));
+        assert_eq!(c.sample([0.125, -0.25], 1.), [0.0625, -0.125]);
+        assert_eq!(c.sample([1., -0.25], 0.), [1., -0.25]);
+        assert!(!c.control(176, 0.5, false));
+        assert!(!c.control(172, 0., false));
+        assert!(!c.control(175, 2., true));
+        assert_eq!(c.sample([0.125, -0.25], 1.), [0.0625, -0.125]);
+    }
+
     #[test]
     fn time_constants_and_recovery() {
         let mut c = Compressor::new(8000);

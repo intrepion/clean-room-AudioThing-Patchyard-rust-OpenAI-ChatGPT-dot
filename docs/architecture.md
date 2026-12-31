@@ -84,3 +84,12 @@ All audio fixtures are synthetic mathematical signals. New modules expose shared
 - **95, Single-sideband frequency shifter:** original 127-tap Hann-windowed FIR Hilbert transformer and signed quadrature shift ±2,000 Hz. Wet path has 63 samples of delay. Finite passband/image rejection and aliasing near Nyquist are limitations, not transparent all-frequency guarantees. Tests use bin-centred mathematical tones.
 
 All new controls are patch-validated; the native render plan verifies valid and invalid dispatch, and web/actual WASM exercise the DSP. No real audio device, external music, or recording is involved.
+
+## Granular, room, and stereo dynamics (v0.176–v0.181)
+
+- **Granular history (existing module):** selectable two/four/eight Hann overlaps, normalized constant reconstruction, 5–200 ms grain length, ±12 semitones latched per new grain, smooth wet mix, and live capture freeze. Grain count/length are preparation-only; no allocation in the callback. The source is graph-signal history, not a device or recording.
+- **Stereo network reverb:** independent four-tap early reflections, room scale 0.5–1.5, adjustable wall absorption, bounded early delay storage, 0.1–30 second decay, and live diffusion, 0–4 ms quadrature modulation, 0.03–2 Hz rate, and wet controls. Freeze cuts new wet injection immediately, ramps network damping/feedback/modulation over 5 ms, and uses 0.99999 feedback to limit drift. Dry signal remains available; near-unit feedback is not a claim of indefinite lossless preservation.
+- **96, Dispersive spring reverb:** original stereo predelays and four alternating-coefficient all-pass stages per channel, with bounded feedback, damping, dispersion, and wet gain. This is spring-inspired dispersion rather than a measured hardware or physical model. Both channels retain independent signal paths. Storage is counted in the same 32 MiB plan budget.
+- **97, Linked stereo compressor:** the larger magnitude of L/R drives one gain per stereo frame, preserving channel balance. Explicit external detector mode accepts a third mono sidechain socket; when off, the third input is ignored. Six preparation-only controls avoid abrupt changes. The existing mono compressor is unchanged.
+
+Exact native and WASM synthetic fixtures check tap timing, unity overlap, octave translation, all-pass impulse energy, long-tail stability, and linked gain with and without a sidechain. Patch validation rejects non-binary freezes, fractional overlap modes, out-of-range controls, and automation for restart-only controls.

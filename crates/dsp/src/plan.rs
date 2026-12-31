@@ -5,7 +5,9 @@ use crate::control::{
 use crate::convolution::{Convolver, MAX_PLAN_IR_TAPS};
 use crate::delay::{Delay, DelayLine, MAX_DELAY_SECONDS, MultiTap, ReverseEcho};
 use crate::detector::{LevelDetector, TransientDetector};
-use crate::dynamics::{Compressor, CompressorSettings, Limiter, Multiband, TransientShaper};
+use crate::dynamics::{
+    Compressor, CompressorSettings, Limiter, Multiband, StereoCompressor, TransientShaper,
+};
 use crate::envelope::SegmentEnvelope;
 use crate::filter::{
     Cabinet, Crossover, Eq3, Filter, FilterMode, Formant, Ladder, ResonatorBank, ResonatorPair,
@@ -113,6 +115,7 @@ enum State {
     DcBlock(DcBlock),
     Math(MathMode),
     Compressor(Compressor),
+    StereoCompressor(StereoCompressor),
     Limiter(Limiter),
     Equalizer(Eq3),
     Reverb(Box<Reverb>),
@@ -346,6 +349,9 @@ impl RenderPlan {
                     ModuleKind::RingMod => State::RingMod(RingMod::default()),
                     ModuleKind::DcBlock => State::DcBlock(DcBlock::new(sample_rate)),
                     ModuleKind::Math => State::Math(MathMode::default()),
+                    ModuleKind::StereoCompressor => {
+                        State::StereoCompressor(StereoCompressor::new(sample_rate))
+                    }
                     ModuleKind::Compressor => State::Compressor(Compressor::new(sample_rate)),
                     ModuleKind::Limiter => State::Limiter(Limiter::new(sample_rate)),
                     ModuleKind::Equalizer => State::Equalizer(Eq3::new(sample_rate)),
@@ -861,6 +867,20 @@ impl RenderPlan {
             return false;
         };
         spring.control(parameter, value, false)
+    }
+    pub fn set_stereo_compressor_control(
+        &mut self,
+        id: NodeId,
+        parameter: u32,
+        value: f64,
+    ) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        let State::StereoCompressor(compressor) = &mut self.steps[i].state else {
+            return false;
+        };
+        compressor.control(parameter, value, false)
     }
     /// Live automation ramps continuous controls for 5 ms. Initial patch setup can
     /// still use the immediate setters. Gain and mute already smooth the output.
@@ -1834,6 +1854,11 @@ impl RenderPlan {
                 }
                 State::Reverb(reverb) => {
                     let [l, r] = reverb.sample([input, inputs[1]]);
+                    self.secondary[index] = r;
+                    l
+                }
+                State::StereoCompressor(c) => {
+                    let [l, r] = c.sample([input, inputs[1]], inputs[2]);
                     self.secondary[index] = r;
                     l
                 }

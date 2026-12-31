@@ -25,7 +25,7 @@ test('actual compiled rack WASM renders deterministic stereo at 44.1 and 48 kHz'
     const a=new WebAssembly.Instance(module).exports,b=new WebAssembly.Instance(module).exports;
     const modules=catalog(a),model=newRack(modules);
     assert.ok(modules.length>40);
-    assert.equal(searchModules(modules,'reverb').length,1);
+    assert.equal(searchModules(modules,'reverb').length,2);
     compilePatch(a,model,rate);compilePatch(b,model,rate);
     a.patch_level(.1);b.patch_level(.1);
     let peak=0;
@@ -1183,4 +1183,55 @@ test('single-sideband shifter translates an isolated tone by Hz and rejects imag
  for(let i=0;i<24000;i++){const y=dsp.patch_left();if(i>=12000)for(const [j,hz] of [2500,1500].entries()){bins[j][0]+=y*Math.cos(2*Math.PI*hz*i/48000);bins[j][1]+=y*Math.sin(2*Math.PI*hz*i/48000);}}
  const p=bins.map(([r,i])=>r*r+i*i);
  assert.ok(p[0]>p[1]*10000);
+});
+
+test('granular overlap and live freeze preserve normalized constant history in actual WASM',async()=>{
+ const {instance}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url)));
+ const dsp=instance.exports,code=name=>catalog(dsp).find(m=>m.name===name).code;
+ const model={nodes:[{id:1,code:code('Stereo audio input')},{id:2,code:code('Granular history'),controls:{152:20,153:0,154:1,155:2}},{id:3,code:code('Stereo monitor')}],cables:[{from:1,out:0,to:2,in:0},{from:2,out:0,to:3,in:0}]};
+ const ids=compilePatch(dsp,model,8000);dsp.patch_level(.1);
+ for(let i=0;i<2000;i++)dsp.patch_input_frame(.25,0);
+ assert.ok(Math.abs(dsp.patch_input_frame(.25,0)-.025)<1e-7);
+ assert.equal(dsp.patch_control_live(ids.get(2),156,1),1);
+ assert.equal(dsp.patch_control_live(ids.get(2),153,12),1);
+ assert.equal(dsp.patch_control_live(ids.get(2),155,0),0);
+ for(let i=0;i<1000;i++)assert.ok(Math.abs(dsp.patch_input_frame(-.5,0)-.025)<1e-7);
+});
+
+test('room reflections arrive at exact stereo taps and freeze rejects input',async()=>{
+ const {instance}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url)));
+ const dsp=instance.exports,code=name=>catalog(dsp).find(m=>m.name===name).code;
+ const model={nodes:[{id:1,code:code('Stereo audio input')},{id:2,code:code('Stereo network reverb'),controls:{157:.5,158:1,162:1}},{id:3,code:code('Stereo monitor')}],cables:[{from:1,out:0,to:2,in:0},{from:1,out:1,to:2,in:1},{from:2,out:0,to:3,in:0},{from:2,out:1,to:3,in:1}]};
+ const ids=compilePatch(dsp,model,8000);dsp.patch_level(.1);for(let i=0;i<1000;i++)dsp.patch_input_frame(0,0);
+ for(let i=0;i<150;i++){
+  const l=dsp.patch_input_frame(i===0?1:0,0);
+  assert.ok(Math.abs(l-(i===28?.023:i===76?-.014:0))<1e-7);
+  assert.ok(Math.abs(dsp.patch_right()-(i===52?.018:i===108?.010:0))<1e-7);
+ }
+ compilePatch(dsp,model,8000);dsp.patch_level(.1);for(let i=0;i<1000;i++)dsp.patch_input_frame(0,0);
+ assert.equal(dsp.patch_control_live(ids.get(2),170,1),1);
+ for(let i=0;i<1000;i++){assert.equal(dsp.patch_input_frame(.5,-.5),0);assert.equal(dsp.patch_right(),0);}
+});
+
+test('spring reverb codes and linked stereo compressor external detector have exact WASM dispatch',async()=>{
+ const {instance}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url)));
+ const dsp=instance.exports,modules=catalog(dsp),code=name=>modules.find(m=>m.name===name).code;
+ assert.equal(code('Dispersive spring reverb'),96);assert.equal(code('Linked stereo compressor'),97);
+ const model={nodes:[{id:1,code:code('Stereo audio input')},{id:2,code:96,controls:{166:0,167:0,169:1}},{id:3,code:code('Stereo monitor')}],cables:[{from:1,out:0,to:2,in:0},{from:1,out:1,to:2,in:1},{from:2,out:0,to:3,in:0},{from:2,out:1,to:3,in:1}]};
+ compilePatch(dsp,model,8000);dsp.patch_level(.1);for(let i=0;i<1000;i++)dsp.patch_input_frame(0,0);
+ for(let i=0;i<500;i++){
+  const l=dsp.patch_input_frame(i===0?.5:0,i===0?-.25:0);
+  assert.ok(Math.abs(l-(i===391?.05:0))<1e-7);
+  assert.ok(Math.abs(dsp.patch_right()-(i===437?-.025:0))<1e-7);
+ }
+ model.nodes[1]={id:2,code:97,controls:{171:.25,172:2,173:0,174:0,175:1,176:0}};
+ model.nodes.push({id:4,code:code('Constant control'),controls:{4:1}});
+ model.cables.push({from:4,out:0,to:2,in:2});
+ compilePatch(dsp,model,8000);dsp.patch_level(.1);for(let i=0;i<1000;i++)dsp.patch_input_frame(0,0);
+ assert.ok(Math.abs(dsp.patch_input_frame(.125,-.25)-.0125)<1e-7);
+ assert.ok(Math.abs(dsp.patch_right()+.025)<1e-7);
+ model.nodes[1].controls[176]=1;
+ compilePatch(dsp,model,8000);dsp.patch_level(.1);for(let i=0;i<1000;i++)dsp.patch_input_frame(0,0);
+ assert.ok(Math.abs(dsp.patch_input_frame(.125,-.25)-.00625)<1e-7);
+ assert.ok(Math.abs(dsp.patch_right()+.0125)<1e-7);
 });
