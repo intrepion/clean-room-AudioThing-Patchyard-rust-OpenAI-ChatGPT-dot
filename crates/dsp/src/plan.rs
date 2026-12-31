@@ -22,6 +22,9 @@ enum State {
     Slew(Slew),
     Affine(Affine),
     Quantizer(Quantizer),
+    Vca {
+        level: f64,
+    },
     Through,
     Gain {
         current: f64,
@@ -81,6 +84,7 @@ impl RenderPlan {
                     ModuleKind::Slew => State::Slew(Slew::default()),
                     ModuleKind::Attenuverter => State::Affine(Affine::default()),
                     ModuleKind::Quantizer => State::Quantizer(Quantizer::default()),
+                    ModuleKind::Vca => State::Vca { level: 1.0 },
                     ModuleKind::Through => State::Through,
                     ModuleKind::Gain => State::Gain {
                         current: 1.0,
@@ -250,6 +254,20 @@ impl RenderPlan {
         quantizer.configure(divisions, root)
     }
 
+    pub fn set_vca_level(&mut self, id: NodeId, value: f64) -> bool {
+        if !value.is_finite() || !(0.0..=2.0).contains(&value) {
+            return false;
+        }
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        let State::Vca { level } = &mut self.steps[i].state else {
+            return false;
+        };
+        *level = value;
+        true
+    }
+
     pub fn set_noise_seed(&mut self, id: NodeId, seed: u64) -> bool {
         let Some(&i) = self.index.get(&id) else {
             return false;
@@ -312,6 +330,14 @@ impl RenderPlan {
                 State::Slew(slew) => slew.sample(input, self.rate),
                 State::Affine(affine) => affine.sample(input),
                 State::Quantizer(quantizer) => quantizer.sample(input),
+                State::Vca { level } => {
+                    let cv = if step.amplitude_connected {
+                        inputs[1].clamp(0.0, 1.0)
+                    } else {
+                        1.0
+                    };
+                    (input * cv * *level).clamp(-16.0, 16.0)
+                }
                 State::Noise(noise) => noise.sample(),
                 State::Through => input,
                 State::Gain {
@@ -776,6 +802,39 @@ mod tests {
         assert_eq!(plan.values[plan.index[&quant]], 1.0);
         plan.sample();
         assert!((plan.values[plan.index[&osc]] - (440.0 / 48000.0 * TAU).sin()).abs() < 1e-12);
+    }
+
+    #[test]
+    fn vca_modulates_existing_signal_without_changing_source() {
+        let mut rack = Rack::default();
+        let source = rack.add(ModuleKind::Constant).unwrap();
+        let cv = rack.add(ModuleKind::Constant).unwrap();
+        let vca = rack.add(ModuleKind::Vca).unwrap();
+        connect(&mut rack, source, vca);
+        let unpatched = rack.clone();
+        rack.connect(Cable {
+            source: Port { node: cv, index: 0 },
+            destination: Port {
+                node: vca,
+                index: 1,
+            },
+        })
+        .unwrap();
+        let mut plan = RenderPlan::compile(&rack, 48000).unwrap();
+        assert!(plan.set_vca_level(vca, 2.0));
+        assert!(!plan.set_vca_level(vca, 2.1));
+        assert!(!plan.set_vca_level(source, 1.0));
+        plan.set_constant(source, -0.5);
+        for (control, want) in [(-1.0, 0.0), (0.25, -0.25), (1.0, -1.0), (2.0, -1.0)] {
+            plan.set_constant(cv, control);
+            plan.sample();
+            assert_eq!(plan.values[plan.index[&vca]], want);
+            assert_eq!(plan.values[plan.index[&source]], -0.5);
+        }
+        let mut dry = RenderPlan::compile(&unpatched, 48000).unwrap();
+        dry.set_constant(source, 0.5);
+        dry.sample();
+        assert_eq!(dry.values[dry.index[&vca]], 0.5);
     }
 
     #[test]

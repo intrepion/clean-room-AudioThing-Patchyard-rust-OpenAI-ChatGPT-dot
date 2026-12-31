@@ -27,6 +27,7 @@ pub enum ModuleKind {
     Slew,
     Attenuverter,
     Quantizer,
+    Vca,
     Through,
     Gain,
     UnitDelay,
@@ -116,6 +117,11 @@ impl ModuleKind {
             Self::Quantizer => Descriptor {
                 name: "Pitch quantizer",
                 inputs: 1,
+                outputs: 1,
+            },
+            Self::Vca => Descriptor {
+                name: "Voltage-controlled amplifier",
+                inputs: 2,
                 outputs: 1,
             },
             Self::Through => Descriptor {
