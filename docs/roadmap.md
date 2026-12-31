@@ -218,7 +218,7 @@ The first 128 milestones remain an internal checkpoint. Use documented capabilit
 - [x] v0.209.0 — cable gain and polarity inline control
 - [x] v0.210.0 — cable color and readable signal labels
 - [x] v0.211.0 — group select and drag with undo
-- [ ] v0.212.0 — duplicate modules and remap internal connections
+- [x] v0.212.0 — duplicate modules and remap internal connections
 - [ ] v0.213.0 — subrack/group encapsulation
 - [ ] v0.214.0 — copy and paste subgraphs with validation
 - [ ] v0.215.0 — module bypass and optional reconnect removal

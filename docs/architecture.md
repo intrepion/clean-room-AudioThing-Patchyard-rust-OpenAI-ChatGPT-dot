@@ -151,3 +151,7 @@ Optional named colors and readable labels are patch data rather than DSP control
 ## Group selection and rigid movement (v0.211)
 
 Ctrl, Command, or Shift-click adds/removes cards from an ephemeral selection; the accessible list provides equivalent touch/keyboard access. Drag uses captured origin coordinates and a common clamped delta, so relative positions cannot shear at workspace boundaries. Keyboard arrows move the selected set together. Pointer cancellation restores origins; the completed movement is one history operation, while selection itself is not persisted.
+
+## Layout-preserving duplication (v0.212)
+
+Duplicating selected modules creates a detached subgraph and searches for one free translated placement for the whole layout. It allocates fresh IDs, remaps every internal cable (including gain and presentation), and can explicitly duplicate authored MIDI events with stable timestamps and remapped targets. No external cables, macro mappings, sample asset references, device permissions, or active process state are copied. The original and candidate remain separate until capacity and graph validation succeed.

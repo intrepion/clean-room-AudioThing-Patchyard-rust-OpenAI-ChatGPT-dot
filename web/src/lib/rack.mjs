@@ -18,25 +18,52 @@ export function addModule(model,code,catalog){
   model.nodes.push({id:model.next++,code,...place});
   return true;
 }
-// Duplicate a complete selected subgraph, preserving controls and signed internal
-// cable gains. External edges, automation ownership, and session media stay original.
-export function duplicateSubgraph(model,selected,catalog,validate){
-  const unique=new Set(selected);
-  if(!unique.size||unique.size!==selected.length||unique.size+model.nodes.length>256)return null;
-  const originals=model.nodes.filter(n=>unique.has(n.id));if(originals.length!==unique.size)return null;
-  const draft={...model,nodes:model.nodes.map(n=>({...n})),cables:model.cables.map(c=>({...c}))},ids=new Map();
-  for(const source of originals){
-    if(!addModule(draft,source.code,catalog))return null;
-    const target=draft.nodes.at(-1);ids.set(source.id,target.id);
-    if(source.hz!==undefined)target.hz=source.hz;
-    if(source.controls)target.controls={...source.controls};
-  }
-  for(const c of model.cables)if(ids.has(c.from)&&ids.has(c.to)){
-    if(draft.cables.length>=1024)return null;
-    draft.cables.push({...c,from:ids.get(c.from),to:ids.get(c.to)});
-  }
-  try{validate(draft);}catch{return null;}
-  Object.assign(model,draft);return [...ids.values()];
+// Detached, original-coordinate subgraph with only authored module controls,
+// internal edges, and opt-in authored MIDI events. Session media and macros
+// deliberately remain with the source.
+export function extractSubgraph(model,selected,copyMidi=false){
+ const unique=new Set(selected);
+ if(!unique.size||unique.size!==selected.length)return null;
+ const originals=model.nodes.filter(n=>unique.has(n.id));if(originals.length!==unique.size)return null;
+ const minX=Math.min(...originals.map(n=>n.x)),minY=Math.min(...originals.map(n=>n.y));
+ const nodes=originals.map(n=>({id:n.id,code:n.code,x:n.x-minX,y:n.y-minY,...(n.hz===undefined?{}:{hz:n.hz}),...(n.controls?{controls:{...n.controls}}:{})}));
+ const cables=model.cables.filter(c=>unique.has(c.from)&&unique.has(c.to)).map(c=>({...c}));
+ const midi=copyMidi?(model.midi??[]).filter(e=>unique.has(e.id)).map(e=>({...e})):[];
+ return {nodes,cables,midi};
+}
+function groupPlacement(existing,nodes){
+ const width=Math.max(...nodes.map(n=>n.x)),height=Math.max(...nodes.map(n=>n.y));
+ const maxX=8192-width,maxY=8192-height;
+ if(maxX<0||maxY<0)return null;
+ // Try a complete translated layout; never independently place cards.
+ const xs=[...new Set([...Array.from({length:34},(_,i)=>32+248*i).filter(x=>x<=maxX),0,maxX])];
+ const ys=[...new Set([...Array.from({length:25},(_,i)=>64+340*i).filter(y=>y<=maxY),0,maxY])];
+ const fits=(x,y)=>nodes.every(n=>existing.every(e=>Math.abs(e.x-(n.x+x))>=235||Math.abs(e.y-(n.y+y))>=320));
+ for(const y of ys)for(const x of xs)if(fits(x,y))return {x,y};
+ return null;
+}
+// Candidate validation is atomic; accepted copies preserve layout, use new IDs,
+// and retain ordering of equal-time MIDI events.
+export function appendSubgraph(model,fragment,catalog,validate){
+ if(!fragment?.nodes?.length||fragment.nodes.length+model.nodes.length>256||fragment.cables.length+model.cables.length>1024||
+    fragment.midi.length+(model.midi?.length??0)>128||model.next+fragment.nodes.length>1_000_000_000)return null;
+ const sourceIds=new Set(fragment.nodes.map(n=>n.id));
+ if(sourceIds.size!==fragment.nodes.length||fragment.nodes.some(n=>!catalog.some(m=>m.code===n.code)||!Number.isInteger(n.x)||n.x<0||n.x>8192||!Number.isInteger(n.y)||n.y<0||n.y>8192)||
+    fragment.cables.some(c=>!sourceIds.has(c.from)||!sourceIds.has(c.to))||fragment.midi.some(e=>!sourceIds.has(e.id)))return null;
+ const place=groupPlacement(model.nodes,fragment.nodes);if(!place)return null;
+ const draft=structuredClone(model),ids=new Map();
+ for(const source of fragment.nodes){
+  const id=draft.next++;ids.set(source.id,id);
+  draft.nodes.push({id,code:source.code,x:source.x+place.x,y:source.y+place.y,...(source.hz===undefined?{}:{hz:source.hz}),...(source.controls?{controls:{...source.controls}}:{})});
+ }
+ for(const c of fragment.cables)draft.cables.push({...c,from:ids.get(c.from),to:ids.get(c.to)});
+ if(fragment.midi.length)draft.midi=[...(draft.midi??[]),...fragment.midi.map(e=>({...e,id:ids.get(e.id)}))].sort((a,b)=>a.ms-b.ms);
+ try{validate(draft);}catch{return null;}
+ Object.assign(model,draft);return [...ids.values()];
+}
+export function duplicateSubgraph(model,selected,catalog,validate,copyMidi=false){
+ const fragment=extractSubgraph(model,selected,copyMidi);
+ return fragment?appendSubgraph(model,fragment,catalog,validate):null;
 }
 
 export function removeModule(model,id){

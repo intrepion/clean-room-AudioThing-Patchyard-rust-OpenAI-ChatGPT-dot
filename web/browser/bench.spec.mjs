@@ -507,6 +507,8 @@ test('keyboard-accessible group duplication copies internal stereo cables, leave
  await page.getByRole('button',{name:'Duplicate group'}).click();
  await expect(page.locator('#summary')).toHaveText('4 modules · 4 cables');
  await expect(page.locator('#group-status')).toContainText('Duplicated 2 modules');
+ const relative=await page.locator('.module-card').evaluateAll(cards=>cards.map(c=>[parseInt(c.style.left),parseInt(c.style.top)]));
+ expect([relative[3][0]-relative[2][0],relative[3][1]-relative[2][1]]).toEqual([relative[1][0]-relative[0][0],relative[1][1]-relative[0][1]]);
  await expect(page.locator('.wires path[data-cable="3-0-4-0"]')).toHaveCount(1);
  await expect(page.locator('.wires path[data-cable="1-0-2-0"]')).toHaveCount(1);
  await page.getByRole('button',{name:'Undo',exact:true}).click();

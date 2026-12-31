@@ -1560,3 +1560,16 @@ test('group translations clamp as a rigid set, reject stale or duplicate origins
  const before=structuredClone(model);assert.equal(groupOrigins(model,[1,1]),null);assert.equal(groupOrigins(model,[9]),null);
  assert.equal(moveGroup(model,[...origins,{id:9,x:1,y:1}],1,1),false);assert.equal(moveGroup(model,origins,NaN,1),false);assert.deepEqual(model,before);
 });
+
+test('duplication preserves relative layout and optional MIDI events with remapped IDs',async()=>{
+ const {instance}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url)));
+ const dsp=instance.exports,modules=catalog(dsp),code=name=>modules.find(m=>m.name===name).code;
+ const model={next:4,nodes:[{id:1,code:code('MIDI note / gate'),x:20,y:80,controls:{344:.5}},{id:2,code:code('Stereo monitor'),x:410,y:150},{id:3,code:code('Constant control'),x:700,y:500}],cables:[{from:1,out:1,to:2,in:0,gain:-.5,label:'gate',color:'sky'},{from:3,out:0,to:2,in:1}],midi:[{id:1,ms:50,status:144,a:69,b:100,length:3}]};
+ const ids=duplicateSubgraph(model,[1,2],modules,m=>compilePatch(dsp,m,48000),true);assert.deepEqual(ids,[4,5]);
+ assert.equal(model.nodes[4].x-model.nodes[3].x,390);assert.equal(model.nodes[4].y-model.nodes[3].y,70);
+ assert.deepEqual(model.cables[2],{from:4,out:1,to:5,in:0,gain:-.5,label:'gate',color:'sky'});
+ assert.deepEqual(model.midi.map(e=>e.id),[1,4]);
+ const before=structuredClone(model);
+ assert.equal(duplicateSubgraph(model,[4,5],modules,()=>{throw Error('invalid');},true),null);assert.deepEqual(model,before);
+ assert.deepEqual(duplicateSubgraph(model,[1],modules,m=>compilePatch(dsp,m,48000)),[6]);assert.deepEqual(model.midi.map(e=>e.id),[1,4]);
+});
