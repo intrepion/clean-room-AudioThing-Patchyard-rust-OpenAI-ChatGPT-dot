@@ -176,3 +176,19 @@ export function connectStereoPair(model,cable,catalog,validate,auto=true){
   try{validate(candidate);}catch{return 0;}
   model.cables=candidate.cables;return additions.length;
 }
+
+// Insert a manually requested, finite alignment delay on exactly one existing
+// cable. The candidate is detached, including the authored delay value, before
+// resource/graph validation. No other route, label, or gain is altered.
+export function insertAlignmentOnRoute(model,hint,catalog,validate){
+ if(!hint||!Number.isInteger(hint.frames)||hint.frames<1||hint.frames>16384)return false;
+ const kind=catalog.find(m=>m.name==='Stereo latency alignment'&&m.inputs===2&&m.outputs===2);
+ const index=model.cables.findIndex(c=>c.from===hint.from&&c.out===hint.out&&c.to===hint.to&&c.in===hint.in);
+ if(!kind||index<0||model.cables.length>=1024||(model.cables[index].gain??1)===0)return false;
+ const draft=structuredClone(model),original=draft.cables[index];
+ if(!addModule(draft,kind.code,catalog))return false;
+ const node=draft.nodes.at(-1);node.controls={641:hint.frames};
+ draft.cables.splice(index,1,{from:original.from,out:original.out,to:node.id,in:0,gain:1},{...original,from:node.id,out:0});
+ try{validate(draft);}catch{return false;}
+ Object.assign(model,draft);return true;
+}

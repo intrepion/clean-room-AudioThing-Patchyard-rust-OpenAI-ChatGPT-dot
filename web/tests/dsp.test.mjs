@@ -3108,3 +3108,18 @@ test('manual alignment suggestions compare only exact known incoming routes and 
  assert.deepEqual(alignmentHints(dsp,{cables:[direct,{...late,from:3,gain:0}]},ids,7),{state:'aligned',hints:[]});
  assert.deepEqual(alignmentHints(dsp,{cables:[direct,{...late,from:5}]},ids,7).hints,[{...direct,frames:20000,withinSingleModule:false}]);
 });
+
+test('manual alignment insertion is detached, exact, and preserves the selected cable metadata',async()=>{
+ const {insertAlignmentOnRoute}=await import('../src/lib/rack.mjs'),module=await WebAssembly.compile(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url))),d=new WebAssembly.Instance(module).exports,modules=catalog(d),code=name=>modules.find(m=>m.name===name).code;
+ const model={next:3,nodes:[{id:1,code:code('Sine oscillator'),x:32,y:64,hz:220},{id:2,code:code('Stereo monitor'),x:280,y:64}],cables:[{from:1,out:0,to:2,in:0,gain:-.5,label:'left route',color:'mint'},{from:1,out:0,to:2,in:1}]},hint={from:1,out:0,to:2,in:0,frames:512},valid=m=>compilePatch(d,m,48000);
+ const before=structuredClone(model);
+ for(const bad of [null,{...hint,frames:0},{...hint,frames:16385},{...hint,frames:1.5},{...hint,to:3}]){assert.equal(insertAlignmentOnRoute(model,bad,modules,valid),false);assert.deepEqual(model,before);}
+ assert.equal(insertAlignmentOnRoute(model,hint,modules.filter(m=>m.name!=='Stereo latency alignment'),valid),false);
+ assert.equal(insertAlignmentOnRoute(model,hint,modules,()=>{throw Error('budget')}),false);assert.deepEqual(model,before);
+ const muted=structuredClone(model);muted.cables[0].gain=0;assert.equal(insertAlignmentOnRoute(muted,hint,modules,valid),false);
+ const capped=structuredClone(model);capped.cables=Array(1024).fill(model.cables[0]);assert.equal(insertAlignmentOnRoute(capped,hint,modules,valid),false);
+ const exhausted={...structuredClone(model),next:1_000_000_000};assert.equal(insertAlignmentOnRoute(exhausted,hint,modules,valid),false);
+ assert.ok(insertAlignmentOnRoute(model,hint,modules,valid));assert.equal(model.nodes.length,3);assert.equal(model.nodes[2].code,code('Stereo latency alignment'));assert.deepEqual(model.nodes[2].controls,{641:512});
+ assert.deepEqual(model.cables,[{from:1,out:0,to:3,in:0,gain:1},{...before.cables[0],from:3,out:0},before.cables[1]]);
+ const ids=valid(model),result=d.patch_declared_path_latency(ids.get(2));assert.equal(Number(result&0xffffffffn),512);
+});

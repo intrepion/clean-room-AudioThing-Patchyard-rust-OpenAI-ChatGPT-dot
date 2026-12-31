@@ -439,3 +439,5 @@ The fixed 2,048-sample spectrum supports periodic Hann, rectangular, Hamming, an
 - The web buffering inspector invokes the shared Rust diagnostic explicitly for monitor sinks at 44.1/48/96 kHz reference rates. It reports earliest/latest and spread, distinguishes unknown/disconnected paths, invalidates the snapshot on edits, and does not recompile while monitoring. The ABI packs two frame counts with distinct negative status codes.
 
 - Manual alignment suggestions compare individual incoming monitor routes only when each source has a single known declared buffering value. Earlier routes show the exact additional frame count and whether one alignment module can represent it. Mixed, disconnected, or unknown source paths suppress exact guidance; graph editing is never automatic.
+
+- The alignment editor now has a transaction primitive for an explicitly selected cable and positive integral delay. It preserves the original downstream gain, color, and label, creates one normal alignment module, and validates the entire detached candidate including its delay control before committing. Invalid/capped graphs leave the source unchanged.
