@@ -8,6 +8,7 @@ import os
 
 root=Path(__file__).resolve().parent.parent/"crates/dsp"
 mutants=[
+ ('sample.rs', 'be_u32(chunk, 4) != Some(0)', 'be_u32(chunk, 4).is_none()', 'AIFF unsupported sound block mode'),
  ('sample.rs', 'out.extend(sample.iter().rev().copied());', 'out.extend(sample.iter().copied());', 'AIFF signed endian conversion'),
  ('sample.rs', 'u16_at(chunk, 18) != Some(bits)', 'u16_at(chunk, 18).is_none()', 'extensible WAV valid bits equality'),
  ('sample.rs', '(-1. ..=1.).contains(&value)', '(-2. ..=2.).contains(&value)', 'normalized float32 WAV bounds'),

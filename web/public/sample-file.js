@@ -91,3 +91,17 @@ export function createSampleLibrary({maxEntries=64,maxBytes=16*1024*1024}={}){
   stats(){return {entries:entries.size,bytes:size,maxEntries,maxBytes};}
  };
 }
+
+// Explicit local conversion in a fresh engine instance. The returned bytes
+// are a new copy; caller retains the original source and chooses attachment.
+export function convertAiff(module,source){
+ if(!(source instanceof Uint8Array)||source.length<12||source.length>MAX_WAV_BYTES)throw Error('Invalid AIFF source size');
+ const dsp=new WebAssembly.Instance(module).exports,ptr=dsp.patch_sample_begin(source.length);
+ if(!ptr)throw Error('AIFF exceeds staging limit');
+ new Uint8Array(dsp.memory.buffer,ptr,source.length).set(source);
+ const output=dsp.sample_aiff_convert(),length=dsp.sample_preview_edit_len();
+ if(!output||length<44||length>MAX_WAV_BYTES)throw Error('Invalid or unsupported AIFF source');
+ const bytes=new Uint8Array(dsp.memory.buffer,output,length).slice();
+ const preview=openSamplePreview(module,bytes);
+ return {bytes,frames:preview.frames,rate:preview.rate};
+}

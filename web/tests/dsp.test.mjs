@@ -2597,3 +2597,19 @@ test('explicit AIFF conversion uses the shared WASM decoder and preserves PCM24 
  const preview=openSamplePreview(module,wav);assert.equal(preview.rate,44100);assert.equal(preview.frames,3);assert.deepEqual(preview.preview(1,2).channels,[[[1/8388608,1/8388608]],[[1/8388608,1/8388608]]]);assert.deepEqual(source,original);
  const bad=source.slice();bad[53]=1;const p=dsp.patch_sample_begin(bad.length);new Uint8Array(dsp.memory.buffer,p,bad.length).set(bad);assert.equal(dsp.sample_aiff_convert(),0);assert.equal(dsp.sample_preview_edit_len(),0);
 });
+
+test('AIFF conversion remains explicit, retains source bytes, and bundles only canonical WAV fingerprint',async()=>{
+ const module=await WebAssembly.compile(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url))),dsp=new WebAssembly.Instance(module).exports,modules=catalog(dsp);
+ const {convertAiff,fingerprintSample}=await import('../public/sample-file.js');
+ const source=new Uint8Array(64),v=new DataView(source.buffer);
+ for(const [at,s] of [[0,'FORM'],[8,'AIFF'],[12,'COMM'],[38,'SSND']])for(let i=0;i<4;i++)source[at+i]=s.charCodeAt(i);
+ v.setUint32(4,56);v.setUint32(16,18);v.setUint16(20,1);v.setUint32(22,3);v.setUint16(26,24);v.setUint16(28,0x400e);v.setBigUint64(30,0xac44000000000000n);v.setUint32(42,17);source.set([128,0,0,0,0,1,127,255,255],54);
+ const original=source.slice(),converted=convertAiff(module,source);assert.deepEqual(source,original);assert.equal(converted.frames,3);assert.equal(converted.rate,44100);
+ const code=name=>modules.find(m=>m.name===name).code,m={next:3,nodes:[{id:1,code:code('WAV sample player'),x:0,y:0},{id:2,code:code('Stereo monitor'),x:300,y:0}],cables:[{from:1,out:0,to:2,in:0},{from:1,out:1,to:2,in:1}],macros:newMacros(),automation:[]};
+ const ref=await fingerprintSample(converted.bytes),srcRef=await fingerprintSample(source),meta={name:'Local conversion',tags:['fixture']};
+ assert.notEqual(srcRef.sha256,ref.sha256);
+ const raw=await exportPatchBundle(module,modules,m,meta,[{id:1,bytes:converted.bytes,name:'private-source.aiff'}]);
+ assert.ok(!raw.includes('private-source'));assert.ok(!raw.includes(srcRef.sha256));assert.ok(raw.includes(ref.sha256));
+ const result=await importPatchBundle(module,modules,raw,p=>compilePatch(dsp,p,48000));assert.deepEqual(result.assets[0].bytes,converted.bytes);assert.deepEqual(result.patch.nodes[0].asset,ref);
+ const bad=source.slice();bad[53]=1;assert.throws(()=>convertAiff(module,bad),/Invalid/);
+});

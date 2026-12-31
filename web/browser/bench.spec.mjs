@@ -1987,3 +1987,23 @@ test('local extensible PCM WAV attaches without starting monitoring',async({page
  await page.getByLabel('Choose PCM WAV').setInputFiles({name:'numeric-extensible.wav',mimeType:'audio/wav',buffer:bytes});await page.getByRole('button',{name:'Attach sample'}).click();
  await expect(page.locator('#sample-status')).toContainText('Attached numeric-extensible.wav');await expect(page.getByLabel('Trim end frame (exclusive)')).toHaveValue('1');await expect(page.locator('#status')).toHaveText('Silent');
 });
+
+test('AIFF local conversion explicit download attach and verified bundle restore',async({page})=>{
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Silent');
+ await page.getByRole('button',{name:'Remove Sine oscillator 1'}).click();await page.getByRole('searchbox',{name:'Search modules'}).fill('WAV sample');await page.getByRole('button',{name:'Add WAV sample player',exact:true}).click();
+ await page.locator('#sample-player summary').click();
+ const source=Buffer.alloc(64);source.write('FORM');source.writeUInt32BE(56,4);source.write('AIFFCOMM',8);source.writeUInt32BE(18,16);source.writeUInt16BE(1,20);source.writeUInt32BE(3,22);source.writeUInt16BE(24,26);source.writeUInt16BE(0x400e,28);source.writeBigUInt64BE(0xac44000000000000n,30);source.write('SSND',38);source.writeUInt32BE(17,42);Buffer.from([128,0,0,0,0,1,127,255,255]).copy(source,54);
+ await page.getByLabel('Choose AIFF source').setInputFiles({name:'private-numeric.aiff',mimeType:'audio/aiff',buffer:source});
+ await page.getByRole('button',{name:'Convert AIFF to WAV'}).click();await expect(page.locator('#aiff-status')).toContainText('Converted 3 frames at 44100 Hz');
+ await expect(page.locator('#sample-status')).toContainText('No sample attached');await expect(page.locator('#status')).toHaveText('Silent');
+ const downloaded=page.waitForEvent('download');await page.getByRole('button',{name:'Download converted WAV'}).click();
+ const file=await downloaded,stream=await file.createReadStream(),chunks=[];for await(const chunk of stream)chunks.push(chunk);
+ const wav=Buffer.concat(chunks);expect(wav.readUInt16LE(34)).toBe(24);expect([...wav.subarray(44)]).toEqual([0,0,128,1,0,0,255,255,127,0]);
+ await page.getByRole('button',{name:'Attach converted WAV'}).click();await expect(page.locator('#aiff-status')).toContainText('Converted WAV attached locally');await expect(page.locator('#status')).toHaveText('Silent');
+ await page.locator('#patch-file summary').click();const bundleDownload=page.waitForEvent('download');await page.getByRole('button',{name:'Export patch and attached WAVs'}).click();
+ const bundleFile=await bundleDownload,bundleStream=await bundleFile.createReadStream(),bundleChunks=[];for await(const c of bundleStream)bundleChunks.push(c);const bundle=Buffer.concat(bundleChunks),doc=JSON.parse(bundle.toString());
+ expect(Buffer.from(doc.media[0].wav,'base64')).toEqual(wav);expect(bundle.toString()).not.toContain('private-numeric');
+ await expect(page.locator('#aiff-fingerprints')).toContainText(doc.media[0].sha256);
+ await page.reload();await page.locator('#patch-file summary').click();await page.getByLabel('Choose patch bundle').setInputFiles({name:'private-conversion.json',mimeType:'application/json',buffer:bundle});
+ await page.getByRole('button',{name:'Restore bundle'}).click();await expect(page.locator('#bundle-status')).toContainText('1 verified WAV');await expect(page.locator('#status')).toHaveText('Silent');
+});

@@ -321,7 +321,7 @@ The first 128 milestones remain an internal checkpoint. Use documented capabilit
 - [x] v0.308.0 — bounded IEEE float32 WAV import with explicit nonfinite and out-of-range rejection
 - [x] v0.309.0 — WAVE_FORMAT_EXTENSIBLE validation for supported PCM and float subformats, canonical channel masks, and bounded metadata
 - [x] v0.310.0 — strict big-endian AIFF PCM parser and explicit canonical WAV conversion for local source files
-- [ ] v0.311.0 — web/private bundle AIFF conversion workflow with original retained and conversion fingerprint verification
+- [x] v0.311.0 — web/private bundle AIFF conversion workflow with original retained and conversion fingerprint verification
 - [ ] v0.312.0 — non-destructive sample edit fade-in/fade-out with exact sample boundaries and preview parity
 - [ ] v0.313.0 — reversible local sample range reversal and waveform preview before explicit apply
 - [ ] v0.314.0 — channel operation preview/export for swap, left/right extraction, and mono mix
