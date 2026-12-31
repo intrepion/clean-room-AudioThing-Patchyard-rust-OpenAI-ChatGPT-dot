@@ -162,3 +162,14 @@ Build `cargo build --locked --release -p signalweft-dsp --example resonator_benc
 | 96 kHz | 70.542 µs | 93.000 µs | 95.374 µs | 96.791 µs | 74,284 B | 2adb8ec444412eef |
 
 The exciter uses fourfold nonlinear oversampling at 48 kHz and twofold at 96 kHz. The p99 represents 3.93% and 7.15% of the respective nominal block intervals. Logical delay storage is not total RSS, and these are not hardware latency guarantees.
+
+### Mutation test compiler pilot (v0.287.0, Omarchy ARM64)
+
+This measures development feedback, not runtime DSP latency. Use a private disk-backed temporary directory with at least 512 MiB free, set `TMPDIR` to it, and run `python3 scripts/mutation-build-bench.py`. The pilot executes the exact first eight semantic mutants on two fresh isolated copies, serially with four Cargo build jobs and stripped debug info. It does **not** replace the full mutation gate.
+
+| Rust incremental compilation | Wall time | Mutants killed |
+|---|---:|---:|
+| Off | 29.530 s | 8/8 |
+| On | 22.963 s | 8/8 |
+
+One paired run, 22.2% faster with incremental compilation on this machine; not a general speed guarantee. Intermediate isolated build storage was approximately 110 MiB in the enabled run. A previous pilot on the almost-full system temporary filesystem failed its incremental baseline with insufficient space, making disk-backed scratch a precondition. The normal full gate still checks every mutant and deletes its isolated working copy.
