@@ -2477,3 +2477,17 @@ test('signal flow layout preview is explicit and refuses stale selection before 
  await list.selectOption(['1','2']);await preview.click();await apply.click();await expect(page.locator('#group-status')).toContainText('Applied 2');await expect(page.locator('#summary')).toHaveText('2 modules · 2 cables');
  await page.getByRole('button',{name:'Undo',exact:true}).click();expect(await positions()).toEqual(before);await expect(page.locator('#status')).toHaveText('Silent');
 });
+
+test('focus selected card at zoom and reveal collapsed subrack only on explicit request',async({page})=>{
+ await page.goto('./');await page.locator('#group summary').click();
+ const list=page.getByLabel('Modules to duplicate');await list.selectOption(['1','2']);
+ await page.getByLabel('Subrack name',{exact:true}).fill('Focused chain');await page.getByRole('button',{name:'Create collapsed subrack'}).click();
+ await page.getByRole('button',{name:'Zoom in',exact:true}).click();
+ await list.selectOption(['1']);await page.getByRole('button',{name:'Focus selected module',exact:true}).click();
+ await expect(page.locator('#canvas').getByRole('button',{name:'Select subrack Focused chain',exact:true})).toBeFocused();
+ await expect(page.locator('.module-card[data-id="1"]')).toHaveCount(0);
+ await page.getByRole('button',{name:'Expand selected subrack and focus module',exact:true}).click();
+ await expect(page.getByRole('button',{name:'Select Sine oscillator 1',exact:true})).toBeFocused();
+ await expect(page.locator('#summary')).toHaveText('2 modules · 2 cables');
+ await expect(page.locator('#status')).toHaveText('Silent');
+});
