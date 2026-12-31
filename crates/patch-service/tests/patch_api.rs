@@ -1272,3 +1272,29 @@ fn tremolo_pan_validates_boolean_mode_and_integral_tempo_shape() {
     base["patch"]["macros"][0]["mappings"] = json!([{"id":1,"parameter":454,"from":0,"to":1}]);
     assert!(validate(&base.to_string()).is_ok());
 }
+
+#[test]
+fn tuned_comb_accepts_signed_coefficients_and_rejects_unbounded_feedback() {
+    let mut base = patch("Tuned comb");
+    base["patch"]["nodes"][0]["code"] = json!(code(ModuleKind::TunedComb));
+    base["patch"]["nodes"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("hz");
+    base["patch"]["nodes"][0]["controls"] =
+        json!({"458":440,"459":-1,"460":-0.95,"461":0.1,"462":1});
+    assert!(validate(&base.to_string()).is_ok());
+    for (id, v) in [
+        ("458", 19.),
+        ("459", 1.1),
+        ("460", 1.),
+        ("461", 1.),
+        ("462", -0.1),
+    ] {
+        let mut invalid = base.clone();
+        invalid["patch"]["nodes"][0]["controls"][id] = json!(v);
+        assert!(validate(&invalid.to_string()).is_err(), "{id}");
+    }
+    base["patch"]["macros"][0]["mappings"] = json!([{"id":1,"parameter":459,"from":-1,"to":1}]);
+    assert!(validate(&base.to_string()).is_ok());
+}

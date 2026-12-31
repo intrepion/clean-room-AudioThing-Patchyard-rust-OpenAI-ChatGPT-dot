@@ -139,6 +139,7 @@ pub enum ModuleKind {
     CrossFeedbackDelay,
     StereoChorus,
     StereoTremoloPan,
+    TunedComb,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -274,6 +275,7 @@ impl ModuleKind {
         Self::CrossFeedbackDelay,
         Self::StereoChorus,
         Self::StereoTremoloPan,
+        Self::TunedComb,
     ];
     /// Dry bypass paths, independent of modulation/sidechain sockets. A unit
     /// feedback delay, source, sink, recorder, or channel-format converter
@@ -322,6 +324,7 @@ impl ModuleKind {
             | Self::DrivenWaveguide
             | Self::ModalPercussion
             | Self::SubharmonicDivider
+            | Self::TunedComb
             | Self::NoiseGate => 1,
             Self::StereoDelay
             | Self::DuckingStereoDelay
@@ -410,6 +413,11 @@ impl ModuleKind {
     }
     pub const fn descriptor(self) -> Descriptor {
         match self {
+            Self::TunedComb => Descriptor {
+                name: "Tuned comb filter",
+                inputs: 2,
+                outputs: 1,
+            },
             Self::StereoTremoloPan => Descriptor {
                 name: "Stereo tremolo / autopan",
                 inputs: 3,

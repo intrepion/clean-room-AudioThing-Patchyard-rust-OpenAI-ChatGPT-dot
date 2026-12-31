@@ -2209,3 +2209,13 @@ test('stereo tremolo pan equal-power modulation preserves stereo energy and acce
  assert.ok(Math.abs(dsp.patch_input_frame(.5,.5)-.05)<1e-7);assert.ok(Math.abs(dsp.patch_right()-.05)<1e-7);
  assert.equal(dsp.patch_control_live(id,456,3),0);assert.equal(dsp.patch_control(id,456,3),1);
 });
+
+test('tuned comb signed feedback reproduces numeric impulse response at octave CV pitch',async()=>{
+ const {instance}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url))),dsp=instance.exports;
+ const modules=catalog(dsp),code=name=>modules.find(m=>m.name===name).code;assert.equal(code('Tuned comb filter'),124);
+ const patch={nodes:[{id:1,code:code('Stereo audio input')},{id:2,code:124,controls:{458:500,459:-.5,460:-.5,461:0,462:1}},{id:3,code:code('Stereo monitor')}],cables:[{from:1,out:0,to:2,in:0},{from:1,out:1,to:2,in:1},{from:2,out:0,to:3,in:0}]};
+ const ids=compilePatch(dsp,patch,48000);dsp.patch_level(.1);for(let i=0;i<8192;i++)dsp.patch_input_frame(0,1);
+ const id=ids.get(2);
+ for(let i=0;i<241;i++){const l=dsp.patch_input_frame(i===0?1:0,1),want=i===0?.1:i%48===0?-.05*(-.5)**(i/48-1):0;assert.ok(Math.abs(l-want)<1e-7);}
+ assert.equal(dsp.patch_control_live(id,459,.5),1);assert.equal(dsp.patch_control_live(id,460,1),0);
+});

@@ -6,7 +6,7 @@ use crate::control::{
 use crate::convolution::{Convolver, MAX_PLAN_IR_TAPS};
 use crate::delay::{
     CrossFeedbackDelay, Delay, DelayLine, DrivenWaveguide, DuckingStereoDelay, MAX_DELAY_SECONDS,
-    MultiTap, PluckedString, ReverseEcho, STRING_SECONDS, StereoDiffusion,
+    MultiTap, PluckedString, ReverseEcho, STRING_SECONDS, StereoDiffusion, TunedComb,
 };
 use crate::detector::{LevelDetector, SubharmonicDivider, TransientDetector};
 use crate::dynamics::{
@@ -145,6 +145,7 @@ enum State {
     CrossFeedbackDelay(Box<CrossFeedbackDelay>),
     StereoChorus(Box<StereoChorus>),
     StereoTremoloPan(StereoTremoloPan),
+    TunedComb(Box<TunedComb>),
     Limiter(Limiter),
     MultibandLimiter(Box<MultibandLimiter>),
     NoiseGate(NoiseGate),
@@ -239,7 +240,7 @@ impl RenderPlan {
         let delay_bytes = rack
             .nodes()
             .map(|(_, kind)| match kind {
-                ModuleKind::PluckedString | ModuleKind::DrivenWaveguide => {
+                ModuleKind::PluckedString | ModuleKind::DrivenWaveguide | ModuleKind::TunedComb => {
                     DelayLine::capacity(sample_rate, STRING_SECONDS)
                 }
                 ModuleKind::Delay | ModuleKind::MultiTap => {
@@ -469,6 +470,9 @@ impl RenderPlan {
                     ModuleKind::RingMod => State::RingMod(RingMod::default()),
                     ModuleKind::DcBlock => State::DcBlock(DcBlock::new(sample_rate)),
                     ModuleKind::Math => State::Math(MathMode::default()),
+                    ModuleKind::TunedComb => {
+                        State::TunedComb(Box::new(TunedComb::new(sample_rate)))
+                    }
                     ModuleKind::StereoTremoloPan => {
                         State::StereoTremoloPan(StereoTremoloPan::new(sample_rate))
                     }
@@ -1145,6 +1149,15 @@ impl RenderPlan {
         };
         spring.control(parameter, value, false)
     }
+    pub fn set_tuned_comb_control(&mut self, id: NodeId, parameter: u32, value: f64) -> bool {
+        let Some(&i) = self.index.get(&id) else {
+            return false;
+        };
+        let State::TunedComb(c) = &mut self.steps[i].state else {
+            return false;
+        };
+        c.control(parameter, value, false)
+    }
     pub fn set_stereo_tremolo_pan_control(
         &mut self,
         id: NodeId,
@@ -1436,6 +1449,7 @@ impl RenderPlan {
             (State::Oscillator(o), 0) => o.smooth_frequency(value, self.rate),
             (State::Oscillator(o), 1) => o.smooth_width(value, self.rate),
             (State::Oscillator(o), 12) => o.set_morph(value, Some(self.rate)),
+            (State::TunedComb(c), 458..=462) => c.control(parameter, value, true),
             (State::StereoTremoloPan(c), 452..=457) => c.control(parameter, value, true),
             (State::StereoChorus(c), 446..=451) => c.control(parameter, value, true),
             (State::CrossFeedbackDelay(d), 445) => d.control(parameter, value, true),
@@ -2659,6 +2673,7 @@ impl RenderPlan {
                     self.secondary[index] = r;
                     l
                 }
+                State::TunedComb(c) => c.sample(input, inputs[1]),
                 State::StereoTremoloPan(c) => {
                     let [l, r] = c.sample([input, inputs[1]], inputs[2], bpm);
                     self.secondary[index] = r;

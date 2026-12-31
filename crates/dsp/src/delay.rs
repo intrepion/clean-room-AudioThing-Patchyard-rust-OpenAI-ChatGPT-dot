@@ -512,6 +512,126 @@ impl Delay {
     }
 }
 
+/// Frequency-tuned feedforward/feedback comb with a bounded fractional
+/// history, octave CV, and independently signed coefficients.
+#[derive(Debug, Clone)]
+pub(crate) struct TunedComb {
+    line: DelayLine,
+    rate: f64,
+    frequency: crate::ramp::Ramp,
+    feedforward: crate::ramp::Ramp,
+    feedback: crate::ramp::Ramp,
+    damping: crate::ramp::Ramp,
+    mix: crate::ramp::Ramp,
+    memory: f64,
+}
+impl TunedComb {
+    pub(crate) fn new(rate: u32) -> Self {
+        use crate::ramp::Ramp;
+        Self {
+            line: DelayLine::new(rate, STRING_SECONDS),
+            rate: f64::from(rate),
+            frequency: Ramp::new(440.),
+            feedforward: Ramp::new(-0.5),
+            feedback: Ramp::new(0.5),
+            damping: Ramp::new(0.1),
+            mix: Ramp::new(1.),
+            memory: 0.,
+        }
+    }
+    pub(crate) fn control(&mut self, id: u32, value: f64, live: bool) -> bool {
+        let ramp = match id {
+            458 if (20. ..=4000.).contains(&value) => &mut self.frequency,
+            459 if (-1. ..=1.).contains(&value) => &mut self.feedforward,
+            460 if (-0.95..=0.95).contains(&value) => &mut self.feedback,
+            461 if (0. ..=0.99).contains(&value) => &mut self.damping,
+            462 if (0. ..=1.).contains(&value) => &mut self.mix,
+            _ => return false,
+        };
+        if live {
+            ramp.target(value, self.rate);
+        } else {
+            ramp.set_now(value);
+        }
+        true
+    }
+    pub(crate) fn sample(&mut self, input: f64, cv: f64) -> f64 {
+        let dry = input.clamp(-16., 16.);
+        let base = self.frequency.tick();
+        let hz = (if cv == 0. {
+            base
+        } else {
+            base * cv.clamp(-10., 10.).exp2()
+        })
+        .clamp(20., self.rate * 0.25);
+        let delayed = self.line.read(self.rate / hz);
+        self.memory += (delayed - self.memory) * (1. - self.damping.tick());
+        self.line.write(dry + self.memory * self.feedback.tick());
+        (dry + delayed * self.feedforward.tick() * self.mix.tick()).clamp(-16., 16.)
+    }
+}
+#[cfg(test)]
+mod tuned_comb_tests {
+    use super::*;
+    #[test]
+    fn signed_feedforward_and_feedback_match_exact_impulse_reference() {
+        for (ff, fb) in [(0.5, 0.5), (-0.5, -0.5)] {
+            let mut c = TunedComb::new(8000);
+            for (id, v) in [(458, 1000.), (459, ff), (460, fb), (461, 0.), (462, 1.)] {
+                assert!(c.control(id, v, false));
+            }
+            for i in 0..65 {
+                let y = c.sample(if i == 0 { 1. } else { 0. }, 0.);
+                let expected = if i == 0 {
+                    1.
+                } else if i % 8 == 0 {
+                    ff * fb.powi(i / 8 - 1)
+                } else {
+                    0.
+                };
+                assert_eq!(y, expected);
+            }
+        }
+    }
+    #[test]
+    fn positive_feedforward_cancels_half_frequency_and_pitch_cv_moves_notch() {
+        for rate in [8000, 48000, 96000, 384000] {
+            let mut c = TunedComb::new(rate);
+            for (id, v) in [(458, 500.), (459, 1.), (460, 0.), (461, 0.), (462, 1.)] {
+                assert!(c.control(id, v, false));
+            }
+            let mut peak = 0_f64;
+            for i in 0..rate / 20 {
+                let x =
+                    (std::f64::consts::TAU * 500. * f64::from(i) / f64::from(rate)).sin() * 0.25;
+                let y = c.sample(x, 1.);
+                if i >= rate / 40 {
+                    peak = peak.max(y.abs());
+                }
+            }
+            assert!(peak < 1e-7);
+            for (id, v) in [
+                (458, 19.),
+                (459, 1.1),
+                (460, 1.),
+                (461, 1.),
+                (462, 1.1),
+                (999, 1.),
+            ] {
+                assert!(!c.control(id, v, true));
+                assert!(!c.control(id, f64::NAN, false));
+            }
+            assert!(c.control(460, 0.95, true));
+            for _ in 0..1024 {
+                let y = c.sample(100., 10.);
+                assert!(y.is_finite() && y.abs() <= 16.);
+            }
+            assert!(c.control(462, 0., false));
+            assert_eq!(c.sample(0.1, 0.), 0.1);
+        }
+    }
+}
+
 /// Orthogonal cross-feedback with a bounded short allpass on each path.
 /// Frozen wet history receives no injection once the transition settles.
 /// Integer delay distances and an orthogonal rotation preserve small-signal

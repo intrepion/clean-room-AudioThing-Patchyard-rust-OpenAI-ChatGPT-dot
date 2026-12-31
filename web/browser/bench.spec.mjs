@@ -1465,3 +1465,18 @@ test('stereo tremolo autopan tempo and modulation shape survive silent patch rou
  await page.getByRole('button',{name:'Import patch'}).click();await expect(page.locator('#file-status')).toContainText('Patch imported');
  await expect(page.getByRole('checkbox',{name:'Stereo tremolo / autopan equal-power autopan'})).toBeChecked();await expect(page.locator('#status')).toHaveText('Silent');
 });
+
+test('tuned comb signed feedforward and feedback survive silent patch roundtrip',async({page})=>{
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Silent');
+ await page.getByRole('searchbox',{name:'Search modules'}).fill('Tuned comb filter');
+ await page.getByRole('button',{name:'Add Tuned comb filter',exact:true}).click();
+ await page.getByRole('slider',{name:'Tuned comb filter feedforward'}).fill('.7');
+ await page.getByRole('slider',{name:'Tuned comb filter feedback'}).fill('-.3');
+ await page.locator('#patch-file summary').click();const downloaded=page.waitForEvent('download');await page.getByRole('button',{name:'Download patch'}).click();
+ const file=await downloaded,stream=await file.createReadStream();let data='';for await(const c of stream)data+=c.toString();
+ expect(JSON.parse(data).patch.nodes.find(n=>n.code===124).controls).toMatchObject({459:.7,460:-.3});
+ await page.getByRole('slider',{name:'Tuned comb filter feedback'}).fill('0');
+ await page.getByLabel('Choose patch file').setInputFiles({name:'comb.json',mimeType:'application/json',buffer:Buffer.from(data)});
+ await page.getByRole('button',{name:'Import patch'}).click();await expect(page.locator('#file-status')).toContainText('Patch imported');
+ await expect(page.getByRole('slider',{name:'Tuned comb filter feedback'})).toHaveValue('-0.3');await expect(page.locator('#status')).toHaveText('Silent');
+});

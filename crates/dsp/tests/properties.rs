@@ -419,6 +419,17 @@ fn recent_module_control_dispatch_validates_native_plan_targets_and_live_policy(
             &[(344, -0.5, false), (345, 19., false)],
         ),
         (
+            TunedComb,
+            RenderPlan::set_tuned_comb_control,
+            &[
+                (458, 880., true),
+                (459, 0.7, true),
+                (460, -0.3, true),
+                (461, 0.2, true),
+                (462, 0.6, true),
+            ],
+        ),
+        (
             StereoTremoloPan,
             RenderPlan::set_stereo_tremolo_pan_control,
             &[
