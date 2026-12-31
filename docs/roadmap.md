@@ -1,6 +1,6 @@
-# v0.1–v0.256 roadmap
+# v0.1–v0.1024 roadmap
 
-One implementation branch, one PR only after v0.256. Each numbered item is a tested deliverable, not a version-only bump. Adapt details based on actual behavior, benchmark results and documented capability gaps. Unsupported platforms or features must be described honestly, not simulated as passing.
+One implementation branch, one PR only after v0.1024. Each numbered item is a tested deliverable, not a version-only bump. Adapt details based on actual behavior, benchmark results and documented capability gaps. Unsupported platforms or features must be described honestly, not simulated as passing.
 
 - [x] v0.1.0 — sample-clock oscillator and safe monitor
 - [x] v0.2.0 — typed rack nodes and graph storage
@@ -262,4 +262,18 @@ The first 128 milestones remain an internal checkpoint. Use documented capabilit
 - [ ] v0.253.0 — mutation and coverage gate refinement per component
 - [ ] v0.254.0 — browser offline update and migration of real saved patches
 - [ ] v0.255.0 — cross-platform release candidate rehearsal with explicit unsupported-platform report
-- [ ] v0.256.0 — v0.256 final integration, audit, documented comparison and one consolidated PR
+- [ ] v0.256.0 — v0.256 internal integration, audit, and documented comparison (no PR)
+
+
+## Extended development through v0.1024
+
+The first 256 detailed milestones are an implementation foundation, not a PR or release boundary. The following phases continue toward a cohesive, tested modular audio workstation. Assign concrete, non-overlapping, independently testable milestone slices as each phase approaches, informed by actual feature gaps and measurements. Do not inflate versions with version-only or duplicated tasks; defer or adjust the plan openly if a feature cannot be verified.
+
+- v0.257–v0.384: audio modules and modulation depth, spectral/physical modeling, signal integrity, codec-free native audio interoperability, numerical reference tests, and real-time performance budgets.
+- v0.385–v0.512: rack editing workflows, modular automation and macros, patch transformations, performance workflow, presets and library organization, accessibility, and exact web/native editor behavior.
+- v0.513–v0.640: advanced sequencing, event/clock routing, polyphony, tuning, MIDI expression and interoperability, host automation, and deterministic session replay.
+- v0.641–v0.768: native desktop and mobile workflows, device and lifecycle resilience, plugin/host adapters where license and platform permit, offline collaboration, patch sync, and real host verification.
+- v0.769–v0.896: advanced media/sample workflows, effects quality and performance, session reliability, migration, import/export, OS accessibility and practical integration, and user-facing documentation.
+- v0.897–v0.1024: close verified remaining feature gaps, optimize measured workload bottlenecks, broaden compatibility, harden accessibility, packaging, and tests, and perform consolidated release verification. First PR at v0.1024 with regular merge (no rebase) after passing exact-head checks.
+
+Each 128-milestone boundary is an internal integration checkpoint. Keep the original development branch name; no PR before v0.1024.

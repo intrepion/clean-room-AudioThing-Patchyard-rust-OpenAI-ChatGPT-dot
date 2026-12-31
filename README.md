@@ -2,7 +2,7 @@
 
 An independently designed modular audio instrument and effects rack in Rust, inspired by the documented workflows of AudioThing Patchyard. Not affiliated with AudioThing. No proprietary source code, presets, artwork, or audio assets are used.
 
-Development is on a single milestone branch through v0.256. The initial public-facing implementation will be reviewed in one pull request at that point.
+Development is on a single milestone branch through v0.1024. The initial public-facing implementation will be reviewed in one pull request at that point.
 
 ## Development
 
@@ -13,4 +13,4 @@ Development is on a single milestone branch through v0.256. The initial public-f
 
 The current prototype is a limited sine-oscillator signal bench; it is not yet a modular rack or DAW plugin. Audio starts only on explicit input.
 
-[Architecture](docs/architecture.md) · [256-milestone roadmap](docs/roadmap.md)
+[Architecture](docs/architecture.md) · [1024-milestone roadmap](docs/roadmap.md)
