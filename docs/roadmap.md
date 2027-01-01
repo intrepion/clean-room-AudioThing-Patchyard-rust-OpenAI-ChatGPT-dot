@@ -524,7 +524,7 @@ The first 128 milestones remain an internal checkpoint. Use documented capabilit
 - [x] v0.508.0 — Verify actual exact-tree Linux desktop and CLAP package contents, hashes, headless launch, and architecture; no publish.
 - [x] v0.509.0 — Verify exact-tree web build assets, Pages configuration, root/Pages live-candidate equivalence using localhost; no publish.
 - [x] v0.510.0 — Confirm CI workflows and documented optional cross-target jobs, release gates and non-rebase merge plan; exact branch/commit and artifact receipts.
-- [ ] v0.511.0 — Final clean-tree candidate review, source/secret marker scan, full test receipt integrity, and release/deployment readiness; avoid claiming unverified platforms.
+- [x] v0.511.0 — Final clean-tree candidate review, source/secret marker scan, full test receipt integrity, and release/deployment readiness; avoid claiming unverified platforms.
 - [ ] v0.512.0 — Final immutable v0.512 candidate with all previous milestones verified; only then create first real PR, require passing exact PR-head CI, regular merge, verify Pages and approved supported release assets, and stop updates/work on completion. No early PR, release, or deploy.
 
 ## Consolidated development through v0.512
