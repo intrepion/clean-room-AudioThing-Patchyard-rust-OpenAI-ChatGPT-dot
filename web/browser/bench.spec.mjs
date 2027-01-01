@@ -2916,3 +2916,30 @@ test('quota-blocked autosave and unsupported file versions preserve the last val
  expect(await page.evaluate(()=>['a','b'].map(s=>localStorage.getItem('signalweft.draft.v1.'+s)))).toEqual(saved);
  await expect(page.locator('#status')).toHaveText('Silent');
 });
+
+test('diagnostic rack authoring undo export and offline render receipt roundtrip',async({page,context})=>{
+ const {readFile}=await import('node:fs/promises'),{createHash}=await import('node:crypto');
+ const fixture=await readFile(new URL('../../fixtures/diagnostics/stereo-polarity.signalweft.json',import.meta.url));
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Silent');await expect(page.locator('#offline-status')).toHaveText('Offline ready.');
+ const importPatch=async bytes=>{
+  await page.locator('#patch-file summary').click();
+  await page.getByLabel('Choose patch file').setInputFiles({name:'numeric.json',mimeType:'application/json',buffer:bytes});
+  await page.getByRole('button',{name:'Import patch',exact:true}).click();await expect(page.locator('#file-status')).toContainText('Patch imported');
+ };
+ const download=async name=>{const pending=page.waitForEvent('download');await page.getByRole('button',{name,exact:true}).click();const stream=await(await pending).createReadStream(),parts=[];for await(const c of stream)parts.push(c);return Buffer.concat(parts);};
+ await importPatch(fixture);await expect(page.locator('#summary')).toHaveText('2 modules · 2 cables');
+ const before=JSON.parse((await download('Download patch')).toString());
+ const control=page.locator('[data-control="3:4"]');await expect(control).toHaveValue('0.5');await control.focus();await page.keyboard.press('ArrowRight');await expect(control).toHaveValue('0.51');
+ await page.getByRole('button',{name:'Undo',exact:true}).click();await expect(control).toHaveValue('0.5');
+ const restored=await download('Download patch');expect(JSON.parse(restored.toString()).patch).toEqual(before.patch);
+ const render=async()=>{
+  await page.locator('#bounce summary').click();await page.getByLabel('Duration (seconds)',{exact:true}).fill('.02');await page.getByLabel('Prepare reproducibility receipt',{exact:true}).check();
+  const wave=await download('Render WAV');await expect(page.locator('#bounce-status')).toContainText('Reproducibility receipt is ready');
+  const receipt=JSON.parse((await download('Download render receipt')).toString());
+  expect(receipt.wavSha256).toBe(createHash('sha256').update(wave).digest('hex'));expect(receipt.settings.frames).toBe(960);expect(receipt.media).toEqual([]);
+  await expect(page.locator('#status')).toHaveText('Silent');return {wave,receipt};
+ };
+ const first=await render();await context.setOffline(true);await page.reload();await expect(page.locator('#status')).toHaveText('Silent');
+ await importPatch(restored);const second=await render();expect(second.wave).toEqual(first.wave);expect(second.receipt).toEqual(first.receipt);
+ await context.setOffline(false);
+});
