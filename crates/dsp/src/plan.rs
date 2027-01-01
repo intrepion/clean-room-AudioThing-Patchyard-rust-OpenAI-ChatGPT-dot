@@ -65,6 +65,15 @@ use crate::utility::{
 };
 use std::collections::BTreeMap;
 
+// Large spectral constructors use their own stack frame. In debug builds, a
+// single match with all their return-value temporaries can exceed a 1 MiB
+// Windows thread stack. Construction and all nested buffer allocations
+// remain off the render path, with explicit bounded storage accounting.
+#[inline(never)]
+fn boxed_spectral_state<T>(make: impl FnOnce() -> T) -> Box<T> {
+    Box::new(make())
+}
+
 #[derive(Debug, Clone)]
 enum State {
     Oscillator(Oscillator),
@@ -560,17 +569,17 @@ impl RenderPlan {
             .nodes()
             .filter(|(_, kind)| *kind == ModuleKind::StereoSpectralBand)
             .count()
-            * std::mem::size_of::<StereoSpectralBand>();
+            * StereoSpectralBand::storage_bytes();
         let spectral_gate_bytes = rack
             .nodes()
             .filter(|(_, kind)| *kind == ModuleKind::StereoSpectralGate)
             .count()
-            * std::mem::size_of::<StereoSpectralGate>();
+            * StereoSpectralGate::storage_bytes();
         let spectral_morph_bytes = rack
             .nodes()
             .filter(|(_, kind)| *kind == ModuleKind::StereoSpectralMorph)
             .count()
-            * std::mem::size_of::<StereoSpectralMorph>();
+            * StereoSpectralMorph::storage_bytes();
         let vocoder_bytes = rack
             .nodes()
             .filter(|(_, kind)| *kind == ModuleKind::StereoVocoder)
@@ -585,7 +594,7 @@ impl RenderPlan {
             .nodes()
             .filter(|(_, kind)| *kind == ModuleKind::StereoSpectralShift)
             .count()
-            * std::mem::size_of::<StereoSpectralShift>();
+            * StereoSpectralShift::storage_bytes();
         let spectral_delay_bytes = rack
             .nodes()
             .filter(|(_, kind)| *kind == ModuleKind::StereoSpectralDelay)
@@ -758,32 +767,46 @@ impl RenderPlan {
                     ModuleKind::StereoLatencyAlign => {
                         State::StereoLatencyAlign(Box::new(StereoLatencyAlign::new()))
                     }
-                    ModuleKind::SpectralFlux => {
-                        State::SpectralFlux(Box::new(SpectralFlux::new(f64::from(sample_rate))))
+                    ModuleKind::SpectralFlux => State::SpectralFlux(boxed_spectral_state(|| {
+                        SpectralFlux::new(f64::from(sample_rate))
+                    })),
+                    ModuleKind::StereoSpectralDelay => {
+                        State::StereoSpectralDelay(boxed_spectral_state(|| {
+                            StereoSpectralDelay::new(f64::from(sample_rate))
+                        }))
                     }
-                    ModuleKind::StereoSpectralDelay => State::StereoSpectralDelay(Box::new(
-                        StereoSpectralDelay::new(f64::from(sample_rate)),
-                    )),
-                    ModuleKind::StereoSpectralShift => State::StereoSpectralShift(Box::new(
-                        StereoSpectralShift::new(f64::from(sample_rate)),
-                    )),
-                    ModuleKind::StereoSpectralHold => State::StereoSpectralHold(Box::new(
-                        StereoSpectralHold::new(f64::from(sample_rate)),
-                    )),
-                    ModuleKind::StereoVocoder => {
-                        State::StereoVocoder(Box::new(StereoVocoder::new(f64::from(sample_rate))))
+                    ModuleKind::StereoSpectralShift => {
+                        State::StereoSpectralShift(boxed_spectral_state(|| {
+                            StereoSpectralShift::new(f64::from(sample_rate))
+                        }))
                     }
-                    ModuleKind::StereoSpectralMorph => State::StereoSpectralMorph(Box::new(
-                        StereoSpectralMorph::new(f64::from(sample_rate)),
-                    )),
-                    ModuleKind::StereoSpectralGate => State::StereoSpectralGate(Box::new(
-                        StereoSpectralGate::new(f64::from(sample_rate)),
-                    )),
-                    ModuleKind::StereoSpectralBand => State::StereoSpectralBand(Box::new(
-                        StereoSpectralBand::new(f64::from(sample_rate)),
-                    )),
+                    ModuleKind::StereoSpectralHold => {
+                        State::StereoSpectralHold(boxed_spectral_state(|| {
+                            StereoSpectralHold::new(f64::from(sample_rate))
+                        }))
+                    }
+                    ModuleKind::StereoVocoder => State::StereoVocoder(boxed_spectral_state(|| {
+                        StereoVocoder::new(f64::from(sample_rate))
+                    })),
+                    ModuleKind::StereoSpectralMorph => {
+                        State::StereoSpectralMorph(boxed_spectral_state(|| {
+                            StereoSpectralMorph::new(f64::from(sample_rate))
+                        }))
+                    }
+                    ModuleKind::StereoSpectralGate => {
+                        State::StereoSpectralGate(boxed_spectral_state(|| {
+                            StereoSpectralGate::new(f64::from(sample_rate))
+                        }))
+                    }
+                    ModuleKind::StereoSpectralBand => {
+                        State::StereoSpectralBand(boxed_spectral_state(|| {
+                            StereoSpectralBand::new(f64::from(sample_rate))
+                        }))
+                    }
                     ModuleKind::SpectralFreeze => {
-                        State::SpectralFreeze(Box::new(SpectralFreeze::new(f64::from(sample_rate))))
+                        State::SpectralFreeze(boxed_spectral_state(|| {
+                            SpectralFreeze::new(f64::from(sample_rate))
+                        }))
                     }
                     ModuleKind::WowFlutter => State::WowFlutter(WowFlutter::new(sample_rate)),
                     ModuleKind::ReverseEcho => State::ReverseEcho(ReverseEcho::new(sample_rate)),

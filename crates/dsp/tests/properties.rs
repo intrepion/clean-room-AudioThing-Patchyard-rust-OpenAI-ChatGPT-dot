@@ -2148,3 +2148,19 @@ fn authored_smoothing_events_are_bounded_atomic_and_block_partition_invariant() 
         assert_eq!(same.sample_stereo(), expected.sample_stereo());
     }
 }
+
+#[test]
+fn graph_preparation_fits_one_mib_thread_stack() {
+    std::thread::Builder::new()
+        .stack_size(1024 * 1024)
+        .spawn(|| {
+            for &kind in ModuleKind::ALL {
+                let mut rack = Rack::default();
+                rack.add(kind).unwrap();
+                assert!(RenderPlan::compile(&rack, 48000).is_ok(), "{kind:?}");
+            }
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}

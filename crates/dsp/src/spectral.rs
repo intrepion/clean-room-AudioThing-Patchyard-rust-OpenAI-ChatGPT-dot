@@ -154,12 +154,16 @@ pub(crate) struct StereoSpectralBand {
     transition: f64,
     reject: bool,
     weights: [f64; STFT_SIZE],
-    stft: [Stft; 2],
+    stft: [Box<Stft>; 2],
     dry: [[f64; 2]; STFT_SIZE],
     cursor: usize,
     mix: crate::ramp::Ramp,
 }
 impl StereoSpectralBand {
+    pub(crate) fn storage_bytes() -> usize {
+        std::mem::size_of::<Self>() + 2 * std::mem::size_of::<Stft>()
+    }
+
     pub(crate) fn new(rate: f64) -> Self {
         Self {
             rate,
@@ -168,7 +172,7 @@ impl StereoSpectralBand {
             transition: 0.,
             reject: false,
             weights: [1.; STFT_SIZE],
-            stft: std::array::from_fn(|_| Stft::new()),
+            stft: std::array::from_fn(|_| Box::new(Stft::new())),
             dry: [[0.; 2]; STFT_SIZE],
             cursor: 0,
             mix: crate::ramp::Ramp::new(1.),
@@ -303,15 +307,19 @@ pub(crate) struct StereoSpectralGate {
     opening: f64,
     closing: f64,
     coherent_sum: f64,
-    stft: [Stft; 2],
+    stft: [Box<Stft>; 2],
     gains: [[f64; STFT_HOP + 1]; 2],
     dry: [[f64; 2]; STFT_SIZE],
     cursor: usize,
     mix: crate::ramp::Ramp,
 }
 impl StereoSpectralGate {
+    pub(crate) fn storage_bytes() -> usize {
+        std::mem::size_of::<Self>() + 2 * std::mem::size_of::<Stft>()
+    }
+
     pub(crate) fn new(rate: f64) -> Self {
-        let stft = std::array::from_fn::<_, 2, _>(|_| Stft::new());
+        let stft = std::array::from_fn::<_, 2, _>(|_| Box::new(Stft::new()));
         let coherent_sum = stft[0].window.iter().sum();
         let coeff = |ms: f64| (-1000. * STFT_HOP as f64 / (rate * ms)).exp();
         Self {
@@ -445,8 +453,8 @@ mod gate_tests {
 #[derive(Debug, Clone)]
 pub(crate) struct StereoSpectralMorph {
     rate: f64,
-    a: [Stft; 2],
-    b: [Stft; 2],
+    a: [Box<Stft>; 2],
+    b: [Box<Stft>; 2],
     dry: [[f64; 2]; STFT_SIZE],
     cursor: usize,
     blend: crate::ramp::Ramp,
@@ -454,11 +462,15 @@ pub(crate) struct StereoSpectralMorph {
     b_phase: bool,
 }
 impl StereoSpectralMorph {
+    pub(crate) fn storage_bytes() -> usize {
+        std::mem::size_of::<Self>() + 4 * std::mem::size_of::<Stft>()
+    }
+
     pub(crate) fn new(rate: f64) -> Self {
         Self {
             rate,
-            a: std::array::from_fn(|_| Stft::new()),
-            b: std::array::from_fn(|_| Stft::new()),
+            a: std::array::from_fn(|_| Box::new(Stft::new())),
+            b: std::array::from_fn(|_| Box::new(Stft::new())),
             dry: [[0.; 2]; STFT_SIZE],
             cursor: 0,
             blend: crate::ramp::Ramp::new(0.),
@@ -943,19 +955,23 @@ pub(crate) struct StereoSpectralShift {
     shift: i32,
     hop: u64,
     mix: crate::ramp::Ramp,
-    stft: [Stft; 2],
+    stft: [Box<Stft>; 2],
     scratch: [[Complex; STFT_SIZE]; 2],
     dry: [[f64; 2]; STFT_SIZE],
     cursor: usize,
 }
 impl StereoSpectralShift {
+    pub(crate) fn storage_bytes() -> usize {
+        std::mem::size_of::<Self>() + 2 * std::mem::size_of::<Stft>()
+    }
+
     pub(crate) fn new(rate: f64) -> Self {
         Self {
             rate,
             shift: 0,
             hop: 0,
             mix: crate::ramp::Ramp::new(1.),
-            stft: std::array::from_fn(|_| Stft::new()),
+            stft: std::array::from_fn(|_| Box::new(Stft::new())),
             scratch: [[ZERO; STFT_SIZE]; 2],
             dry: [[0.; 2]; STFT_SIZE],
             cursor: 0,
@@ -1073,7 +1089,7 @@ pub(crate) struct StereoSpectralDelay {
     band: [usize; STFT_SIZE],
     delay: [usize; 3],
     feedback: [f64; 3],
-    stft: [Stft; 2],
+    stft: [Box<Stft>; 2],
     history: [Box<[[Complex; STFT_SIZE]]>; 2],
     slot: usize,
     dry: [[f64; 2]; STFT_SIZE],
@@ -1083,6 +1099,7 @@ pub(crate) struct StereoSpectralDelay {
 impl StereoSpectralDelay {
     pub(crate) fn storage_bytes() -> usize {
         std::mem::size_of::<Self>()
+            + 2 * std::mem::size_of::<Stft>()
             + 2 * SPECTRAL_DELAY_SLOTS * STFT_SIZE * std::mem::size_of::<Complex>()
     }
     pub(crate) fn new(rate: f64) -> Self {
@@ -1092,7 +1109,7 @@ impl StereoSpectralDelay {
             band: [0; STFT_SIZE],
             delay: [0; 3],
             feedback: [0.; 3],
-            stft: std::array::from_fn(|_| Stft::new()),
+            stft: std::array::from_fn(|_| Box::new(Stft::new())),
             history: std::array::from_fn(|_| {
                 vec![[ZERO; STFT_SIZE]; SPECTRAL_DELAY_SLOTS].into_boxed_slice()
             }),

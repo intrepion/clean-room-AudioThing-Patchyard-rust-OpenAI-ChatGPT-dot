@@ -406,6 +406,8 @@ The fixed 2,048-sample spectrum supports periodic Hann, rectangular, Hamming, an
 
 - Fixed spectral processing latency is declared per module as 1,024 sample frames and exposed through WASM/catalog cards. Module 164, explicit stereo latency alignment, uses a bounded zero-to-16,384-frame ring with exact measured impulse alignment against the spectral identity path. It is manually authored, not automatic graph-wide or external plugin latency compensation; intentional user delays are not included in static latency metadata.
 
+- Spectral graph preparation isolates large constructors in separate stack frames and allocates each channel transform on the heap before rendering. All transform allocations remain charged to the graph budget; no render-time allocation or DSP arithmetic changes. An explicit 1 MiB thread-stack regression compiles every module, including spectral delay and morph, without raising the OS or test-runner stack limit.
+
 - Spectral regression fixtures verify pass/reject complement, identical-source morph, and zero-hop delay reconstruction at five device rates. Block partitioning and resets reproduce exact identity output; oversized spectral history plans are rejected before allocation. The WASM fixture verifies the numerical parallel pass/reject identity under the same fixed latency.
 
 - The optional stereo phase scope displays at most 256 finite points from the latest existing monitor window, projecting mid vertically and side horizontally on a fixed scale. It clears on stop, graph replacement, or disabling correlation, and retains no sample history or additional signal buffers.
