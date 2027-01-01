@@ -343,9 +343,78 @@ impl Editor {
         self.control_cursor = (self.control_cursor + 1) % count;
         self.status = self.control_description();
     }
+    /// Called by the stopped-only keyboard handler. Candidate compile is
+    /// transactional; unsupported or macro-owned values stay untouched.
+    pub fn adjust_control(&mut self, steps: i32, reset: bool) -> bool {
+        let Some((id, control, current)) = self.selected_control() else {
+            self.status = "NO EDITABLE CONTROL".into();
+            return false;
+        };
+        let authored = self
+            .portable
+            .ids
+            .iter()
+            .find(|(_, runtime)| **runtime == id)
+            .map(|(&id, _)| id);
+        if authored.is_some_and(|id| {
+            self.portable.timeline.macros.iter().any(|bank| {
+                bank.mappings
+                    .iter()
+                    .any(|m| m.id == id && m.parameter == control.id)
+            })
+        }) {
+            self.status = "CONTROL OWNED BY MACRO".into();
+            return false;
+        }
+        if control.id == 345
+            && self
+                .portable
+                .scalars
+                .get(&id)
+                .is_some_and(|s| s.tuning.is_some())
+        {
+            self.status = "AUTHORED SCALE OVERRIDES EQUAL DIVISIONS".into();
+            return false;
+        }
+        let raw = if reset {
+            control.default
+        } else {
+            (current + f64::from(steps) * control.step).clamp(control.min, control.max)
+        };
+        let value = (control.min + ((raw - control.min) / control.step).round() * control.step)
+            .clamp(control.min, control.max);
+        let Ok(value) = format!("{value:.8}").parse::<f64>() else {
+            return false;
+        };
+        if value == current {
+            return false;
+        }
+        let mut candidate = self.portable.scalars.clone();
+        candidate
+            .entry(id)
+            .or_default()
+            .controls
+            .get_or_insert_with(BTreeMap::new)
+            .insert(control.id, value);
+        if compile_timeline(
+            &self.rack,
+            &candidate,
+            &self.portable.ids,
+            &self.portable.timeline,
+            48000,
+        )
+        .is_err()
+        {
+            self.status = "CONTROL CHANGE REJECTED".into();
+            return false;
+        }
+        self.portable.scalars = candidate;
+        self.status = self.control_description();
+        true
+    }
     pub fn control_description(&self) -> String {
         if let Some((_id, control, value)) = self.selected_control() {
-            format!("U CTRL {} {:.2}", control.label, value)
+            format!("U +/- 0 {} {:.2}", control.label, value)
         } else {
             "U CTRL - SELECT SUPPORTED MODULE".into()
         }
@@ -1301,5 +1370,37 @@ mod native_control_inspector_tests {
         assert!(e.control_description().contains("660.00"));
         e.select_edge(true);
         assert!(e.selected_control().is_none());
+    }
+}
+
+#[cfg(test)]
+mod native_control_edit_tests {
+    use super::*;
+    #[test]
+    fn native_scalar_increment_reset_and_macro_ownership_are_transactional() {
+        let mut e = Editor::default();
+        let id = e.portable.ids[&1];
+        e.selected = Some(id);
+        assert!(e.adjust_control(1, false));
+        assert_eq!(e.selected_control().unwrap().2, 221.);
+        assert!(e.adjust_control(-10000, false));
+        assert_eq!(e.selected_control().unwrap().2, 40.);
+        assert!(!e.adjust_control(-1, false));
+        assert!(e.adjust_control(0, true));
+        assert_eq!(e.selected_control().unwrap().2, 220.);
+        e.portable.timeline.macros[0]
+            .mappings
+            .push(signalweft_patch_format::Mapping {
+                id: 1,
+                parameter: 0,
+                from: 220.,
+                to: 440.,
+                curve: None,
+                invert: None,
+            });
+        let before = e.portable.scalars.clone();
+        assert!(!e.adjust_control(1, false));
+        assert_eq!(e.portable.scalars, before);
+        assert!(e.status.contains("OWNED BY MACRO"));
     }
 }

@@ -637,6 +637,19 @@ impl ApplicationHandler<UserEvent> for App {
                         self.editor.cycle_control();
                         false
                     }
+                    Key::Character(ref key)
+                        if !event.repeat && matches!(key.as_str(), "+" | "=" | "-" | "0") =>
+                    {
+                        if self.audio.is_some() {
+                            self.editor.status = "STOP AUDIO BEFORE CHANGING CONTROL".into();
+                            false
+                        } else {
+                            self.editor.adjust_control(
+                                if key.as_str() == "-" { -1 } else { 1 },
+                                key.as_str() == "0",
+                            )
+                        }
+                    }
                     Key::Character(ref key) if key.as_str().eq_ignore_ascii_case("x") => {
                         self.editor.cancel_pending();
                         false
@@ -647,7 +660,8 @@ impl ApplicationHandler<UserEvent> for App {
                     self.audio_generation = self.audio_generation.wrapping_add(1);
                     self.audio = None;
                     self.midi = None;
-                    g.window.set_title("Signalweft • patch changed • audio off");
+                    g.window
+                        .set_title(&format!("Signalweft • {} • audio off", self.editor.status));
                 } else {
                     g.window.set_title(&format!(
                         "Signalweft • {} • {} • audio {}",

@@ -479,7 +479,7 @@ The first 128 milestones remain an internal checkpoint. Use documented capabilit
 - [x] v0.463.0 — Native patch roundtrip of supported controls, exact timing and reference; explicit rejection of session attachments needing external bytes; no accidental loss of metadata.
 - [x] v0.464.0 — Native cross-platform type checks, private Linux ARM64 exact --inspect/--verify/--open/export headless acceptance with legacy and current patch fixtures; measure resulting binary size versus exact pre-format baseline.
 - [x] v0.465.0 — Native editor selected-module numeric parameter panel or keyboard-accessible adjustment of supported bounded controls; no third-party UI framework, playback stopped for restart-only edits.
-- [ ] v0.466.0 — Explicit selected control increment/decrement, default reset, and precise textual feedback, preserve stable selection and reject invalid range.
+- [x] v0.466.0 — Explicit selected control increment/decrement, default reset, and precise textual feedback, preserve stable selection and reject invalid range.
 - [ ] v0.467.0 — Native detached graph/control history with bounded snapshots and exact undo, no audio automatically resumed.
 - [ ] v0.468.0 — Redo, redo invalidation on new edit, selection/cable-gesture restoration, and identity-safe history limit.
 - [ ] v0.469.0 — Native authored patch dirty state and explicit save/reload on caller-selected paths; refuse overwriting changed disk bytes, offer a fresh output path.
