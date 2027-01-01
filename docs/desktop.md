@@ -101,3 +101,7 @@ F7 is a stopped-only numerical timeline readout. It reports MIDI event counts fo
 ### Cargo dependency notices
 
 Linux packages carry a sorted Cargo normal-edge inventory for their exact target and local locked source notices, with a review list for unavailable or ambiguous notice metadata. This conservative inventory does not infer actual linked symbols or resolve license obligations for system libraries. The private candidate build uses only local locked dependency metadata and includes the notices in its internal checksums. License review remains a separate readiness check before distribution.
+
+### Linux x64 verification
+
+The hosted Linux PR runner prepares and verifies the host-native Linux package with a software GL headless workload and no physical audio or MIDI devices. This is not a cross-compiled ARM64 package and does not prove a particular x64 GPU or sound device. Omarchy's local host is ARM64; the x64 package gate is configured pending exact hosted PR execution. Do not list an x64 release asset until its exact archive checks pass.
