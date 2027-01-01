@@ -344,3 +344,14 @@ Omarchy ARM64 v0.488 release headless probe (shared machine):
     headless idle wall ms 1000.176, own CPU ticks Some(0)
     headless completed frame ms p50 0.562 p95 0.636 p99 0.705 max 1.262; no devices opened
     Run 3: wall 1.109s, CPU 0.055s, peak RSS 73088 KiB
+
+### Fixed stereo effect release workload
+
+Build `cargo build --locked --release -p signalweft-plugin --features clap --example fixed_effect_bench` and the optional CLAP library, then run `python3 scripts/measure-plugin.py`. Three uninstrumented serial runs measure the host-independent fixed effect over 512 completed blocks at each 44.1/48/96 kHz and 64/128/512/1,024-frame combination, after 64 warm-up blocks. Original constant numeric input verifies bounded, nonzero output and reproducible digests. Report p50/p95/p99 and the nominal block deadline separately from total process CPU time, peak RSS, and native shared-library bytes. This measures the fixed processing path, not real DAW overhead or physical latency; exact CLAP ABI and validator acceptance are separate.
+
+Omarchy ARM64 v0.489: worst observed p99 / nominal deadline 0.392% (fixed effect rate=96000 block=1024 p50_us=18.375 p95_us=19.416 p99_us=41.791 max_us=43.334 deadline_us=10666.667 digest=9.98399925). Shared machine; no physical audio devices.
+
+    CLAP shared library bytes: 674536
+    Run 1: wall 0.057s, CPU 0.054s, peak RSS 13392 KiB
+    Run 2: wall 0.056s, CPU 0.054s, peak RSS 13904 KiB
+    Run 3: wall 0.055s, CPU 0.054s, peak RSS 13904 KiB
