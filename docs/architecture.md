@@ -525,3 +525,5 @@ Three registry archives omitted license files: dasp_sample 0.11.0, profiling 1.0
 The web build also copies the exact root MIT LICENSE before the offline asset digest is produced and provides an app-relative link. The shipped first-party license is distinct from the native Cargo notice inventory; a distribution test compares exact bytes and checks the offline manifest/link.
 
 Omarchy target-specific v0.491 local inventories: signalweft-desktop: 120 external (5 direct, 115 transitive), 0 flagged; signalweft-plugin: 1 external (1 direct, 0 transitive), 0 flagged; signalweft-wasm: 0 external (0 direct, 0 transitive), 0 flagged; signalweft-patch-service: 77 external (8 direct, 69 transitive), 0 flagged. Service is an optional local development component, not a release binary; linked system libraries need their own review.
+
+A disposable browser regression injects a quota write refusal after two valid draft revisions, checks that both persisted bytes remain identical, rejects an unsupported document version without replacing the current rack, and verifies reload returns to the last valid saved revision. It does not modify user storage.

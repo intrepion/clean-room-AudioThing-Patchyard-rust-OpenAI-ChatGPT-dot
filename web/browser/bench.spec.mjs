@@ -2896,3 +2896,23 @@ test('release accessibility: named keyboard controls and narrow reduced-motion w
   }finally{await context.close();}
  }
 });
+
+test('quota-blocked autosave and unsupported file versions preserve the last valid draft',async({page})=>{
+ await page.goto('./');await expect(page.locator('#status')).toHaveText('Silent');
+ await page.locator('#patch-file summary').click();
+ await page.locator('#pitch').fill('330');await expect(page.locator('#draft-status')).toHaveText('Draft saved locally.');
+ await page.locator('#pitch').fill('550');
+ await expect.poll(()=>page.evaluate(()=>JSON.parse(localStorage.getItem('signalweft.draft.v1.b')||'null')?.revision)).toBe(2);
+ const saved=await page.evaluate(()=>['a','b'].map(s=>localStorage.getItem('signalweft.draft.v1.'+s)));
+ await page.evaluate(()=>{const original=Storage.prototype.setItem;Storage.prototype.setItem=function(key,value){if(key.startsWith('signalweft.draft.v1.'))throw new DOMException('Synthetic quota refusal','QuotaExceededError');return original.call(this,key,value);};});
+ await page.locator('#pitch').fill('660');await expect(page.locator('#draft-status')).toContainText('Autosave unavailable');
+ expect(await page.evaluate(()=>['a','b'].map(s=>localStorage.getItem('signalweft.draft.v1.'+s)))).toEqual(saved);
+ const invalid=JSON.parse(JSON.parse(saved[1]).file);invalid.version=99;
+ await page.getByLabel('Choose patch file').setInputFiles({name:'unsupported.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(invalid))});
+ await page.getByRole('button',{name:'Import patch',exact:true}).click();
+ await expect(page.locator('#file-status')).toContainText('Import rejected');await expect(page.locator('#pitch')).toHaveValue('660');
+ await expect(page.locator('#status')).toHaveText('Silent');
+ await page.reload();await expect(page.locator('#pitch')).toHaveValue('550');
+ expect(await page.evaluate(()=>['a','b'].map(s=>localStorage.getItem('signalweft.draft.v1.'+s)))).toEqual(saved);
+ await expect(page.locator('#status')).toHaveText('Silent');
+});
