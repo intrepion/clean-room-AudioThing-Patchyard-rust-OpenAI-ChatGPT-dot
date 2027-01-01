@@ -2,6 +2,6 @@
 
 Target: v0.512.0. Branch: dev/v0.128. No PR before all 512 milestones are implemented and verified. Work on Omarchy, serial builds, bounded disk. No cloud resources, system installs, or publication without authorization.
 
-Current: v0.457.0 — Shared Rust dispatch for existing stable finite control IDs, factor directly out of WASM without changing known semantics; test old/new exact output and control validity.. Direct Rust authored scalar dispatcher shared by WASM, deterministic parity and absent-target rejection.
+Current: v0.458.0 — Move supported oscillator/general scalar authored controls into shared portable native plan preparation; reject unknown/unimplemented controls with exact label, no silent defaulting.. Native stopped patch open, verification, and export support bounded authored frequency and scalar values.
 
-Next: v0.458.0 — Move supported oscillator/general scalar authored controls into shared portable native plan preparation; reject unknown/unimplemented controls with exact label, no silent defaulting..
+Next: v0.459.0 — Shared stopped-only native tuning preparation for original Scala/reference/sparse mapping controls; exact numerical parity with WASM and patch service; no external scale data..

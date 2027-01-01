@@ -471,7 +471,7 @@ The first 128 milestones remain an internal checkpoint. Use documented capabilit
 - [x] v0.455.0 — Native editor --open-patch explicit local path, preserve positions and topology up to 16-node current cap; no automatic playback or device access; malformed/oversize leaves default state and diagnostic.
 - [x] v0.456.0 — Explicit native save to selected output path, non-overwriting by default, same-directory atomic creation, no paths embedded in document; verify extracted Linux binary and transport equality.
 - [x] v0.457.0 — Shared Rust dispatch for existing stable finite control IDs, factor directly out of WASM without changing known semantics; test old/new exact output and control validity.
-- [ ] v0.458.0 — Move supported oscillator/general scalar authored controls into shared portable native plan preparation; reject unknown/unimplemented controls with exact label, no silent defaulting.
+- [x] v0.458.0 — Move supported oscillator/general scalar authored controls into shared portable native plan preparation; reject unknown/unimplemented controls with exact label, no silent defaulting.
 - [ ] v0.459.0 — Shared stopped-only native tuning preparation for original Scala/reference/sparse mapping controls; exact numerical parity with WASM and patch service; no external scale data.
 - [ ] v0.460.0 — Shared exact transport and MIDI timeline compilation into native plan preparation, including same-tick order and rational rounding; only caller-provided authored data and isolated synthetic tests.
 - [ ] v0.461.0 — Shared native graph bypass and signed cable semantics in load/save, test stopped restoration and no output until explicit monitor.

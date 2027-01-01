@@ -30,30 +30,30 @@ pub struct AudioOutput {
 }
 impl AudioOutput {
     pub fn start(
-        rack: &Rack,
+        editor: &crate::editor::Editor,
         buffer: Option<u32>,
         notify: impl Fn() + Send + Sync + 'static,
     ) -> Result<Self> {
-        Self::start_routed(rack, None, buffer, notify)
+        Self::start_routed(editor, None, buffer, notify)
     }
     pub fn start_routed(
-        rack: &Rack,
+        editor: &crate::editor::Editor,
         midi: Option<(MidiReader, NodeId)>,
         buffer: Option<u32>,
         notify: impl Fn() + Send + Sync + 'static,
     ) -> Result<Self> {
-        Self::start_mode(rack, midi, false, buffer, notify)
+        Self::start_mode(editor, midi, false, buffer, notify)
     }
     pub fn start_input(
-        rack: &Rack,
+        editor: &crate::editor::Editor,
         buffer: Option<u32>,
         notify: impl Fn() + Send + Sync + 'static,
     ) -> Result<Self> {
-        validate_input_rack(rack)?;
-        Self::start_mode(rack, None, true, buffer, notify)
+        validate_input_rack(&editor.rack)?;
+        Self::start_mode(editor, None, true, buffer, notify)
     }
     fn start_mode(
-        rack: &Rack,
+        editor: &crate::editor::Editor,
         midi: Option<(MidiReader, NodeId)>,
         input_enabled: bool,
         buffer: Option<u32>,
@@ -87,8 +87,7 @@ impl AudioOutput {
         if config.channels == 0 {
             return Err("Invalid output channel count".into());
         }
-        let mut plan = RenderPlan::compile(rack, config.sample_rate)
-            .map_err(|e| format!("Audio graph: {e:?}"))?;
+        let mut plan = editor.compile_plan(config.sample_rate)?;
         let budget = plan.graph_budget();
         let description = format!(
             "{description} • {} nodes, {} cables, {:.2} MiB capped DSP storage",
@@ -354,12 +353,12 @@ mod tests {
     use super::*;
     #[test]
     fn input_policy_rejects_missing_input_and_recorder_before_any_device() {
-        let mut rack = crate::starter_rack();
-        assert!(AudioOutput::start_input(&rack, None, || {}).is_err());
-        rack.add(ModuleKind::StereoInput).unwrap();
-        assert!(validate_input_rack(&rack).is_ok());
-        rack.add(ModuleKind::GraphRecorder).unwrap();
-        assert!(AudioOutput::start_input(&rack, None, || {}).is_err());
+        let mut editor = crate::editor::Editor::default();
+        assert!(AudioOutput::start_input(&editor, None, || {}).is_err());
+        editor.rack.add(ModuleKind::StereoInput).unwrap();
+        assert!(validate_input_rack(&editor.rack).is_ok());
+        editor.rack.add(ModuleKind::GraphRecorder).unwrap();
+        assert!(AudioOutput::start_input(&editor, None, || {}).is_err());
     }
     #[test]
     fn input_monitor_mutes_the_output_but_keeps_aggregate_measurement() {

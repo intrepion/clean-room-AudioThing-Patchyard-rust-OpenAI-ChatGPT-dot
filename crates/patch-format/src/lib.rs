@@ -1281,3 +1281,150 @@ mod topology_export_tests {
         assert!(encode_topology(&rack, &BTreeMap::new(), &ids, 99, &meta).is_err());
     }
 }
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct ScalarSettings {
+    pub hz: Option<f64>,
+    pub controls: Option<BTreeMap<u32, f64>>,
+}
+pub type ScalarSettingsMap = BTreeMap<NodeId, ScalarSettings>;
+impl ValidatedPatch {
+    pub fn scalar_settings(
+        &self,
+        ids: &BTreeMap<u32, NodeId>,
+    ) -> Result<ScalarSettingsMap, &'static str> {
+        let mut out = BTreeMap::new();
+        for n in self.nodes() {
+            if n.hz.is_none() && n.controls.is_none() {
+                continue;
+            }
+            let runtime = *ids.get(&n.id).ok_or("unknown authored node")?;
+            let controls = n
+                .controls
+                .as_ref()
+                .map(|map| {
+                    map.iter()
+                        .map(|(k, &v)| k.parse::<u32>().map(|id| (id, v)))
+                        .collect::<Result<BTreeMap<_, _>, _>>()
+                })
+                .transpose()
+                .map_err(|_| "invalid authored scalar ID")?;
+            out.insert(runtime, ScalarSettings { hz: n.hz, controls });
+        }
+        Ok(out)
+    }
+}
+/// Apply in the same order as the browser: legacy frequency first, then
+/// numeric control IDs in ascending order, before any audio/device processing.
+pub fn compile_scalars(
+    rack: &Rack,
+    settings: &ScalarSettingsMap,
+    rate: u32,
+) -> Result<signalweft_dsp::plan::RenderPlan, String> {
+    let mut plan = signalweft_dsp::plan::RenderPlan::compile(rack, rate)
+        .map_err(|e| format!("Patch compile: {e:?}"))?;
+    for (&id, s) in settings {
+        if rack.kind(id).is_none() {
+            return Err("Unknown scalar target".into());
+        }
+        if let Some(hz) = s.hz
+            && !plan.set_authored_control(id, 0, hz)
+        {
+            return Err("Authored frequency rejected".into());
+        }
+        if let Some(values) = &s.controls {
+            for (&parameter, &value) in values {
+                if !plan.set_authored_control(id, parameter, value) {
+                    return Err(format!("Authored control {parameter} rejected"));
+                }
+            }
+        }
+    }
+    Ok(plan)
+}
+pub fn encode_scalars(
+    rack: &Rack,
+    positions: &BTreeMap<NodeId, (u32, u32)>,
+    ids: &BTreeMap<u32, NodeId>,
+    next: u32,
+    metadata: &Metadata,
+    settings: &ScalarSettingsMap,
+) -> Result<String, &'static str> {
+    if settings.keys().any(|id| rack.kind(*id).is_none()) {
+        return Err("unknown scalar target");
+    }
+    let text = encode_topology(rack, positions, ids, next, metadata)?;
+    let mut doc: serde_json::Value =
+        serde_json::from_str(&text).map_err(|_| "invalid topology encoding")?;
+    for node in doc["patch"]["nodes"]
+        .as_array_mut()
+        .ok_or("invalid topology encoding")?
+    {
+        let id = node["id"].as_u64().ok_or("missing identity")? as u32;
+        if let Some(s) = settings.get(ids.get(&id).ok_or("unknown authored node")?) {
+            if let Some(hz) = s.hz {
+                node["hz"] = serde_json::json!(hz);
+            }
+            if let Some(controls) = &s.controls {
+                node["controls"] = serde_json::json!(controls);
+            }
+        }
+    }
+    let text = serde_json::to_string_pretty(&doc).map_err(|_| "cannot encode scalars")? + "\n";
+    validate(&text)?;
+    Ok(text)
+}
+#[cfg(test)]
+mod scalar_tests {
+    use super::*;
+    #[test]
+    fn portable_scalar_order_preserves_values_and_matches_shared_renderer() {
+        let mut r = Rack::default();
+        let a = r.add(ModuleKind::Sine).unwrap();
+        let b = r.add(ModuleKind::StereoOutput).unwrap();
+        r.connect(Cable {
+            source: Port { node: a, index: 0 },
+            destination: Port { node: b, index: 0 },
+        })
+        .unwrap();
+        let ids = BTreeMap::from([(11, a), (7, b)]);
+        let coords = BTreeMap::from([(a, (4, 5)), (b, (6, 7))]);
+        let metadata = Metadata {
+            name: "Numeric".into(),
+            tags: vec![],
+        };
+        let settings = BTreeMap::from([(
+            a,
+            ScalarSettings {
+                hz: Some(220.),
+                controls: Some(BTreeMap::from([(0, 770.)])),
+            },
+        )]);
+        let text = encode_scalars(&r, &coords, &ids, 12, &metadata, &settings).unwrap();
+        let doc = decode(&text).unwrap();
+        let p = doc
+            .build_topology(16, &[PatchFeature::Frequency, PatchFeature::Controls])
+            .unwrap();
+        let s = doc.scalar_settings(&p.ids).unwrap();
+        let mut native = compile_scalars(&p.rack, &s, 48000).unwrap();
+        let mut direct = signalweft_dsp::plan::RenderPlan::compile(&r, 48000).unwrap();
+        assert!(direct.set_frequency(a, 770.));
+        assert!(native.set_monitor(0.1));
+        assert!(direct.set_monitor(0.1));
+        for _ in 0..128 {
+            assert_eq!(native.sample_stereo(), direct.sample_stereo());
+        }
+        assert_eq!(
+            encode_scalars(&p.rack, &p.positions, &p.ids, 12, &metadata, &s).unwrap(),
+            text
+        );
+        let wrong = BTreeMap::from([(
+            a,
+            ScalarSettings {
+                hz: None,
+                controls: Some(BTreeMap::from([(4, 0.5)])),
+            },
+        )]);
+        assert!(compile_scalars(&r, &wrong, 48000).is_err());
+    }
+}

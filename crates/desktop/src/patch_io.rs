@@ -1,6 +1,8 @@
 //! Explicit local patch inspection. No device or window initialization.
 use signalweft_dsp::plan::RenderPlan;
-use signalweft_patch_format::{MAX_PATCH_BYTES, ValidatedPatch, decode};
+use signalweft_patch_format::{
+    MAX_PATCH_BYTES, PatchFeature, ValidatedPatch, compile_scalars, decode,
+};
 use std::{
     ffi::OsString,
     fs::File,
@@ -116,10 +118,10 @@ pub fn verify_argument(args: &[OsString]) -> Result<Option<(PathBuf, u32)>> {
 }
 pub fn verify(doc: &ValidatedPatch, rate: u32) -> Result<String> {
     let prepared = doc
-        .build_topology(16, &[])
+        .build_topology(16, &[PatchFeature::Frequency, PatchFeature::Controls])
         .map_err(|e| format!("Native patch capability check: {e:?}"))?;
-    let mut a =
-        RenderPlan::compile(&prepared.rack, rate).map_err(|e| format!("Patch compile: {e:?}"))?;
+    let settings = doc.scalar_settings(&prepared.ids)?;
+    let mut a = compile_scalars(&prepared.rack, &settings, rate)?;
     let mut b = a.clone();
     if !a.set_monitor(0.1) || !b.set_monitor(0.1) {
         return Err("Numerical verification monitor setting rejected".into());
@@ -180,7 +182,7 @@ mod verification_tests {
         assert!(one.contains("4096 frames"));
         assert_ne!(one, verify(&d, 96000).unwrap());
         raw["patch"]["nodes"][0]["hz"] = serde_json::json!(440.);
-        assert!(verify(&decode(&raw.to_string()).unwrap(), 48000).is_err());
+        assert!(verify(&decode(&raw.to_string()).unwrap(), 48000).is_ok());
     }
 }
 
@@ -223,12 +225,13 @@ fn save_new_after_stage(
     };
     static SERIAL: AtomicU64 = AtomicU64::new(0);
     let identity = &editor.portable;
-    let text = signalweft_patch_format::encode_topology(
+    let text = signalweft_patch_format::encode_scalars(
         &editor.rack,
         &identity.coordinates,
         &identity.ids,
         identity.next,
         &identity.metadata,
+        &identity.scalars,
     )?;
     let parent = path
         .parent()

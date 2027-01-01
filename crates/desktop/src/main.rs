@@ -312,13 +312,9 @@ impl ApplicationHandler<UserEvent> for App {
                     self.audio_generation = self.audio_generation.wrapping_add(1);
                     let generation = self.audio_generation;
                     let proxy = self.proxy.clone();
-                    match audio::AudioOutput::start(
-                        &self.editor.rack,
-                        self.audio_buffer,
-                        move || {
-                            let _ = proxy.send_event(UserEvent::AudioFailed(generation));
-                        },
-                    ) {
+                    match audio::AudioOutput::start(&self.editor, self.audio_buffer, move || {
+                        let _ = proxy.send_event(UserEvent::AudioFailed(generation));
+                    }) {
                         Ok(output) => {
                             g.window.set_title(&format!(
                                 "Signalweft • {} • Space to stop",
@@ -352,7 +348,7 @@ impl ApplicationHandler<UserEvent> for App {
                     let generation = self.audio_generation;
                     let proxy = self.proxy.clone();
                     match audio::AudioOutput::start_input(
-                        &self.editor.rack,
+                        &self.editor,
                         self.audio_buffer,
                         move || {
                             let _ = proxy.send_event(UserEvent::AudioFailed(generation));
@@ -478,7 +474,7 @@ impl ApplicationHandler<UserEvent> for App {
                         let (lease, reader) =
                             midi::MidiLease::open(self.midi_choice.as_ref(), self.midi_port)?;
                         let audio = audio::AudioOutput::start_routed(
-                            rack,
+                            &self.editor,
                             Some((reader, target)),
                             self.audio_buffer,
                             move || {

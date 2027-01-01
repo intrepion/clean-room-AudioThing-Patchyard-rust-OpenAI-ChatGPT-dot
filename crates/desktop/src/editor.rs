@@ -2,7 +2,9 @@ use signalweft_dsp::{
     plan::RenderPlan,
     rack::{Cable, ModuleKind, NodeId, Port, Rack},
 };
-use signalweft_patch_format::{Metadata, ValidatedPatch};
+use signalweft_patch_format::{
+    Metadata, PatchFeature, ScalarSettingsMap, ValidatedPatch, compile_scalars,
+};
 use std::collections::BTreeMap;
 pub const W: f32 = 1000.0;
 pub const H: f32 = 650.0;
@@ -26,6 +28,7 @@ pub struct PortableIdentity {
     pub next: u32,
     pub metadata: Metadata,
     pub coordinates: BTreeMap<NodeId, (u32, u32)>,
+    pub scalars: ScalarSettingsMap,
     origin: Point,
     display_origin: Point,
     scale: f32,
@@ -57,6 +60,7 @@ impl PortableIdentity {
             next,
             metadata,
             coordinates,
+            scalars: ScalarSettingsMap::new(),
             origin,
             display_origin,
             scale,
@@ -134,16 +138,20 @@ impl Default for Editor {
 impl Editor {
     pub fn from_patch(doc: &ValidatedPatch) -> Result<Self, String> {
         let prepared = doc
-            .build_topology(MAX_NATIVE_NODES, &[])
+            .build_topology(
+                MAX_NATIVE_NODES,
+                &[PatchFeature::Frequency, PatchFeature::Controls],
+            )
             .map_err(|e| format!("Native patch capability check: {e:?}"))?;
-        RenderPlan::compile(&prepared.rack, 48000)
-            .map_err(|e| format!("Patch resource check: {e:?}"))?;
-        let portable = PortableIdentity::from_positions(
+        let scalars = doc.scalar_settings(&prepared.ids).map_err(str::to_owned)?;
+        compile_scalars(&prepared.rack, &scalars, 48000)?;
+        let mut portable = PortableIdentity::from_positions(
             prepared.ids,
             doc.next(),
             doc.metadata().clone(),
             prepared.positions,
         );
+        portable.scalars = scalars;
         let positions = portable
             .coordinates
             .keys()
@@ -158,6 +166,9 @@ impl Editor {
             ..Self::default()
         })
     }
+    pub fn compile_plan(&self, rate: u32) -> Result<RenderPlan, String> {
+        compile_scalars(&self.rack, &self.portable.scalars, rate)
+    }
     pub fn choose(&mut self, delta: isize) {
         self.catalog =
             (self.catalog as isize + delta).rem_euclid(ModuleKind::ALL.len() as isize) as usize;
@@ -171,7 +182,7 @@ impl Editor {
         let Ok(id) = candidate.add(ModuleKind::ALL[self.catalog]) else {
             return false;
         };
-        if RenderPlan::compile(&candidate, 48000).is_err() {
+        if compile_scalars(&candidate, &self.portable.scalars, 48000).is_err() {
             self.status = "RESOURCE LIMIT".into();
             return false;
         }
@@ -222,6 +233,7 @@ impl Editor {
         }
         self.positions.remove(&id);
         self.portable.coordinates.remove(&id);
+        self.portable.scalars.remove(&id);
         self.portable.ids.retain(|_, runtime| *runtime != id);
         self.selected = None;
         self.input_cursor = 0;
@@ -272,7 +284,7 @@ impl Editor {
             self.status = "SELECT A MODULE TO INSPECT".into();
             return;
         };
-        let Ok(plan) = RenderPlan::compile(&self.rack, rate) else {
+        let Ok(plan) = self.compile_plan(rate) else {
             self.status = "BUFFERING UNAVAILABLE".into();
             return;
         };
@@ -403,7 +415,7 @@ impl Editor {
         };
         if edges.is_empty()
             || candidate.connect_batch(&edges).is_err()
-            || RenderPlan::compile(&candidate, 48000).is_err()
+            || compile_scalars(&candidate, &self.portable.scalars, 48000).is_err()
         {
             self.status = "CONNECTION REJECTED".into();
             return false;
