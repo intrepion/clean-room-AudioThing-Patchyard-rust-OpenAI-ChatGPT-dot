@@ -43,4 +43,10 @@ double sw_patch_review_frequency(const SignalweftPatchReview *review,uint32_t no
 /* cable: 0 from, 1 out, 2 to, 3 in; invalid integer queries return UINT32_MAX. */
 uint32_t sw_patch_review_cable(const SignalweftPatchReview *review,uint32_t index,uint32_t field);
 double sw_patch_review_gain(const SignalweftPatchReview *review,uint32_t index);
+/* Stopped, exclusive portable import/export. The review is not modified.
+   Imported playback is read-only until explicit sw_clear; monitor defaults off. */
+uint32_t sw_patch_import_review(SignalweftEngine *e,const SignalweftPatchReview *review);
+uint32_t sw_patch_runtime_id(SignalweftEngine *e,uint32_t authored);
+size_t sw_patch_export_prepare(SignalweftEngine *e);
+const uint8_t *sw_patch_export_ptr(SignalweftEngine *e);
 #endif

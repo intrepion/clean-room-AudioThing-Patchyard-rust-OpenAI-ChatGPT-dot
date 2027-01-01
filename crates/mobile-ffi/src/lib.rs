@@ -6,11 +6,19 @@ use signalweft_dsp::{
 };
 use std::{
     cell::UnsafeCell,
+    collections::BTreeMap,
     sync::atomic::{AtomicU64, Ordering},
 };
+struct PortableState {
+    canonical: String,
+    ids: BTreeMap<u32, NodeId>,
+}
 struct State {
     rack: Rack,
     plan: RenderPlan,
+    portable: Option<PortableState>,
+    legacy_frequency: BTreeMap<NodeId, f64>,
+    export: Vec<u8>,
 }
 pub struct SignalweftEngine {
     rate: u32,
@@ -38,20 +46,42 @@ impl SignalweftEngine {
         let plan = RenderPlan::compile(&rack, rate).ok()?;
         Some(Self {
             rate,
-            state: UnsafeCell::new(State { rack, plan }),
+            state: UnsafeCell::new(State {
+                rack,
+                plan,
+                portable: None,
+                legacy_frequency: BTreeMap::new(),
+                export: Vec::new(),
+            }),
             monitor: AtomicU64::new(0.0_f64.to_bits()),
         })
     }
     fn edit(&mut self, change: impl FnOnce(&mut Rack) -> Option<u32>) -> u32 {
         let state = self.state.get_mut();
+        if state.portable.is_some() {
+            return 0;
+        }
         let mut rack = state.rack.clone();
         let Some(result) = change(&mut rack) else {
             return 0;
         };
-        let Ok(plan) = RenderPlan::compile(&rack, self.rate) else {
+        let Ok(mut plan) = RenderPlan::compile(&rack, self.rate) else {
             return 0;
         };
-        *state = State { rack, plan };
+        let mut frequencies = state.legacy_frequency.clone();
+        frequencies.retain(|id, _| rack.kind(*id).is_some());
+        for (&id, &hz) in &frequencies {
+            if !plan.set_frequency(id, hz) {
+                return 0;
+            }
+        }
+        *state = State {
+            rack,
+            plan,
+            portable: None,
+            legacy_frequency: frequencies,
+            export: Vec::new(),
+        };
         self.monitor.store(0.0_f64.to_bits(), Ordering::Release);
         result
     }
@@ -91,10 +121,19 @@ pub unsafe extern "C" fn sw_clear(engine: *mut SignalweftEngine) -> u32 {
     let Some(e) = (unsafe { engine.as_mut() }) else {
         return 0;
     };
-    e.edit(|rack| {
-        *rack = Rack::default();
-        Some(1)
-    })
+    let rack = Rack::default();
+    let Ok(plan) = RenderPlan::compile(&rack, e.rate) else {
+        return 0;
+    };
+    *e.state.get_mut() = State {
+        rack,
+        plan,
+        portable: None,
+        legacy_frequency: BTreeMap::new(),
+        export: Vec::new(),
+    };
+    e.monitor.store(0.0_f64.to_bits(), Ordering::Release);
+    1
 }
 /// # Safety
 /// Engine must be live or null; graph edits require stopped and exclusive access.
@@ -177,7 +216,16 @@ pub unsafe extern "C" fn sw_frequency(engine: *mut SignalweftEngine, id: u32, hz
     let (Some(e), Some(id)) = (unsafe { engine.as_mut() }, NodeId::from_raw(id)) else {
         return 0;
     };
-    u32::from(e.state.get_mut().plan.set_frequency(id, hz))
+    let state = e.state.get_mut();
+    if state.portable.is_some() {
+        return 0;
+    }
+    if !state.plan.set_frequency(id, hz) {
+        return 0;
+    }
+    state.legacy_frequency.insert(id, hz);
+    state.export.clear();
+    1
 }
 /// Explicit static declaration at a reference rate. -1 denotes unknown.
 #[unsafe(no_mangle)]
@@ -567,6 +615,195 @@ mod portable_review_tests {
             assert_eq!(sw_patch_review_node(r, 3, 0), u32::MAX);
             sw_patch_review_destroy(r);
             sw_patch_review_destroy(std::ptr::null_mut());
+        }
+    }
+}
+
+/// Atomically prepare a read-only portable playback graph. Legacy graph edits
+/// reject while this reviewed state is present; explicit clear transitions back
+/// to the legacy editing model. The caller must stop and join before importing.
+/// # Safety
+/// engine is null or live/exclusive; review is null or live immutable.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sw_patch_import_review(
+    engine: *mut SignalweftEngine,
+    review: *const SignalweftPatchReview,
+) -> u32 {
+    use signalweft_patch_format::{
+        NATIVE_PORTABLE_FEATURES, compile_timeline, encode_presentation, encode_timeline,
+    };
+    let (Some(e), Some(r)) = (unsafe { engine.as_mut() }, unsafe { review.as_ref() }) else {
+        return 0;
+    };
+    let doc = &r.doc;
+    let Ok(prepared) = doc.build_topology(6, NATIVE_PORTABLE_FEATURES) else {
+        return 0;
+    };
+    let Ok(settings) = doc.scalar_settings(&prepared.ids) else {
+        return 0;
+    };
+    let timeline = doc.timeline();
+    let Ok(presentation) = doc.cable_presentation(&prepared.ids) else {
+        return 0;
+    };
+    let Ok(plan) = compile_timeline(&prepared.rack, &settings, &prepared.ids, &timeline, e.rate)
+    else {
+        return 0;
+    };
+    let Ok(text) = encode_timeline(
+        &prepared.rack,
+        &prepared.positions,
+        &prepared.ids,
+        doc.next(),
+        doc.metadata(),
+        &settings,
+        &timeline,
+    ) else {
+        return 0;
+    };
+    let Ok(canonical) = encode_presentation(&text, &prepared.ids, &presentation) else {
+        return 0;
+    };
+    *e.state.get_mut() = State {
+        rack: prepared.rack,
+        plan,
+        portable: Some(PortableState {
+            canonical,
+            ids: prepared.ids,
+        }),
+        legacy_frequency: BTreeMap::new(),
+        export: Vec::new(),
+    };
+    e.monitor.store(0.0_f64.to_bits(), Ordering::Release);
+    1
+}
+/// # Safety
+/// engine is null or live; stop and join rendering before query.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sw_patch_runtime_id(engine: *mut SignalweftEngine, authored: u32) -> u32 {
+    let Some(e) = (unsafe { engine.as_mut() }) else {
+        return 0;
+    };
+    e.state
+        .get_mut()
+        .portable
+        .as_ref()
+        .and_then(|p| p.ids.get(&authored))
+        .map_or(0, |id| id.get())
+}
+/// # Safety
+/// stopped exclusive engine. Returns the byte length of an independent local
+/// UTF-8 snapshot; legacy state migrates to a numeric portable topology.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sw_patch_export_prepare(engine: *mut SignalweftEngine) -> usize {
+    use signalweft_patch_format::{
+        AuthoredTimeline, Metadata, ScalarSettings, ScalarSettingsMap, encode_timeline,
+    };
+    let Some(e) = (unsafe { engine.as_mut() }) else {
+        return 0;
+    };
+    let s = e.state.get_mut();
+    s.export.clear();
+    let text = if let Some(p) = &s.portable {
+        p.canonical.clone()
+    } else {
+        let ids: BTreeMap<_, _> = s.rack.nodes().map(|(id, _)| (id.get(), id)).collect();
+        let next = ids
+            .keys()
+            .next_back()
+            .copied()
+            .unwrap_or(0)
+            .saturating_add(1);
+        if next > 1_000_000_000 {
+            return 0;
+        }
+        let coords = s
+            .rack
+            .nodes()
+            .enumerate()
+            .map(|(i, (id, _))| (id, (32 + (i % 8) as u32 * 250, 64 + (i / 8) as u32 * 180)))
+            .collect();
+        let settings: ScalarSettingsMap = s
+            .legacy_frequency
+            .iter()
+            .map(|(&id, &hz)| {
+                (
+                    id,
+                    ScalarSettings {
+                        hz: Some(hz),
+                        ..ScalarSettings::default()
+                    },
+                )
+            })
+            .collect();
+        let Ok(text) = encode_timeline(
+            &s.rack,
+            &coords,
+            &ids,
+            next,
+            &Metadata {
+                name: "Mobile patch".into(),
+                tags: vec![],
+            },
+            &settings,
+            &AuthoredTimeline::default(),
+        ) else {
+            return 0;
+        };
+        text
+    };
+    s.export = text.into_bytes();
+    s.export.len()
+}
+/// # Safety
+/// stopped exclusive engine. The returned pointer is valid until the next
+/// exclusive edit/export/import or destruction; copy bytes before that.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sw_patch_export_ptr(engine: *mut SignalweftEngine) -> *const u8 {
+    let Some(e) = (unsafe { engine.as_mut() }) else {
+        return std::ptr::null();
+    };
+    let out = &e.state.get_mut().export;
+    if out.is_empty() {
+        std::ptr::null()
+    } else {
+        out.as_ptr()
+    }
+}
+#[cfg(test)]
+mod portable_import_tests {
+    use super::*;
+    #[test]
+    fn portable_import_is_atomic_silent_and_legacy_export_roundtrips() {
+        let engine = sw_create(48000);
+        unsafe {
+            assert_eq!(sw_frequency(engine, 1, 330.), 1);
+            let n = sw_patch_export_prepare(engine);
+            assert!(n > 0);
+            let legacy = std::slice::from_raw_parts(sw_patch_export_ptr(engine), n).to_vec();
+            let review = sw_patch_review_create(legacy.as_ptr(), legacy.len());
+            assert!(!review.is_null());
+            assert_eq!(sw_patch_import_review(engine, review), 1);
+            assert_ne!(sw_patch_runtime_id(engine, 1), 0);
+            assert_eq!(sw_patch_import_review(engine, std::ptr::null()), 0);
+            assert_eq!(sw_add(engine, 0), 0);
+            assert_eq!(sw_frequency(engine, 1, 550.), 0);
+            let n = sw_patch_export_prepare(engine);
+            let restored = std::slice::from_raw_parts(sw_patch_export_ptr(engine), n).to_vec();
+            assert_eq!(restored, legacy);
+            let mut left = [1f32; 4];
+            let mut right = [1f32; 4];
+            assert_eq!(
+                sw_render_planar(engine, left.as_mut_ptr(), right.as_mut_ptr(), 4),
+                1
+            );
+            assert_eq!(left, [0.; 4]);
+            assert_eq!(right, [0.; 4]);
+            assert_eq!(sw_clear(engine), 1);
+            assert_eq!(sw_patch_runtime_id(engine, 1), 0);
+            assert_ne!(sw_add(engine, 0), 0);
+            sw_patch_review_destroy(review);
+            sw_destroy(engine);
         }
     }
 }
