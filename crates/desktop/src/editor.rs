@@ -405,7 +405,7 @@ impl Editor {
                 set.controls
                     .as_ref()
                     .and_then(|m| m.get(&control.id).copied())
-                    .or_else(|| if control.id == 0 { set.hz } else { None })
+                    .or(if control.id == 0 { set.hz } else { None })
             })
             .unwrap_or(control.default);
         Some((id, control, value))
