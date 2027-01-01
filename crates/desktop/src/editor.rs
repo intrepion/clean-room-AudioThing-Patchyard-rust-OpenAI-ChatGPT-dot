@@ -3,7 +3,8 @@ use signalweft_dsp::{
     rack::{Cable, ModuleKind, NodeId, Port, Rack},
 };
 use signalweft_patch_format::{
-    AuthoredTimeline, Metadata, PatchFeature, ScalarSettingsMap, ValidatedPatch, compile_timeline,
+    AuthoredTimeline, CablePresentationMap, Metadata, PatchFeature, ScalarSettingsMap,
+    ValidatedPatch, compile_timeline,
 };
 use std::collections::BTreeMap;
 pub const W: f32 = 1000.0;
@@ -30,6 +31,7 @@ pub struct PortableIdentity {
     pub coordinates: BTreeMap<NodeId, (u32, u32)>,
     pub scalars: ScalarSettingsMap,
     pub timeline: AuthoredTimeline,
+    pub presentation: CablePresentationMap,
     origin: Point,
     display_origin: Point,
     scale: f32,
@@ -63,6 +65,7 @@ impl PortableIdentity {
             coordinates,
             scalars: ScalarSettingsMap::new(),
             timeline: AuthoredTimeline::default(),
+            presentation: CablePresentationMap::new(),
             origin,
             display_origin,
             scale,
@@ -149,11 +152,16 @@ impl Editor {
                     PatchFeature::KeyboardMap,
                     PatchFeature::Transport,
                     PatchFeature::Midi,
+                    PatchFeature::Bypass,
+                    PatchFeature::CablePresentation,
                 ],
             )
             .map_err(|e| format!("Native patch capability check: {e:?}"))?;
         let scalars = doc.scalar_settings(&prepared.ids).map_err(str::to_owned)?;
         let timeline = doc.timeline();
+        let presentation = doc
+            .cable_presentation(&prepared.ids)
+            .map_err(str::to_owned)?;
         compile_timeline(&prepared.rack, &scalars, &prepared.ids, &timeline, 48000)?;
         let mut portable = PortableIdentity::from_positions(
             prepared.ids,
@@ -163,6 +171,7 @@ impl Editor {
         );
         portable.scalars = scalars;
         portable.timeline = timeline;
+        portable.presentation = presentation;
         let positions = portable
             .coordinates
             .keys()
@@ -259,6 +268,9 @@ impl Editor {
         self.positions.remove(&id);
         self.portable.coordinates.remove(&id);
         self.portable.scalars.remove(&id);
+        self.portable
+            .presentation
+            .retain(|c, _| c.source.node != id && c.destination.node != id);
         if let Some((&authored, _)) = self
             .portable
             .ids
@@ -509,6 +521,7 @@ impl Editor {
         if let Some(cable) = cable
             && self.rack.disconnect(cable).is_ok()
         {
+            self.portable.presentation.remove(&cable);
             self.status = "CABLE REMOVED".into();
             return true;
         }

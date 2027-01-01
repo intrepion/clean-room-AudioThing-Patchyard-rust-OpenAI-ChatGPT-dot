@@ -54,6 +54,8 @@ pub fn inspect(doc: &ValidatedPatch) -> Result<String> {
                 | PatchFeature::KeyboardMap
                 | PatchFeature::Transport
                 | PatchFeature::Midi
+                | PatchFeature::Bypass
+                | PatchFeature::CablePresentation
         )
     }) && doc.nodes().len() <= 16
     {
@@ -138,6 +140,8 @@ pub fn verify(doc: &ValidatedPatch, rate: u32) -> Result<String> {
                 PatchFeature::KeyboardMap,
                 PatchFeature::Transport,
                 PatchFeature::Midi,
+                PatchFeature::Bypass,
+                PatchFeature::CablePresentation,
             ],
         )
         .map_err(|e| format!("Native patch capability check: {e:?}"))?;
@@ -261,6 +265,8 @@ fn save_new_after_stage(
         &identity.scalars,
         &identity.timeline,
     )?;
+    let text =
+        signalweft_patch_format::encode_presentation(&text, &identity.ids, &identity.presentation)?;
     let parent = path
         .parent()
         .filter(|p| !p.as_os_str().is_empty())

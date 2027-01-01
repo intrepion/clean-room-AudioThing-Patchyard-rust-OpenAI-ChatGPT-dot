@@ -1292,6 +1292,7 @@ pub struct ScalarSettings {
     pub controls: Option<BTreeMap<u32, f64>>,
     pub tuning: Option<String>,
     pub key_map: Option<String>,
+    pub bypassed: Option<bool>,
 }
 pub type ScalarSettingsMap = BTreeMap<NodeId, ScalarSettings>;
 impl ValidatedPatch {
@@ -1301,7 +1302,12 @@ impl ValidatedPatch {
     ) -> Result<ScalarSettingsMap, &'static str> {
         let mut out = BTreeMap::new();
         for n in self.nodes() {
-            if n.hz.is_none() && n.controls.is_none() && n.tuning.is_none() && n.key_map.is_none() {
+            if n.hz.is_none()
+                && n.controls.is_none()
+                && n.tuning.is_none()
+                && n.key_map.is_none()
+                && n.bypassed.is_none()
+            {
                 continue;
             }
             let runtime = *ids.get(&n.id).ok_or("unknown authored node")?;
@@ -1322,6 +1328,7 @@ impl ValidatedPatch {
                     controls,
                     tuning: n.tuning.clone(),
                     key_map: n.key_map.clone(),
+                    bypassed: n.bypassed,
                 },
             );
         }
@@ -1368,6 +1375,11 @@ pub fn compile_scalars(
         {
             return Err("Authored key map rejected".into());
         }
+        if let Some(bypassed) = s.bypassed
+            && !plan.set_bypass(id, bypassed)
+        {
+            return Err("Authored bypass rejected".into());
+        }
     }
     Ok(plan)
 }
@@ -1402,6 +1414,9 @@ pub fn encode_scalars(
             }
             if let Some(map) = &s.key_map {
                 node["keyMap"] = serde_json::json!(map);
+            }
+            if let Some(bypassed) = s.bypassed {
+                node["bypassed"] = serde_json::json!(bypassed);
             }
         }
     }
@@ -1767,5 +1782,187 @@ mod native_timeline_tests {
             .unwrap(),
             text
         );
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CablePresentation {
+    pub color: Option<String>,
+    pub label: Option<String>,
+}
+pub type CablePresentationMap = BTreeMap<Cable, CablePresentation>;
+impl ValidatedPatch {
+    pub fn cable_presentation(
+        &self,
+        ids: &BTreeMap<u32, NodeId>,
+    ) -> Result<CablePresentationMap, &'static str> {
+        let mut map = BTreeMap::new();
+        for e in self.cables() {
+            if e.color.is_none() && e.label.is_none() {
+                continue;
+            }
+            let from = *ids.get(&e.from).ok_or("unknown source")?;
+            let to = *ids.get(&e.to).ok_or("unknown destination")?;
+            map.insert(
+                Cable {
+                    source: Port {
+                        node: from,
+                        index: e.out,
+                    },
+                    destination: Port {
+                        node: to,
+                        index: e.input,
+                    },
+                },
+                CablePresentation {
+                    color: e.color.clone(),
+                    label: e.label.clone(),
+                },
+            );
+        }
+        Ok(map)
+    }
+}
+/// Preserve presentation on the same cable identity only; the input is an
+/// already encoded authored patch, and the final JSON is strictly revalidated.
+pub fn encode_presentation(
+    text: &str,
+    ids: &BTreeMap<u32, NodeId>,
+    presentation: &CablePresentationMap,
+) -> Result<String, &'static str> {
+    let mut doc: serde_json::Value =
+        serde_json::from_str(text).map_err(|_| "invalid portable encoding")?;
+    let mut found = BTreeSet::new();
+    for e in doc["patch"]["cables"]
+        .as_array_mut()
+        .ok_or("invalid portable cables")?
+    {
+        let u32field = |name: &str| {
+            e[name]
+                .as_u64()
+                .and_then(|x| u32::try_from(x).ok())
+                .ok_or("invalid cable identity")
+        };
+        let source = *ids
+            .get(&u32field("from")?)
+            .ok_or("unknown authored source")?;
+        let destination = *ids
+            .get(&u32field("to")?)
+            .ok_or("unknown authored destination")?;
+        let cable = Cable {
+            source: Port {
+                node: source,
+                index: u8::try_from(u32field("out")?).map_err(|_| "invalid port")?,
+            },
+            destination: Port {
+                node: destination,
+                index: u8::try_from(u32field("in")?).map_err(|_| "invalid port")?,
+            },
+        };
+        if let Some(p) = presentation.get(&cable) {
+            if !found.insert(cable) {
+                return Err("duplicate cable presentation");
+            }
+            if let Some(color) = &p.color {
+                e["color"] = serde_json::json!(color);
+            }
+            if let Some(label) = &p.label {
+                e["label"] = serde_json::json!(label);
+            }
+        }
+    }
+    if found.len() != presentation.len() {
+        return Err("stale cable presentation");
+    }
+    let result =
+        serde_json::to_string_pretty(&doc).map_err(|_| "cannot encode presentation")? + "\n";
+    validate(&result)?;
+    Ok(result)
+}
+#[cfg(test)]
+mod bypass_presentation_tests {
+    use super::*;
+    #[test]
+    fn bypass_signed_cable_and_metadata_survive_native_roundtrip() {
+        let mut rack = Rack::default();
+        let source = rack.add(ModuleKind::Constant).unwrap();
+        let gain = rack.add(ModuleKind::Gain).unwrap();
+        let sink = rack.add(ModuleKind::StereoOutput).unwrap();
+        let cable = Cable {
+            source: Port {
+                node: source,
+                index: 0,
+            },
+            destination: Port {
+                node: gain,
+                index: 0,
+            },
+        };
+        rack.connect(cable).unwrap();
+        rack.set_cable_gain(cable, -0.5).unwrap();
+        rack.connect(Cable {
+            source: Port {
+                node: gain,
+                index: 0,
+            },
+            destination: Port {
+                node: sink,
+                index: 0,
+            },
+        })
+        .unwrap();
+        let ids = BTreeMap::from([(5, source), (9, gain), (12, sink)]);
+        let coordinates = BTreeMap::from([(source, (1, 2)), (gain, (3, 4)), (sink, (5, 6))]);
+        let settings = BTreeMap::from([
+            (
+                source,
+                ScalarSettings {
+                    controls: Some(BTreeMap::from([(4, 0.5)])),
+                    ..ScalarSettings::default()
+                },
+            ),
+            (
+                gain,
+                ScalarSettings {
+                    controls: Some(BTreeMap::from([(2, 0.)])),
+                    bypassed: Some(true),
+                    ..ScalarSettings::default()
+                },
+            ),
+        ]);
+        let presentation = BTreeMap::from([(
+            cable,
+            CablePresentation {
+                color: Some("mint".into()),
+                label: Some("Signed route".into()),
+            },
+        )]);
+        let metadata = Metadata {
+            name: "Numeric bypass".into(),
+            tags: vec![],
+        };
+        let base = encode_scalars(&rack, &coordinates, &ids, 13, &metadata, &settings).unwrap();
+        let text = encode_presentation(&base, &ids, &presentation).unwrap();
+        let doc = decode(&text).unwrap();
+        let t = doc
+            .build_topology(
+                16,
+                &[
+                    PatchFeature::Controls,
+                    PatchFeature::Bypass,
+                    PatchFeature::CablePresentation,
+                ],
+            )
+            .unwrap();
+        let s = doc.scalar_settings(&t.ids).unwrap();
+        let p = doc.cable_presentation(&t.ids).unwrap();
+        let mut plan = compile_scalars(&t.rack, &s, 48000).unwrap();
+        assert!(plan.set_monitor(0.1));
+        for _ in 0..4096 {
+            plan.sample_stereo();
+        }
+        assert!((plan.sample_stereo()[0] + 0.025).abs() < 1e-7);
+        let again = encode_scalars(&t.rack, &t.positions, &t.ids, 13, &metadata, &s).unwrap();
+        assert_eq!(encode_presentation(&again, &t.ids, &p).unwrap(), text);
     }
 }
