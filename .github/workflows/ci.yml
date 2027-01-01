@@ -48,6 +48,17 @@ jobs:
       - run: rustup toolchain install nightly-2026-12-16 --profile minimal --component llvm-tools
       - run: python3 scripts/dsp-coverage.py --toolchain nightly-2026-12-16 --branch --min-line 96.5 --min-branch 80
       - run: python3 scripts/dsp-mutations.py
+  component-coverage:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [format, service, mobile, plugin, wasm, desktop]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - run: sudo apt-get update && sudo apt-get install -y libasound2-dev libxkbcommon-dev
+      - run: rustup toolchain install nightly-2026-12-16 --profile minimal --component llvm-tools
+      - run: python3 scripts/component-coverage.py --group ${{ matrix.group }} --minimums docs/component-coverage-minimums.json
   web:
     runs-on: ubuntu-latest
     defaults:

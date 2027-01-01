@@ -19,3 +19,20 @@ A dedicated hosted CI job will gate the DSP file-summary floors (96.5% line, 80%
 The editor coverage script now enforces twelve independent source components. New measured baselines: draft 100% line / 97.06% branch, transfer review 100% line / 100% branch, strict JSON 97.37% line / 94.29% branch. The strict JSON scanner's defensive invalid-string guard is not reachable after the native JSON parser has already accepted valid syntax; its measured floor is 97% instead of excluding the line. The previous nine gates are unchanged.
 
 `npm run test:editor-mutations` copies the original first-party test fixtures into a temporary directory and requires five focused semantic mutants to fail assertions, not compilation/import. It tests duplicate keys and presets, stale draft protection, transfer attachment identity, and canonical source revision bounds. The DSP mutation suite also includes external-input block traversal.
+
+### Component source coverage
+
+The additional per-component script measures shared patch format, optional local service, native mobile bridge, fixed CLAP, WASM host ABI, and desktop source with compiler-matched nightly branch instrumentation. Only first-party crates are instrumented, and intermediate build/profile data is isolated and deleted after each serial group. Native event loops, hardware drivers, real device callbacks, and OS-specific UI cannot be claimed as exercised by host-only tests. DSP and web editor thresholds remain unchanged. Report actual per-component baselines and maintain regression floors instead of labeling the entire workspace with the DSP figure.
+
+The WASM row measures **host Rust unit tests only**, not the actual browser WASM execution: the public WASM ABI is extensively exercised by the separately reported Node and Playwright suites, but those runs do not produce compatible LLVM coverage counters. Likewise, the desktop and CLAP rows measure host tests, not the independent headless renderer, native package, or external CLAP host acceptance. Patch-format coverage counts its own unit tests, not the separate service, desktop, and browser integration callers. These deliberately conservative source baselines are not app-wide coverage figures.
+
+| Component | Lines | Branches |
+| --- | ---: | ---: |
+| patch-format | 1228/1821 (67.44%) | 210/382 (54.97%) |
+| patch-service | 529/621 (85.19%) | 73/90 (81.11%) |
+| mobile-ffi | 518/602 (86.05%) | 60/98 (61.22%) |
+| plugin | 1147/1716 (66.84%) | 266/614 (43.32%) |
+| wasm | 152/1504 (10.11%) | 8/222 (3.60%) |
+| desktop | 2806/4197 (66.86%) | 319/480 (66.46%) |
+
+The Linux host baseline is recorded to a tenth of a percentage point in component-coverage-minimums.json; no existing DSP/editor floor was reduced. The per-component CI matrix uses the same first-party instrumentation.

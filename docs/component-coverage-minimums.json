@@ -1,0 +1,26 @@
+{
+  "desktop": {
+    "branches": 66.4,
+    "lines": 66.8
+  },
+  "mobile-ffi": {
+    "branches": 61.2,
+    "lines": 86.0
+  },
+  "patch-format": {
+    "branches": 54.9,
+    "lines": 67.4
+  },
+  "patch-service": {
+    "branches": 81.1,
+    "lines": 85.1
+  },
+  "plugin": {
+    "branches": 43.3,
+    "lines": 66.8
+  },
+  "wasm": {
+    "branches": 3.6,
+    "lines": 10.1
+  }
+}
