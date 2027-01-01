@@ -1363,10 +1363,10 @@ pub fn compile_scalars(
                 return Err("Authored scale target rejected".into());
             }
         }
-        if let Some(map) = &s.key_map {
-            if map.is_empty() || map.len() > 1024 || !plan.set_midi_key_map(id, map) {
-                return Err("Authored key map rejected".into());
-            }
+        if let Some(map) = &s.key_map
+            && (map.is_empty() || map.len() > 1024 || !plan.set_midi_key_map(id, map))
+        {
+            return Err("Authored key map rejected".into());
         }
     }
     Ok(plan)
