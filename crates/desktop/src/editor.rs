@@ -140,7 +140,12 @@ impl Editor {
         let prepared = doc
             .build_topology(
                 MAX_NATIVE_NODES,
-                &[PatchFeature::Frequency, PatchFeature::Controls],
+                &[
+                    PatchFeature::Frequency,
+                    PatchFeature::Controls,
+                    PatchFeature::Tuning,
+                    PatchFeature::KeyboardMap,
+                ],
             )
             .map_err(|e| format!("Native patch capability check: {e:?}"))?;
         let scalars = doc.scalar_settings(&prepared.ids).map_err(str::to_owned)?;

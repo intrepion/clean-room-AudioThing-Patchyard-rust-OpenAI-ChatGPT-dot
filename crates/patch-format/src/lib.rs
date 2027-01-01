@@ -1282,10 +1282,12 @@ mod topology_export_tests {
     }
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Default)]
 pub struct ScalarSettings {
     pub hz: Option<f64>,
     pub controls: Option<BTreeMap<u32, f64>>,
+    pub tuning: Option<String>,
+    pub key_map: Option<String>,
 }
 pub type ScalarSettingsMap = BTreeMap<NodeId, ScalarSettings>;
 impl ValidatedPatch {
@@ -1295,7 +1297,7 @@ impl ValidatedPatch {
     ) -> Result<ScalarSettingsMap, &'static str> {
         let mut out = BTreeMap::new();
         for n in self.nodes() {
-            if n.hz.is_none() && n.controls.is_none() {
+            if n.hz.is_none() && n.controls.is_none() && n.tuning.is_none() && n.key_map.is_none() {
                 continue;
             }
             let runtime = *ids.get(&n.id).ok_or("unknown authored node")?;
@@ -1309,7 +1311,15 @@ impl ValidatedPatch {
                 })
                 .transpose()
                 .map_err(|_| "invalid authored scalar ID")?;
-            out.insert(runtime, ScalarSettings { hz: n.hz, controls });
+            out.insert(
+                runtime,
+                ScalarSettings {
+                    hz: n.hz,
+                    controls,
+                    tuning: n.tuning.clone(),
+                    key_map: n.key_map.clone(),
+                },
+            );
         }
         Ok(out)
     }
@@ -1337,6 +1347,21 @@ pub fn compile_scalars(
                 if !plan.set_authored_control(id, parameter, value) {
                     return Err(format!("Authored control {parameter} rejected"));
                 }
+            }
+        }
+        if let Some(text) = &s.tuning {
+            if text.len() > 4096 {
+                return Err("Authored scale exceeds size limit".into());
+            }
+            let tuning = signalweft_dsp::tuning::Tuning::parse_scala(text)
+                .map_err(|_| "Invalid authored scale")?;
+            if !plan.set_midi_tuning(id, tuning) {
+                return Err("Authored scale target rejected".into());
+            }
+        }
+        if let Some(map) = &s.key_map {
+            if map.is_empty() || map.len() > 1024 || !plan.set_midi_key_map(id, map) {
+                return Err("Authored key map rejected".into());
             }
         }
     }
@@ -1368,6 +1393,12 @@ pub fn encode_scalars(
             if let Some(controls) = &s.controls {
                 node["controls"] = serde_json::json!(controls);
             }
+            if let Some(tuning) = &s.tuning {
+                node["tuning"] = serde_json::json!(tuning);
+            }
+            if let Some(map) = &s.key_map {
+                node["keyMap"] = serde_json::json!(map);
+            }
         }
     }
     let text = serde_json::to_string_pretty(&doc).map_err(|_| "cannot encode scalars")? + "\n";
@@ -1398,6 +1429,7 @@ mod scalar_tests {
             ScalarSettings {
                 hz: Some(220.),
                 controls: Some(BTreeMap::from([(0, 770.)])),
+                ..ScalarSettings::default()
             },
         )]);
         let text = encode_scalars(&r, &coords, &ids, 12, &metadata, &settings).unwrap();
@@ -1423,8 +1455,95 @@ mod scalar_tests {
             ScalarSettings {
                 hz: None,
                 controls: Some(BTreeMap::from([(4, 0.5)])),
+                ..ScalarSettings::default()
             },
         )]);
         assert!(compile_scalars(&r, &wrong, 48000).is_err());
+    }
+}
+
+#[cfg(test)]
+mod portable_tuning_tests {
+    use super::*;
+    use signalweft_dsp::midi::MidiEvent;
+    #[test]
+    fn authored_scale_reference_and_sparse_keys_survive_native_codec() {
+        let mut rack = Rack::default();
+        let midi = rack.add(ModuleKind::MidiMono).unwrap();
+        let sink = rack.add(ModuleKind::StereoOutput).unwrap();
+        rack.connect(Cable {
+            source: Port {
+                node: midi,
+                index: 0,
+            },
+            destination: Port {
+                node: sink,
+                index: 0,
+            },
+        })
+        .unwrap();
+        rack.connect(Cable {
+            source: Port {
+                node: midi,
+                index: 1,
+            },
+            destination: Port {
+                node: sink,
+                index: 1,
+            },
+        })
+        .unwrap();
+        let positions = BTreeMap::from([(midi, (10, 20)), (sink, (30, 40))]);
+        let ids = BTreeMap::from([(7, midi), (11, sink)]);
+        let metadata = Metadata {
+            name: "Numeric tuning".into(),
+            tags: vec![],
+        };
+        let settings = BTreeMap::from([(
+            midi,
+            ScalarSettings {
+                controls: Some(BTreeMap::from([(736, 60.), (737, 550.)])),
+                tuning: Some("Fixture\n3\n200.0\n700.0\n2".into()),
+                key_map: Some("0 x 2".into()),
+                ..ScalarSettings::default()
+            },
+        )]);
+        let text = encode_scalars(&rack, &positions, &ids, 12, &metadata, &settings).unwrap();
+        let doc = decode(&text).unwrap();
+        let p = doc
+            .build_topology(
+                16,
+                &[
+                    PatchFeature::Controls,
+                    PatchFeature::Tuning,
+                    PatchFeature::KeyboardMap,
+                ],
+            )
+            .unwrap();
+        let s = doc.scalar_settings(&p.ids).unwrap();
+        let mut plan = compile_scalars(&p.rack, &s, 48000).unwrap();
+        assert!(plan.set_monitor(0.1));
+        let id = p.ids[&7];
+        // Allow the five-millisecond monitor ramp to settle before measuring CV.
+        for _ in 0..4096 {
+            plan.sample_stereo();
+        }
+        assert!(!plan.midi_event(id, MidiEvent::parse(&[0x90, 61, 100]).unwrap()));
+        assert_eq!(plan.sample_stereo()[1], 0.0);
+        assert!(plan.midi_event(id, MidiEvent::parse(&[0x90, 60, 100]).unwrap()));
+        let pair = plan.sample_stereo();
+        let reference = (550.0f32 / 440.0).log2();
+        assert!((pair[0] - 0.1 * reference).abs() < 1e-7);
+        assert!((pair[1] - 0.1).abs() < 1e-7);
+        assert!(plan.midi_event(id, MidiEvent::parse(&[0x80, 60, 0]).unwrap()));
+        assert_eq!(plan.sample_stereo()[1], 0.0);
+        assert!(plan.midi_event(id, MidiEvent::parse(&[0x90, 62, 100]).unwrap()));
+        let pair = plan.sample_stereo();
+        assert!((pair[0] - 0.1 * (reference + 700.0 / 1200.0)).abs() < 1e-7);
+        assert!((pair[1] - 0.1).abs() < 1e-7);
+        assert_eq!(
+            encode_scalars(&p.rack, &p.positions, &p.ids, 12, &metadata, &s).unwrap(),
+            text
+        );
     }
 }

@@ -45,8 +45,17 @@ pub fn inspect(doc: &ValidatedPatch) -> Result<String> {
     let plan = RenderPlan::compile(&topology.rack, 48000)
         .map_err(|e| format!("Default-control topology resource check failed: {e:?}"))?;
     let budget = plan.graph_budget();
-    let supported = if features.is_empty() && doc.nodes().len() <= 16 {
-        "topology-only editor candidate"
+    let supported = if features.iter().all(|f| {
+        matches!(
+            f,
+            PatchFeature::Frequency
+                | PatchFeature::Controls
+                | PatchFeature::Tuning
+                | PatchFeature::KeyboardMap
+        )
+    }) && doc.nodes().len() <= 16
+    {
+        "supported native authored patch candidate"
     } else {
         "not yet fully supported by native editor"
     };
@@ -118,7 +127,15 @@ pub fn verify_argument(args: &[OsString]) -> Result<Option<(PathBuf, u32)>> {
 }
 pub fn verify(doc: &ValidatedPatch, rate: u32) -> Result<String> {
     let prepared = doc
-        .build_topology(16, &[PatchFeature::Frequency, PatchFeature::Controls])
+        .build_topology(
+            16,
+            &[
+                PatchFeature::Frequency,
+                PatchFeature::Controls,
+                PatchFeature::Tuning,
+                PatchFeature::KeyboardMap,
+            ],
+        )
         .map_err(|e| format!("Native patch capability check: {e:?}"))?;
     let settings = doc.scalar_settings(&prepared.ids)?;
     let mut a = compile_scalars(&prepared.rack, &settings, rate)?;
