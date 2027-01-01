@@ -52,9 +52,15 @@ def collect(package,target,features,out):
     command=["cargo","tree","--locked","--offline","--target",target,"-p",package,"--edges","normal","--prefix","none","--format","{p}"]
     if features:command.extend(["--features",features])
     ids=tree_identities(subprocess.check_output(command,cwd=ROOT,text=True))
+    direct=tree_identities(subprocess.check_output(command+["--depth","1"],cwd=ROOT,text=True))
     metadata_command=["cargo","metadata","--locked","--offline","--format-version","1","--filter-platform",target]
     if features:metadata_command.extend(["--features",",".join(f"{package}/{feature}" for feature in features.split(",") if feature)])
-    md=json.loads(subprocess.check_output(metadata_command,cwd=ROOT))
+    # For an entirely first-party target closure, do not resolve unrelated
+    # workspace members (e.g. the server's WASM-incompatible DB adapters).
+    # Exact local workspace identity comes from no-deps metadata.
+    workspace=json.loads(subprocess.check_output(["cargo","metadata","--locked","--offline","--no-deps","--format-version","1"],cwd=ROOT))
+    local={(p["name"],p["version"]) for p in workspace["packages"] if p["source"] is None}
+    md=workspace if ids.issubset(local) else json.loads(subprocess.check_output(metadata_command,cwd=ROOT))
     entries=[];payload={};total=0
     for name,version in sorted(ids):
         matches=[p for p in md["packages"] if p["name"]==name and p["version"]==version]
@@ -73,7 +79,7 @@ def collect(package,target,features,out):
         if declared_file:
             package_root=Path(p["manifest_path"]).parent.resolve()
             declared_file=(package_root/declared_file).resolve().relative_to(package_root).as_posix()
-        entries.append({"name":name,"version":version,"source":p["source"],"license":p.get("license"),
+        entries.append({"name":name,"version":version,"direct":(name,version) in direct,"source":p["source"],"license":p.get("license"),
                         "licenseFile":declared_file,"notices":notes,
                         "manualReviewRequired":not bool(notes) or not bool(p.get("license") or p.get("license_file"))})
     out.mkdir()

@@ -511,3 +511,9 @@ The fixed 2,048-sample spectrum supports periodic Hann, rectangular, Hamming, an
 ## v0.480 integration
 
 Exact local package, Swift/Kotlin host bridges, fixed CLAP C host, optional portable preparation tests, loopback patch service, and Rust cross-target checks on Windows x64/ARM64, Apple desktop ARM64, iOS device/simulator ARM64, and Android ARM64/x64 passed. These are not real native SDK or device tests. No audio devices were opened or release published.
+
+### Distribution license screening
+
+Use the exact target-specific package dependency inventories, then run `python3 scripts/license-review.py PATH/DEPENDENCIES.json ...` to flag unresolved or missing notice metadata. The conservative expression screen recognizes permissive alternatives, respects AND/OR grouping, and flags unknown expressions or exceptions for manual review. It is not a legal opinion and does not replace redistribution obligations, transitive notice checks, or separate dynamic-library/runtime review. Review missing notices before shipping, and document actual direct and transitive counts per artifact rather than claiming all Cargo.lock entries are linked.
+
+Omarchy target-specific v0.490 local inventories: signalweft-desktop: 120 external (5 direct, 115 transitive), 8 flagged; signalweft-plugin: 1 external (1 direct, 0 transitive), 1 flagged; signalweft-wasm: 0 external (0 direct, 0 transitive), 0 flagged; signalweft-patch-service: 77 external (8 direct, 69 transitive), 3 flagged. Service is an optional local development component, not a release binary; linked system libraries need their own review.
