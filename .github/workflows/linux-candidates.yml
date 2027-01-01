@@ -1,0 +1,38 @@
+name: Linux release candidates
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  x64:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - run: sudo apt-get update && sudo apt-get install -y libasound2-dev libxkbcommon-dev libegl1 libgl1-mesa-dri
+      - name: Verify exact Linux x64 desktop and CLAP artifacts
+        shell: bash
+        run: |
+          set -euo pipefail
+          work="$(mktemp -d)"
+          trap 'rm -rf -- "$work"' EXIT
+          git clone --quiet --depth 1 --branch 1.2.11 https://github.com/free-audio/clap.git "$work/clap"
+          git -C "$work/clap" rev-parse HEAD
+          git init -q "$work/validator"
+          git -C "$work/validator" remote add origin https://github.com/free-audio/clap-validator.git
+          git -C "$work/validator" fetch --quiet --depth 1 origin 152b9823e992d782c5c1fd33bca0295478b919aa
+          git -C "$work/validator" checkout --quiet --detach FETCH_HEAD
+          export WGPU_BACKEND=gl LIBGL_ALWAYS_SOFTWARE=1
+          scripts/package-linux.sh
+          CLAP_SPEC_DIR="$work/clap" CLAP_VALIDATOR_SOURCE="$work/validator" scripts/package-clap-linux.sh
+          for archive in target/private-packages/*.tar.gz; do
+            python3 scripts/verify-linux-archive.py "$archive" --expected-commit "$GITHUB_SHA" --require-clean
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: signalweft-linux-x64-candidates
+          path: |
+            target/private-packages/*.tar.gz
+            target/private-packages/*.tar.gz.sha256
+          if-no-files-found: error
+          retention-days: 7

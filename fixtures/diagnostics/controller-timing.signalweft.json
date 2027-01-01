@@ -1,0 +1,61 @@
+{
+  "schema": "signalweft.patch",
+  "version": 1,
+  "metadata": {
+    "name": "Numeric controller timing",
+    "tags": [
+      "diagnostic"
+    ]
+  },
+  "patch": {
+    "next": 20,
+    "nodes": [
+      {
+        "id": 7,
+        "code": 50,
+        "x": 0,
+        "y": 0,
+        "controls": {
+          "736": 60,
+          "737": 550
+        },
+        "tuning": "Numeric scale\n3\n200.0\n700.0\n2",
+        "keyMap": "0 x 2"
+      }
+    ],
+    "cables": [],
+    "macros": [
+      {
+        "value": 0,
+        "mappings": []
+      },
+      {
+        "value": 0,
+        "mappings": []
+      },
+      {
+        "value": 0,
+        "mappings": []
+      },
+      {
+        "value": 0,
+        "mappings": []
+      }
+    ],
+    "automation": [],
+    "midi": [
+      {
+        "id": 7,
+        "ms": 1,
+        "status": 176,
+        "a": 1,
+        "b": 64,
+        "length": 3,
+        "time": {
+          "numerator": 500000,
+          "ppq": 480
+        }
+      }
+    ]
+  }
+}

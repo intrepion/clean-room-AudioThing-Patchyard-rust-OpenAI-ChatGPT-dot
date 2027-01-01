@@ -1,0 +1,4 @@
+module CSignalweft {
+  header "signalweft.h"
+  export *
+}

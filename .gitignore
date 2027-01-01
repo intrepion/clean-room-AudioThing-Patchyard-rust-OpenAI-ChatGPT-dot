@@ -1,0 +1,14 @@
+/target/
+/.scratch/
+/web/node_modules/
+/web/dist/
+/web/.astro/
+/web/public/generated/
+/web/test-results/
+/web/playwright-report/
+*.profraw
+*.profdata
+/mobile/android/.gradle/
+/mobile/android/.kotlin/
+/mobile/android/build/
+/mobile/android/local.properties

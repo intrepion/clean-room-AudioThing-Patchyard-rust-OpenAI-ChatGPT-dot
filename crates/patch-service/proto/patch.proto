@@ -1,0 +1,42 @@
+syntax = "proto3";
+package signalweft.patch.v1;
+
+service PatchService {
+  rpc PutPatch(PutPatchRequest) returns (PatchRecord);
+  rpc GetPatch(GetPatchRequest) returns (PatchRecord);
+  rpc ListPatches(ListPatchesRequest) returns (ListPatchesResponse);
+  rpc ListVersions(ListVersionsRequest) returns (ListVersionsResponse);
+  rpc PlanSync(PlanSyncRequest) returns (PlanSyncResponse);
+  rpc ExportPatch(ExportPatchRequest) returns (ExportPatchResponse);
+  rpc ImportPatch(ImportPatchRequest) returns (PatchRecord);
+}
+
+message PutPatchRequest {
+  string id = 1;
+  uint64 expected_revision = 2;
+  string document_json = 3;
+}
+message GetPatchRequest { string id = 1; uint64 revision = 2; }
+message ListPatchesRequest {}
+message PatchRecord {
+  string id = 1;
+  uint64 revision = 2;
+  string document_json = 3;
+}
+message PatchSummary {
+  string id = 1;
+  uint64 revision = 2;
+  string name = 3;
+  repeated string tags = 4;
+}
+message ListPatchesResponse { repeated PatchSummary patches = 1; }
+
+message ListVersionsRequest { string id = 1; }
+message ListVersionsResponse { repeated PatchSummary versions = 1; }
+
+message PlanSyncRequest { string id = 1; uint64 base_revision = 2; string local_document_json = 3; }
+message PlanSyncResponse { string action = 1; uint64 remote_revision = 2; }
+
+message ExportPatchRequest { string id = 1; uint64 revision = 2; }
+message ExportPatchResponse { string transfer_json = 1; }
+message ImportPatchRequest { string id = 1; uint64 expected_revision = 2; string transfer_json = 3; }

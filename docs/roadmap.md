@@ -1,0 +1,542 @@
+# v0.1–v0.512 roadmap
+
+One implementation branch, one PR only after v0.512. Each numbered item is a tested deliverable, not a version-only bump. Adapt details based on actual behavior, benchmark results and documented capability gaps. Unsupported platforms or features must be described honestly, not simulated as passing.
+
+- [x] v0.1.0 — sample-clock oscillator and safe monitor
+- [x] v0.2.0 — typed rack nodes and graph storage
+- [x] v0.3.0 — validated port connections
+- [x] v0.4.0 — deterministic topological execution
+- [x] v0.5.0 — multiple sources summed per input
+- [x] v0.6.0 — fan-out and disconnect
+- [x] v0.7.0 — gain and mute nodes
+- [x] v0.8.0 — explicit delay feedback cycle
+- [x] v0.9.0 — saw oscillator
+- [x] v0.10.0 — triangle oscillator
+- [x] v0.11.0 — pulse oscillator and width
+- [x] v0.12.0 — deterministic noise generator
+- [x] v0.13.0 — frequency control voltage
+- [x] v0.14.0 — amplitude control voltage
+- [x] v0.15.0 — sine LFO
+- [x] v0.16.0 — tempo-synced LFO
+- [x] v0.17.0 — ADSR envelope
+- [x] v0.18.0 — trigger and gate
+- [x] v0.19.0 — envelope follower
+- [x] v0.20.0 — sample and hold
+- [x] v0.21.0 — slew limiter
+- [x] v0.22.0 — attenuverter and offset
+- [x] v0.23.0 — quantizer
+- [x] v0.24.0 — voltage-controlled amplifier
+- [x] v0.25.0 — low-pass filter
+- [x] v0.26.0 — high-pass and band-pass filters
+- [x] v0.27.0 — resonance and stability
+- [x] v0.28.0 — state-variable modulation
+- [x] v0.29.0 — stereo channels
+- [x] v0.30.0 — mixer and panning
+- [x] v0.31.0 — split and merge
+- [x] v0.32.0 — output metering and clipping warning
+- [x] v0.33.0 — delay line and interpolation
+- [x] v0.34.0 — stereo delay
+- [x] v0.35.0 — feedback delay and damping
+- [x] v0.36.0 — chorus
+- [x] v0.37.0 — flanger
+- [x] v0.38.0 — phaser
+- [x] v0.39.0 — wavefold and waveshape
+- [x] v0.40.0 — sample and bit reduction
+- [x] v0.41.0 — ring modulation
+- [x] v0.42.0 — DC blocker and utility math
+- [x] v0.43.0 — compressor
+- [x] v0.44.0 — limiter
+- [x] v0.45.0 — filtering equalizer
+- [x] v0.46.0 — reverb
+- [x] v0.47.0 — diffusion and freeze
+- [x] v0.48.0 — granular buffer primitive
+- [x] v0.49.0 — master sample-clock transport
+- [x] v0.50.0 — clock divider and multiplier
+- [x] v0.51.0 — step gate sequencer
+- [x] v0.52.0 — pitch sequencer
+- [x] v0.53.0 — probability and seeded random stepping
+- [x] v0.54.0 — Euclidean rhythm
+- [x] v0.55.0 — arpeggiator
+- [x] v0.56.0 — pattern management
+- [x] v0.57.0 — MIDI note/gate representation
+- [x] v0.58.0 — voice allocation
+- [x] v0.59.0 — polyphonic per-voice modulation
+- [x] v0.60.0 — voice stealing and release
+- [x] v0.61.0 — velocity and aftertouch
+- [x] v0.62.0 — pitch bend
+- [x] v0.63.0 — MPE mapping
+- [x] v0.64.0 — Scala tuning import
+- [x] v0.65.0 — rack canvas and module browser
+- [x] v0.66.0 — drag placement and selection
+- [x] v0.67.0 — visual patch cable editor
+- [x] v0.68.0 — multi-input cable controls
+- [x] v0.69.0 — atomic insert into existing cable
+- [x] v0.70.0 — stereo connection helper
+- [x] v0.71.0 — pan zoom and fit
+- [x] v0.72.0 — keyboard and screen-reader rack editor
+- [x] v0.73.0 — original module control panels
+- [x] v0.74.0 — parameter smoothing
+- [x] v0.75.0 — modulation range preview
+- [x] v0.76.0 — macro mapping
+- [x] v0.77.0 — macro control automation
+- [x] v0.78.0 — patch snapshots
+- [x] v0.79.0 — snapshot recall
+- [x] v0.80.0 — undo and redo
+- [x] v0.81.0 — versioned patch serialization
+- [x] v0.82.0 — atomic file import validation
+- [x] v0.83.0 — preset search and tags
+- [x] v0.84.0 — favorites and recent patches
+- [x] v0.85.0 — local autosave and recovery
+- [x] v0.86.0 — offline web app cache
+- [x] v0.87.0 — patch share/export without external service
+- [x] v0.88.0 — original demonstration patch library using abstract test signals
+- [x] v0.89.0 — oscilloscope
+- [x] v0.90.0 — FFT spectrum
+- [x] v0.91.0 — spectrogram
+- [x] v0.92.0 — spectral peak readout
+- [x] v0.93.0 — frequency and signal generators
+- [x] v0.94.0 — measurement statistics
+- [x] v0.95.0 — stereo audio input opt-in
+- [x] v0.96.0 — offline WAV bounce and safe recording
+- [x] v0.97.0 — native desktop shell
+- [x] v0.98.0 — native output backend
+- [x] v0.99.0 — native device negotiation and recovery
+- [x] v0.100.0 — native MIDI adapter
+- [x] v0.101.0 — native patch editor
+- [x] v0.102.0 — native meter visualization
+- [x] v0.103.0 — Linux desktop packaging and tests
+- [x] v0.104.0 — Windows/macOS candidates and honest hardware verification
+- [x] v0.105.0 — native Swift engine bridge
+- [x] v0.106.0 — iOS audio session
+- [x] v0.107.0 — iOS Metal rack UI
+- [x] v0.108.0 — iOS touch editing and accessibility
+- [x] v0.109.0 — native Kotlin bridge
+- [x] v0.110.0 — Android low-latency audio adapter
+- [x] v0.111.0 — Android rack UI
+- [x] v0.112.0 — mobile lifecycle and package verification
+- [x] v0.113.0 — plugin contract and ABI review
+- [x] v0.114.0 — optional open plugin adapter
+- [x] v0.115.0 — host transport and automation
+- [x] v0.116.0 — safe plugin discovery without automatic execution
+- [x] v0.117.0 — opt-in host routing
+- [x] v0.118.0 — optional Axum/ConnectRPC patch service
+- [x] v0.119.0 — SQLite storage and versioned patch sync
+- [x] v0.120.0 — local-first conflict resolution and permissions
+- [x] v0.121.0 — additional DSP utility/effect refinement based on gaps
+- [x] v0.122.0 — sample import and buffer playback
+- [x] v0.123.0 — advanced graph editing and large rack performance
+- [x] v0.124.0 — accessible cross-platform controls audit
+- [x] v0.125.0 — DSP property and mutation coverage hardening
+- [x] v0.126.0 — release-build real-time and package benchmarks
+- [x] v0.127.0 — integration rehearsal across supported entry points
+- [x] v0.128.0 — v0.128 internal integration acceptance, performance and documentation (no PR)
+
+## Expanded scope: v0.129–v0.256
+
+The first 128 milestones remain an internal checkpoint. Use documented capabilities and independent DSP algorithms, and revise details when tested evidence reveals a better path. An unavailable platform or licensed integration remains explicitly unverified, not a counted pass.
+
+- [x] v0.129.0 — band-limited triangle frequency sweep and alias regression
+- [x] v0.130.0 — wavetable oscillator with original analytic tables and interpolation
+- [x] v0.131.0 — wave morphing with phase continuity
+- [x] v0.132.0 — hard sync oscillator and discontinuity smoothing
+- [x] v0.133.0 — frequency modulation with explicit Hz input
+- [x] v0.134.0 — phase modulation and stable phase offset
+- [x] v0.135.0 — additive partial oscillator with bounded partial count
+- [x] v0.136.0 — sample-rate-aware oversampling quality mode
+- [x] v0.137.0 — sub oscillator and octave control
+- [x] v0.138.0 — phase-aligned oscillator reset
+- [x] v0.139.0 — multi-voice unison detune and gain normalization
+- [x] v0.140.0 — stereo width and mid/side matrix
+- [x] v0.141.0 — pink noise and spectrum validation
+- [x] v0.142.0 — random stepped voltage with repeatable seed
+- [x] v0.143.0 — random smooth voltage
+- [x] v0.144.0 — random trigger source with rate and reproducibility
+- [x] v0.145.0 — multi-segment envelopes with bounded authored points
+- [x] v0.146.0 — loopable envelope and retrigger policy
+- [x] v0.147.0 — exponential attack and release control
+- [x] v0.148.0 — dual envelope with independent outputs
+- [x] v0.149.0 — envelope gate threshold and hysteresis
+- [x] v0.150.0 — transient detector and holdoff
+- [x] v0.151.0 — peak detector and RMS smoothing
+- [x] v0.152.0 — CV rectifier and comparator
+- [x] v0.153.0 — multi-mode ladder-style independently designed filter
+- [x] v0.154.0 — notch and all-pass filters
+- [x] v0.155.0 — parallel resonators
+- [x] v0.156.0 — resonator bank and damping
+- [x] v0.157.0 — formant filter and original vowel presets
+- [x] v0.158.0 — crossover and band split
+- [x] v0.159.0 — multiband dynamics
+- [x] v0.160.0 — transient shaper
+- [x] v0.161.0 — soft saturation modes with transfer-curve tests
+- [x] v0.162.0 — diode-inspired asymmetric shaping
+- [x] v0.163.0 — tape-inspired nonlinear model with explicit controls
+- [x] v0.164.0 — amp drive and tone stack independently derived
+- [x] v0.165.0 — user-supplied impulse response convolution
+- [x] v0.166.0 — partitioned convolution performance
+- [x] v0.167.0 — stereo cabinet-style filtering without proprietary IR
+- [x] v0.168.0 — rotary stereo modulation
+- [x] v0.169.0 — multi-tap delay with independent tap levels
+- [x] v0.170.0 — tempo-synced delay subdivisions
+- [x] v0.171.0 — reverse-buffer echo
+- [x] v0.172.0 — modulated delay wow and flutter
+- [x] v0.173.0 — spectral freezing and release
+- [x] v0.174.0 — stereo pitch shifter
+- [x] v0.175.0 — single-sideband frequency shifter
+- [x] v0.176.0 — granular pitch and density control
+- [x] v0.177.0 — algorithmic room coloration and early reflections
+- [x] v0.178.0 — long modulated reverb and diffusion
+- [x] v0.179.0 — spring-inspired dispersive all-pass network
+- [x] v0.180.0 — reverb freeze stability with bounded output
+- [x] v0.181.0 — stereo compressor sidechain opt-in
+- [x] v0.182.0 — multiband limiter and intersample peak estimate
+- [x] v0.183.0 — noise gate with hysteresis and hold
+- [x] v0.184.0 — stereo balance and low-frequency mono utility
+- [x] v0.185.0 — buffer recorder opt-in and explicit duration limits
+- [x] v0.186.0 — loop points and crossfaded boundaries
+- [x] v0.187.0 — sample playback reverse and retrigger
+- [x] v0.188.0 — sample waveform trim and normalize preview
+- [x] v0.189.0 — sampler polyphony and voice limits
+- [x] v0.190.0 — slice trigger and pitch mapping
+- [x] v0.191.0 — sample asset reference integrity and missing-file handling
+- [x] v0.192.0 — large media library search and bounded memory
+- [x] v0.193.0 — pattern accents and per-step duration
+- [x] v0.194.0 — step slide and glide
+- [x] v0.195.0 — ratchets with deterministic sample events
+- [x] v0.196.0 — per-step conditional gates and probability
+- [x] v0.197.0 — polymetric lanes and independent clock divisions
+- [x] v0.198.0 — pattern chain and reversible editing
+- [x] v0.199.0 — grid-based cellular automaton sequencer
+- [x] v0.200.0 — sample-accurate host tempo changes
+- [x] v0.201.0 — MIDI clock/start/stop/continue decode
+- [x] v0.202.0 — MIDI CC learn and parameter assignment
+- [x] v0.203.0 — MIDI channel filtering and mapping
+- [x] v0.204.0 — polyphonic expression lane editor
+- [x] v0.205.0 — microtonal tuning pitch interpolation
+- [x] v0.206.0 — note range split and layer routing
+- [x] v0.207.0 — MIDI event output scheduling
+- [x] v0.208.0 — all-notes-off and device reconnect recovery
+- [x] v0.209.0 — cable gain and polarity inline control
+- [x] v0.210.0 — cable color and readable signal labels
+- [x] v0.211.0 — group select and drag with undo
+- [x] v0.212.0 — duplicate modules and remap internal connections
+- [x] v0.213.0 — subrack/group encapsulation
+- [x] v0.214.0 — copy and paste subgraphs with validation
+- [x] v0.215.0 — module bypass and optional reconnect removal
+- [x] v0.216.0 — graph change preparation and click-reduced swap
+- [x] v0.217.0 — preset browser search by module and parameter
+- [x] v0.218.0 — patch tags and favorites across devices
+- [x] v0.219.0 — snapshot interpolation with discontinuous-control safeguards
+- [x] v0.220.0 — macro response curves and inversion
+- [x] v0.221.0 — macro mapping collision feedback
+- [x] v0.222.0 — automation lanes and selection
+- [x] v0.223.0 — keyboard accessibility for patch and automation editing
+- [x] v0.224.0 — rack export to self-contained original patch bundle
+- [x] v0.225.0 — real-time processor sample and block metrics without audio logging
+- [x] v0.226.0 — CPU and memory budget reporting for large graphs
+- [x] v0.227.0 — offline bounce deterministic settings and metadata
+- [x] v0.228.0 — waveform analysis and frequency counter
+- [x] v0.229.0 — spectrum peak hold and spectral window selection
+- [x] v0.230.0 — phase correlation meter
+- [x] v0.231.0 — meter history and clipping diagnostics
+- [x] v0.232.0 — calibration signal generator and measurement readout
+- [x] v0.233.0 — explicit native stereo input and device permission UX
+- [x] v0.234.0 — native audio buffer size negotiation
+- [x] v0.235.0 — native sample rate change and hotplug recovery
+- [x] v0.236.0 — native MIDI reconnect and port selectors
+- [x] v0.237.0 — native drag/cable editor parity regression
+- [x] v0.238.0 — native keyboard and assistive-control regression
+- [x] v0.239.0 — native iOS audio interruption and route change handling
+- [x] v0.240.0 — native Android audio focus and route change handling
+- [x] v0.241.0 — open plugin parameter descriptor compatibility
+- [x] v0.242.0 — host transport adapter and tempo timeline
+- [x] v0.243.0 — plugin state serialization and restoration
+- [x] v0.244.0 — plugin automation smoothing and gesture lifecycle
+- [x] v0.245.0 — host latency reporting and bounded compensation
+- [x] v0.246.0 — plugin sandbox/failure containment verification with synthetic fixtures
+- [x] v0.247.0 — portable patch service import/export conflicts and validation
+- [x] v0.248.0 — offline multi-client sync and privacy boundary regression
+- [x] v0.249.0 — compiled graph memory/allocation regression at wide fan-out
+- [x] v0.250.0 — large patch performance on at least two sample rates
+- [x] v0.251.0 — numerical DSP regression and sample-block partition invariance for all modules
+- [x] v0.252.0 — deterministic corruption/property tests for patch and preset import
+- [x] v0.253.0 — mutation and coverage gate refinement per component
+- [x] v0.254.0 — browser offline update and migration of real saved patches
+- [x] v0.255.0 — cross-platform release candidate rehearsal with explicit unsupported-platform report
+- [x] v0.256.0 — v0.256 internal integration, audit, and documented comparison (no PR)
+
+
+### Next DSP and modulation slices (independently verified)
+
+- [x] v0.257.0 — linked stereo downward expander with adjustable soft knee and sidechain
+- [x] v0.258.0 — stereo frequency-selective de-esser with gain-reduction metering
+- [x] v0.259.0 — envelope-controlled dynamic equalizer with independent attack/release
+- [x] v0.260.0 — adjustable allpass diffusion network with bounded state
+- [x] v0.261.0 — original plucked-string delay-line resonator with damping and excitation
+- [x] v0.262.0 — bowed/wind-like driven waveguide feedback resonator with bounded nonlinearity
+- [x] v0.263.0 — inharmonic modal percussion resonator with independently tuned decay
+- [x] v0.264.0 — band-selective harmonic exciter with wet/dry level matching
+- [x] v0.265.0 — seeded optional dither and bounded error feedback for bit reduction
+- [x] v0.266.0 — subharmonic divider with hysteretic crossing and silence detection
+- [x] v0.267.0 — quadrature oscillator with independent sine/cosine outputs
+- [x] v0.268.0 — through-zero linear frequency modulation and negative phase-step regression
+- [x] v0.269.0 — bounded original/user-authored wavetable frame import and interpolation
+- [x] v0.270.0 — continuous analytic oscillator waveform morph with phase consistency
+- [x] v0.271.0 — stereo delay ducking with external or internal detector
+- [x] v0.272.0 — cross-feedback stereo delay with freeze and bounded diffusion
+- [x] v0.273.0 — stereo chorus with independent channels, phase spread, bounded feedback, and wet/dry mix
+- [x] v0.274.0 — synchronized stereo tremolo and equal-power autopan with selectable modulation shape
+- [x] v0.275.0 — frequency-tuned comb resonator with feedforward/feedback polarity and damping
+- [x] v0.276.0 — linked stereo four-stage phaser with independent phase offset and bounded feedback
+- [x] v0.277.0 — variable-slope low/high-pass morphing filter with sample-rate-safe cutoffs
+- [x] v0.278.0 — stereo tilt equalizer with complementary shelves and neutral-center response
+- [x] v0.279.0 — linked stereo transient shaper with independent attack and sustain ranges
+- [x] v0.280.0 — linked stereo RMS gate with independent attack, hold, release, and hysteresis
+- [x] v0.281.0 — dual-output hysteretic window comparator with distinct entry and exit boundaries
+- [x] v0.282.0 — asymmetric linear/exponential slew with editable rise and fall times
+- [x] v0.283.0 — equal-power stereo A/B crossfader with phase-coherent endpoint behavior
+- [x] v0.284.0 — dual independent sample-and-hold with shared or separate trigger modes
+- [x] v0.285.0 — clocked seeded random scale-step source with deterministic restart and bounded choices
+- [x] v0.286.0 — clock multiplier with measured-period interpolation and missing-clock timeout
+- [x] v0.287.0 — hysteretic bipolar logic module with selectable AND, OR, XOR, and NAND
+- [x] v0.288.0 — dual-output stereo peak/RMS follower with independent envelope times and linked mode
+- [x] v0.289.0 — clocked burst generator with exact pulse count, sample spacing, and reset cancellation
+- [x] v0.290.0 — trigger delay with bounded pending event queue and explicit cancellation
+- [x] v0.291.0 — pulse width and period measurement with validity and missing-clock expiry
+- [x] v0.292.0 — CV-addressed three-way signal selector with optional bounded transition smoothing
+- [x] v0.293.0 — clocked three-way sequential signal switch with deterministic direction and wrap
+- [x] v0.294.0 — attack-hold-release envelope with gated hold, curvature, and explicit retrigger policy
+- [x] v0.295.0 — seeded bounded random-walk drift source with independent step and slew rates
+- [x] v0.296.0 — stereo precedence microdelay with independent dry channels and mono-compatibility blend
+- [x] v0.297.0 — stereo through-comb flanger with fractional delay modulation and signed feedback
+- [x] v0.298.0 — phase-coherent stereo band-pass/notch morph with bounded resonance
+- [x] v0.299.0 — linked stereo parametric peaking equalizer with independently editable frequency, Q, and gain
+- [x] v0.300.0 — stereo dual-shelf equalizer with independent crossover frequencies and signed shelf gain
+- [x] v0.301.0 — linked stereo oversampled waveshaper with selectable transfer, bias, and wet mix
+- [x] v0.302.0 — stereo DC removal with independently measurable mid/side response and dry bypass
+- [x] v0.303.0 — frequency-selective mid/side width processor with exact neutral response
+- [x] v0.304.0 — bounded stereo automatic gain control with target RMS, independent timing, and explicit gain limits
+- [x] v0.305.0 — strict 24-bit integer PCM WAV import preserving decoded precision, including odd-byte chunk padding
+- [x] v0.306.0 — strict 32-bit integer PCM WAV import and signed extrema validation
+- [x] v0.307.0 — unsigned 8-bit PCM WAV import with exact zero midpoint and mono duplication
+- [x] v0.308.0 — bounded IEEE float32 WAV import with explicit nonfinite and out-of-range rejection
+- [x] v0.309.0 — WAVE_FORMAT_EXTENSIBLE validation for supported PCM and float subformats, canonical channel masks, and bounded metadata
+- [x] v0.310.0 — strict big-endian AIFF PCM parser and explicit canonical WAV conversion for local source files
+- [x] v0.311.0 — web/private bundle AIFF conversion workflow with original retained and conversion fingerprint verification
+- [x] v0.312.0 — non-destructive sample edit fade-in/fade-out with exact sample boundaries and preview parity
+- [x] v0.313.0 — reversible local sample range reversal and waveform preview before explicit apply
+- [x] v0.314.0 — channel operation preview/export for swap, left/right extraction, and mono mix
+- [x] v0.315.0 — sample DC offset measurement and explicit bounded correction in the local editor
+- [x] v0.316.0 — authored loop seam crossfade preview and explicit copy without mutating the source
+- [x] v0.317.0 — bounded sample-rate conversion with a documented deterministic interpolation policy
+- [x] v0.318.0 — optional higher-quality sample playback interpolation, including polyphonic sampler and loop boundaries
+- [x] v0.319.0 — reproducible sample import/edit/resample benchmark across supported formats and rates
+- [x] v0.320.0 — exact offline compatibility rehearsal for old PCM16 bundles and new-format private attachments
+- [x] v0.321.0 — one-shot and loop player fractional semitone varispeed with exact neutral and fixed-point phase
+- [x] v0.322.0 — ping-pong loop playback with reflected traversal and deterministic boundary handling
+- [x] v0.323.0 — gated release playback with configurable fade and deterministic interruption/retrigger
+- [x] v0.324.0 — voltage-controlled sample scrub module with isolated region and fractional interpolation
+- [x] v0.325.0 — polyphonic sample voice envelopes with independent attack/release and bounded stealing
+- [x] v0.326.0 — sample playback velocity control with deterministic per-voice gain
+- [x] v0.327.0 — per-voice stereo positioning with reproducible spread and explicit gain policy
+- [x] v0.328.0 — sampled granular cloud with fixed-size voice pool and seeded position variation
+- [x] v0.329.0 — explicit PCM24 edited-copy export with exact signed quantization and source retention
+- [x] v0.330.0 — explicit float32 edited-copy export with finite and bounded format validation
+- [x] v0.331.0 — local AIFF stereo export with exact endian and extended-rate fields
+- [x] v0.332.0 — bounded authored sample region marker labels and explicit portable preservation
+- [x] v0.333.0 — transient-derived sample marker suggestions from deterministic numerical onset detection
+- [x] v0.334.0 — responsive zoomable sample waveform with frame-accurate marker navigation
+- [x] v0.335.0 — sample slice audition through explicit offline renders, never automatic playback
+- [x] v0.336.0 — integrated sample workflow CPU and memory benchmark plus exact private bundle rehearsal
+- [x] v0.337.0 — reusable bounded overlap-add transform core with exact identity latency and numerical reconstruction tests
+- [x] v0.338.0 — frequency-domain stereo band isolation with authored pass/reject range and latency-aligned wet mix
+- [x] v0.339.0 — bin-adaptive spectral gate with independently bounded threshold, gain floor, and smoothing
+- [x] v0.340.0 — two-signal spectral magnitude morph retaining the selected phase reference
+- [x] v0.341.0 — multi-band envelope vocoder with independent carrier and modulator routing
+- [x] v0.342.0 — selective frequency-range spectral hold with authored low/high boundaries and live mix
+- [x] v0.343.0 — bounded spectral frequency remapping with measured phase continuity and explicit quality limits
+- [x] v0.344.0 — frequency-selective spectral delay with capped history and per-band feedback
+- [x] v0.345.0 — spectral flux feature detector for control routing, with validity and threshold test fixtures
+- [x] v0.346.0 — explicit latency declaration and measured parallel-route alignment for the new bounded spectral processors
+- [x] v0.347.0 — deterministic multi-rate spectral identity, leakage, and transient regression suite
+- [x] v0.348.0 — uninstrumented spectral processing p99 block benchmark and allocation accounting
+- [x] v0.349.0 — stereo phase scope with bounded in-memory vectors and channel correlation
+- [x] v0.350.0 — spectrum band cursors and exact numerical peak/energy inspection
+- [x] v0.351.0 — local spectral measurement export containing aggregate measurements only
+- [x] v0.352.0 — integrated spectral signal chain, offline reproduction receipt, and exact cross-layout rehearsal
+
+- [x] v0.353.0 — differential string pickup position and depth without changing feedback loop
+- [x] v0.354.0 — seeded pluck excitation smoothing with bounded restart-only control
+- [x] v0.355.0 — optional fourth modal percussion velocity input and latched strike response
+- [x] v0.356.0 — driven waveguide pressure smoothing with separate time constant
+- [x] v0.357.0 — coupled string resonators with independent tuning and bounded cross coupling
+- [x] v0.358.0 — optional coupled-string cross-coupling polarity inversion
+- [x] v0.359.0 — independent right-string decay ratio and damping bias
+- [x] v0.360.0 — multi-rate physical-model partition invariance and uninstrumented block benchmark
+- [x] v0.361.0 — shared rate-aware lookahead buffering metadata and impulse verification
+- [x] v0.362.0 — conservative declared path ranges with explicit unknown and disconnected states
+- [x] v0.363.0 — stopped-only browser monitor-route inspector at explicit reference rates
+- [x] v0.364.0 — per-cable advisory frame-alignment suggestions without graph edits
+- [x] v0.365.0 — detached validated single-route alignment insertion preserving downstream metadata
+- [x] v0.366.0 — explicit manual alignment application with fresh review and atomic undo
+- [x] v0.367.0 — transactional paired stereo alignment insertion preserving independent cable metadata
+- [x] v0.368.0 — explicit paired alignment application with shared stale guards and atomic undo
+- [x] v0.369.0 — reference-rate comparison for fixed-frame versus rate-dependent buffering
+- [x] v0.370.0 — explicit aggregate-only latency comparison report with stale invalidation
+- [x] v0.371.0 — shared batched buffering snapshot and measured diagnostic performance
+- [x] v0.372.0 — browser WASM snapshot integration and exact individual-query parity
+- [x] v0.373.0 — native stopped-only selected-module buffering inspector
+- [x] v0.374.0 — native reference-rate cycle with exact limiter rounding
+- [x] v0.375.0 — shared mobile buffering query ABI with distinct status values
+- [x] v0.376.0 — Swift typed buffering ABI and authored identity mapping
+- [x] v0.377.0 — native iOS inspector and reference picker with host checks
+- [x] v0.378.0 — Kotlin JNI typed buffering query and numerical host checks
+- [x] v0.379.0 — Android inspector selection and reference-rate presentation
+- [x] v0.380.0 — device-independent exact native buffering verification probe
+- [x] v0.381.0 — independently verify first-party CLAP compatibility against pinned validator and address observed defects
+- [x] v0.382.0 — exact private Linux ARM64 desktop and CLAP archive verification
+- [x] v0.383.0 — cross-platform native type checks, mobile host bridge, and local patch service acceptance
+- [x] v0.384.0 — previous-candidate offline migration and full internal integration checkpoint
+- [x] v0.385.0 — bounded directed graph selection traversal by authored identity
+- [x] v0.386.0 — named keyboard-accessible upstream, downstream, adjacent, and connected selection
+- [x] v0.387.0 — explicit replace or extend selection by module type
+- [x] v0.388.0 — authored group anchor alignment with one atomic layout undo
+- [x] v0.389.0 — deterministic group anchor distribution preserving endpoints
+- [x] v0.390.0 — optional symmetric snapped group translation and fine keyboard override
+- [x] v0.391.0 — dimension-aware bounded signal-flow DAG layout preview
+- [x] v0.392.0 — explicit stale-checked layout preview, apply, cancel, and undo
+- [x] v0.393.0 — explicit focus selected module or reveal its collapsed subrack
+- [x] v0.394.0 — bounded rack minimap and coalesced named viewport panning
+- [x] v0.395.0 — searchable paginated cable table keyed by stable authored endpoints
+- [x] v0.396.0 — multi-cable selection and named endpoint focus without graph mutation
+- [x] v0.397.0 — atomic selected cable appearance edits
+- [x] v0.398.0 — validated stopped-only signed bulk cable gain edits
+- [x] v0.399.0 — explicit reviewed bulk disconnection with stale checks and one undo
+- [x] v0.400.0 — actual large rack browser workload and before/after DOM and timing comparison
+- [x] v0.401.0 — unique preset rename retaining authored content, favorites, and recent references
+- [x] v0.402.0 — reviewed preset replacement and stale independent writer protection
+- [x] v0.403.0 — preset retagging with normalized filtering and portable metadata
+- [x] v0.404.0 — explicit new-name preset duplication without copying favorite or recent flags
+- [x] v0.405.0 — bounded authored identity preset comparison, not signal equivalence
+- [x] v0.406.0 — explicit selected portable preset bundle export
+- [x] v0.407.0 — strict local preset import dry-run and conflict/capacity review
+- [x] v0.408.0 — explicit per-conflict keep or unique rename resolution
+- [x] v0.409.0 — checked previous valid preset recovery and explicit unreadable-current replacement
+- [x] v0.410.0 — all-slot macro mapping overview and named target focus
+- [x] v0.411.0 — optional versioned internal macro assignments in portable subgraph text
+- [x] v0.412.0 — explicit preserve or omit assignment paste policy with fresh IDs and bounded slots
+- [x] v0.413.0 — atomic validated macro mapping endpoint and response editing
+- [x] v0.414.0 — one-lane selected automation time transformation with exact compiled frames
+- [x] v0.415.0 — explicit selected automation region duplication and collision rejection
+- [x] v0.416.0 — integrated editor reliability, performance, and previous-version offline migration
+
+- [x] v0.417.0 — pattern-bank direction (forward, reverse, endpoint-exclusive ping-pong), exact trigger traces for one/two/eight steps and deterministic reset
+- [x] v0.418.0 — seeded no-replacement shuffle per active bank cycle, preserve old default direction, held random seed and repeat boundaries
+- [x] v0.419.0 — explicit per-step rest mask (separate from probability and pitch lane), portable bank copy/swap/clear, exact gate/pitch semantics
+- [x] v0.420.0 — per-step nonnegative micro-delay bounded by rate and next-clock cancellation, gate only after scheduled delay, deterministic reset/overlap behavior; never anticipate clock
+- [x] v0.421.0 — original sample-clock swing division module or control; alternation avoids accumulated rounding and returns to exact two-step duration
+- [x] v0.422.0 — explicit reference subdivision phase offset/reset, bounded offset and deterministic scrub/tempo change, default prior behavior
+- [x] v0.423.0 — bar-length aware control counter with configurable pulses per phrase; explicit clock/reset inputs, independent beat/bar outputs
+- [x] v0.424.0 — bounded Euclidean pulse module using existing pure mask function, clock/reset, 1–64 steps and 0–steps pulses, exact count and rotation
+- [x] v0.425.0 — Euclidean rotation and step preview in rack, user-authored parameters and deterministic displayed mask; not a copied beat library
+- [x] v0.426.0 — optional secondary Euclidean accent lane, shared clock/reset and independent accent mask, exact phase/polarity
+- [x] v0.427.0 — MIDI CC64 sustain behavior in mono note/gate, separate physical held/deferred states, retrigger and pedal release, channel reset
+- [x] v0.428.0 — polyphonic sustain behavior with per-channel deferred voice releases and deterministic stealing; actual MIDI parser/synthetic packet integration
+- [x] v0.429.0 — distinguish channel All Notes Off and All Sound Off at MIDI input, bounded targeted cleanup and no cross-channel state corruption. Review existing special recovery behavior first
+- [x] v0.430.0 — optional sostenuto CC66, capture currently held keys only, independently release with sustain interaction and recovery
+- [x] v0.431.0 — bounded RPN MSB/LSB and data-entry bend-range support scoped to channel, ignore unrelated controller sequences and reset safely
+- [x] v0.432.0 — mono low/high/last note priority modes with exact held-note return and retrigger control; preserve last-note default
+- [x] v0.433.0 — alternative poly voice allocation policy (oldest/quietest/released priority) deterministic tie break, measured CPU and note-state tests
+- [x] v0.434.0 — optional mono legato pitch glide with exact current-pitch retarget and bend behavior, disabled default, no extra gate output onset
+- [x] v0.435.0 — explicit local Scala text preview via shared Rust parser, strict bounded input and normalized intervals, no external catalog
+- [x] v0.436.0 — portable validated per-node authored tuning specification with backward-compatible old patch imports and shared native/WASM application
+- [x] v0.437.0 — explicit tuning reference note/Hz and out-of-range policy, exact ratio-to-CV mapping; preserve A4 default
+- [x] v0.438.0 — optional original compact keyboard mapping format or permitted standard local .kbm subset after official specification review, sparse unmapped degree policy
+- [x] v0.439.0 — tuning mapping preview (numerical note/degree/ratio table, keyboard selection, no auto audio), held-pitch retune parity
+- [x] v0.440.0 — explicit local scale specification export and exact re-import, no private patch/device data, not authored music
+- [x] v0.441.0 — bounded Standard MIDI File import parser for caller-provided bytes; type 0 and type 1 scope, VLQ/channel/running-status strictness, no playback or external data
+- [x] v0.442.0 — exact PPQ tempo event conversion to absolute time; reject unsupported SMPTE/ambiguous forms clearly, sample partition invariance and event caps
+- [x] v0.443.0 — user-initiated MIDI import preview with event/track/channel counts, duration and unsupported-event report; never attach or perform before explicit choice
+- [x] v0.444.0 — explicit mapping of selected imported event lanes to existing MIDI nodes, clipped/capped time window and atomic undo, no silent cross-channel broadcast
+- [x] v0.445.0 — explicit local SMF export of caller-authored events, deterministic tick/tempo and note-off handling; no built-in musical sequences
+- [x] v0.446.0 — synthetic SMF parser/export roundtrip, independent header/delta/tempo fixtures, sample-accurate dispatch and migration
+- [x] v0.447.0 — measured uninstrumented dense timestamped event/tuning/sustain workload, exact deterministic replay and bounded capacity, fix observed tail bottleneck only
+- [x] v0.448.0 — integrated previous-offline upgrade, portable authored timeline/scale, MIDI note-state recovery, deterministic exact numerical replay, and full cross-layout acceptance
+
+- [x] v0.449.0 — Extract the already-tested strict Rust patch document validator into a small shared format crate with only DSP + existing serde/serde_json; retain patch-service re-export and byte/schema behavior. Verify lockfile and no server runtime dependency in native clients.
+- [x] v0.450.0 — Expose typed validated topology (stable authored node IDs, module codes, coordinates, signed cables and labels) and explicit unsupported feature inventory; never ignore an unsupported field.
+- [x] v0.451.0 — Build an authored-ID to fresh native NodeId map and validate detached Rack conversion, cap and duplicate checks, including feedback, exact signed gain, and no file/asset loading.
+- [x] v0.452.0 — Export current native topology to the canonical v1 document, including portable stable IDs, metadata, and default empty macro/automation collections; independent web/Rust decode fixture, exact topology roundtrip.
+- [x] v0.453.0 — Native stopped-only CLI --inspect-patch explicit local file path, bounded read, no audio/device/window startup; report unsupported features and graph budgets.
+- [x] v0.454.0 — Native CLI --verify-patch explicit file and reference rate, compile detached validated graph and compare deterministic numerical output/resource receipt; reject unsupported state without silently dropping it.
+- [x] v0.455.0 — Native editor --open-patch explicit local path, preserve positions and topology up to 16-node current cap; no automatic playback or device access; malformed/oversize leaves default state and diagnostic.
+- [x] v0.456.0 — Explicit native save to selected output path, non-overwriting by default, same-directory atomic creation, no paths embedded in document; verify extracted Linux binary and transport equality.
+- [x] v0.457.0 — Shared Rust dispatch for existing stable finite control IDs, factor directly out of WASM without changing known semantics; test old/new exact output and control validity.
+- [x] v0.458.0 — Move supported oscillator/general scalar authored controls into shared portable native plan preparation; reject unknown/unimplemented controls with exact label, no silent defaulting.
+- [x] v0.459.0 — Shared stopped-only native tuning preparation for original Scala/reference/sparse mapping controls; exact numerical parity with WASM and patch service; no external scale data.
+- [x] v0.460.0 — Shared exact transport and MIDI timeline compilation into native plan preparation, including same-tick order and rational rounding; only caller-provided authored data and isolated synthetic tests.
+- [x] v0.461.0 — Shared native graph bypass and signed cable semantics in load/save, test stopped restoration and no output until explicit monitor.
+- [x] v0.462.0 — Native macro/automation support for the already-existing portable mappings where exact shared semantics can be verified; conservative unsupported inventory for anything else.
+- [x] v0.463.0 — Native patch roundtrip of supported controls, exact timing and reference; explicit rejection of session attachments needing external bytes; no accidental loss of metadata.
+- [x] v0.464.0 — Native cross-platform type checks, private Linux ARM64 exact --inspect/--verify/--open/export headless acceptance with legacy and current patch fixtures; measure resulting binary size versus exact pre-format baseline.
+- [x] v0.465.0 — Native editor selected-module numeric parameter panel or keyboard-accessible adjustment of supported bounded controls; no third-party UI framework, playback stopped for restart-only edits.
+- [x] v0.466.0 — Explicit selected control increment/decrement, default reset, and precise textual feedback, preserve stable selection and reject invalid range.
+- [x] v0.467.0 — Native detached graph/control history with bounded snapshots and exact undo, no audio automatically resumed.
+- [x] v0.468.0 — Redo, redo invalidation on new edit, selection/cable-gesture restoration, and identity-safe history limit.
+- [x] v0.469.0 — Native authored patch dirty state and explicit save/reload on caller-selected paths; refuse overwriting changed disk bytes, offer a fresh output path.
+- [x] v0.470.0 — Native catalog search/filter and viewport navigation large-rack visibility within measured resource limits; preserve keyboard and full port reach.
+- [x] v0.471.0 — Native layout preview for supported topology, bounded movement and undo, no change until explicit application; compare renderer snapshots.
+- [x] v0.472.0 — Native numeric MIDI/transport status preview while stopped, with lane/count/known duration and no physical device enumeration by default.
+- [x] v0.473.0 — Mobile shared bridge exposes validated patch topology/current numeric controls via bounded local payload, no networking or audio activation.
+- [x] v0.474.0 — Mobile bridge exact authored patch import/serialization and unsupported-feature report; atomic replacement and old simple state migration.
+- [x] v0.475.0 — Swift host-side tests for explicit offline file selection/review path and portable draft, with no claim of device testing.
+- [x] v0.476.0 — Kotlin host-side tests for explicit offline file selection/review path and portable draft, no claim of actual device testing.
+- [x] v0.477.0 — Mobile native preview can show authored topology and selected controls without WebView; route/interrupt safety remains explicit stop.
+- [x] v0.478.0 — CLAP first-party state/parameter compatibility with shared format: independent ABI test for existing fixed effect, no claim of arbitrary graph hosting.
+- [x] v0.479.0 — First-party route prepare bounded supported offline graph for synthetic input (if existing fixed-effect contract permits safe separate opt-in path); retain fixed CLAP effect and refuse external plugin code.
+- [x] v0.480.0 — Native/mobile/plugin integration checkpoint, exact local controlled probes, no physical hardware/developer-signing claim, cross-target compile checks where available.
+- [x] v0.481.0 — Reproducible Linux ARM64 desktop package with complete dependency inventory/notice and exact archive extraction, --verify-render/--verify-patch.
+- [x] v0.482.0 — Cross-build Linux x64 if toolchain/checks already available; otherwise explicit target CI verification and no untested release asset.
+- [x] v0.483.0 — Reproducible Linux CLAP archive + independent pinned validator for supported architecture, exact extracted artifact and C host smoke.
+- [x] v0.484.0 — Native packaging machine-readable manifest: included files, architecture, SHA256, build commit, target/feature flags, and runtime requirements.
+- [x] v0.485.0 — Independent verifier rejects wrong archive paths, duplicate entries, unexpected files, stale manifest, and digest mismatch, using generated synthetic artifacts.
+- [x] v0.486.0 — Web static bundle size budget with exact root/Pages deployment layout, immutable content-hashed assets, no external media.
+- [x] v0.487.0 — Reproducible web/offline cold-start and warm-start workload on localhost, browser resource/request budgets; non-destructive cache policy.
+- [x] v0.488.0 — Native startup/idle CPU/RSS and headless frame-time benchmark, no unrelated process sampling or physical audio.
+- [x] v0.489.0 — CLAP binary and render resource measurements in uninstrumented release mode; compare against exact prior baseline.
+- [x] v0.490.0 — Whole-project Rust dependency inventory and license review for supported distributable artifacts, direct/indirect distinction and justified exceptions.
+- [x] v0.491.0 — Native package notices and provenance at exact tree; no protected samples, recordings, or trademark-confusing branding.
+- [x] v0.492.0 — Accessibility browser keyboard, touch layout, focus order, contrast, reduced motion and no automatic audio; fix observed regressions.
+- [x] v0.493.0 — Native input keyboard navigation and visible text/readability regression across small/large viewport sizes; offscreen exact tests, no physical hardware claim.
+- [x] v0.494.0 — App recovery tests for stale draft, invalid schema/version, unavailable attachment, quota and interrupted save; preserve last good document.
+- [x] v0.495.0 — Service bounded document and storage regression including exact rational MIDI/tuning fields, role and local-only default; no remote exposure or new cloud resources.
+- [x] v0.496.0 — Internal integration and exact prior offline upgrade from v0.480; verify release package prototypes and all checks without publishing.
+- [x] v0.497.0 — Audit user-facing module catalog descriptors, controls, ports, and documentation against actual implemented engine; fix mismatches.
+- [x] v0.498.0 — Audit unsupported features, platform limitations, opt-in audio/device behavior and permissions in README/help; distinguish builds from actual device tests.
+- [x] v0.499.0 — Original numerical diagnostic fixture library and documented test-only workflows; no copyrighted compositions or external sample fetching.
+- [x] v0.500.0 — Real end-to-end browser authoring, render receipt, export/import, sparse maps, MIDI events, and undo, with synthetic data and no audio recordings.
+- [x] v0.501.0 — Same-origin sibling-app coexistence in disposable test profile, verify separate cache scopes and drafts without touching user browser storage.
+- [x] v0.502.0 — Standalone network-offline acceptance for exact root and Pages outputs, service worker migration from previous verified artifact.
+- [x] v0.503.0 — Uninstrumented release workload suite for CPU, frame time, memory, binary size, and dependency counts; record honest comparisons, no unsupported GPU/device claims.
+- [x] v0.504.0 — Full Rust line/branch coverage and per-component editor gates; close observed practical regressions without weakening thresholds.
+- [x] v0.505.0 — Full DSP/editor semantic mutation suite; fix surviving or unbuildable mutants with independently meaningful tests.
+- [x] v0.506.0 — Full Rust workspace/CLAP lint and tests, Node/browser root and Pages, audits, exact source/lock/provenance.
+- [x] v0.507.0 — Release notes prepared from verified milestone history; list supported deliverables and exclusions, explicit no claim of parity or third-party plugin hosting.
+- [x] v0.508.0 — Verify actual exact-tree Linux desktop and CLAP package contents, hashes, headless launch, and architecture; no publish.
+- [x] v0.509.0 — Verify exact-tree web build assets, Pages configuration, root/Pages live-candidate equivalence using localhost; no publish.
+- [x] v0.510.0 — Confirm CI workflows and documented optional cross-target jobs, release gates and non-rebase merge plan; exact branch/commit and artifact receipts.
+- [x] v0.511.0 — Final clean-tree candidate review, source/secret marker scan, full test receipt integrity, and release/deployment readiness; avoid claiming unverified platforms.
+- [x] v0.512.0 — Final immutable v0.512 candidate with all previous milestones verified; only then create first real PR, require passing exact PR-head CI, regular merge, verify Pages and approved supported release assets, and stop updates/work on completion. No early PR, release, or deploy.
+
+## Consolidated development through v0.512
+
+The first 256 detailed milestones are a tested implementation foundation, not a PR or release boundary. The owner moved the first PR target to v0.512 on December 31 at 7:55 AM PST. Continue assigning concrete, non-overlapping, independently testable milestones as each phase approaches, informed by actual gaps and measurements. Do not inflate versions with version-only or duplicated tasks. Report unsupported or unverified native platforms explicitly and defer optional features rather than weakening acceptance checks.
+
+- v0.257–v0.352: expanded audio and modulation modules, numerical signal integrity, native audio-file interoperability, non-destructive sample editing, spectral processing, and deterministic performance evidence.
+- v0.353–v0.384: finish spectral/physical modeling and signal integrity, measured CPU and memory budgets, cross-platform graph parity, and exact internal integration acceptance.
+- v0.385–v0.416: accessible rack workflows, patch transforms, presets, macros, and editor reliability.
+- v0.417–v0.448: sequencing, event and clock routing, polyphony, tuning, MIDI expression/interoperability, host automation, and deterministic replay.
+- v0.449–v0.480: native desktop/mobile editing and lifecycle resilience, local media workflows, CLAP host interoperability, and optional local service/storage validation.
+- v0.481–v0.496: offline and migration reliability, performance and resource regression tests, actionable platform and packaging review, and benchmark/reproduction documentation.
+- v0.497–v0.512: resolve verified release-critical gaps, harden accessibility and tests, consolidate original assets and notices, verify exact-tree packages for supported platforms, and perform release acceptance. First PR at v0.512 with a regular merge (no rebase), only after all exact-head required checks pass. Verify deployment and release artifacts after merge.
+
+v0.128, v0.256, and v0.384 are internal integration checkpoints. Keep the original development branch name. No PR, deployment, or release before the v0.512 consolidated candidate. Later development, if requested, can continue beyond that reviewed boundary.
