@@ -519,7 +519,7 @@ The first 128 milestones remain an internal checkpoint. Use documented capabilit
 - [x] v0.503.0 — Uninstrumented release workload suite for CPU, frame time, memory, binary size, and dependency counts; record honest comparisons, no unsupported GPU/device claims.
 - [x] v0.504.0 — Full Rust line/branch coverage and per-component editor gates; close observed practical regressions without weakening thresholds.
 - [x] v0.505.0 — Full DSP/editor semantic mutation suite; fix surviving or unbuildable mutants with independently meaningful tests.
-- [ ] v0.506.0 — Full Rust workspace/CLAP lint and tests, Node/browser root and Pages, audits, exact source/lock/provenance.
+- [x] v0.506.0 — Full Rust workspace/CLAP lint and tests, Node/browser root and Pages, audits, exact source/lock/provenance.
 - [ ] v0.507.0 — Release notes prepared from verified milestone history; list supported deliverables and exclusions, explicit no claim of parity or third-party plugin hosting.
 - [ ] v0.508.0 — Verify actual exact-tree Linux desktop and CLAP package contents, hashes, headless launch, and architecture; no publish.
 - [ ] v0.509.0 — Verify exact-tree web build assets, Pages configuration, root/Pages live-candidate equivalence using localhost; no publish.
