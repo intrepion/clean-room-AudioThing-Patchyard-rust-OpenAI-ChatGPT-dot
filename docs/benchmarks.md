@@ -313,3 +313,5 @@ Measured local v0.447 candidate on Omarchy ARM64 (serial release workload, not a
 - poly dense dispatch, 96000 Hz, 128 packets: p50/p95/p99/max 0.0081/0.0084/0.0139/0.0332 ms; 4096 iterations, checksum 6418137561260186624.
 
 Native baseline before shared-format integration: exact v0.448 commit da589dd084df9e7e16e08cb8b6572a6afda5d61c, raw Linux ARM64 release desktop binary 6050424 bytes, SHA-256 21fc9e7cd52a24e1ab17d675ad0c50fc2695c16ac52c34a80085593928b72ddc. Build succeeded; this is size/provenance evidence, not new device testing.
+
+Exact v0.464 Linux ARM64 native portable acceptance binary: 6,574,712 bytes (+8.67% versus v0.448). Includes the shared native document preparation and file workflow. Extracted package verification and matching browser decoding passed; no physical devices opened.

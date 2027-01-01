@@ -477,7 +477,7 @@ The first 128 milestones remain an internal checkpoint. Use documented capabilit
 - [x] v0.461.0 — Shared native graph bypass and signed cable semantics in load/save, test stopped restoration and no output until explicit monitor.
 - [x] v0.462.0 — Native macro/automation support for the already-existing portable mappings where exact shared semantics can be verified; conservative unsupported inventory for anything else.
 - [x] v0.463.0 — Native patch roundtrip of supported controls, exact timing and reference; explicit rejection of session attachments needing external bytes; no accidental loss of metadata.
-- [ ] v0.464.0 — Native cross-platform type checks, private Linux ARM64 exact --inspect/--verify/--open/export headless acceptance with legacy and current patch fixtures; measure resulting binary size versus exact pre-format baseline.
+- [x] v0.464.0 — Native cross-platform type checks, private Linux ARM64 exact --inspect/--verify/--open/export headless acceptance with legacy and current patch fixtures; measure resulting binary size versus exact pre-format baseline.
 - [ ] v0.465.0 — Native editor selected-module numeric parameter panel or keyboard-accessible adjustment of supported bounded controls; no third-party UI framework, playback stopped for restart-only edits.
 - [ ] v0.466.0 — Explicit selected control increment/decrement, default reset, and precise textual feedback, preserve stable selection and reject invalid range.
 - [ ] v0.467.0 — Native detached graph/control history with bounded snapshots and exact undo, no audio automatically resumed.
