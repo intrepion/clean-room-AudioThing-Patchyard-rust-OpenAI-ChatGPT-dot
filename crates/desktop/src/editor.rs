@@ -6,7 +6,7 @@ use signalweft_patch_format::{
     AuthoredTimeline, CablePresentationMap, Metadata, ScalarSettingsMap, ValidatedPatch,
     compile_timeline,
 };
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
 pub const W: f32 = 1000.0;
 pub const H: f32 = 650.0;
 const CW: f32 = 168.0;
@@ -88,6 +88,18 @@ impl PortableIdentity {
         self.coordinates.insert(id, (x, y));
     }
 }
+
+const MAX_EDITOR_HISTORY: usize = 16;
+#[derive(Clone)]
+struct EditorSnapshot {
+    rack: Rack,
+    positions: BTreeMap<NodeId, Point>,
+    portable: PortableIdentity,
+    selected: Option<NodeId>,
+    input_cursor: u8,
+    output_cursor: u8,
+    control_cursor: usize,
+}
 pub struct Editor {
     pub rack: Rack,
     pub positions: BTreeMap<NodeId, Point>,
@@ -102,6 +114,8 @@ pub struct Editor {
     pub link_stereo: bool,
     pub buffering_rate: u32,
     control_cursor: usize,
+    history: VecDeque<EditorSnapshot>,
+    drag_before: Option<EditorSnapshot>,
 }
 impl Default for Editor {
     fn default() -> Self {
@@ -139,10 +153,51 @@ impl Default for Editor {
             link_stereo: false,
             buffering_rate: 48000,
             control_cursor: 0,
+            history: VecDeque::new(),
+            drag_before: None,
         }
     }
 }
 impl Editor {
+    fn snapshot(&self) -> EditorSnapshot {
+        EditorSnapshot {
+            rack: self.rack.clone(),
+            positions: self.positions.clone(),
+            portable: self.portable.clone(),
+            selected: self.selected,
+            input_cursor: self.input_cursor,
+            output_cursor: self.output_cursor,
+            control_cursor: self.control_cursor,
+        }
+    }
+    fn remember(&mut self, before: EditorSnapshot) {
+        if self.history.len() == MAX_EDITOR_HISTORY {
+            self.history.pop_front();
+        }
+        self.history.push_back(before);
+    }
+    fn restore_snapshot(&mut self, before: EditorSnapshot) {
+        self.rack = before.rack;
+        self.positions = before.positions;
+        self.portable = before.portable;
+        self.selected = before.selected;
+        self.input_cursor = before.input_cursor;
+        self.output_cursor = before.output_cursor;
+        self.control_cursor = before.control_cursor;
+        self.pending = None;
+        self.dragging = None;
+        self.drag_before = None;
+    }
+    pub fn undo(&mut self) -> bool {
+        self.cancel_pointer();
+        let Some(before) = self.history.pop_back() else {
+            self.status = "NO EDIT TO UNDO".into();
+            return false;
+        };
+        self.restore_snapshot(before);
+        self.status = "PATCH EDIT UNDONE - AUDIO OFF".into();
+        true
+    }
     pub fn from_patch(doc: &ValidatedPatch) -> Result<Self, String> {
         let prepared = doc
             .build_topology(
@@ -240,6 +295,9 @@ impl Editor {
             self.status = "NO FREE CARD SPACE - MOVE A MODULE FIRST".into();
             return false;
         };
+        self.cancel_pointer();
+        let before = self.snapshot();
+        self.remember(before);
         self.rack = candidate;
         self.positions.insert(id, point);
         self.portable.ids.insert(self.portable.next, id);
@@ -256,9 +314,12 @@ impl Editor {
         let Some(id) = self.selected else {
             return false;
         };
+        self.cancel_pointer();
+        let before = self.snapshot();
         if self.rack.remove(id).is_err() {
             return false;
         }
+        self.remember(before);
         self.positions.remove(&id);
         self.portable.coordinates.remove(&id);
         self.portable.scalars.remove(&id);
@@ -408,6 +469,9 @@ impl Editor {
             self.status = "CONTROL CHANGE REJECTED".into();
             return false;
         }
+        self.cancel_pointer();
+        let before = self.snapshot();
+        self.remember(before);
         self.portable.scalars = candidate;
         self.status = self.control_description();
         true
@@ -493,15 +557,25 @@ impl Editor {
         self.status = "CABLE SELECTION CLEARED".into();
     }
     pub fn move_selected(&mut self, dx: f32, dy: f32) {
-        if let Some(id) = self.selected
-            && let Some(p) = self.positions.get_mut(&id)
-        {
-            let old = *p;
-            p.x = (p.x + dx).clamp(232., W - CW - 10.);
-            p.y = (p.y + dy).clamp(100., 565. - CH);
-            if *p != old {
-                self.portable.move_to(id, *p);
-            }
+        if !dx.is_finite() || !dy.is_finite() {
+            return;
+        }
+        let Some(id) = self.selected else {
+            return;
+        };
+        let Some(&old) = self.positions.get(&id) else {
+            return;
+        };
+        let next = Point::new(
+            (old.x + dx).clamp(232., W - CW - 10.),
+            (old.y + dy).clamp(100., 565. - CH),
+        );
+        if next != old {
+            self.cancel_pointer();
+            let before = self.snapshot();
+            self.remember(before);
+            self.positions.insert(id, next);
+            self.portable.move_to(id, next);
         }
     }
     pub fn port(&self, id: NodeId, index: u8, output: bool) -> Option<Point> {
@@ -577,6 +651,9 @@ impl Editor {
             self.status = "CONNECTION REJECTED".into();
             return false;
         }
+        self.cancel_pointer();
+        let before = self.snapshot();
+        self.remember(before);
         self.rack = candidate;
         self.pending = None;
         self.status = if edges.len() == 2 {
@@ -623,9 +700,12 @@ impl Editor {
             .rack
             .cables()
             .find(|c| c.destination.node == id && c.destination.index == self.input_cursor);
+        self.cancel_pointer();
+        let before = self.snapshot();
         if let Some(cable) = cable
             && self.rack.disconnect(cable).is_ok()
         {
+            self.remember(before);
             self.portable.presentation.remove(&cable);
             self.status = "CABLE REMOVED".into();
             return true;
@@ -643,6 +723,11 @@ impl Editor {
     }
     pub fn cancel_pointer(&mut self) {
         self.dragging = None;
+        if let Some(before) = self.drag_before.take()
+            && before.positions != self.positions
+        {
+            self.remember(before);
+        }
     }
     pub fn press(&mut self, p: Point) -> bool {
         self.cancel_pointer();
@@ -686,6 +771,7 @@ impl Editor {
                     return self.connect(Port { node: id, index: i });
                 }
             }
+            self.drag_before = Some(self.snapshot());
             self.dragging = Some((id, Point::new(p.x - origin.x, p.y - origin.y)));
             return false;
         }
@@ -1402,5 +1488,37 @@ mod native_control_edit_tests {
         assert!(!e.adjust_control(1, false));
         assert_eq!(e.portable.scalars, before);
         assert!(e.status.contains("OWNED BY MACRO"));
+    }
+}
+
+#[cfg(test)]
+mod native_history_tests {
+    use super::*;
+    #[test]
+    fn native_undo_restores_exact_authored_control_coordinates_and_identity() {
+        let mut e = Editor::default();
+        let baseline = e.portable.coordinates.clone();
+        let ids = e.portable.ids.clone();
+        let id = e.portable.ids[&1];
+        e.selected = Some(id);
+        assert!(e.adjust_control(1, false));
+        assert_eq!(e.selected_control().unwrap().2, 221.);
+        e.move_selected(10., 20.);
+        assert_ne!(e.portable.coordinates, baseline);
+        assert!(e.undo());
+        assert_eq!(e.portable.coordinates, baseline);
+        assert!(e.undo());
+        assert_eq!(e.selected_control().unwrap().2, 220.);
+        assert!(e.add());
+        assert_ne!(e.portable.ids, ids);
+        assert!(e.undo());
+        assert_eq!(e.portable.ids, ids);
+        assert_eq!(e.portable.next, 3);
+        assert!(!e.undo());
+        e.selected = Some(id);
+        for _ in 0..40 {
+            e.adjust_control(1, false);
+        }
+        assert_eq!(e.history.len(), MAX_EDITOR_HISTORY);
     }
 }

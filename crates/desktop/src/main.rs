@@ -650,6 +650,13 @@ impl ApplicationHandler<UserEvent> for App {
                             )
                         }
                     }
+                    Key::Character(ref key)
+                        if !event.repeat
+                            && key.as_str().eq_ignore_ascii_case("z")
+                            && (self.modifiers.control_key() || self.modifiers.super_key()) =>
+                    {
+                        self.editor.undo()
+                    }
                     Key::Character(ref key) if key.as_str().eq_ignore_ascii_case("x") => {
                         self.editor.cancel_pending();
                         false
