@@ -47,6 +47,28 @@ def collect_files(package):
     return result
 
 
+def supplement_files(package):
+    folder=ROOT/"licenses"/"cargo-upstream"/f"{package['name']}-{package['version']}"
+    if not folder.is_dir():return {}
+    if not str(package.get("source","")).startswith("registry+"):raise ValueError("Unexpected supplemental dependency source")
+    source_root=Path(package["manifest_path"]).parent.resolve()
+    provenance=json.loads((folder/"UPSTREAM.json").read_text())
+    vcs=json.loads((source_root/".cargo_vcs_info.json").read_text())
+    if (provenance["name"],provenance["version"],provenance["commit"])!=(package["name"],package["version"],vcs["git"]["sha1"]):
+        raise ValueError("Supplemental notice does not match the locked crate revision")
+    files={}
+    for entry in provenance["files"]:
+        name=entry["path"]
+        if not NOTICE.fullmatch(name) or "/" in name or "\\" in name:raise ValueError("Unsafe supplemental filename")
+        path=folder/name
+        if path.is_symlink() or not path.is_file() or path.stat().st_size>LIMIT:raise ValueError("Invalid supplemental notice file")
+        data=path.read_bytes()
+        if hashlib.sha256(data).hexdigest()!=entry["sha256"]:raise ValueError("Supplemental notice digest mismatch")
+        files["upstream/"+name]=data
+    files["upstream/UPSTREAM.json"]=(folder/"UPSTREAM.json").read_bytes()
+    return files
+
+
 def collect(package,target,features,out):
     if out.exists():raise ValueError("Output must be a new directory")
     command=["cargo","tree","--locked","--offline","--target",target,"-p",package,"--edges","normal","--prefix","none","--format","{p}"]
@@ -68,6 +90,7 @@ def collect(package,target,features,out):
         p=matches[0]
         if p["source"] is None:continue # own MIT workspace, covered by top-level LICENSE
         files=collect_files(p)
+        if not files:files=supplement_files(p)
         notes=[]
         for relative,data in sorted(files.items()):
             member=f"{name}-{version}/{relative}"

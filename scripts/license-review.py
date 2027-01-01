@@ -59,7 +59,15 @@ def screen(inventory):
         identity=(d["name"],d["version"],d["source"])
         if identity in seen:raise ValueError("Duplicate dependency identity")
         seen.add(identity)
-        screen_ok=permissive_expression(d.get("license")) and bool(d.get("notices")) and not d.get("manualReviewRequired",True)
+        # Old published Cargo metadata used slash spelling for these exact
+        # dual-license crate releases. Both adjacent upstream notices were
+        # independently examined; do not generalize slash parsing.
+        legacy_dual={("alsa","0.11.0"),("downcast-rs","1.2.1"),("khronos-egl","6.0.0"),
+                     ("rustc-hash","1.1.0"),("scoped-tls","1.0.1"),("clap-sys","0.6.0"),
+                     ("fallible-iterator","0.3.0"),("fallible-streaming-iterator","0.1.9"),("fnv","1.0.7")}
+        notice_names={Path(n.get("path","")).name for n in d.get("notices",[])}
+        recognized_legacy=(d["name"],d["version"]) in legacy_dual and d.get("license") in ("Apache-2.0/MIT","MIT/Apache-2.0","Apache-2.0 / MIT") and {"LICENSE-MIT","LICENSE-APACHE"}.issubset(notice_names)
+        screen_ok=(permissive_expression(d.get("license")) or recognized_legacy) and bool(d.get("notices")) and not d.get("manualReviewRequired",True)
         rows.append({"name":d["name"],"version":d["version"],"source":d["source"],"license":d.get("license"),
                      "status":"permissive-alternative-screened" if screen_ok else "manual-review",
                      "noticeFiles":len(d.get("notices",[])),"direct":d.get("direct")})
