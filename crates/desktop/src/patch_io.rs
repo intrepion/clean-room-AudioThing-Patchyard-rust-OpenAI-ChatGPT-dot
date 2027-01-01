@@ -43,7 +43,9 @@ pub fn inspect(doc: &ValidatedPatch) -> Result<String> {
     let plan = RenderPlan::compile(&topology.rack, 48000)
         .map_err(|e| format!("Default-control topology resource check failed: {e:?}"))?;
     let budget = plan.graph_budget();
-    let supported = if doc.nodes().len() <= 16 && crate::editor::Editor::from_patch(doc).is_ok() {
+    let supported = if doc.nodes().len() <= crate::editor::MAX_NATIVE_NODES
+        && crate::editor::Editor::from_patch(doc).is_ok()
+    {
         "supported native authored patch candidate at 48 kHz"
     } else {
         "not fully supported by native editor"
@@ -116,7 +118,10 @@ pub fn verify_argument(args: &[OsString]) -> Result<Option<(PathBuf, u32)>> {
 }
 pub fn verify(doc: &ValidatedPatch, rate: u32) -> Result<String> {
     let prepared = doc
-        .build_topology(16, signalweft_patch_format::NATIVE_PORTABLE_FEATURES)
+        .build_topology(
+            crate::editor::MAX_NATIVE_NODES,
+            signalweft_patch_format::NATIVE_PORTABLE_FEATURES,
+        )
         .map_err(|e| format!("Native patch capability check: {e:?}"))?;
     let settings = doc.scalar_settings(&prepared.ids)?;
     let mut a = compile_timeline(

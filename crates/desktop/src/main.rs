@@ -292,6 +292,40 @@ impl ApplicationHandler<UserEvent> for App {
         match event {
             WindowEvent::CloseRequested => loop_.exit(),
             WindowEvent::KeyboardInput { event, .. }
+                if event.state == ElementState::Pressed && self.editor.catalog_search =>
+            {
+                match event.logical_key {
+                    Key::Named(NamedKey::Escape) => {
+                        self.editor.edit_catalog_query("", false, true);
+                        self.editor.catalog_search = false;
+                    }
+                    Key::Named(NamedKey::Enter) | Key::Named(NamedKey::F3) => {
+                        self.editor.catalog_search = false
+                    }
+                    Key::Named(NamedKey::Backspace) => {
+                        self.editor.edit_catalog_query("", true, false)
+                    }
+                    Key::Named(NamedKey::Space) => {
+                        self.editor.edit_catalog_query(" ", false, false)
+                    }
+                    Key::Character(ref text) => {
+                        self.editor.edit_catalog_query(text.as_str(), false, false)
+                    }
+                    _ => {}
+                }
+                g.window.request_redraw();
+            }
+            WindowEvent::KeyboardInput { event, .. }
+                if event.state == ElementState::Pressed
+                    && !event.repeat
+                    && event.logical_key == Key::Named(NamedKey::F3) =>
+            {
+                self.editor.catalog_search = true;
+                self.editor.status = "TYPE CATALOG SEARCH - ENTER FINISHES, ESC CLEARS".into();
+                g.window.request_redraw();
+            }
+
+            WindowEvent::KeyboardInput { event, .. }
                 if event.state == ElementState::Pressed
                     && event.logical_key == Key::Named(NamedKey::Escape) =>
             {
@@ -562,16 +596,32 @@ impl ApplicationHandler<UserEvent> for App {
                         self.editor.status="Tab/Shift-Tab select, Home/End first/last, arrows move, I/O sockets, C connect, X cancel, L stereo, S save to new file, Ctrl Z/Y undo/redo, Delete remove, Backspace disconnect".into();
                         false
                     }
+                    Key::Named(NamedKey::ArrowLeft) if self.modifiers.alt_key() => {
+                        self.editor.pan(-160., 0.);
+                        false
+                    }
                     Key::Named(NamedKey::ArrowLeft) => {
                         self.editor.move_selected(-10., 0.);
+                        false
+                    }
+                    Key::Named(NamedKey::ArrowRight) if self.modifiers.alt_key() => {
+                        self.editor.pan(160., 0.);
                         false
                     }
                     Key::Named(NamedKey::ArrowRight) => {
                         self.editor.move_selected(10., 0.);
                         false
                     }
+                    Key::Named(NamedKey::ArrowUp) if self.modifiers.alt_key() => {
+                        self.editor.pan(0., -160.);
+                        false
+                    }
                     Key::Named(NamedKey::ArrowUp) => {
                         self.editor.move_selected(0., -10.);
+                        false
+                    }
+                    Key::Named(NamedKey::ArrowDown) if self.modifiers.alt_key() => {
+                        self.editor.pan(0., 160.);
                         false
                     }
                     Key::Named(NamedKey::ArrowDown) => {

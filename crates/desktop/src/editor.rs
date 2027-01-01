@@ -11,7 +11,7 @@ pub const W: f32 = 1000.0;
 pub const H: f32 = 650.0;
 const CW: f32 = 168.0;
 const CH: f32 = 106.0;
-const MAX_NATIVE_NODES: usize = 16;
+pub const MAX_NATIVE_NODES: usize = 64;
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Point {
     pub x: f32,
@@ -51,9 +51,13 @@ impl PortableIdentity {
             let max_x = coordinates.values().map(|p| p.0).max().unwrap_or(0) as f32;
             let min_y = coordinates.values().map(|p| p.1).min().unwrap_or(0) as f32;
             let max_y = coordinates.values().map(|p| p.1).max().unwrap_or(0) as f32;
-            let scale = (590. / (max_x - min_x).max(1.))
-                .min(359. / (max_y - min_y).max(1.))
-                .min(1.);
+            let scale = if coordinates.len() > 16 {
+                1.
+            } else {
+                (590. / (max_x - min_x).max(1.))
+                    .min(359. / (max_y - min_y).max(1.))
+                    .min(1.)
+            };
             (Point::new(min_x, min_y), Point::new(232., 100.), scale)
         } else {
             (Point::new(0., 0.), Point::new(0., 0.), 1.)
@@ -109,6 +113,10 @@ pub struct Editor {
     pub input_cursor: u8,
     pub output_cursor: u8,
     pub catalog: usize,
+    pub catalog_search: bool,
+    catalog_query: String,
+    catalog_matches: Vec<usize>,
+    viewport: Point,
     pub status: String,
     pub dragging: Option<(NodeId, Point)>,
     pub link_stereo: bool,
@@ -150,6 +158,10 @@ impl Default for Editor {
             input_cursor: 0,
             output_cursor: 0,
             catalog: 0,
+            catalog_search: false,
+            catalog_query: String::new(),
+            catalog_matches: (0..ModuleKind::ALL.len()).collect(),
+            viewport: Point::new(0., 0.),
             status: "READY - AUDIO OFF".into(),
             dragging: None,
             link_stereo: false,
@@ -206,6 +218,7 @@ impl Editor {
         self.pending = None;
         self.dragging = None;
         self.drag_before = None;
+        self.reveal_selected();
     }
     pub fn undo(&mut self) -> bool {
         self.cancel_pointer();
@@ -282,12 +295,123 @@ impl Editor {
         )
     }
     pub fn choose(&mut self, delta: isize) {
-        self.catalog =
-            (self.catalog as isize + delta).rem_euclid(ModuleKind::ALL.len() as isize) as usize;
+        if self.catalog_matches.is_empty() {
+            return;
+        }
+        let current = self
+            .catalog_matches
+            .iter()
+            .position(|&c| c == self.catalog)
+            .unwrap_or(0);
+        self.catalog = self.catalog_matches
+            [(current as isize + delta).rem_euclid(self.catalog_matches.len() as isize) as usize];
+    }
+    pub fn catalog_window(&self) -> &[usize] {
+        let position = self
+            .catalog_matches
+            .iter()
+            .position(|&c| c == self.catalog)
+            .unwrap_or(0);
+        let start = position
+            .saturating_sub(4)
+            .min(self.catalog_matches.len().saturating_sub(9));
+        &self.catalog_matches[start..(start + 9).min(self.catalog_matches.len())]
+    }
+    pub fn edit_catalog_query(&mut self, text: &str, backspace: bool, clear: bool) {
+        if clear {
+            self.catalog_query.clear();
+        } else if backspace {
+            self.catalog_query.pop();
+        } else {
+            for c in text.chars().filter(|c| c.is_ascii_graphic() || *c == ' ') {
+                if self.catalog_query.len() < 64 {
+                    self.catalog_query.push(c);
+                }
+            }
+        }
+        let q = self.catalog_query.to_ascii_lowercase();
+        let words = q.split_whitespace().collect::<Vec<_>>();
+        self.catalog_matches = ModuleKind::ALL
+            .iter()
+            .enumerate()
+            .filter(|(_, k)| {
+                let name = k.descriptor().name.to_ascii_lowercase();
+                words.iter().all(|w| name.contains(w))
+            })
+            .map(|(i, _)| i)
+            .collect();
+        if !self.catalog_matches.contains(&self.catalog) {
+            self.catalog = self.catalog_matches.first().copied().unwrap_or(0);
+        }
+        self.status = format!("CATALOG {} MATCHES", self.catalog_matches.len());
+    }
+    pub fn catalog_caption(&self) -> String {
+        if self.catalog_query.is_empty() {
+            "F3 SEARCH CATALOG".into()
+        } else {
+            format!(
+                "F3 {} ({})",
+                self.catalog_query.chars().take(18).collect::<String>(),
+                self.catalog_matches.len()
+            )
+        }
+    }
+    fn visible_point(&self, id: NodeId) -> Option<Point> {
+        let p = self.positions.get(&id)?;
+        let screen = Point::new(p.x - self.viewport.x, p.y - self.viewport.y);
+        if screen.x < 232. || screen.y < 100. || screen.x > W - CW - 10. || screen.y > 565. - CH {
+            None
+        } else {
+            Some(screen)
+        }
+    }
+    pub fn pan(&mut self, dx: f32, dy: f32) {
+        if !dx.is_finite() || !dy.is_finite() {
+            return;
+        }
+        let mx = self
+            .positions
+            .values()
+            .map(|p| (p.x - (W - CW - 10.)).max(0.))
+            .fold(0., f32::max);
+        let my = self
+            .positions
+            .values()
+            .map(|p| (p.y - (565. - CH)).max(0.))
+            .fold(0., f32::max);
+        self.cancel_pointer();
+        self.viewport.x = (self.viewport.x + dx).clamp(0., mx);
+        self.viewport.y = (self.viewport.y + dy).clamp(0., my);
+    }
+    fn reveal_selected(&mut self) {
+        let Some(p) = self
+            .selected
+            .and_then(|id| self.positions.get(&id))
+            .copied()
+        else {
+            return;
+        };
+        let x = p.x - self.viewport.x;
+        let y = p.y - self.viewport.y;
+        if x < 232. {
+            self.viewport.x = (p.x - 232.).max(0.);
+        } else if x > W - CW - 10. {
+            self.viewport.x = p.x - (W - CW - 10.);
+        }
+        if y < 100. {
+            self.viewport.y = (p.y - 100.).max(0.);
+        } else if y > 565. - CH {
+            self.viewport.y = p.y - (565. - CH);
+        }
     }
     pub fn add(&mut self) -> bool {
+        if self.catalog_matches.is_empty() {
+            self.status = "NO MATCHING MODULES".into();
+            return false;
+        }
+
         if self.positions.len() >= MAX_NATIVE_NODES || self.portable.next >= 1_000_000_000 {
-            self.status = "NATIVE VIEW FULL (16 MODULES)".into();
+            self.status = "NATIVE RACK FULL (64 MODULES)".into();
             return false;
         }
         let mut candidate = self.rack.clone();
@@ -311,7 +435,7 @@ impl Editor {
                 .values()
                 .all(|q| (q.x - p.x).abs() >= CW || (q.y - p.y).abs() >= CH)
         };
-        let point = (0..MAX_NATIVE_NODES)
+        let point = (0..MAX_NATIVE_NODES + 8)
             .map(|i| {
                 Point::new(
                     242.0 + (i % 4) as f32 * 185.0,
@@ -342,6 +466,7 @@ impl Editor {
         self.portable.next += 1;
         self.portable.move_to(id, point);
         self.selected = Some(id);
+        self.reveal_selected();
         self.control_cursor = 0;
         self.input_cursor = 0;
         self.output_cursor = 0;
@@ -407,6 +532,7 @@ impl Editor {
         self.control_cursor = 0;
         self.input_cursor = 0;
         self.output_cursor = 0;
+        self.reveal_selected();
         self.status = self.focus_description();
     }
     pub fn selected_control(
@@ -605,8 +731,8 @@ impl Editor {
             return;
         };
         let next = Point::new(
-            (old.x + dx).clamp(232., W - CW - 10.),
-            (old.y + dy).clamp(100., 565. - CH),
+            (old.x + dx).clamp(232. + self.viewport.x, W - CW - 10. + self.viewport.x),
+            (old.y + dy).clamp(100. + self.viewport.y, 565. - CH + self.viewport.y),
         );
         if next != old {
             self.cancel_pointer();
@@ -629,8 +755,12 @@ impl Editor {
             return None;
         }
         Some(Point::new(
-            if output { p.x + CW - 8.0 } else { p.x + 8.0 },
-            p.y + 45.0 + f32::from(index) * 15.0,
+            if output {
+                p.x + CW - 8.0 - self.viewport.x
+            } else {
+                p.x + 8.0 - self.viewport.x
+            },
+            p.y + 45.0 + f32::from(index) * 15.0 - self.viewport.y,
         ))
     }
     pub fn connect(&mut self, target: Port) -> bool {
@@ -774,15 +904,16 @@ impl Editor {
         }
         if (23.0..=209.0).contains(&p.x) && (140.0..509.0).contains(&p.y) {
             let row = ((p.y - 140.0) / 41.0) as usize;
-            let start = self
-                .catalog
-                .saturating_sub(4)
-                .min(ModuleKind::ALL.len().saturating_sub(9));
-            self.catalog = (start + row).min(ModuleKind::ALL.len() - 1);
+            if let Some(&code) = self.catalog_window().get(row) {
+                self.catalog = code;
+            }
             return false;
         }
 
-        for (&id, &origin) in self.positions.iter().rev() {
+        for &id in self.positions.keys().rev() {
+            let Some(origin) = self.visible_point(id) else {
+                continue;
+            };
             if p.x < origin.x || p.x > origin.x + CW || p.y < origin.y || p.y > origin.y + CH {
                 continue;
             }
@@ -826,8 +957,10 @@ impl Editor {
         };
         if let Some(origin) = self.positions.get_mut(&id) {
             let old = *origin;
-            origin.x = (p.x - offset.x).clamp(232., W - CW - 10.);
-            origin.y = (p.y - offset.y).clamp(100., 565. - CH);
+            origin.x = (p.x - offset.x + self.viewport.x)
+                .clamp(232. + self.viewport.x, W - CW - 10. + self.viewport.x);
+            origin.y = (p.y - offset.y + self.viewport.y)
+                .clamp(100. + self.viewport.y, 565. - CH + self.viewport.y);
             if *origin != old {
                 self.portable.move_to(id, *origin);
             }
@@ -962,14 +1095,9 @@ impl Mesh {
                 );
             }
         }
-        self.text(25., 116., "MODULE CATALOG", 1.5, GREEN);
-        let total = ModuleKind::ALL.len();
-        let start = editor
-            .catalog
-            .saturating_sub(4)
-            .min(total.saturating_sub(9));
-        for i in start..(start + 9).min(total) {
-            let y = 140. + (i - start) as f32 * 41.;
+        self.text(25., 116., &editor.catalog_caption(), 1.2, GREEN);
+        for (row, &i) in editor.catalog_window().iter().enumerate() {
+            let y = 140. + row as f32 * 41.;
             self.rect(
                 23.,
                 y,
@@ -986,7 +1114,10 @@ impl Mesh {
             );
         }
         self.text(25., 525., "[ ] CATALOG    A ADD", 1.4, TEXT);
-        for (&id, p) in &editor.positions {
+        for &id in editor.positions.keys() {
+            let Some(p) = editor.visible_point(id) else {
+                continue;
+            };
             let kind = editor.rack.kind(id).unwrap();
             let d = kind.descriptor();
             if editor.selected == Some(id) {
@@ -1027,6 +1158,11 @@ impl Mesh {
             }
         }
         for cable in editor.rack.cables() {
+            if editor.visible_point(cable.source.node).is_none()
+                || editor.visible_point(cable.destination.node).is_none()
+            {
+                continue;
+            }
             if let (Some(a), Some(b)) = (
                 editor.port(cable.source.node, cable.source.index, true),
                 editor.port(cable.destination.node, cable.destination.index, false),
@@ -1616,5 +1752,44 @@ mod native_redo_tests {
         assert!(!e.redo());
         assert_eq!(e.selected_control().unwrap().2, 221.);
         assert!(e.history.len() + e.future.len() <= MAX_EDITOR_HISTORY);
+    }
+}
+
+#[cfg(test)]
+mod catalog_viewport_tests {
+    use super::*;
+    #[test]
+    fn filtered_catalog_and_large_rack_are_bounded_and_keyboard_reachable() {
+        let mut e = Editor::default();
+        e.edit_catalog_query("stereo spectral", false, false);
+        assert!(!e.catalog_window().is_empty());
+        assert!(e.catalog_window().iter().all(|&i| {
+            ModuleKind::ALL[i]
+                .descriptor()
+                .name
+                .to_ascii_lowercase()
+                .contains("spectral")
+        }));
+        e.edit_catalog_query("no matching string", false, true);
+        e.edit_catalog_query("zzzzzzzzz", false, false);
+        assert!(e.catalog_window().is_empty());
+        assert!(!e.add());
+        e.edit_catalog_query("", false, true);
+        e.catalog = ModuleKind::ALL
+            .iter()
+            .position(|k| *k == ModuleKind::Constant)
+            .unwrap();
+        for _ in 2..MAX_NATIVE_NODES {
+            assert!(e.add());
+        }
+        assert!(!e.add());
+        assert_eq!(e.positions.len(), MAX_NATIVE_NODES);
+        let mut mesh = Mesh::new();
+        mesh.build(&e, false, None);
+        assert!(mesh.bytes.len() as u64 <= MESH_CAPACITY);
+        e.select_edge(true);
+        assert!(e.visible_point(e.selected.unwrap()).is_some());
+        e.select_edge(false);
+        assert!(e.visible_point(e.selected.unwrap()).is_some());
     }
 }
