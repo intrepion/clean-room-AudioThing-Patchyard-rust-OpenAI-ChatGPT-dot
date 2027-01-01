@@ -109,3 +109,5 @@ The hosted Linux PR runner prepares and verifies the host-native Linux package w
 ### Package manifest
 
 Private Linux desktop and CLAP archives include a deterministic JSON manifest of member names, sizes, SHA-256 digests, executable flags, native target, enabled features, runtime dynamic-library names, and build source identity. A package built from a modified checkout explicitly records a non-clean worktree; this is not a clean-release provenance claim. The manifest excludes itself and the checksum list to avoid recursive hashes; the outer archive checksum and internal SHA256SUMS include the manifest.
+
+The headless renderer smoke now checks both 128×80 and 512×320 diagnostic textures in addition to its normal 256×160 probe. It verifies opaque pixels, expected color diversity, and visible selection changes through the same editor keyboard navigation methods. This tests completed offscreen raster output, not a real display, OS accessibility API, or physical keyboard.

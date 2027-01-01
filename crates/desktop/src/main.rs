@@ -841,12 +841,25 @@ fn render_probe(
     editor: &Editor,
     meter: Option<signalweft_dsp::meter::MeterReading>,
 ) -> Result<Vec<u8>> {
+    render_probe_size(device, queue, editor, meter, 256, 160)
+}
+fn render_probe_size(
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    editor: &Editor,
+    meter: Option<signalweft_dsp::meter::MeterReading>,
+    width: u32,
+    height: u32,
+) -> Result<Vec<u8>> {
+    if !matches!((width, height), (128, 80) | (256, 160) | (512, 320)) {
+        return Err("Unsupported diagnostic texture size".into());
+    }
     let format = wgpu::TextureFormat::Rgba8Unorm;
     let texture = device.create_texture(&wgpu::TextureDescriptor {
         label: Some("Headless rack"),
         size: wgpu::Extent3d {
-            width: 256,
-            height: 160,
+            width,
+            height,
             depth_or_array_layers: 1,
         },
         mip_level_count: 1,
@@ -870,7 +883,7 @@ fn render_probe(
 
     let buffer = device.create_buffer(&wgpu::BufferDescriptor {
         label: Some("Headless readback"),
-        size: 256 * 160 * 4,
+        size: u64::from(width) * u64::from(height) * 4,
         usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
         mapped_at_creation: false,
     });
@@ -881,13 +894,13 @@ fn render_probe(
             buffer: &buffer,
             layout: wgpu::TexelCopyBufferLayout {
                 offset: 0,
-                bytes_per_row: Some(1024),
-                rows_per_image: Some(160),
+                bytes_per_row: Some(width * 4),
+                rows_per_image: Some(height),
             },
         },
         wgpu::Extent3d {
-            width: 256,
-            height: 160,
+            width,
+            height,
             depth_or_array_layers: 1,
         },
     );
@@ -1041,6 +1054,29 @@ async fn verify_render() -> Result<()> {
     {
         return Err("rack readback did not contain expected opaque colors".into());
     }
+    for (width, height) in [(128, 80), (512, 320)] {
+        let mut preview = Editor::default();
+        let before = render_probe_size(&device, &queue, &preview, None, width, height)?;
+        preview.select_edge(false);
+        let selected = render_probe_size(&device, &queue, &preview, None, width, height)?;
+        preview.select_edge(true);
+        let next = render_probe_size(&device, &queue, &preview, None, width, height)?;
+        if before.len() != width as usize * height as usize * 4
+            || before.as_chunks::<4>().0.iter().any(|p| p[3] != 255)
+            || selected == next
+            || selected
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .map(|p| [p[0], p[1], p[2]])
+                .collect::<std::collections::BTreeSet<_>>()
+                .len()
+                < 6
+        {
+            return Err("Small/large native selection view regression".into());
+        }
+    }
+    println!("Headless 128x80 and 512x320 selection/readback acceptance passed.");
     println!(
         "headless renderer verified: {} colors, backend {:?}",
         distinct,
