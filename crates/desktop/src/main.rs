@@ -902,6 +902,93 @@ fn render_probe(
     let map = slice.get_mapped_range()?;
     Ok(map.to_vec())
 }
+// Explicit headless workload; no window, audio, or MIDI device is opened.
+#[cfg(target_os = "linux")]
+fn own_cpu_ticks() -> Option<u64> {
+    let text = std::fs::read_to_string("/proc/self/stat").ok()?;
+    let suffix = text.rsplit_once(')')?.1;
+    let fields = suffix.split_whitespace().collect::<Vec<_>>();
+    Some(
+        fields
+            .get(11)?
+            .parse::<u64>()
+            .ok()?
+            .checked_add(fields.get(12)?.parse::<u64>().ok()?)?,
+    )
+}
+#[cfg(not(target_os = "linux"))]
+fn own_cpu_ticks() -> Option<u64> {
+    None
+}
+async fn bench_headless() -> Result<()> {
+    use std::time::{Duration, Instant};
+    let setup = Instant::now();
+    let instance =
+        wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle_from_env());
+    let adapter = instance
+        .request_adapter(&wgpu::RequestAdapterOptions::default())
+        .await?;
+    let (device, queue) = adapter
+        .request_device(&wgpu::DeviceDescriptor::default())
+        .await?;
+    let format = wgpu::TextureFormat::Rgba8Unorm;
+    let texture = device.create_texture(&wgpu::TextureDescriptor {
+        label: Some("Headless frame benchmark"),
+        size: wgpu::Extent3d {
+            width: 256,
+            height: 160,
+            depth_or_array_layers: 1,
+        },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format,
+        usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+        view_formats: &[],
+        texture_binding_view_dimension: None,
+    });
+    let view = texture.create_view(&Default::default());
+    let pipeline = pipeline(&device, format);
+    let buffer = vertex_buffer(&device);
+    let mut editor = Editor::default();
+    let mut mesh = Mesh::new();
+    mesh.build(&editor, false, None);
+    for _ in 0..8 {
+        draw(&device, &queue, &pipeline, &view, &buffer, &mesh);
+        device.poll(wgpu::PollType::wait_indefinitely())?;
+    }
+    println!(
+        "headless setup ms {:.3}, backend {:?}",
+        setup.elapsed().as_secs_f64() * 1000.,
+        adapter.get_info().backend
+    );
+    let start = Instant::now();
+    let before = own_cpu_ticks();
+    std::thread::sleep(Duration::from_millis(1000));
+    let after = own_cpu_ticks();
+    println!(
+        "headless idle wall ms {:.3}, own CPU ticks {:?}",
+        start.elapsed().as_secs_f64() * 1000.,
+        after.zip(before).and_then(|(a, b)| a.checked_sub(b))
+    );
+    let mut elapsed = [0.; 120];
+    for (i, time) in elapsed.iter_mut().enumerate() {
+        let begin = Instant::now();
+        // Alternating selection keeps the mesh workload representative of editing.
+        editor.selected = Some(editor.portable.ids[&(if i % 2 == 0 { 1 } else { 2 })]);
+        mesh.build(&editor, false, None);
+        draw(&device, &queue, &pipeline, &view, &buffer, &mesh);
+        device.poll(wgpu::PollType::wait_indefinitely())?;
+        *time = begin.elapsed().as_secs_f64() * 1000.;
+    }
+    elapsed.sort_by(f64::total_cmp);
+    println!(
+        "headless completed frame ms p50 {:.3} p95 {:.3} p99 {:.3} max {:.3}; no devices opened",
+        elapsed[59], elapsed[113], elapsed[118], elapsed[119]
+    );
+    Ok(())
+}
+
 async fn verify_render() -> Result<()> {
     let instance =
         wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle_from_env());
@@ -1081,6 +1168,9 @@ fn main() -> Result<()> {
     let _silent = RenderPlan::compile(&starter_rack(), 48000).map_err(|e| format!("{e:?}"))?;
     if os_args.iter().any(|arg| arg == "--verify-buffering") {
         return verify_declared_buffering();
+    }
+    if os_args.iter().any(|arg| arg == "--bench-headless") {
+        return pollster::block_on(bench_headless());
     }
     if os_args.iter().any(|arg| arg == "--verify-render") {
         return pollster::block_on(verify_render());

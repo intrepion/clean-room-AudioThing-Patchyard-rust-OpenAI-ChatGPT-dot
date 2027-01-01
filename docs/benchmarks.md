@@ -325,3 +325,22 @@ After each root or Pages build, run `npm run verify:dist` with the same base. It
 After the exact static build, run `SIGNALWEFT_CHROMIUM=/path/to/chromium node bench-startup.mjs` inside web with the same base path. Five independent disposable browser contexts measure navigation start to the ready, silent engine, followed by an offline reload once the service worker controls the page. The tool checks all page-owned request URLs are in scope, request count is bounded, and the default rack is intact. It reports individual elapsed times, median, unique page-owned request count, and resource timing encoded/transfer-byte totals; service worker background cache prefetch may not appear in page resource timing. Browser launch, live sound, physical sound devices, and a real GPU are not measured.
 
 Omarchy ARM64 v0.487: root: cold median 94.11 ms, offline warm median 68.74 ms, maximum observed requests 37. pages: cold median 85.02 ms, offline warm median 69.35 ms, maximum observed requests 37. Shared machine, not a dedicated performance lab.
+
+### Native desktop headless startup, idle, and completed frame times
+
+Build the uninstrumented release desktop, then run `WGPU_BACKEND=gl python3 scripts/measure-native.py` on Linux. Three serial processes report prepared backend/mesh startup, own-process CPU ticks during a controlled one-second headless idle, 120 completed offscreen frame timings after eight warmups, process CPU time, peak RSS, and exact binary size. The workload includes mesh building, upload, draw submission, and GPU completion, but no swapchain/display pacing or actual window-idle behavior. It does not measure physical GPU utilization or audio devices.
+
+Omarchy ARM64 v0.488 release headless probe (shared machine):
+
+    headless setup ms 126.779, backend Gl
+    headless idle wall ms 1000.150, own CPU ticks Some(0)
+    headless completed frame ms p50 0.412 p95 0.468 p99 0.520 max 1.095; no devices opened
+    Run 1: wall 1.191s, CPU 0.061s, peak RSS 71200 KiB
+    headless setup ms 20.807, backend Gl
+    headless idle wall ms 1000.137, own CPU ticks Some(0)
+    headless completed frame ms p50 0.580 p95 0.652 p99 0.709 max 1.309; no devices opened
+    Run 2: wall 1.109s, CPU 0.049s, peak RSS 73616 KiB
+    headless setup ms 27.827, backend Gl
+    headless idle wall ms 1000.176, own CPU ticks Some(0)
+    headless completed frame ms p50 0.562 p95 0.636 p99 0.705 max 1.262; no devices opened
+    Run 3: wall 1.109s, CPU 0.055s, peak RSS 73088 KiB
