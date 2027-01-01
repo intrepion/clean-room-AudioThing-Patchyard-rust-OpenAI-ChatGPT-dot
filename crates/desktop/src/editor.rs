@@ -3,7 +3,7 @@ use signalweft_dsp::{
     rack::{Cable, ModuleKind, NodeId, Port, Rack},
 };
 use signalweft_patch_format::{
-    Metadata, PatchFeature, ScalarSettingsMap, ValidatedPatch, compile_scalars,
+    AuthoredTimeline, Metadata, PatchFeature, ScalarSettingsMap, ValidatedPatch, compile_timeline,
 };
 use std::collections::BTreeMap;
 pub const W: f32 = 1000.0;
@@ -29,6 +29,7 @@ pub struct PortableIdentity {
     pub metadata: Metadata,
     pub coordinates: BTreeMap<NodeId, (u32, u32)>,
     pub scalars: ScalarSettingsMap,
+    pub timeline: AuthoredTimeline,
     origin: Point,
     display_origin: Point,
     scale: f32,
@@ -61,6 +62,7 @@ impl PortableIdentity {
             metadata,
             coordinates,
             scalars: ScalarSettingsMap::new(),
+            timeline: AuthoredTimeline::default(),
             origin,
             display_origin,
             scale,
@@ -145,11 +147,14 @@ impl Editor {
                     PatchFeature::Controls,
                     PatchFeature::Tuning,
                     PatchFeature::KeyboardMap,
+                    PatchFeature::Transport,
+                    PatchFeature::Midi,
                 ],
             )
             .map_err(|e| format!("Native patch capability check: {e:?}"))?;
         let scalars = doc.scalar_settings(&prepared.ids).map_err(str::to_owned)?;
-        compile_scalars(&prepared.rack, &scalars, 48000)?;
+        let timeline = doc.timeline();
+        compile_timeline(&prepared.rack, &scalars, &prepared.ids, &timeline, 48000)?;
         let mut portable = PortableIdentity::from_positions(
             prepared.ids,
             doc.next(),
@@ -157,6 +162,7 @@ impl Editor {
             prepared.positions,
         );
         portable.scalars = scalars;
+        portable.timeline = timeline;
         let positions = portable
             .coordinates
             .keys()
@@ -172,7 +178,13 @@ impl Editor {
         })
     }
     pub fn compile_plan(&self, rate: u32) -> Result<RenderPlan, String> {
-        compile_scalars(&self.rack, &self.portable.scalars, rate)
+        compile_timeline(
+            &self.rack,
+            &self.portable.scalars,
+            &self.portable.ids,
+            &self.portable.timeline,
+            rate,
+        )
     }
     pub fn choose(&mut self, delta: isize) {
         self.catalog =
@@ -187,7 +199,15 @@ impl Editor {
         let Ok(id) = candidate.add(ModuleKind::ALL[self.catalog]) else {
             return false;
         };
-        if compile_scalars(&candidate, &self.portable.scalars, 48000).is_err() {
+        if compile_timeline(
+            &candidate,
+            &self.portable.scalars,
+            &self.portable.ids,
+            &self.portable.timeline,
+            48000,
+        )
+        .is_err()
+        {
             self.status = "RESOURCE LIMIT".into();
             return false;
         }
@@ -239,6 +259,14 @@ impl Editor {
         self.positions.remove(&id);
         self.portable.coordinates.remove(&id);
         self.portable.scalars.remove(&id);
+        if let Some((&authored, _)) = self
+            .portable
+            .ids
+            .iter()
+            .find(|(_, runtime)| **runtime == id)
+        {
+            self.portable.timeline.remove_target(authored);
+        }
         self.portable.ids.retain(|_, runtime| *runtime != id);
         self.selected = None;
         self.input_cursor = 0;
@@ -420,7 +448,14 @@ impl Editor {
         };
         if edges.is_empty()
             || candidate.connect_batch(&edges).is_err()
-            || compile_scalars(&candidate, &self.portable.scalars, 48000).is_err()
+            || compile_timeline(
+                &candidate,
+                &self.portable.scalars,
+                &self.portable.ids,
+                &self.portable.timeline,
+                48000,
+            )
+            .is_err()
         {
             self.status = "CONNECTION REJECTED".into();
             return false;

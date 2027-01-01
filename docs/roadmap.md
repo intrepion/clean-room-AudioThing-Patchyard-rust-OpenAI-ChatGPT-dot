@@ -473,7 +473,7 @@ The first 128 milestones remain an internal checkpoint. Use documented capabilit
 - [x] v0.457.0 — Shared Rust dispatch for existing stable finite control IDs, factor directly out of WASM without changing known semantics; test old/new exact output and control validity.
 - [x] v0.458.0 — Move supported oscillator/general scalar authored controls into shared portable native plan preparation; reject unknown/unimplemented controls with exact label, no silent defaulting.
 - [x] v0.459.0 — Shared stopped-only native tuning preparation for original Scala/reference/sparse mapping controls; exact numerical parity with WASM and patch service; no external scale data.
-- [ ] v0.460.0 — Shared exact transport and MIDI timeline compilation into native plan preparation, including same-tick order and rational rounding; only caller-provided authored data and isolated synthetic tests.
+- [x] v0.460.0 — Shared exact transport and MIDI timeline compilation into native plan preparation, including same-tick order and rational rounding; only caller-provided authored data and isolated synthetic tests.
 - [ ] v0.461.0 — Shared native graph bypass and signed cable semantics in load/save, test stopped restoration and no output until explicit monitor.
 - [ ] v0.462.0 — Native macro/automation support for the already-existing portable mappings where exact shared semantics can be verified; conservative unsupported inventory for anything else.
 - [ ] v0.463.0 — Native patch roundtrip of supported controls, exact timing and reference; explicit rejection of session attachments needing external bytes; no accidental loss of metadata.

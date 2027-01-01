@@ -1,7 +1,7 @@
 //! Explicit local patch inspection. No device or window initialization.
 use signalweft_dsp::plan::RenderPlan;
 use signalweft_patch_format::{
-    MAX_PATCH_BYTES, PatchFeature, ValidatedPatch, compile_scalars, decode,
+    MAX_PATCH_BYTES, PatchFeature, ValidatedPatch, compile_timeline, decode,
 };
 use std::{
     ffi::OsString,
@@ -52,6 +52,8 @@ pub fn inspect(doc: &ValidatedPatch) -> Result<String> {
                 | PatchFeature::Controls
                 | PatchFeature::Tuning
                 | PatchFeature::KeyboardMap
+                | PatchFeature::Transport
+                | PatchFeature::Midi
         )
     }) && doc.nodes().len() <= 16
     {
@@ -134,11 +136,19 @@ pub fn verify(doc: &ValidatedPatch, rate: u32) -> Result<String> {
                 PatchFeature::Controls,
                 PatchFeature::Tuning,
                 PatchFeature::KeyboardMap,
+                PatchFeature::Transport,
+                PatchFeature::Midi,
             ],
         )
         .map_err(|e| format!("Native patch capability check: {e:?}"))?;
     let settings = doc.scalar_settings(&prepared.ids)?;
-    let mut a = compile_scalars(&prepared.rack, &settings, rate)?;
+    let mut a = compile_timeline(
+        &prepared.rack,
+        &settings,
+        &prepared.ids,
+        &doc.timeline(),
+        rate,
+    )?;
     let mut b = a.clone();
     if !a.set_monitor(0.1) || !b.set_monitor(0.1) {
         return Err("Numerical verification monitor setting rejected".into());
@@ -242,13 +252,14 @@ fn save_new_after_stage(
     };
     static SERIAL: AtomicU64 = AtomicU64::new(0);
     let identity = &editor.portable;
-    let text = signalweft_patch_format::encode_scalars(
+    let text = signalweft_patch_format::encode_timeline(
         &editor.rack,
         &identity.coordinates,
         &identity.ids,
         identity.next,
         &identity.metadata,
         &identity.scalars,
+        &identity.timeline,
     )?;
     let parent = path
         .parent()

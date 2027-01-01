@@ -68,20 +68,20 @@ pub struct SubrackGroup {
     pub nodes: Vec<u32>,
     pub collapsed: bool,
 }
-#[derive(Deserialize)]
+#[derive(Clone, Debug, PartialEq, Deserialize, serde::Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct TransportConfig {
     pub bpm: f64,
     pub playing: bool,
     pub changes: Vec<TempoChange>,
 }
-#[derive(Deserialize)]
+#[derive(Clone, Debug, PartialEq, Deserialize, serde::Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct TempoChange {
     pub ms: u32,
     pub bpm: f64,
 }
-#[derive(Deserialize)]
+#[derive(Clone, Debug, PartialEq, Deserialize, serde::Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct MidiPoint {
     pub id: u32,
@@ -90,10 +90,14 @@ pub struct MidiPoint {
     pub a: u8,
     pub b: u8,
     pub length: u8,
-    #[serde(default, deserialize_with = "present")]
+    #[serde(
+        default,
+        deserialize_with = "present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub time: Option<MidiTime>,
 }
-#[derive(Deserialize)]
+#[derive(Clone, Debug, PartialEq, Deserialize, serde::Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct MidiTime {
     pub numerator: u64,
@@ -1543,6 +1547,224 @@ mod portable_tuning_tests {
         assert!((pair[1] - 0.1).abs() < 1e-7);
         assert_eq!(
             encode_scalars(&p.rack, &p.positions, &p.ids, 12, &metadata, &s).unwrap(),
+            text
+        );
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Default)]
+pub struct AuthoredTimeline {
+    pub transport: Option<TransportConfig>,
+    pub midi: Option<Vec<MidiPoint>>,
+}
+impl ValidatedPatch {
+    pub fn timeline(&self) -> AuthoredTimeline {
+        AuthoredTimeline {
+            transport: self.patch.transport.clone(),
+            midi: self.patch.midi.clone(),
+        }
+    }
+}
+impl AuthoredTimeline {
+    pub fn remove_target(&mut self, id: u32) {
+        if let Some(events) = &mut self.midi {
+            events.retain(|e| e.id != id);
+        }
+    }
+}
+fn midi_timestamp(e: &MidiPoint) -> Result<(u64, u16), String> {
+    if let Some(t) = &e.time {
+        let den = u64::from(t.ppq);
+        if den == 0
+            || den > 32767
+            || t.numerator > 600_000_000 * den
+            || t.numerator / (den * 1000) != u64::from(e.ms)
+        {
+            return Err("Invalid exact MIDI timestamp".into());
+        }
+        Ok((t.numerator, t.ppq))
+    } else if e.ms <= 600000 {
+        Ok((u64::from(e.ms) * 1000, 1))
+    } else {
+        Err("Invalid MIDI time".into())
+    }
+}
+pub fn compile_timeline(
+    rack: &Rack,
+    settings: &ScalarSettingsMap,
+    ids: &BTreeMap<u32, NodeId>,
+    timeline: &AuthoredTimeline,
+    rate: u32,
+) -> Result<signalweft_dsp::plan::RenderPlan, String> {
+    let mut plan = compile_scalars(rack, settings, rate)?;
+    if let Some(t) = &timeline.transport {
+        if t.changes.len() > 128 || !plan.set_tempo(t.bpm) {
+            return Err("Invalid transport".into());
+        }
+        plan.play_transport(t.playing);
+        let mut prior = None;
+        for event in &t.changes {
+            if event.ms > 600000 || prior.is_some_and(|p| p >= event.ms) {
+                return Err("Invalid tempo timeline".into());
+            }
+            let frame = (u64::from(event.ms) * u64::from(rate) + 500) / 1000;
+            if !plan.schedule_tempo_change(frame, event.bpm) {
+                return Err("Tempo change rejected".into());
+            }
+            prior = Some(event.ms);
+        }
+    }
+    if let Some(events) = &timeline.midi {
+        if events.len() > 128 {
+            return Err("MIDI event limit".into());
+        }
+        let mut prior = (0u64, 1u16);
+        for e in events {
+            let (num, den) = midi_timestamp(e)?;
+            if u128::from(num) * u128::from(prior.1) < u128::from(prior.0) * u128::from(den) {
+                return Err("Invalid MIDI timeline order".into());
+            }
+            let Some(&id) = ids.get(&e.id) else {
+                return Err("Unknown authored MIDI target".into());
+            };
+            if !(2..=3).contains(&e.length) || e.length == 2 && e.b != 0 {
+                return Err("Invalid MIDI packet".into());
+            }
+            let raw = [e.status, e.a, e.b];
+            let Some(event) = signalweft_dsp::midi::MidiEvent::parse(&raw[..usize::from(e.length)])
+            else {
+                return Err("Invalid MIDI packet".into());
+            };
+            let time = signalweft_dsp::smf::SmfTime::from_micros_ratio(num, den)
+                .ok_or("Invalid MIDI time")?;
+            let frame = time.frame(rate).ok_or("Invalid MIDI frame")?;
+            if !plan.schedule_midi_event(id, frame, event) {
+                return Err("MIDI event rejected".into());
+            }
+            prior = (num, den);
+        }
+    }
+    Ok(plan)
+}
+pub fn encode_timeline(
+    rack: &Rack,
+    positions: &BTreeMap<NodeId, (u32, u32)>,
+    ids: &BTreeMap<u32, NodeId>,
+    next: u32,
+    metadata: &Metadata,
+    settings: &ScalarSettingsMap,
+    timeline: &AuthoredTimeline,
+) -> Result<String, &'static str> {
+    let text = encode_scalars(rack, positions, ids, next, metadata, settings)?;
+    let mut doc: serde_json::Value =
+        serde_json::from_str(&text).map_err(|_| "invalid scalar encoding")?;
+    if let Some(t) = &timeline.transport {
+        doc["patch"]["transport"] = serde_json::to_value(t).map_err(|_| "invalid transport")?;
+    }
+    if let Some(events) = &timeline.midi {
+        doc["patch"]["midi"] = serde_json::to_value(events).map_err(|_| "invalid MIDI timeline")?;
+    }
+    let text = serde_json::to_string_pretty(&doc).map_err(|_| "cannot encode timeline")? + "\n";
+    validate(&text)?;
+    Ok(text)
+}
+#[cfg(test)]
+mod native_timeline_tests {
+    use super::*;
+    #[test]
+    fn exact_authored_time_native_dispatch_matches_legacy_order_and_roundtrips() {
+        let mut rack = Rack::default();
+        let midi = rack.add(ModuleKind::MidiMono).unwrap();
+        let sink = rack.add(ModuleKind::StereoOutput).unwrap();
+        rack.connect(Cable {
+            source: Port {
+                node: midi,
+                index: 1,
+            },
+            destination: Port {
+                node: sink,
+                index: 0,
+            },
+        })
+        .unwrap();
+        let ids = BTreeMap::from([(77, midi), (5, sink)]);
+        let positions = BTreeMap::from([(midi, (2, 3)), (sink, (4, 5))]);
+        let settings = ScalarSettingsMap::new();
+        let metadata = Metadata {
+            name: "Numeric timing".into(),
+            tags: vec![],
+        };
+        let timeline = AuthoredTimeline {
+            transport: Some(TransportConfig {
+                bpm: 120.,
+                playing: true,
+                changes: vec![TempoChange { ms: 2, bpm: 180. }],
+            }),
+            midi: Some(vec![
+                MidiPoint {
+                    id: 77,
+                    ms: 1,
+                    status: 0x90,
+                    a: 69,
+                    b: 100,
+                    length: 3,
+                    time: Some(MidiTime {
+                        numerator: 500000,
+                        ppq: 480,
+                    }),
+                },
+                MidiPoint {
+                    id: 77,
+                    ms: 1,
+                    status: 0x80,
+                    a: 69,
+                    b: 0,
+                    length: 3,
+                    time: Some(MidiTime {
+                        numerator: 520000,
+                        ppq: 480,
+                    }),
+                },
+            ]),
+        };
+        let text =
+            encode_timeline(&rack, &positions, &ids, 78, &metadata, &settings, &timeline).unwrap();
+        let doc = decode(&text).unwrap();
+        let p = doc
+            .build_topology(16, &[PatchFeature::Transport, PatchFeature::Midi])
+            .unwrap();
+        assert_eq!(doc.timeline(), timeline);
+        let mut plan =
+            compile_timeline(&p.rack, &settings, &p.ids, &doc.timeline(), 48000).unwrap();
+        assert!(plan.set_monitor(0.1));
+        for frame in 0..100 {
+            let value = plan.sample_stereo()[0];
+            let ramp = 0.1f64 * (1.0 - (239.0f64 / 240.0).powi(frame + 1));
+            let expected = if (50..52).contains(&frame) {
+                ramp as f32
+            } else {
+                0.0
+            };
+            assert!(
+                (value - expected).abs() < 1e-7,
+                "frame {frame}: {value} vs {expected}"
+            );
+        }
+        assert_eq!(plan.transport_tempo(), 180.);
+        let mut removed = timeline.clone();
+        removed.remove_target(77);
+        assert_eq!(removed.midi.unwrap().len(), 0);
+        assert_eq!(
+            encode_timeline(
+                &p.rack,
+                &p.positions,
+                &p.ids,
+                78,
+                &metadata,
+                &settings,
+                &doc.timeline()
+            )
+            .unwrap(),
             text
         );
     }
