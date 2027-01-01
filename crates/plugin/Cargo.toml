@@ -7,6 +7,7 @@ license.workspace = true
 
 [dependencies]
 signalweft-dsp.workspace = true
+signalweft-patch-format = { workspace = true, optional = true }
 
 [lib]
 crate-type = ["rlib", "cdylib"]
@@ -14,6 +15,7 @@ crate-type = ["rlib", "cdylib"]
 [features]
 default = []
 clap = ["dep:clap-sys"]
+portable-patch = ["dep:signalweft-patch-format"]
 
 [dependencies.clap-sys]
 version = "=0.6.0"

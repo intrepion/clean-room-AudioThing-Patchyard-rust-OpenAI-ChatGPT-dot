@@ -62,6 +62,36 @@ impl HostRoute {
         Ok(())
     }
     /// Quiesce the caller before retiring the preallocated processing state.
+    /// Explicit first-party route preparation from a reviewed minimal patch.
+    /// A cable gain is interpreted as the fixed stereo effect's parameter,
+    /// not as arbitrary rack rendering. No external code, files, or devices.
+    #[cfg(feature = "portable-patch")]
+    pub fn prepare_fixed_patch(
+        &mut self,
+        document: &signalweft_patch_format::ValidatedPatch,
+        rate: f64,
+        min: u32,
+        max: u32,
+    ) -> Result<(), RouteError> {
+        if self.gesture_start.is_some() {
+            return Err(RouteError::InvalidConfiguration);
+        }
+        let gain = signalweft_patch_format::fixed_stereo_gain(document)
+            .ok_or(RouteError::InvalidConfiguration)?;
+        let mut draft = PluginCore::default();
+        if !(draft.init()
+            && draft.activate(rate, min, max)
+            && draft.set_gain(gain)
+            && draft.start())
+        {
+            return Err(RouteError::InvalidConfiguration);
+        }
+        self.core = Some(draft);
+        self.gesture_start = None;
+        self.fault = None;
+        Ok(())
+    }
+
     pub fn disable(&mut self) {
         self.core = None;
         self.gesture_start = None;
@@ -387,5 +417,53 @@ mod tests {
             beat_q31: Some(0),
             playing: true
         }));
+    }
+}
+
+#[cfg(all(test, feature = "portable-patch"))]
+mod portable_route_tests {
+    use super::*;
+    use signalweft_dsp::rack::ModuleKind;
+    fn document(left: f64, right: f64) -> signalweft_patch_format::ValidatedPatch {
+        let input = ModuleKind::ALL
+            .iter()
+            .position(|k| *k == ModuleKind::StereoInput)
+            .unwrap();
+        let output = ModuleKind::ALL
+            .iter()
+            .position(|k| *k == ModuleKind::StereoOutput)
+            .unwrap();
+        signalweft_patch_format::decode(&serde_json::json!({"schema":"signalweft.patch","version":1,
+          "metadata":{"name":"Fixed parameter review","tags":[]},"patch":{"next":3,
+          "nodes":[{"id":1,"code":input,"x":0,"y":0},{"id":2,"code":output,"x":20,"y":20}],
+          "cables":[{"from":1,"out":0,"to":2,"in":0,"gain":left},{"from":1,"out":1,"to":2,"in":1,"gain":right}],
+          "macros":[{"value":0,"mappings":[]},{"value":0,"mappings":[]},{"value":0,"mappings":[]},{"value":0,"mappings":[]}],"automation":[]}}).to_string()).unwrap()
+    }
+    #[test]
+    fn prepared_local_patch_replaces_only_on_valid_explicit_request() {
+        let mut route = HostRoute::default();
+        let good = document(0.1, 0.1);
+        let bad = document(0.1, 0.2);
+        assert_eq!(
+            route.prepare_fixed_patch(&bad, 48000., 1, 256),
+            Err(RouteError::InvalidConfiguration)
+        );
+        assert!(!route.enabled());
+        assert!(route.prepare_fixed_patch(&good, 48000., 1, 256).is_ok());
+        let state = route.save_state();
+        assert_eq!(state.and_then(|b| crate::state::decode(&b)), Some(0.1));
+        assert!(route.begin_gain_gesture());
+        assert!(route.prepare_fixed_patch(&good, 48000., 1, 256).is_err());
+        assert!(route.finish_gain_gesture(false));
+        assert!(route.prepare_fixed_patch(&bad, 48000., 1, 256).is_err());
+        assert!(route.prepare_fixed_patch(&good, 0., 1, 256).is_err());
+        assert_eq!(route.save_state(), state);
+        let mut output = [[0.; 2]; 256];
+        assert!(route.render(&[[1., -1.]; 256], &mut output));
+        assert_eq!(output[0], [(0.1f64 / 240.) as f32, (-0.1f64 / 240.) as f32]);
+        assert!(output[255][0] > 0.05 && output[255][1] < -0.05);
+        route.disable();
+        assert!(!route.render(&[[1., -1.]; 256], &mut output));
+        assert_eq!(output, [[0.; 2]; 256]);
     }
 }
