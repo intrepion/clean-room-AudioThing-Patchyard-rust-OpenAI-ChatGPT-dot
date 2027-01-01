@@ -1,5 +1,6 @@
 #if os(iOS) && canImport(SwiftUI)
 import SwiftUI
+import UniformTypeIdentifiers
 
 @main struct SignalweftApp: App {
     var body: some Scene { WindowGroup { RackScreen() } }
@@ -14,6 +15,9 @@ import SwiftUI
     @State private var dragOrigin:SIMD2<Float>?
     @State private var feedback="Select a module or add one from the catalog."
     @State private var bufferingRate:UInt32=48000
+    @State private var choosingPatch=false
+    @State private var portableReview:PortablePatchReview?
+    @State private var reviewedNode:UInt32?
     private let catalog=RackEngine.descriptors()
 
     var body: some View {
@@ -102,6 +106,22 @@ import SwiftUI
                 }
                 Text(feedback).font(.caption).accessibilityLabel("Patch status: "+feedback)
                 Divider()
+                Text("Offline patch preview").font(.headline)
+                Button("Review local patch JSON") { stop();choosingPatch=true }
+                if let review=portableReview {
+                    Text("\(review.nodes.count) modules, \(review.cables.count) cables, \(review.featureCount) optional features").font(.caption)
+                    Menu("Inspect module") {
+                        ForEach(review.nodes){node in
+                            Button(review.previewLabel(node,catalog:catalog)){reviewedNode=node.id}
+                        }
+                    }
+                    if let id=reviewedNode {
+                        Text(verbatim:review.nodeDetails(id:id,catalog:catalog).joined(separator:"\n")).font(.caption).textSelection(.enabled)
+                    }
+                    Button("Close preview"){portableReview=nil;reviewedNode=nil}
+                }
+                Text("Read-only review; the active rack is unchanged and audio never starts automatically.").font(.caption2)
+                Divider()
                 Text(status).font(.caption).accessibilityLabel("Audio status: "+status)
                 HStack {
                     Button(playbackActive ? "Stop audio":"Enable audio"){toggle()}.buttonStyle(.borderedProminent)
@@ -111,6 +131,17 @@ import SwiftUI
                 Text("Audio is off until enabled. Structural edits stop playback. No microphone access.").font(.caption)
             }.padding()
         }.preferredColorScheme(.dark)
+        .fileImporter(isPresented:$choosingPatch,allowedContentTypes:[.json]){result in
+            stop()
+            do {
+                let url=try result.get()
+                let scoped=url.startAccessingSecurityScopedResource()
+                defer{if scoped{url.stopAccessingSecurityScopedResource()}}
+                let review=try PortablePatchReview.localFile(url)
+                portableReview=review;reviewedNode=review.nodes.first?.id
+                feedback="Local patch reviewed. Active rack unchanged."
+            }catch{feedback="Unable to review selected patch. Active rack unchanged."}
+        }
         .onChange(of:phase){_,next in if next != .active {stop()}}
         .onDisappear {stop()}
     }

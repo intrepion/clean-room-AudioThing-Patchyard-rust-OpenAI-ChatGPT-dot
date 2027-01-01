@@ -61,6 +61,18 @@ public final class PortablePatchReview {
             PortableCable(from:sw_patch_review_cable(handle,c,0),output:UInt8(sw_patch_review_cable(handle,c,1)),to:sw_patch_review_cable(handle,c,2),input:UInt8(sw_patch_review_cable(handle,c,3)),gain:sw_patch_review_gain(handle,c))
         }
     }
+    public func previewLabel(_ node:PortableNode,catalog:[RackModule])->String {
+        let name=catalog.first(where:{$0.id==node.code})?.name ?? "Module code \(node.code)"
+        return "\(name) #\(node.id)"
+    }
+    public func nodeDetails(id:UInt32,catalog:[RackModule])->[String] {
+        guard let node=nodes.first(where:{$0.id==id})else{return []}
+        var lines=[previewLabel(node,catalog:catalog),"Anchor \(node.x), \(node.y)"]
+        if let hz=node.frequency{lines.append("Frequency \(hz) Hz")}
+        lines += node.controls.map{"Control \($0.id): \($0.value)"}
+        lines += cables.filter{$0.from==id || $0.to==id}.map{"#\($0.from):\($0.output) → #\($0.to):\($0.input), gain \($0.gain)"}
+        return lines
+    }
     /// Explicit caller-selected local URL only, no automatic file discovery.
     public static func localFile(_ url:URL)throws->PortablePatchReview {
         guard url.isFileURL else{throw CocoaError(.fileReadUnsupportedScheme)}

@@ -33,11 +33,19 @@ fun main() {
             val file=java.io.File(folder,"numeric.json");file.writeBytes(original)
             RackEngine.reviewLocalFile(file)!!.use{review->
                 check(review.nodes.size==2&&review.cables.size==2&&review.nodes.first().frequency==330.0)
+                val details=review.nodeDetails(1,catalog)
+                check(details.any{it=="Frequency 330.0 Hz"})
+                check(details.any{it.contains("#1:")&&it.contains("→ #2:")})
+                check(review.nodeDetails(999,catalog).isEmpty())
+                check(engine.exportPortable()!!.contentEquals(original))
                 check(engine.importPortable(review)&&engine.runtimeID(1)!=null)
                 check(engine.exportPortable()!!.contentEquals(original))
                 check(engine.add(0)==null)
             }
             check(RackEngine.reviewPortable("invalid".toByteArray())==null)
+            check(RackEngine.reviewStream(java.io.ByteArrayInputStream(ByteArray(RackEngine.MAX_PATCH_BYTES+1)))==null)
+            RackEngine.reviewStream(java.io.ByteArrayInputStream(original))!!.use{check(it.nodes.size==2)}
+
             check(engine.clear())
         }finally{folder.deleteRecursively()}
     }

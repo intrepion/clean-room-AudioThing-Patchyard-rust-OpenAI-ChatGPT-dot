@@ -2,6 +2,7 @@ package com.intrepion.signalweft
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.Intent
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -59,6 +60,15 @@ class RackActivity : Activity() {
         column.addView(controls)
         status = TextView(this).apply { accessibilityLiveRegion = android.view.View.ACCESSIBILITY_LIVE_REGION_POLITE }
         column.addView(status)
+        column.addView(button("Review local patch JSON") {
+            stopPlayback()
+            val intent=Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE);type="application/json"
+                putExtra(Intent.EXTRA_LOCAL_ONLY,true)
+            }
+            try{startActivityForResult(intent,477)}catch(_:android.content.ActivityNotFoundException){status.text="No local document picker available."}
+        })
+
         toggle = button("Enable audio") { togglePlayback() }
         column.addView(toggle)
         level = SeekBar(this).apply {
@@ -169,6 +179,37 @@ class RackActivity : Activity() {
         handler.removeCallbacks(poll)
         player.stop()
         if (::toggle.isInitialized) refreshPlayback()
+    }
+    @Deprecated("Native Android document picker result")
+    override fun onActivityResult(requestCode:Int,resultCode:Int,data:Intent?) {
+        super.onActivityResult(requestCode,resultCode,data)
+        if(requestCode!=477||resultCode!=RESULT_OK)return
+        val uri=data?.data?:return
+        if(uri.scheme!="content")return
+        stopPlayback()
+        status.text="Reviewing selected local patch..."
+        val descriptions=catalog
+        Thread {
+            val result=try{
+                contentResolver.openInputStream(uri)?.use{stream->
+                    RackEngine.reviewStream(stream)?.use{review->
+                        val nodes=review.nodes
+                        val edges=review.cables
+                        Triple("${nodes.size} modules, ${edges.size} cables",nodes.map{review.previewLabel(it,descriptions)},
+                            nodes.map{review.detailsFor(it,edges,descriptions).joinToString("\n")})
+                    }
+                }
+            }catch(_:Exception){null}
+            runOnUiThread {
+                if(isFinishing||isDestroyed)return@runOnUiThread
+                if(result==null){status.text="Unable to review selected patch. Active rack unchanged.";return@runOnUiThread}
+                status.text="Local patch reviewed. Active rack unchanged."
+                choose(result.first,result.second){index->
+                    AlertDialog.Builder(this).setTitle("Read-only module preview").setMessage(result.third[index])
+                        .setPositiveButton("Close",null).show()
+                }
+            }
+        }.start()
     }
     override fun onPause() { stopPlayback(); super.onPause() }
     override fun onDestroy() { stopPlayback(); super.onDestroy() }

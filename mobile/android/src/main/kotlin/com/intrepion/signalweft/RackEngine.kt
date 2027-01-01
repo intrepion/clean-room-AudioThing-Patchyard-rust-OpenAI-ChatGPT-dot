@@ -60,13 +60,17 @@ class RackEngine(val sampleRate: Int) : AutoCloseable {
         fun reviewLocalFile(file:File):PortableReview?{
             val path=file.toPath()
             if(!Files.isRegularFile(path,LinkOption.NOFOLLOW_LINKS)||Files.size(path)>MAX_PATCH_BYTES)return null
+            return file.inputStream().use{reviewStream(it)}
+        }
+        /** Caller-selected stream only; never read past the portable size ceiling. */
+        fun reviewStream(stream:java.io.InputStream):PortableReview?{
             val data=ByteArrayOutputStream()
-            file.inputStream().use{stream->
+            run{
                 val block=ByteArray(65536)
                 while(true){
                     val n=stream.read(block,0,minOf(block.size,MAX_PATCH_BYTES+1-data.size()))
                     if(n<0)break
-                    if(n==0)continue
+                    if(n==0)return null
                     data.write(block,0,n);if(data.size()>MAX_PATCH_BYTES)return null
                 }
             }
@@ -94,6 +98,19 @@ class RackEngine(val sampleRate: Int) : AutoCloseable {
             PortableNode(nativeReviewNode(live(),n,0),nativeReviewNode(live(),n,1),nativeReviewNode(live(),n,2),nativeReviewNode(live(),n,3),nativeReviewFrequency(live(),n).takeIf{it.isFinite()},controls)
         }
         val cables:List<PortableCable> get()=(0 until nativeReviewInfo(live(),1)).map{c->PortableCable(nativeReviewCable(live(),c,0),nativeReviewCable(live(),c,1),nativeReviewCable(live(),c,2),nativeReviewCable(live(),c,3),nativeReviewGain(live(),c))}
+        fun previewLabel(node:PortableNode,catalog:List<RackModule>):String =
+            "${catalog.firstOrNull{it.code==node.code}?.name ?: "Module code ${node.code}"} #${node.id}"
+        fun nodeDetails(id:Int,catalog:List<RackModule>):List<String>{
+            val node=nodes.firstOrNull{it.id==id}?:return emptyList()
+            return detailsFor(node,cables,catalog)
+        }
+        internal fun detailsFor(node:PortableNode,edges:List<PortableCable>,catalog:List<RackModule>):List<String>{
+            val id=node.id
+            return listOf(previewLabel(node,catalog),"Anchor ${node.x}, ${node.y}")+
+                listOfNotNull(node.frequency?.let{"Frequency $it Hz"})+
+                node.controls.map{"Control ${it.id}: ${it.value}"}+
+                edges.filter{it.from==id||it.to==id}.map{"#${it.from}:${it.output} → #${it.to}:${it.input}, gain ${it.gain}"}
+        }
         override fun close(){if(pointer!=0L){nativeReviewDestroy(pointer);pointer=0L}}
     }
     private var handle: Long = nativeCreate(sampleRate)
