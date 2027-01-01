@@ -5,6 +5,7 @@ mod editor;
 mod input;
 mod meter;
 mod midi;
+mod patch_io;
 use editor::{Editor, MESH_CAPACITY, Mesh, Point};
 use signalweft_dsp::{
     plan::RenderPlan,
@@ -903,6 +904,13 @@ fn verify_declared_buffering() -> Result<()> {
     Ok(())
 }
 fn main() -> Result<()> {
+    let os_args = std::env::args_os().collect::<Vec<_>>();
+    if let Some(path) = patch_io::inspect_argument(&os_args)? {
+        let patch = patch_io::read_patch(&path)?;
+        println!("{}", patch_io::inspect(&patch)?);
+        return Ok(());
+    }
+
     let _silent = RenderPlan::compile(&starter_rack(), 48000).map_err(|e| format!("{e:?}"))?;
     if std::env::args().any(|arg| arg == "--verify-buffering") {
         return verify_declared_buffering();

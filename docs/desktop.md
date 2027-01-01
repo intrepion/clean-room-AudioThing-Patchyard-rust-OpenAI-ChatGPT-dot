@@ -58,3 +58,6 @@ On Omarchy, the v0.104 candidate was type-checked using the installed
 linked Windows/macOS executable, native GPU run, or hardware playback result.
 The Intel Mac check remains in hosted CI; no hosted job or release was triggered
 for this development checkpoint.
+
+### Explicit offline patch inspection
+Run `signalweft-desktop --inspect-patch PATH` with a local portable JSON patch. This exclusive CLI mode reads at most 512 KiB from the specified regular file, applies the shared strict validator, and reports topology, authored feature inventory, and bounded default-control resources at 48 kHz. It does not open a window, audio/MIDI device, external attachment, or network connection. An inventory is not a claim of full native authoring support.
