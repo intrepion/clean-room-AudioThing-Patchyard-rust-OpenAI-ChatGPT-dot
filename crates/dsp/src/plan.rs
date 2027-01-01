@@ -333,6 +333,8 @@ pub struct RenderPlan {
     transport: Transport,
     midi_events: [Option<TimedMidi>; MAX_MIDI_EVENTS],
     midi_count: usize,
+    automation: Box<[TimedControl]>,
+    automation_cursor: usize,
     monitor: f64,
     target: f64,
     meter: Meter,
@@ -340,7 +342,63 @@ pub struct RenderPlan {
     bounded_state_bytes: usize,
 }
 
+/// Explicit bounded authored smoothing event, prepared outside rendering.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct TimedControl {
+    pub frame: u64,
+    pub id: NodeId,
+    pub parameter: u32,
+    pub value: f64,
+}
+pub const MAX_AUTHORED_AUTOMATION_EVENTS: usize = 8192;
 impl RenderPlan {
+    pub fn prepare_authored_automation(&mut self, events: Vec<TimedControl>) -> bool {
+        if events.len() > MAX_AUTHORED_AUTOMATION_EVENTS
+            || self.transport.position().rendered_frames != 0
+            || events.windows(2).any(|w| w[0].frame > w[1].frame)
+        {
+            return false;
+        }
+        let old_bytes = std::mem::size_of_val(self.automation.as_ref());
+        let new_bytes = events.len() * std::mem::size_of::<TimedControl>();
+        let Some(total) = self
+            .bounded_state_bytes
+            .checked_sub(old_bytes)
+            .and_then(|base| base.checked_add(new_bytes))
+        else {
+            return false;
+        };
+        if total > MAX_BOUNDED_STATE_BYTES {
+            return false;
+        }
+        // Probe every exact live-control target while stopped; no partial edits
+        // to the real plan if any event is invalid.
+        if !events.is_empty() {
+            let mut probe = self.clone();
+            for e in &events {
+                if e.frame > 600 * self.rate as u64
+                    || !probe.smooth_control(e.id, e.parameter, e.value)
+                {
+                    return false;
+                }
+            }
+        }
+        self.automation = events.into_boxed_slice();
+        self.automation_cursor = 0;
+        self.bounded_state_bytes = total;
+        true
+    }
+    fn apply_authored_automation(&mut self) {
+        let frame = self.transport.position().rendered_frames;
+        while let Some(e) = self.automation.get(self.automation_cursor).copied() {
+            if e.frame != frame {
+                break;
+            }
+            let _ = self.smooth_control(e.id, e.parameter, e.value);
+            self.automation_cursor += 1;
+        }
+    }
+
     /// Explicit, non-render diagnostic. This does not alter the graph, align
     /// cables, or describe phase delay, envelopes, or physical propagation.
     /// A known range includes declared buffering across supported audio paths.
@@ -939,6 +997,8 @@ impl RenderPlan {
             transport: Transport::new(sample_rate),
             midi_events: [None; MAX_MIDI_EVENTS],
             midi_count: 0,
+            automation: Box::new([]),
+            automation_cursor: 0,
             monitor: 0.0,
             target: 0.0,
             meter: Meter::default(),
@@ -3492,6 +3552,7 @@ impl RenderPlan {
             }
         });
         let mut output = [0.0; 2];
+        self.apply_authored_automation();
         self.apply_scheduled_midi();
         let frame = self.transport.position().rendered_frames;
         let clock = self.transport.tick();

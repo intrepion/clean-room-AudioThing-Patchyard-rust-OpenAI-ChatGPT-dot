@@ -2091,3 +2091,60 @@ fn shared_authored_control_dispatch_keeps_scalar_target_and_bounds_exact() {
         assert!(!a.set_authored_control(absent, parameter, 1.));
     }
 }
+
+#[test]
+fn authored_smoothing_events_are_bounded_atomic_and_block_partition_invariant() {
+    use signalweft_dsp::plan::{MAX_AUTHORED_AUTOMATION_EVENTS, TimedControl};
+    let mut rack = Rack::default();
+    let dc = rack.add(ModuleKind::Constant).unwrap();
+    let out = rack.add(ModuleKind::StereoOutput).unwrap();
+    rack.connect(edge(dc, 0, out, 0)).unwrap();
+    let mut a = RenderPlan::compile(&rack, 8000).unwrap();
+    let mut manual = a.clone();
+    assert!(a.set_monitor(0.1));
+    assert!(manual.set_monitor(0.1));
+    let event = TimedControl {
+        frame: 8,
+        id: dc,
+        parameter: 4,
+        value: 0.5,
+    };
+    assert!(!a.prepare_authored_automation(vec![event; MAX_AUTHORED_AUTOMATION_EVENTS + 1]));
+    assert!(!a.prepare_authored_automation(vec![event, TimedControl { frame: 7, ..event }]));
+    assert!(!a.prepare_authored_automation(vec![TimedControl { id: out, ..event }]));
+    let before = a.graph_budget().bounded_state_bytes;
+    assert!(a.prepare_authored_automation(vec![event]));
+    assert_eq!(
+        a.graph_budget().bounded_state_bytes - before,
+        std::mem::size_of::<TimedControl>()
+    );
+    let mut rendered = [[0.; 2]; 64];
+    a.render_stereo(&mut rendered[..13]);
+    a.render_stereo(&mut rendered[13..]);
+    for (i, frame) in rendered.into_iter().enumerate() {
+        if i == 8 {
+            assert!(manual.smooth_control(dc, 4, 0.5));
+        }
+        assert_eq!(frame, manual.sample_stereo());
+    }
+    assert!(!a.prepare_authored_automation(vec![]));
+    // Two equal-frame events preserve authored order; the final event wins.
+    let mut same = RenderPlan::compile(&rack, 8000).unwrap();
+    let mut expected = same.clone();
+    assert!(same.set_monitor(0.1));
+    assert!(expected.set_monitor(0.1));
+    assert!(same.prepare_authored_automation(vec![
+        event,
+        TimedControl {
+            value: -0.25,
+            ..event
+        }
+    ]));
+    for i in 0..64 {
+        if i == 8 {
+            assert!(expected.smooth_control(dc, 4, 0.5));
+            assert!(expected.smooth_control(dc, 4, -0.25));
+        }
+        assert_eq!(same.sample_stereo(), expected.sample_stereo());
+    }
+}

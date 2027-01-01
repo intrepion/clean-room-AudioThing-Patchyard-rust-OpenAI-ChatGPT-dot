@@ -144,25 +144,33 @@ pub struct Edge {
     #[serde(default, deserialize_with = "present")]
     pub label: Option<String>,
 }
-#[derive(Deserialize)]
+#[derive(Clone, Debug, PartialEq, Deserialize, serde::Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Macro {
     pub value: f64,
     pub mappings: Vec<Mapping>,
 }
-#[derive(Deserialize)]
+#[derive(Clone, Debug, PartialEq, Deserialize, serde::Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Mapping {
     pub id: u32,
     pub parameter: u32,
     pub from: f64,
     pub to: f64,
-    #[serde(default, deserialize_with = "present")]
+    #[serde(
+        default,
+        deserialize_with = "present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub curve: Option<String>,
-    #[serde(default, deserialize_with = "present")]
+    #[serde(
+        default,
+        deserialize_with = "present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub invert: Option<bool>,
 }
-#[derive(Deserialize)]
+#[derive(Clone, Debug, PartialEq, Deserialize, serde::Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Point {
     pub slot: usize,
@@ -1567,14 +1575,34 @@ mod portable_tuning_tests {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Default)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct AuthoredTimeline {
+    pub macros: Vec<Macro>,
+    pub automation: Vec<Point>,
     pub transport: Option<TransportConfig>,
     pub midi: Option<Vec<MidiPoint>>,
+}
+impl Default for AuthoredTimeline {
+    fn default() -> Self {
+        Self {
+            macros: vec![
+                Macro {
+                    value: 0.,
+                    mappings: vec![]
+                };
+                4
+            ],
+            automation: vec![],
+            transport: None,
+            midi: None,
+        }
+    }
 }
 impl ValidatedPatch {
     pub fn timeline(&self) -> AuthoredTimeline {
         AuthoredTimeline {
+            macros: self.patch.macros.clone(),
+            automation: self.patch.automation.clone(),
             transport: self.patch.transport.clone(),
             midi: self.patch.midi.clone(),
         }
@@ -1582,6 +1610,9 @@ impl ValidatedPatch {
 }
 impl AuthoredTimeline {
     pub fn remove_target(&mut self, id: u32) {
+        for bank in &mut self.macros {
+            bank.mappings.retain(|m| m.id != id);
+        }
         if let Some(events) = &mut self.midi {
             events.retain(|e| e.id != id);
         }
@@ -1603,6 +1634,105 @@ fn midi_timestamp(e: &MidiPoint) -> Result<(u64, u16), String> {
     } else {
         Err("Invalid MIDI time".into())
     }
+}
+
+fn native_macro_range(kind: ModuleKind, parameter: u32) -> Option<(f64, f64, f64)> {
+    use ModuleKind::*;
+    match (kind, parameter) {
+        (Sine | Saw | Triangle | Pulse, 0) => Some((40., 2000., 1.)),
+        (Pulse, 1) => Some((0.01, 0.99, 0.01)),
+        (Gain | Vca | StereoWidth, 2 | 5 | 11)
+            if matches!((kind, parameter), (Gain, 2) | (Vca, 5) | (StereoWidth, 11)) =>
+        {
+            Some((0., 2., 0.01))
+        }
+        (Constant, 4) => Some((-10., 10., 0.01)),
+        _ => None,
+    }
+}
+fn macro_quantized(value: f64, m: &Mapping, kind: ModuleKind) -> Result<f64, String> {
+    let Some((lo, hi, step)) = native_macro_range(kind, m.parameter) else {
+        return Err(format!(
+            "Native macro control {} not supported",
+            m.parameter
+        ));
+    };
+    if !(0.0..=1.).contains(&value) || !finite(m.from, lo, hi) || !finite(m.to, lo, hi) {
+        return Err("Invalid macro value or range".into());
+    }
+    let x = if m.invert.unwrap_or(false) {
+        1. - value
+    } else {
+        value
+    };
+    let response = match m.curve.as_deref().unwrap_or("linear") {
+        "linear" => x,
+        "ease-in" => x * x,
+        "ease-out" => 1. - (1. - x) * (1. - x),
+        "smoothstep" => x * x * (3. - 2. * x),
+        _ => return Err("Invalid macro curve".into()),
+    };
+    let raw = m.from + (m.to - m.from) * response;
+    let q = (lo + ((raw - lo) / step).round() * step).clamp(lo, hi);
+    Ok(format!("{q:.8}")
+        .parse::<f64>()
+        .map_err(|_| "Invalid macro quantization")?)
+}
+fn compile_macro_events(
+    rack: &Rack,
+    ids: &BTreeMap<u32, NodeId>,
+    timeline: &AuthoredTimeline,
+    rate: u32,
+) -> Result<Vec<signalweft_dsp::plan::TimedControl>, String> {
+    use signalweft_dsp::plan::TimedControl;
+    if timeline.macros.len() != 4 || timeline.automation.len() > 128 {
+        return Err("Macro/automation limit".into());
+    }
+    let mut used = BTreeSet::new();
+    for bank in &timeline.macros {
+        if !(0.0..=1.).contains(&bank.value) || bank.mappings.len() > 64 {
+            return Err("Invalid macro bank".into());
+        }
+        for m in &bank.mappings {
+            let kind = ids
+                .get(&m.id)
+                .and_then(|id| rack.kind(*id))
+                .ok_or("Unknown macro target")?;
+            if !used.insert((m.id, m.parameter)) {
+                return Err("Duplicate macro mapping".into());
+            }
+            macro_quantized(bank.value, m, kind)?;
+        }
+    }
+    let mut points = timeline.automation.iter().collect::<Vec<_>>();
+    if points
+        .iter()
+        .any(|p| p.slot >= 4 || !finite(p.seconds, 0., 600.) || !finite(p.value, 0., 1.))
+    {
+        return Err("Invalid automation point".into());
+    }
+    points.sort_by(|a, b| a.seconds.total_cmp(&b.seconds).then(a.slot.cmp(&b.slot)));
+    if points
+        .windows(2)
+        .any(|w| w[0].seconds == w[1].seconds && w[0].slot == w[1].slot)
+    {
+        return Err("Duplicate automation point".into());
+    }
+    let mut events = Vec::new();
+    for p in points {
+        let frame = (p.seconds * f64::from(rate)).round() as u64;
+        for m in &timeline.macros[p.slot].mappings {
+            let id = *ids.get(&m.id).ok_or("Unknown macro target")?;
+            let kind = rack.kind(id).ok_or("Unknown macro target")?;
+            events.push(TimedControl {
+                frame,
+                id,
+                parameter: m.parameter,
+                value: macro_quantized(p.value, m, kind)?,
+            });
+        }
+    }
+    Ok(events)
 }
 pub fn compile_timeline(
     rack: &Rack,
@@ -1659,6 +1789,10 @@ pub fn compile_timeline(
             prior = (num, den);
         }
     }
+    let automation = compile_macro_events(rack, ids, timeline, rate)?;
+    if !plan.prepare_authored_automation(automation) {
+        return Err("Authored automation rejected".into());
+    }
     Ok(plan)
 }
 pub fn encode_timeline(
@@ -1673,6 +1807,10 @@ pub fn encode_timeline(
     let text = encode_scalars(rack, positions, ids, next, metadata, settings)?;
     let mut doc: serde_json::Value =
         serde_json::from_str(&text).map_err(|_| "invalid scalar encoding")?;
+    doc["patch"]["macros"] =
+        serde_json::to_value(&timeline.macros).map_err(|_| "invalid macros")?;
+    doc["patch"]["automation"] =
+        serde_json::to_value(&timeline.automation).map_err(|_| "invalid automation")?;
     if let Some(t) = &timeline.transport {
         doc["patch"]["transport"] = serde_json::to_value(t).map_err(|_| "invalid transport")?;
     }
@@ -1710,6 +1848,8 @@ mod native_timeline_tests {
             tags: vec![],
         };
         let timeline = AuthoredTimeline {
+            macros: AuthoredTimeline::default().macros,
+            automation: vec![],
             transport: Some(TransportConfig {
                 bpm: 120.,
                 playing: true,
@@ -1964,5 +2104,78 @@ mod bypass_presentation_tests {
         assert!((plan.sample_stereo()[0] + 0.025).abs() < 1e-7);
         let again = encode_scalars(&t.rack, &t.positions, &t.ids, 13, &metadata, &s).unwrap();
         assert_eq!(encode_presentation(&again, &t.ids, &p).unwrap(), text);
+    }
+}
+
+#[cfg(test)]
+mod portable_macro_tests {
+    use super::*;
+    #[test]
+    fn portable_macro_quantization_and_native_automation_match_manual_live_dispatch() {
+        let mut rack = Rack::default();
+        let dc = rack.add(ModuleKind::Constant).unwrap();
+        let sink = rack.add(ModuleKind::StereoOutput).unwrap();
+        rack.connect(Cable {
+            source: Port { node: dc, index: 0 },
+            destination: Port {
+                node: sink,
+                index: 0,
+            },
+        })
+        .unwrap();
+        let ids = BTreeMap::from([(3, dc), (8, sink)]);
+        let coords = BTreeMap::from([(dc, (1, 2)), (sink, (3, 4))]);
+        let meta = Metadata {
+            name: "Numeric automation".into(),
+            tags: vec![],
+        };
+        let settings = ScalarSettingsMap::new();
+        let mut t = AuthoredTimeline::default();
+        t.macros[0].mappings.push(Mapping {
+            id: 3,
+            parameter: 4,
+            from: 0.,
+            to: 1.,
+            curve: Some("ease-in".into()),
+            invert: Some(true),
+        });
+        t.automation.push(Point {
+            slot: 0,
+            seconds: 0.001,
+            value: 0.5,
+        });
+        let text = encode_timeline(&rack, &coords, &ids, 9, &meta, &settings, &t).unwrap();
+        let doc = decode(&text).unwrap();
+        let p = doc
+            .build_topology(16, &[PatchFeature::Macro, PatchFeature::Automation])
+            .unwrap();
+        let events = compile_macro_events(&p.rack, &p.ids, &doc.timeline(), 8000).unwrap();
+        assert_eq!(events[0].frame, 8);
+        assert_eq!(events[0].value, 0.25);
+        let mut a = compile_timeline(&p.rack, &settings, &p.ids, &doc.timeline(), 8000).unwrap();
+        let mut b = compile_scalars(&p.rack, &settings, 8000).unwrap();
+        assert!(a.set_monitor(0.1));
+        assert!(b.set_monitor(0.1));
+        for i in 0..64 {
+            if i == 8 {
+                assert!(b.smooth_control(p.ids[&3], 4, 0.25));
+            }
+            assert_eq!(a.sample_stereo(), b.sample_stereo());
+        }
+        assert_eq!(
+            encode_timeline(
+                &p.rack,
+                &p.positions,
+                &p.ids,
+                9,
+                &meta,
+                &settings,
+                &doc.timeline()
+            )
+            .unwrap(),
+            text
+        );
+        t.macros[0].mappings[0].parameter = 7;
+        assert!(compile_timeline(&rack, &settings, &ids, &t, 8000).is_err());
     }
 }

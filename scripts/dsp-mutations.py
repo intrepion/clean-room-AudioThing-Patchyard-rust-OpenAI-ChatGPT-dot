@@ -8,6 +8,8 @@ import os
 
 root=Path(__file__).resolve().parent.parent/"crates/dsp"
 mutants=[
+ ('plan.rs', 'if e.frame != frame {', 'if e.frame <= frame {', 'authored automation exact frame'),
+ ('plan.rs', 'events.len() > MAX_AUTHORED_AUTOMATION_EVENTS', 'events.len() > MAX_AUTHORED_AUTOMATION_EVENTS + 1', 'authored automation event cap'),
  ('smf.rs', '.checked_mul(u128::from(EXPORT_PPQ))?\n                .checked_add(denominator / 2)?', '.checked_mul(u128::from(EXPORT_PPQ))?\n                .checked_add(0)?', 'nearest fixed MIDI export tick'),
  ('smf.rs', 'if format > 1 {', 'if format > 2 {', 'strict SMF supported format'),
  ('smf.rs', 'if total > MAX_SMF_EVENTS {', 'if total > MAX_SMF_EVENTS + 1 {', 'strict SMF total event cap'),

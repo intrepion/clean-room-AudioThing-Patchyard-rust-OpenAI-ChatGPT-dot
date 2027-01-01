@@ -154,6 +154,8 @@ impl Editor {
                     PatchFeature::Midi,
                     PatchFeature::Bypass,
                     PatchFeature::CablePresentation,
+                    PatchFeature::Macro,
+                    PatchFeature::Automation,
                 ],
             )
             .map_err(|e| format!("Native patch capability check: {e:?}"))?;

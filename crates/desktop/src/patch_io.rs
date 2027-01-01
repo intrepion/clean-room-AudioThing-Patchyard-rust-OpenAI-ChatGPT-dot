@@ -56,6 +56,8 @@ pub fn inspect(doc: &ValidatedPatch) -> Result<String> {
                 | PatchFeature::Midi
                 | PatchFeature::Bypass
                 | PatchFeature::CablePresentation
+                | PatchFeature::Macro
+                | PatchFeature::Automation
         )
     }) && doc.nodes().len() <= 16
     {
@@ -142,6 +144,8 @@ pub fn verify(doc: &ValidatedPatch, rate: u32) -> Result<String> {
                 PatchFeature::Midi,
                 PatchFeature::Bypass,
                 PatchFeature::CablePresentation,
+                PatchFeature::Macro,
+                PatchFeature::Automation,
             ],
         )
         .map_err(|e| format!("Native patch capability check: {e:?}"))?;
