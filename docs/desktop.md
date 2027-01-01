@@ -61,3 +61,5 @@ for this development checkpoint.
 
 ### Explicit offline patch inspection
 Run `signalweft-desktop --inspect-patch PATH` with a local portable JSON patch. This exclusive CLI mode reads at most 512 KiB from the specified regular file, applies the shared strict validator, and reports topology, authored feature inventory, and bounded default-control resources at 48 kHz. It does not open a window, audio/MIDI device, external attachment, or network connection. An inventory is not a claim of full native authoring support.
+
+`signalweft-desktop --verify-patch PATH RATE` additionally compiles a supported topology-only patch at an explicit sample rate (8,000–384,000 Hz), compares 4,096 deterministic in-memory frames in block and individual-frame modes, and reports a numerical checksum and bounded resource count. Unsupported authored fields or excess native node count reject before execution. It opens no devices and does not save a recording.

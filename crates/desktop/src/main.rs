@@ -911,6 +911,11 @@ fn main() -> Result<()> {
         return Ok(());
     }
 
+    if let Some((path, rate)) = patch_io::verify_argument(&os_args)? {
+        let patch = patch_io::read_patch(&path)?;
+        println!("{}", patch_io::verify(&patch, rate)?);
+        return Ok(());
+    }
     let _silent = RenderPlan::compile(&starter_rack(), 48000).map_err(|e| format!("{e:?}"))?;
     if std::env::args().any(|arg| arg == "--verify-buffering") {
         return verify_declared_buffering();
