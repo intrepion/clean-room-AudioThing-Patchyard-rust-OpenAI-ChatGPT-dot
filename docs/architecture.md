@@ -531,3 +531,5 @@ A disposable browser regression injects a quota write refusal after two valid dr
 The loopback-only service acceptance retains exact authored scale/reference/map and rational controller timestamp fields across SQLite restart, rejects invalid denominator, stale writes, and read-only mutation, and verifies no unintended revision. This fixture contains only numeric controller data and never opens a device.
 
 Catalog consistency tests now validate every named control panel against the actual Rust/WASM catalog, unique module identities and per-module control IDs, meaningful bounds, and descriptor defaults. Existing tests separately exercise authored minimum/maximum values through the engine.
+
+The loopback-only test harness hosts an independent synthetic sibling application on the same origin with its own cache and draft key. Disposable browser tests verify both service workers and drafts survive app activation and offline navigation, without touching an existing browser profile. This demonstrates sibling namespace coexistence, not isolation against arbitrary same-origin JavaScript.

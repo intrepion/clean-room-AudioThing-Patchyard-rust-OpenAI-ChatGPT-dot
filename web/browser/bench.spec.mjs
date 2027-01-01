@@ -2943,3 +2943,21 @@ test('diagnostic rack authoring undo export and offline render receipt roundtrip
  await importPatch(restored);const second=await render();expect(second.wave).toEqual(first.wave);expect(second.receipt).toEqual(first.receipt);
  await context.setOffline(false);
 });
+
+test('same-origin sibling service worker cache and separate draft survive Signalweft activation',async({page,context,baseURL})=>{
+ const sibling=new URL('/__signalweft_sibling_test__/index.html',baseURL).href;
+ await page.goto(sibling);
+ await page.evaluate(async()=>{
+  localStorage.setItem('sibling-test.draft.v1','original synthetic sibling draft');
+  await navigator.serviceWorker.register('sw.js');await navigator.serviceWorker.ready;
+ });
+ await page.waitForFunction(()=>navigator.serviceWorker.controller!==null);
+ await page.goto(baseURL);await expect(page.locator('#status')).toHaveText('Silent');await expect(page.locator('#offline-status')).toHaveText('Offline ready.');
+ await page.locator('#pitch').fill('330');await expect.poll(()=>page.evaluate(()=>localStorage.getItem('signalweft.draft.v1.a'))).not.toBeNull();
+ const cacheNames=await page.evaluate(()=>caches.keys());expect(cacheNames).toContain('sibling-test-cache-v1');expect(cacheNames.some(k=>k.startsWith('signalweft:'))).toBe(true);
+ expect(await page.evaluate(()=>localStorage.getItem('sibling-test.draft.v1'))).toBe('original synthetic sibling draft');
+ await context.setOffline(true);await page.goto(sibling);await expect(page.locator('p')).toHaveText('Sibling fixture');
+ expect(await page.evaluate(()=>localStorage.getItem('sibling-test.draft.v1'))).toBe('original synthetic sibling draft');
+ await page.goto(baseURL);await expect(page.locator('#pitch')).toHaveValue('330');await expect(page.locator('#status')).toHaveText('Silent');
+ expect(await page.evaluate(()=>caches.keys())).toContain('sibling-test-cache-v1');await context.setOffline(false);
+});

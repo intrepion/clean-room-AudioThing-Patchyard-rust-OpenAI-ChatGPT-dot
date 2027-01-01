@@ -514,7 +514,7 @@ The first 128 milestones remain an internal checkpoint. Use documented capabilit
 - [x] v0.498.0 — Audit unsupported features, platform limitations, opt-in audio/device behavior and permissions in README/help; distinguish builds from actual device tests.
 - [x] v0.499.0 — Original numerical diagnostic fixture library and documented test-only workflows; no copyrighted compositions or external sample fetching.
 - [x] v0.500.0 — Real end-to-end browser authoring, render receipt, export/import, sparse maps, MIDI events, and undo, with synthetic data and no audio recordings.
-- [ ] v0.501.0 — Same-origin sibling-app coexistence in disposable test profile, verify separate cache scopes and drafts without touching user browser storage.
+- [x] v0.501.0 — Same-origin sibling-app coexistence in disposable test profile, verify separate cache scopes and drafts without touching user browser storage.
 - [ ] v0.502.0 — Standalone network-offline acceptance for exact root and Pages outputs, service worker migration from previous verified artifact.
 - [ ] v0.503.0 — Uninstrumented release workload suite for CPU, frame time, memory, binary size, and dependency counts; record honest comparisons, no unsupported GPU/device claims.
 - [ ] v0.504.0 — Full Rust line/branch coverage and per-component editor gates; close observed practical regressions without weakening thresholds.
