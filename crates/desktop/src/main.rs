@@ -908,13 +908,11 @@ fn own_cpu_ticks() -> Option<u64> {
     let text = std::fs::read_to_string("/proc/self/stat").ok()?;
     let suffix = text.rsplit_once(')')?.1;
     let fields = suffix.split_whitespace().collect::<Vec<_>>();
-    Some(
-        fields
-            .get(11)?
-            .parse::<u64>()
-            .ok()?
-            .checked_add(fields.get(12)?.parse::<u64>().ok()?)?,
-    )
+    fields
+        .get(11)?
+        .parse::<u64>()
+        .ok()?
+        .checked_add(fields.get(12)?.parse::<u64>().ok()?)
 }
 #[cfg(not(target_os = "linux"))]
 fn own_cpu_ticks() -> Option<u64> {
