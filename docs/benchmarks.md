@@ -355,3 +355,95 @@ Omarchy ARM64 v0.489: worst observed p99 / nominal deadline 0.392% (fixed effect
     Run 1: wall 0.057s, CPU 0.054s, peak RSS 13392 KiB
     Run 2: wall 0.056s, CPU 0.054s, peak RSS 13904 KiB
     Run 3: wall 0.055s, CPU 0.054s, peak RSS 13904 KiB
+
+## v0.503.0 candidate repeat (Omarchy Linux ARM64)
+
+Five cold and warm offline muted disposable browser runs per layout, served over localhost. Uninstrumented release builds, serial native software GL and numerical fixtures. No audio devices, GPU utilization, physical display, or DAW performance claimed.
+
+| Layout | Cold median (ms) | Warm offline median (ms) | Max cold requests |
+| --- | ---: | ---: | ---: |
+| Root | 90.94 | 69.02 | 37 |
+| Pages | 92.01 | 68.17 | 37 |
+
+Pages static payload 980,947 bytes, WASM 630,698 bytes.
+
+| Normal-edge Cargo target | External transitive | External direct |
+| --- | ---: | ---: |
+| desktop | 120 | 5 |
+| plugin | 1 | 1 |
+| wasm | 0 | 0 |
+| patch-service | 77 | 8 |
+
+### Native
+
+```text
+Binary bytes: 6640248; CPU ticks/sec: 100
+headless idle wall ms 1000.189, own CPU ticks Some(0)
+headless completed frame ms p50 1.616 p95 2.004 p99 2.688 max 2.868; no devices opened
+Run 1: wall 1.293s, CPU 0.530s, peak RSS 115248 KiB
+headless idle wall ms 1000.166, own CPU ticks Some(0)
+headless completed frame ms p50 1.886 p95 2.305 p99 2.876 max 2.958; no devices opened
+Run 2: wall 1.272s, CPU 0.530s, peak RSS 109632 KiB
+headless idle wall ms 1000.213, own CPU ticks Some(0)
+headless completed frame ms p50 1.738 p95 2.176 p99 2.536 max 2.622; no devices opened
+Run 3: wall 1.261s, CPU 0.516s, peak RSS 110144 KiB
+```
+
+### Plugin
+
+```text
+CLAP shared library bytes: 674536
+fixed effect rate=44100 block=64 p50_us=1.125 p95_us=1.333 p99_us=1.417 max_us=6.708 deadline_us=1451.247 digest=9.98399925
+fixed effect rate=44100 block=128 p50_us=2.250 p95_us=2.583 p99_us=2.750 max_us=4.667 deadline_us=2902.494 digest=9.98399925
+fixed effect rate=44100 block=512 p50_us=9.084 p95_us=9.916 p99_us=15.042 max_us=394.168 deadline_us=11609.977 digest=9.98399925
+fixed effect rate=44100 block=1024 p50_us=18.458 p95_us=20.375 p99_us=25.500 max_us=51.167 deadline_us=23219.955 digest=9.98399925
+fixed effect rate=48000 block=64 p50_us=1.208 p95_us=1.375 p99_us=1.458 max_us=4.541 deadline_us=1333.333 digest=9.98399925
+fixed effect rate=48000 block=128 p50_us=2.334 p95_us=2.667 p99_us=2.834 max_us=7.583 deadline_us=2666.667 digest=9.98399925
+fixed effect rate=48000 block=512 p50_us=9.334 p95_us=10.042 p99_us=13.834 max_us=33.416 deadline_us=10666.667 digest=9.98399925
+fixed effect rate=48000 block=1024 p50_us=19.083 p95_us=21.959 p99_us=25.958 max_us=43.417 deadline_us=21333.333 digest=9.98399925
+fixed effect rate=96000 block=64 p50_us=1.167 p95_us=1.375 p99_us=1.458 max_us=7.917 deadline_us=666.667 digest=9.98397264
+fixed effect rate=96000 block=128 p50_us=2.334 p95_us=2.625 p99_us=2.792 max_us=6.458 deadline_us=1333.333 digest=9.98399925
+fixed effect rate=96000 block=512 p50_us=9.292 p95_us=10.041 p99_us=13.208 max_us=15.750 deadline_us=5333.333 digest=9.98399925
+fixed effect rate=96000 block=1024 p50_us=18.834 p95_us=20.166 p99_us=21.875 max_us=24.959 deadline_us=10666.667 digest=9.98399925
+Run 1: wall 0.057s, CPU 0.056s, peak RSS 14496 KiB
+fixed effect rate=44100 block=64 p50_us=1.125 p95_us=1.292 p99_us=1.417 max_us=1.417 deadline_us=1451.247 digest=9.98399925
+fixed effect rate=44100 block=128 p50_us=2.291 p95_us=2.584 p99_us=2.750 max_us=16.708 deadline_us=2902.494 digest=9.98399925
+fixed effect rate=44100 block=512 p50_us=9.250 p95_us=10.083 p99_us=11.583 max_us=18.084 deadline_us=11609.977 digest=9.98399925
+fixed effect rate=44100 block=1024 p50_us=18.667 p95_us=20.916 p99_us=24.958 max_us=26.708 deadline_us=23219.955 digest=9.98399925
+fixed effect rate=48000 block=64 p50_us=1.125 p95_us=1.334 p99_us=1.417 max_us=4.333 deadline_us=1333.333 digest=9.98399925
+fixed effect rate=48000 block=128 p50_us=2.292 p95_us=2.584 p99_us=2.958 max_us=8.042 deadline_us=2666.667 digest=9.98399925
+fixed effect rate=48000 block=512 p50_us=9.083 p95_us=9.875 p99_us=12.583 max_us=24.333 deadline_us=10666.667 digest=9.98399925
+fixed effect rate=48000 block=1024 p50_us=18.458 p95_us=19.750 p99_us=24.126 max_us=44.458 deadline_us=21333.333 digest=9.98399925
+fixed effect rate=96000 block=64 p50_us=1.125 p95_us=1.333 p99_us=1.375 max_us=3.791 deadline_us=666.667 digest=9.98397264
+fixed effect rate=96000 block=128 p50_us=2.292 p95_us=2.583 p99_us=2.667 max_us=6.917 deadline_us=1333.333 digest=9.98399925
+fixed effect rate=96000 block=512 p50_us=9.084 p95_us=9.792 p99_us=12.875 max_us=15.208 deadline_us=5333.333 digest=9.98399925
+fixed effect rate=96000 block=1024 p50_us=18.875 p95_us=21.500 p99_us=24.417 max_us=26.709 deadline_us=10666.667 digest=9.98399925
+Run 2: wall 0.056s, CPU 0.055s, peak RSS 14496 KiB
+fixed effect rate=44100 block=64 p50_us=1.125 p95_us=1.334 p99_us=1.416 max_us=1.458 deadline_us=1451.247 digest=9.98399925
+fixed effect rate=44100 block=128 p50_us=2.334 p95_us=2.667 p99_us=2.792 max_us=5.583 deadline_us=2902.494 digest=9.98399925
+fixed effect rate=44100 block=512 p50_us=9.125 p95_us=10.000 p99_us=12.291 max_us=35.500 deadline_us=11609.977 digest=9.98399925
+fixed effect rate=44100 block=1024 p50_us=18.500 p95_us=20.083 p99_us=25.292 max_us=41.833 deadline_us=23219.955 digest=9.98399925
+fixed effect rate=48000 block=64 p50_us=1.125 p95_us=1.333 p99_us=1.417 max_us=5.833 deadline_us=1333.333 digest=9.98399925
+fixed effect rate=48000 block=128 p50_us=2.292 p95_us=2.584 p99_us=2.709 max_us=5.625 deadline_us=2666.667 digest=9.98399925
+fixed effect rate=48000 block=512 p50_us=9.125 p95_us=9.792 p99_us=13.042 max_us=31.542 deadline_us=10666.667 digest=9.98399925
+fixed effect rate=48000 block=1024 p50_us=18.541 p95_us=20.209 p99_us=23.459 max_us=41.709 deadline_us=21333.333 digest=9.98399925
+fixed effect rate=96000 block=64 p50_us=1.166 p95_us=1.334 p99_us=1.500 max_us=5.792 deadline_us=666.667 digest=9.98397264
+fixed effect rate=96000 block=128 p50_us=2.291 p95_us=2.584 p99_us=2.791 max_us=8.584 deadline_us=1333.333 digest=9.98399925
+fixed effect rate=96000 block=512 p50_us=9.208 p95_us=10.083 p99_us=14.917 max_us=32.958 deadline_us=5333.333 digest=9.98399925
+fixed effect rate=96000 block=1024 p50_us=18.500 p95_us=20.125 p99_us=24.042 max_us=27.417 deadline_us=10666.667 digest=9.98399925
+Run 3: wall 0.056s, CPU 0.055s, peak RSS 14496 KiB
+```
+
+### Dsp
+
+```text
+44100 Hz / 256 nodes / 1024 edges / 128 frames / 500 blocks: p50=334751 ns p95=370168 ns p99=425793 ns max=476168 ns deadline=2902494 ns checksum=4b370ac211822e00
+96000 Hz / 256 nodes / 1024 edges / 128 frames / 500 blocks: p50=329043 ns p95=376793 ns p99=416167 ns max=439501 ns deadline=1333333 ns checksum=4b370ac211822e00
+wide_bench: wall 0.370 s, CPU 0.364 s, peak RSS 14528 KiB
+44100 Hz / 256 nodes / 1024 edges / 128 frames / 500 blocks: p50=337043 ns p95=384709 ns p99=428585 ns max=448085 ns deadline=2902494 ns checksum=4b370ac211822e00
+96000 Hz / 256 nodes / 1024 edges / 128 frames / 500 blocks: p50=339459 ns p95=381834 ns p99=435459 ns max=555459 ns deadline=1333333 ns checksum=4b370ac211822e00
+wide_bench: wall 0.381 s, CPU 0.375 s, peak RSS 14528 KiB
+44100 Hz / 256 nodes / 1024 edges / 128 frames / 500 blocks: p50=332126 ns p95=373168 ns p99=430459 ns max=445210 ns deadline=2902494 ns checksum=4b370ac211822e00
+96000 Hz / 256 nodes / 1024 edges / 128 frames / 500 blocks: p50=335709 ns p95=372126 ns p99=434710 ns max=451627 ns deadline=1333333 ns checksum=4b370ac211822e00
+wide_bench: wall 0.374 s, CPU 0.368 s, peak RSS 14528 KiB
+```
