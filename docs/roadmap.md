@@ -509,7 +509,7 @@ The first 128 milestones remain an internal checkpoint. Use documented capabilit
 - [x] v0.493.0 — Native input keyboard navigation and visible text/readability regression across small/large viewport sizes; offscreen exact tests, no physical hardware claim.
 - [x] v0.494.0 — App recovery tests for stale draft, invalid schema/version, unavailable attachment, quota and interrupted save; preserve last good document.
 - [x] v0.495.0 — Service bounded document and storage regression including exact rational MIDI/tuning fields, role and local-only default; no remote exposure or new cloud resources.
-- [ ] v0.496.0 — Internal integration and exact prior offline upgrade from v0.480; verify release package prototypes and all checks without publishing.
+- [x] v0.496.0 — Internal integration and exact prior offline upgrade from v0.480; verify release package prototypes and all checks without publishing.
 - [ ] v0.497.0 — Audit user-facing module catalog descriptors, controls, ports, and documentation against actual implemented engine; fix mismatches.
 - [ ] v0.498.0 — Audit unsupported features, platform limitations, opt-in audio/device behavior and permissions in README/help; distinguish builds from actual device tests.
 - [ ] v0.499.0 — Original numerical diagnostic fixture library and documented test-only workflows; no copyrighted compositions or external sample fetching.
