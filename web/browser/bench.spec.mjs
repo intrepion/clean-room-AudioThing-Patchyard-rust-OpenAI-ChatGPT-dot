@@ -2873,3 +2873,26 @@ test('integrated local tuning and exact MIDI timeline survive offline reopen wit
  await page.locator('#patch-file summary').click();expect(JSON.parse((await download('Download patch')).toString()).patch).toEqual(before.patch);
  await page.locator('#midi-file-panel summary').click();await expect(page.locator('#midi-file-status')).toHaveText('No MIDI file reviewed.');await page.getByLabel('Import target module').selectOption('4');expect(await download('Download target MIDI')).toEqual(oldMidi);await expect(page.locator('#status')).toHaveText('Silent');await context.setOffline(false);
 });
+
+test('release accessibility: named keyboard controls and narrow reduced-motion workspace remain silent',async({browser,baseURL})=>{
+ for(const width of [360,1280]){
+  const context=await browser.newContext({baseURL,viewport:{width,height:740},reducedMotion:'reduce',hasTouch:width===360});
+  try{
+   const page=await context.newPage();await page.goto('./');await expect(page.locator('#status')).toHaveText('Silent');
+   const monitor=page.getByRole('slider',{name:/Monitor/}).first(),enable=page.getByRole('button',{name:'Enable audio',exact:true});
+   await monitor.focus();await page.keyboard.press('Tab');await expect(enable).toBeFocused();
+   const style=await enable.evaluate(el=>{const s=getComputedStyle(el);return {outline:s.outlineStyle,width:parseFloat(s.outlineWidth),background:s.backgroundColor,color:s.color};});
+   expect(style.outline).not.toBe('none');expect(style.width).toBeGreaterThanOrEqual(2);
+   const rgb=s=>s.match(/[\d.]+/g).slice(0,3).map(Number);
+   const luminance=s=>rgb(s).map(x=>x/255).map(x=>x<=.04045?x/12.92:Math.pow((x+.055)/1.055,2.4)).reduce((sum,x,i)=>sum+x*[.2126,.7152,.0722][i],0);
+   const fg=luminance(style.color),bg=luminance(style.background);expect((Math.max(fg,bg)+.05)/(Math.min(fg,bg)+.05)).toBeGreaterThanOrEqual(4.5);
+   expect(await page.evaluate(()=>matchMedia('(prefers-reduced-motion: reduce)').matches)).toBe(true);
+   await page.getByRole('searchbox',{name:'Search modules'}).fill('Gain / mute');
+   await page.getByRole('button',{name:'Add Gain / mute',exact:true}).click();
+   await expect(page.locator('#summary')).toHaveText('3 modules · 2 cables');
+   const bounds=await page.evaluate(()=>({page:document.documentElement.scrollWidth,viewport:innerWidth}));
+   expect(bounds.page).toBeLessThanOrEqual(bounds.viewport+2);
+   await expect(page.locator('#status')).toHaveText('Silent');await expect(enable).toHaveText('Enable audio');
+  }finally{await context.close();}
+ }
+});

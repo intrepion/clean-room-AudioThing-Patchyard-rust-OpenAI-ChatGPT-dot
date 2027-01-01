@@ -505,7 +505,7 @@ The first 128 milestones remain an internal checkpoint. Use documented capabilit
 - [x] v0.489.0 — CLAP binary and render resource measurements in uninstrumented release mode; compare against exact prior baseline.
 - [x] v0.490.0 — Whole-project Rust dependency inventory and license review for supported distributable artifacts, direct/indirect distinction and justified exceptions.
 - [x] v0.491.0 — Native package notices and provenance at exact tree; no protected samples, recordings, or trademark-confusing branding.
-- [ ] v0.492.0 — Accessibility browser keyboard, touch layout, focus order, contrast, reduced motion and no automatic audio; fix observed regressions.
+- [x] v0.492.0 — Accessibility browser keyboard, touch layout, focus order, contrast, reduced motion and no automatic audio; fix observed regressions.
 - [ ] v0.493.0 — Native input keyboard navigation and visible text/readability regression across small/large viewport sizes; offscreen exact tests, no physical hardware claim.
 - [ ] v0.494.0 — App recovery tests for stale draft, invalid schema/version, unavailable attachment, quota and interrupted save; preserve last good document.
 - [ ] v0.495.0 — Service bounded document and storage regression including exact rational MIDI/tuning fields, role and local-only default; no remote exposure or new cloud resources.
