@@ -223,6 +223,7 @@ struct App {
     midi_choice: Option<midi::PortChoice>,
     audio_buffer: Option<u32>,
     editor: Editor,
+    output_patch: Option<std::path::PathBuf>,
     cursor: Point,
     modifiers: ModifiersState,
     last_meter_draw: std::time::Instant,
@@ -544,7 +545,7 @@ impl ApplicationHandler<UserEvent> for App {
                         false
                     }
                     Key::Named(NamedKey::F1) => {
-                        self.editor.status="Tab/Shift-Tab select, Home/End first/last, arrows move, I/O sockets, C connect, X cancel, L stereo, Delete remove, Backspace disconnect".into();
+                        self.editor.status="Tab/Shift-Tab select, Home/End first/last, arrows move, I/O sockets, C connect, X cancel, L stereo, S save to new file, Delete remove, Backspace disconnect".into();
                         false
                     }
                     Key::Named(NamedKey::ArrowLeft) => {
@@ -616,6 +617,21 @@ impl ApplicationHandler<UserEvent> for App {
                             self.editor.status = "STOP AUDIO TO CHANGE PATH REFERENCE".into();
                         } else {
                             self.editor.cycle_buffering_rate();
+                        }
+                        false
+                    }
+                    Key::Character(ref key)
+                        if !event.repeat && key.as_str().eq_ignore_ascii_case("s") =>
+                    {
+                        if self.audio.is_some() {
+                            self.editor.status = "STOP AUDIO BEFORE SAVING".into();
+                        } else if let Some(path) = &self.output_patch {
+                            self.editor.status = match patch_io::save_new(path, &self.editor) {
+                                Ok(()) => "PATCH SAVED TO NEW FILE".into(),
+                                Err(e) => format!("SAVE REJECTED: {e}"),
+                            };
+                        } else {
+                            self.editor.status = "SET AN EXPLICIT --output-patch NEW_PATH".into();
                         }
                         false
                     }
@@ -916,11 +932,18 @@ fn main() -> Result<()> {
         println!("{}", patch_io::verify(&patch, rate)?);
         return Ok(());
     }
-    let initial_editor = if let Some(path) = patch_io::open_argument(&os_args)? {
-        Editor::from_patch(&patch_io::read_patch(&path)?)?
-    } else {
-        Editor::default()
-    };
+    if let Some((input, output)) = patch_io::save_argument(&os_args)? {
+        let editor = Editor::from_patch(&patch_io::read_patch(&input)?)?;
+        patch_io::save_new(&output, &editor)?;
+        println!("Portable topology saved to new file. No devices opened.");
+        return Ok(());
+    }
+    let (initial_editor, output_patch) =
+        if let Some((path, output)) = patch_io::open_argument(&os_args)? {
+            (Editor::from_patch(&patch_io::read_patch(&path)?)?, output)
+        } else {
+            (Editor::default(), None)
+        };
     let _silent = RenderPlan::compile(&starter_rack(), 48000).map_err(|e| format!("{e:?}"))?;
     if os_args.iter().any(|arg| arg == "--verify-buffering") {
         return verify_declared_buffering();
@@ -961,6 +984,7 @@ fn main() -> Result<()> {
         midi_choice: None,
         audio_buffer,
         editor: initial_editor,
+        output_patch,
         cursor: Point::new(0., 0.),
         modifiers: ModifiersState::empty(),
         last_meter_draw: std::time::Instant::now(),

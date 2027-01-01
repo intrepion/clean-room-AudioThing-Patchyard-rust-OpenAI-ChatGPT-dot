@@ -184,12 +184,137 @@ mod verification_tests {
     }
 }
 
-pub fn open_argument(args: &[OsString]) -> Result<Option<PathBuf>> {
+pub fn open_argument(args: &[OsString]) -> Result<Option<(PathBuf, Option<PathBuf>)>> {
     if !args.iter().skip(1).any(|a| a == "--open-patch") {
         return Ok(None);
     }
-    if args.len() != 3 || args[1] != "--open-patch" || args[2].is_empty() {
-        return Err("Usage: signalweft-desktop --open-patch PATH (exclusive)".into());
+    if args.len() == 3 && args[1] == "--open-patch" && !args[2].is_empty() {
+        return Ok(Some((PathBuf::from(&args[2]), None)));
     }
-    Ok(Some(PathBuf::from(&args[2])))
+    if args.len() == 5
+        && args[1] == "--open-patch"
+        && !args[2].is_empty()
+        && args[3] == "--output-patch"
+        && !args[4].is_empty()
+    {
+        return Ok(Some((
+            PathBuf::from(&args[2]),
+            Some(PathBuf::from(&args[4])),
+        )));
+    }
+    Err("Usage: signalweft-desktop --open-patch PATH [--output-patch NEW_PATH]".into())
+}
+
+/// Write exclusively to a caller-selected new destination. A completed file
+/// is linked atomically into place; environments without same-directory hard
+/// links reject rather than exposing a partial or overwriting a file.
+pub fn save_new(path: &Path, editor: &crate::editor::Editor) -> Result<()> {
+    save_new_after_stage(path, editor, |_| Ok(()))
+}
+fn save_new_after_stage(
+    path: &Path,
+    editor: &crate::editor::Editor,
+    before_publish: impl FnOnce(&Path) -> std::io::Result<()>,
+) -> Result<()> {
+    use std::{
+        fs::OpenOptions,
+        io::Write,
+        sync::atomic::{AtomicU64, Ordering},
+    };
+    static SERIAL: AtomicU64 = AtomicU64::new(0);
+    let identity = &editor.portable;
+    let text = signalweft_patch_format::encode_topology(
+        &editor.rack,
+        &identity.coordinates,
+        &identity.ids,
+        identity.next,
+        &identity.metadata,
+    )?;
+    let parent = path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    if path.file_name().is_none() {
+        return Err("Choose a new file destination".into());
+    }
+    // Create exactly one private temporary file in the destination directory.
+    for _ in 0..16 {
+        let temp = parent.join(format!(
+            ".signalweft-{}-{}.tmp",
+            std::process::id(),
+            SERIAL.fetch_add(1, Ordering::Relaxed)
+        ));
+        let mut file = match OpenOptions::new().write(true).create_new(true).open(&temp) {
+            Ok(file) => file,
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(e.into()),
+        };
+        let result = (|| -> std::io::Result<()> {
+            file.write_all(text.as_bytes())?;
+            file.sync_all()?;
+            drop(file);
+            before_publish(&temp)?;
+            std::fs::hard_link(&temp, path)
+        })();
+        let _ = std::fs::remove_file(&temp);
+        return Ok(result?);
+    }
+    Err("Temporary save path unavailable".into())
+}
+pub fn save_argument(args: &[OsString]) -> Result<Option<(PathBuf, PathBuf)>> {
+    if !args.iter().skip(1).any(|a| a == "--save-patch") {
+        return Ok(None);
+    }
+    if args.len() != 4 || args[1] != "--save-patch" || args[2].is_empty() || args[3].is_empty() {
+        return Err("Usage: signalweft-desktop --save-patch INPUT NEW_OUTPUT (exclusive)".into());
+    }
+    Ok(Some((PathBuf::from(&args[2]), PathBuf::from(&args[3]))))
+}
+#[cfg(test)]
+mod save_tests {
+    use super::*;
+    #[test]
+    fn destination_created_after_staging_is_never_overwritten() {
+        let folder = std::env::temp_dir().join(format!(
+            "signalweft-save-after-stage-{}",
+            std::process::id()
+        ));
+        std::fs::create_dir(&folder).unwrap();
+        let test = (|| -> Result<()> {
+            let editor = crate::editor::Editor::default();
+            let path = folder.join("contested.json");
+            let winner = b"independent numeric sentinel";
+            let result = save_new_after_stage(&path, &editor, |stage| {
+                assert_eq!(read_patch(stage).unwrap().nodes().len(), 2);
+                assert!(!path.exists());
+                std::fs::write(&path, winner)
+            });
+            assert!(result.is_err());
+            assert_eq!(std::fs::read(&path)?, winner);
+            assert_eq!(std::fs::read_dir(&folder)?.count(), 1);
+            Ok(())
+        })();
+        std::fs::remove_dir_all(folder).unwrap();
+        test.unwrap();
+    }
+    #[test]
+    fn explicit_save_is_complete_non_overwriting_and_preserves_identity() {
+        let folder =
+            std::env::temp_dir().join(format!("signalweft-save-test-{}", std::process::id()));
+        std::fs::create_dir(&folder).unwrap();
+        let test = (|| -> Result<()> {
+            let editor = crate::editor::Editor::default();
+            let path = folder.join("new.json");
+            save_new(&path, &editor)?;
+            let original = std::fs::read(&path)?;
+            let doc = read_patch(&path)?;
+            assert_eq!(doc.nodes().len(), 2);
+            assert!(save_new(&path, &editor).is_err());
+            assert_eq!(std::fs::read(&path)?, original);
+            assert_eq!(std::fs::read_dir(&folder)?.count(), 1);
+            Ok(())
+        })();
+        std::fs::remove_dir_all(folder).unwrap();
+        test.unwrap();
+    }
 }
