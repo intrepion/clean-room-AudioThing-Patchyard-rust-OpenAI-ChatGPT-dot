@@ -26,6 +26,21 @@ fun main() {
         check(e.connect(1,0,delay,0) && e.connect(delay,0,2,1))
         check(e.declaredBuffering(2)==DeclaredBuffering.Unknown)
     }
+    RackEngine(48000).use{engine->
+        check(engine.frequency(1,330.0));val original=engine.exportPortable()!!
+        val folder=java.nio.file.Files.createTempDirectory("signalweft-numeric-review").toFile()
+        try{
+            val file=java.io.File(folder,"numeric.json");file.writeBytes(original)
+            RackEngine.reviewLocalFile(file)!!.use{review->
+                check(review.nodes.size==2&&review.cables.size==2&&review.nodes.first().frequency==330.0)
+                check(engine.importPortable(review)&&engine.runtimeID(1)!=null)
+                check(engine.exportPortable()!!.contentEquals(original))
+                check(engine.add(0)==null)
+            }
+            check(RackEngine.reviewPortable("invalid".toByteArray())==null)
+            check(engine.clear())
+        }finally{folder.deleteRecursively()}
+    }
     val output = RackEngine.buffer(777)
     val second = RackEngine.buffer(777)
     RackEngine(48000).use { engine ->
