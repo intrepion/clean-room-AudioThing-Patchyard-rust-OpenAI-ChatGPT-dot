@@ -494,7 +494,7 @@ The first 128 milestones remain an internal checkpoint. Use documented capabilit
 - [x] v0.478.0 — CLAP first-party state/parameter compatibility with shared format: independent ABI test for existing fixed effect, no claim of arbitrary graph hosting.
 - [x] v0.479.0 — First-party route prepare bounded supported offline graph for synthetic input (if existing fixed-effect contract permits safe separate opt-in path); retain fixed CLAP effect and refuse external plugin code.
 - [x] v0.480.0 — Native/mobile/plugin integration checkpoint, exact local controlled probes, no physical hardware/developer-signing claim, cross-target compile checks where available.
-- [ ] v0.481.0 — Reproducible Linux ARM64 desktop package with complete dependency inventory/notice and exact archive extraction, --verify-render/--verify-patch.
+- [x] v0.481.0 — Reproducible Linux ARM64 desktop package with complete dependency inventory/notice and exact archive extraction, --verify-render/--verify-patch.
 - [ ] v0.482.0 — Cross-build Linux x64 if toolchain/checks already available; otherwise explicit target CI verification and no untested release asset.
 - [ ] v0.483.0 — Reproducible Linux CLAP archive + independent pinned validator for supported architecture, exact extracted artifact and C host smoke.
 - [ ] v0.484.0 — Native packaging machine-readable manifest: included files, architecture, SHA256, build commit, target/feature flags, and runtime requirements.

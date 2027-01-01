@@ -97,3 +97,7 @@ F3 enters exclusive catalog search (Enter finishes, Escape clears); typed text c
 F6 previews a deterministic topological grid layout as outlines without changing authored coordinates. Shift+F6 applies only while stopped and only to the reviewed unchanged graph, as one undoable edit. The native layout refuses cyclic graphs rather than making an arbitrary routing change; all cable identities and settings survive an accepted layout.
 
 F7 is a stopped-only numerical timeline readout. It reports MIDI event counts for the selected authored module (or all when none is selected), reference-rate frame range, initial tempo/change count, and automation point count using the same exact rational timestamp conversion as native scheduling. J changes the diagnostic rate. It does not open a MIDI port or start playback.
+
+### Cargo dependency notices
+
+Linux packages carry a sorted Cargo normal-edge inventory for their exact target and local locked source notices, with a review list for unavailable or ambiguous notice metadata. This conservative inventory does not infer actual linked symbols or resolve license obligations for system libraries. The private candidate build uses only local locked dependency metadata and includes the notices in its internal checksums. License review remains a separate readiness check before distribution.

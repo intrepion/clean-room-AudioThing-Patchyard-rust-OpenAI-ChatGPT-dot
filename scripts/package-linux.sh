@@ -17,10 +17,11 @@ CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-4}" cargo build --locked --release -p sign
 install -m 755 "$target/release/signalweft-desktop" "$work/$name/signalweft-desktop"
 install -m 644 LICENSE "$work/$name/LICENSE"
 install -m 644 docs/desktop.md "$work/$name/README.md"
+python3 scripts/dependency-notices.py --package signalweft-desktop --target "$arch-unknown-linux-gnu" --output "$work/$name/notices"
 readelf -d "$work/$name/signalweft-desktop" | awk '/NEEDED/{print $NF}' > "$work/$name/RUNTIME.txt"
 (
  cd "$work/$name"
- sha256sum LICENSE README.md RUNTIME.txt signalweft-desktop > SHA256SUMS
+ find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS
 )
 tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -C "$work" -cf - "$name" | gzip -n > "$work/$name.tar.gz"
 tar -xzf "$work/$name.tar.gz" -C "$work/extract"
