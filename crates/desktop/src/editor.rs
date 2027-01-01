@@ -2,6 +2,7 @@ use signalweft_dsp::{
     plan::RenderPlan,
     rack::{Cable, ModuleKind, NodeId, Port, Rack},
 };
+use signalweft_patch_format::{Metadata, ValidatedPatch};
 use std::collections::BTreeMap;
 pub const W: f32 = 1000.0;
 pub const H: f32 = 650.0;
@@ -18,9 +19,70 @@ impl Point {
         Self { x, y }
     }
 }
+
+#[derive(Clone)]
+pub struct PortableIdentity {
+    pub ids: BTreeMap<u32, NodeId>,
+    pub next: u32,
+    pub metadata: Metadata,
+    pub coordinates: BTreeMap<NodeId, (u32, u32)>,
+    origin: Point,
+    display_origin: Point,
+    scale: f32,
+}
+impl PortableIdentity {
+    fn from_positions(
+        ids: BTreeMap<u32, NodeId>,
+        next: u32,
+        metadata: Metadata,
+        coordinates: BTreeMap<NodeId, (u32, u32)>,
+    ) -> Self {
+        let outside = coordinates
+            .values()
+            .any(|&(x, y)| !(232..=822).contains(&x) || !(100..=459).contains(&y));
+        let (origin, display_origin, scale) = if outside {
+            let min_x = coordinates.values().map(|p| p.0).min().unwrap_or(0) as f32;
+            let max_x = coordinates.values().map(|p| p.0).max().unwrap_or(0) as f32;
+            let min_y = coordinates.values().map(|p| p.1).min().unwrap_or(0) as f32;
+            let max_y = coordinates.values().map(|p| p.1).max().unwrap_or(0) as f32;
+            let scale = (590. / (max_x - min_x).max(1.))
+                .min(359. / (max_y - min_y).max(1.))
+                .min(1.);
+            (Point::new(min_x, min_y), Point::new(232., 100.), scale)
+        } else {
+            (Point::new(0., 0.), Point::new(0., 0.), 1.)
+        };
+        Self {
+            ids,
+            next,
+            metadata,
+            coordinates,
+            origin,
+            display_origin,
+            scale,
+        }
+    }
+    fn display(&self, id: NodeId) -> Point {
+        let (x, y) = self.coordinates[&id];
+        Point::new(
+            self.display_origin.x + (x as f32 - self.origin.x) * self.scale,
+            self.display_origin.y + (y as f32 - self.origin.y) * self.scale,
+        )
+    }
+    fn move_to(&mut self, id: NodeId, p: Point) {
+        let x = ((p.x - self.display_origin.x) / self.scale + self.origin.x)
+            .round()
+            .clamp(0., 8192.) as u32;
+        let y = ((p.y - self.display_origin.y) / self.scale + self.origin.y)
+            .round()
+            .clamp(0., 8192.) as u32;
+        self.coordinates.insert(id, (x, y));
+    }
+}
 pub struct Editor {
     pub rack: Rack,
     pub positions: BTreeMap<NodeId, Point>,
+    pub portable: PortableIdentity,
     pub selected: Option<NodeId>,
     pub pending: Option<Port>,
     pub input_cursor: u8,
@@ -34,14 +96,29 @@ pub struct Editor {
 impl Default for Editor {
     fn default() -> Self {
         let rack = crate::starter_rack();
-        let positions = rack
+        let positions: BTreeMap<NodeId, Point> = rack
             .nodes()
             .enumerate()
             .map(|(i, (id, _))| (id, Point::new(260.0 + i as f32 * 185.0, 125.0)))
             .collect();
+        let ids = rack.nodes().map(|(id, _)| (id.get(), id)).collect();
+        let coordinates = positions
+            .iter()
+            .map(|(&id, p)| (id, (p.x.round() as u32, p.y.round() as u32)))
+            .collect();
+        let portable = PortableIdentity::from_positions(
+            ids,
+            3,
+            Metadata {
+                name: "Untitled patch".into(),
+                tags: vec![],
+            },
+            coordinates,
+        );
         Self {
             rack,
             positions,
+            portable,
             selected: None,
             pending: None,
             input_cursor: 0,
@@ -55,12 +132,38 @@ impl Default for Editor {
     }
 }
 impl Editor {
+    pub fn from_patch(doc: &ValidatedPatch) -> Result<Self, String> {
+        let prepared = doc
+            .build_topology(MAX_NATIVE_NODES, &[])
+            .map_err(|e| format!("Native patch capability check: {e:?}"))?;
+        RenderPlan::compile(&prepared.rack, 48000)
+            .map_err(|e| format!("Patch resource check: {e:?}"))?;
+        let portable = PortableIdentity::from_positions(
+            prepared.ids,
+            doc.next(),
+            doc.metadata().clone(),
+            prepared.positions,
+        );
+        let positions = portable
+            .coordinates
+            .keys()
+            .copied()
+            .map(|id| (id, portable.display(id)))
+            .collect();
+        Ok(Self {
+            rack: prepared.rack,
+            positions,
+            portable,
+            status: "PATCH OPENED - AUDIO OFF".into(),
+            ..Self::default()
+        })
+    }
     pub fn choose(&mut self, delta: isize) {
         self.catalog =
             (self.catalog as isize + delta).rem_euclid(ModuleKind::ALL.len() as isize) as usize;
     }
     pub fn add(&mut self) -> bool {
-        if self.positions.len() >= MAX_NATIVE_NODES {
+        if self.positions.len() >= MAX_NATIVE_NODES || self.portable.next >= 1_000_000_000 {
             self.status = "NATIVE VIEW FULL (16 MODULES)".into();
             return false;
         }
@@ -101,6 +204,9 @@ impl Editor {
         };
         self.rack = candidate;
         self.positions.insert(id, point);
+        self.portable.ids.insert(self.portable.next, id);
+        self.portable.next += 1;
+        self.portable.move_to(id, point);
         self.selected = Some(id);
         self.input_cursor = 0;
         self.output_cursor = 0;
@@ -115,6 +221,8 @@ impl Editor {
             return false;
         }
         self.positions.remove(&id);
+        self.portable.coordinates.remove(&id);
+        self.portable.ids.retain(|_, runtime| *runtime != id);
         self.selected = None;
         self.input_cursor = 0;
         self.output_cursor = 0;
@@ -223,9 +331,15 @@ impl Editor {
         self.status = "CABLE SELECTION CLEARED".into();
     }
     pub fn move_selected(&mut self, dx: f32, dy: f32) {
-        if let Some(p) = self.selected.and_then(|id| self.positions.get_mut(&id)) {
-            p.x = (p.x + dx).clamp(232.0, W - CW - 10.0);
-            p.y = (p.y + dy).clamp(100.0, 565.0 - CH);
+        if let Some(id) = self.selected
+            && let Some(p) = self.positions.get_mut(&id)
+        {
+            let old = *p;
+            p.x = (p.x + dx).clamp(232., W - CW - 10.);
+            p.y = (p.y + dy).clamp(100., 565. - CH);
+            if *p != old {
+                self.portable.move_to(id, *p);
+            }
         }
     }
     pub fn port(&self, id: NodeId, index: u8, output: bool) -> Option<Point> {
@@ -416,8 +530,12 @@ impl Editor {
             return false;
         };
         if let Some(origin) = self.positions.get_mut(&id) {
-            origin.x = (p.x - offset.x).clamp(232.0, W - CW - 10.0);
-            origin.y = (p.y - offset.y).clamp(100.0, 565.0 - CH);
+            let old = *origin;
+            origin.x = (p.x - offset.x).clamp(232., W - CW - 10.);
+            origin.y = (p.y - offset.y).clamp(100., 565. - CH);
+            if *origin != old {
+                self.portable.move_to(id, *origin);
+            }
             true
         } else {
             false
@@ -1017,5 +1135,42 @@ mod reference_rate_tests {
             );
         }
         assert_eq!(e.rack.cables().collect::<Vec<_>>(), cables);
+    }
+}
+
+#[cfg(test)]
+mod portable_editor_tests {
+    use super::*;
+    #[test]
+    fn imported_topology_fits_without_rewriting_original_coordinates_or_ids() {
+        let code = ModuleKind::ALL
+            .iter()
+            .position(|k| *k == ModuleKind::Sine)
+            .unwrap();
+        let sink = ModuleKind::ALL
+            .iter()
+            .position(|k| *k == ModuleKind::StereoOutput)
+            .unwrap();
+        let source = serde_json::json!({"schema":"signalweft.patch","version":1,"metadata":{"name":"Numeric","tags":[]},"patch":{"next":99,"nodes":[{"id":14,"code":code,"x":0,"y":0},{"id":8,"code":sink,"x":8192,"y":8192}],"cables":[{"from":14,"out":0,"to":8,"in":0,"gain":-0.5}],"macros":[{"value":0,"mappings":[]},{"value":0,"mappings":[]},{"value":0,"mappings":[]},{"value":0,"mappings":[]}],"automation":[]}});
+        let doc = signalweft_patch_format::decode(&source.to_string()).unwrap();
+        let mut e = Editor::from_patch(&doc).unwrap();
+        let a = e.portable.ids[&14];
+        let b = e.portable.ids[&8];
+        assert_eq!(e.portable.coordinates[&a], (0, 0));
+        assert_eq!(e.portable.coordinates[&b], (8192, 8192));
+        assert!(
+            e.positions
+                .values()
+                .all(|p| (232.0..=822.).contains(&p.x) && (100.0..=459.).contains(&p.y))
+        );
+        e.selected = Some(a);
+        e.move_selected(8., 0.);
+        assert!(e.portable.coordinates[&a].0 > 0);
+        assert_eq!(e.portable.coordinates[&b], (8192, 8192));
+        assert!(e.remove_selected());
+        assert!(!e.portable.ids.contains_key(&14));
+        assert!(e.add());
+        assert!(e.portable.ids.contains_key(&99));
+        assert_eq!(e.portable.next, 100);
     }
 }

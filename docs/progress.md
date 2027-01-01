@@ -2,6 +2,6 @@
 
 Target: v0.512.0. Branch: dev/v0.128. No PR before all 512 milestones are implemented and verified. Work on Omarchy, serial builds, bounded disk. No cloud resources, system installs, or publication without authorization.
 
-Current: v0.454.0 — Native CLI --verify-patch explicit file and reference rate, compile detached validated graph and compare deterministic numerical output/resource receipt; reject unsupported state without silently dropping it.. Supported detached topology, explicit reference rate, exact frame/block agreement, numerical checksum, and rejection of unsupported fields.
+Current: v0.455.0 — Native editor --open-patch explicit local path, preserve positions and topology up to 16-node current cap; no automatic playback or device access; malformed/oversize leaves default state and diagnostic.. Explicit local topology import, stable authored identities and fitted viewport, no automatic playback; native editor model tests.
 
-Next: v0.455.0 — Native editor --open-patch explicit local path, preserve positions and topology up to 16-node current cap; no automatic playback or device access; malformed/oversize leaves default state and diagnostic..
+Next: v0.456.0 — Explicit native save to selected output path, non-overwriting by default, same-directory atomic creation, no paths embedded in document; verify extracted Linux binary and transport equality..

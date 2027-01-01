@@ -183,3 +183,13 @@ mod verification_tests {
         assert!(verify(&decode(&raw.to_string()).unwrap(), 48000).is_err());
     }
 }
+
+pub fn open_argument(args: &[OsString]) -> Result<Option<PathBuf>> {
+    if !args.iter().skip(1).any(|a| a == "--open-patch") {
+        return Ok(None);
+    }
+    if args.len() != 3 || args[1] != "--open-patch" || args[2].is_empty() {
+        return Err("Usage: signalweft-desktop --open-patch PATH (exclusive)".into());
+    }
+    Ok(Some(PathBuf::from(&args[2])))
+}

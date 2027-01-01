@@ -468,7 +468,7 @@ The first 128 milestones remain an internal checkpoint. Use documented capabilit
 - [x] v0.452.0 — Export current native topology to the canonical v1 document, including portable stable IDs, metadata, and default empty macro/automation collections; independent web/Rust decode fixture, exact topology roundtrip.
 - [x] v0.453.0 — Native stopped-only CLI --inspect-patch explicit local file path, bounded read, no audio/device/window startup; report unsupported features and graph budgets.
 - [x] v0.454.0 — Native CLI --verify-patch explicit file and reference rate, compile detached validated graph and compare deterministic numerical output/resource receipt; reject unsupported state without silently dropping it.
-- [ ] v0.455.0 — Native editor --open-patch explicit local path, preserve positions and topology up to 16-node current cap; no automatic playback or device access; malformed/oversize leaves default state and diagnostic.
+- [x] v0.455.0 — Native editor --open-patch explicit local path, preserve positions and topology up to 16-node current cap; no automatic playback or device access; malformed/oversize leaves default state and diagnostic.
 - [ ] v0.456.0 — Explicit native save to selected output path, non-overwriting by default, same-directory atomic creation, no paths embedded in document; verify extracted Linux binary and transport equality.
 - [ ] v0.457.0 — Shared Rust dispatch for existing stable finite control IDs, factor directly out of WASM without changing known semantics; test old/new exact output and control validity.
 - [ ] v0.458.0 — Move supported oscillator/general scalar authored controls into shared portable native plan preparation; reject unknown/unimplemented controls with exact label, no silent defaulting.

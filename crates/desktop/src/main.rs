@@ -916,20 +916,28 @@ fn main() -> Result<()> {
         println!("{}", patch_io::verify(&patch, rate)?);
         return Ok(());
     }
+    let initial_editor = if let Some(path) = patch_io::open_argument(&os_args)? {
+        Editor::from_patch(&patch_io::read_patch(&path)?)?
+    } else {
+        Editor::default()
+    };
     let _silent = RenderPlan::compile(&starter_rack(), 48000).map_err(|e| format!("{e:?}"))?;
-    if std::env::args().any(|arg| arg == "--verify-buffering") {
+    if os_args.iter().any(|arg| arg == "--verify-buffering") {
         return verify_declared_buffering();
     }
-    if std::env::args().any(|arg| arg == "--verify-render") {
+    if os_args.iter().any(|arg| arg == "--verify-render") {
         return pollster::block_on(verify_render());
     }
-    if std::env::args().any(|arg| arg == "--list-midi") {
+    if os_args.iter().any(|arg| arg == "--list-midi") {
         for (index, name) in midi::MidiLease::list()?.into_iter().enumerate() {
             println!("{index}: {name}");
         }
         return Ok(());
     }
-    let args: Vec<_> = std::env::args().collect();
+    let args: Vec<_> = os_args
+        .iter()
+        .map(|arg| arg.to_string_lossy().into_owned())
+        .collect();
     let midi_port = args
         .iter()
         .position(|s| s == "--midi-port")
@@ -952,7 +960,7 @@ fn main() -> Result<()> {
         midi_port,
         midi_choice: None,
         audio_buffer,
-        editor: Editor::default(),
+        editor: initial_editor,
         cursor: Point::new(0., 0.),
         modifiers: ModifiersState::empty(),
         last_meter_draw: std::time::Instant::now(),
