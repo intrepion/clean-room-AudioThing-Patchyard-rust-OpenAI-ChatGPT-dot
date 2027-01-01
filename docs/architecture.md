@@ -507,3 +507,7 @@ The fixed 2,048-sample spectrum supports periodic Hann, rectangular, Hamming, an
 - Native topology preparation creates a detached DSP rack and a stable authored-to-runtime ID map, preserves coordinates and signed cable gains, enforces the client node cap, and requires an explicit capability list before preparation. Authored optional fields remain in the validated document for the client to apply or preserve; no assets are loaded during topology preparation.
 
 - Stable authored scalar ID dispatch is now shared directly in `RenderPlan`; the browser ABI delegates to that exact match instead of maintaining a separate native table. Existing per-module finite bounds and target checks stay authoritative, while live smoothing remains a distinct API. Regression checks compare direct controls with shared dispatch and reject absent targets across the stable ID range.
+
+## v0.480 integration
+
+Exact local package, Swift/Kotlin host bridges, fixed CLAP C host, optional portable preparation tests, loopback patch service, and Rust cross-target checks on Windows x64/ARM64, Apple desktop ARM64, iOS device/simulator ARM64, and Android ARM64/x64 passed. These are not real native SDK or device tests. No audio devices were opened or release published.
