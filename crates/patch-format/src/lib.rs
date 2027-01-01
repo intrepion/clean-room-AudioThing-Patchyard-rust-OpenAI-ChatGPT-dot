@@ -808,6 +808,37 @@ impl ValidatedPatch {
         result
     }
 }
+/// Explicitly interpret a minimal, balanced two-cable stereo patch as the
+/// first-party fixed effect's authored gain. This is parameter conversion,
+/// NOT arbitrary graph hosting or signal-equivalent rack rendering.
+pub fn fixed_stereo_gain(doc: &ValidatedPatch) -> Option<f64> {
+    if !doc.features().is_empty() || doc.nodes().len() != 2 || doc.cables().len() != 2 {
+        return None;
+    }
+    let source = doc
+        .nodes()
+        .iter()
+        .find(|n| ModuleKind::ALL.get(n.code) == Some(&ModuleKind::StereoInput))?;
+    let sink = doc
+        .nodes()
+        .iter()
+        .find(|n| ModuleKind::ALL.get(n.code) == Some(&ModuleKind::StereoOutput))?;
+    let mut gains = [None; 2];
+    for edge in doc.cables() {
+        if edge.from != source.id || edge.to != sink.id || edge.out != edge.input || edge.out > 1 {
+            return None;
+        }
+        let gain = edge.gain.unwrap_or(1.0);
+        if !(0.0..=0.2).contains(&gain) || gains[usize::from(edge.out)].replace(gain).is_some() {
+            return None;
+        }
+    }
+    let [Some(left), Some(right)] = gains else {
+        return None;
+    };
+    (left == right).then_some(left)
+}
+
 pub fn validate(raw: &str) -> Result<Metadata, &'static str> {
     decode(raw).map(|d| d.metadata)
 }
@@ -2266,5 +2297,51 @@ pub fn native_controls(kind: ModuleKind) -> &'static [NativeControl] {
             }
         }
         _ => const { &[] },
+    }
+}
+
+#[cfg(test)]
+mod fixed_stereo_parameter_tests {
+    use super::*;
+    fn document(left: f64, right: f64) -> serde_json::Value {
+        let input = ModuleKind::ALL
+            .iter()
+            .position(|k| *k == ModuleKind::StereoInput)
+            .unwrap();
+        let output = ModuleKind::ALL
+            .iter()
+            .position(|k| *k == ModuleKind::StereoOutput)
+            .unwrap();
+        serde_json::json!({"schema":"signalweft.patch","version":1,
+          "metadata":{"name":"Fixed effect gain","tags":[]},"patch":{"next":10,
+          "nodes":[{"id":4,"code":input,"x":0,"y":0},{"id":9,"code":output,"x":20,"y":20}],
+          "cables":[{"from":4,"out":0,"to":9,"in":0,"gain":left},{"from":4,"out":1,"to":9,"in":1,"gain":right}],
+          "macros":[{"value":0,"mappings":[]},{"value":0,"mappings":[]},{"value":0,"mappings":[]},{"value":0,"mappings":[]}],"automation":[]}})
+    }
+    #[test]
+    fn fixed_effect_conversion_is_explicit_balanced_and_refuses_other_features() {
+        for gain in [0., 0.07, 0.2] {
+            let raw = document(gain, gain).to_string();
+            assert_eq!(fixed_stereo_gain(&decode(&raw).unwrap()), Some(gain));
+        }
+        for (a, b) in [(0.1, 0.2), (-0.1, -0.1), (0.3, 0.3)] {
+            assert_eq!(
+                fixed_stereo_gain(&decode(&document(a, b).to_string()).unwrap()),
+                None
+            );
+        }
+        let mut cross = document(0.1, 0.1);
+        cross["patch"]["cables"][0]["in"] = serde_json::json!(1);
+        cross["patch"]["cables"][1]["in"] = serde_json::json!(0);
+        assert_eq!(
+            fixed_stereo_gain(&decode(&cross.to_string()).unwrap()),
+            None
+        );
+        let mut label = document(0.1, 0.1);
+        label["patch"]["cables"][0]["label"] = serde_json::json!("Not a parameter-only patch");
+        assert_eq!(
+            fixed_stereo_gain(&decode(&label.to_string()).unwrap()),
+            None
+        );
     }
 }

@@ -491,7 +491,7 @@ The first 128 milestones remain an internal checkpoint. Use documented capabilit
 - [x] v0.475.0 — Swift host-side tests for explicit offline file selection/review path and portable draft, with no claim of device testing.
 - [x] v0.476.0 — Kotlin host-side tests for explicit offline file selection/review path and portable draft, no claim of actual device testing.
 - [x] v0.477.0 — Mobile native preview can show authored topology and selected controls without WebView; route/interrupt safety remains explicit stop.
-- [ ] v0.478.0 — CLAP first-party state/parameter compatibility with shared format: independent ABI test for existing fixed effect, no claim of arbitrary graph hosting.
+- [x] v0.478.0 — CLAP first-party state/parameter compatibility with shared format: independent ABI test for existing fixed effect, no claim of arbitrary graph hosting.
 - [ ] v0.479.0 — First-party route prepare bounded supported offline graph for synthetic input (if existing fixed-effect contract permits safe separate opt-in path); retain fixed CLAP effect and refuse external plugin code.
 - [ ] v0.480.0 — Native/mobile/plugin integration checkpoint, exact local controlled probes, no physical hardware/developer-signing claim, cross-target compile checks where available.
 - [ ] v0.481.0 — Reproducible Linux ARM64 desktop package with complete dependency inventory/notice and exact archive extraction, --verify-render/--verify-patch.

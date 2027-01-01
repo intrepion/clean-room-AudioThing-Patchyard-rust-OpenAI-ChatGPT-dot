@@ -41,6 +41,28 @@ pub fn decode(bytes: &[u8]) -> Option<f64> {
 mod tests {
     use super::*;
     #[test]
+    fn fixed_effect_state_matches_explicit_portable_parameter_conversion() {
+        use signalweft_dsp::rack::ModuleKind;
+        let source = ModuleKind::ALL
+            .iter()
+            .position(|k| *k == ModuleKind::StereoInput)
+            .unwrap();
+        let sink = ModuleKind::ALL
+            .iter()
+            .position(|k| *k == ModuleKind::StereoOutput)
+            .unwrap();
+        let gain = 0.123456789;
+        let raw=serde_json::json!({"schema":"signalweft.patch","version":1,
+          "metadata":{"name":"Numerical fixed effect","tags":[]},"patch":{"next":3,
+          "nodes":[{"id":1,"code":source,"x":0,"y":0},{"id":2,"code":sink,"x":128,"y":0}],
+          "cables":[{"from":1,"out":0,"to":2,"in":0,"gain":gain},{"from":1,"out":1,"to":2,"in":1,"gain":gain}],
+          "macros":[{"value":0,"mappings":[]},{"value":0,"mappings":[]},{"value":0,"mappings":[]},{"value":0,"mappings":[]}],"automation":[]}}).to_string();
+        let doc = signalweft_patch_format::decode(&raw).unwrap();
+        let value = signalweft_patch_format::fixed_stereo_gain(&doc).unwrap();
+        assert_eq!(decode(&encode(value).unwrap()), Some(gain));
+        assert_eq!(encode(value), encode(gain));
+    }
+    #[test]
     fn fixed_state_roundtrip_rejects_corruption_and_nonfinite_even_with_valid_checksum() {
         let state = encode(0.123456789).unwrap();
         assert_eq!(decode(&state), Some(0.123456789));
