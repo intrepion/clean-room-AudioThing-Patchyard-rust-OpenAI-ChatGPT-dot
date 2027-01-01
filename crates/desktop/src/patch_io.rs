@@ -1,8 +1,6 @@
 //! Explicit local patch inspection. No device or window initialization.
 use signalweft_dsp::plan::RenderPlan;
-use signalweft_patch_format::{
-    MAX_PATCH_BYTES, PatchFeature, ValidatedPatch, compile_timeline, decode,
-};
+use signalweft_patch_format::{MAX_PATCH_BYTES, ValidatedPatch, compile_timeline, decode};
 use std::{
     ffi::OsString,
     fs::File,
@@ -45,25 +43,10 @@ pub fn inspect(doc: &ValidatedPatch) -> Result<String> {
     let plan = RenderPlan::compile(&topology.rack, 48000)
         .map_err(|e| format!("Default-control topology resource check failed: {e:?}"))?;
     let budget = plan.graph_budget();
-    let supported = if features.iter().all(|f| {
-        matches!(
-            f,
-            PatchFeature::Frequency
-                | PatchFeature::Controls
-                | PatchFeature::Tuning
-                | PatchFeature::KeyboardMap
-                | PatchFeature::Transport
-                | PatchFeature::Midi
-                | PatchFeature::Bypass
-                | PatchFeature::CablePresentation
-                | PatchFeature::Macro
-                | PatchFeature::Automation
-        )
-    }) && doc.nodes().len() <= 16
-    {
-        "supported native authored patch candidate"
+    let supported = if doc.nodes().len() <= 16 && crate::editor::Editor::from_patch(doc).is_ok() {
+        "supported native authored patch candidate at 48 kHz"
     } else {
-        "not yet fully supported by native editor"
+        "not fully supported by native editor"
     };
     Ok(format!(
         "Local patch inspection: {} modules, {} cables, {} bounded bytes (default controls, 48 kHz). Features: {:?}. {}. No devices opened.",
@@ -133,21 +116,7 @@ pub fn verify_argument(args: &[OsString]) -> Result<Option<(PathBuf, u32)>> {
 }
 pub fn verify(doc: &ValidatedPatch, rate: u32) -> Result<String> {
     let prepared = doc
-        .build_topology(
-            16,
-            &[
-                PatchFeature::Frequency,
-                PatchFeature::Controls,
-                PatchFeature::Tuning,
-                PatchFeature::KeyboardMap,
-                PatchFeature::Transport,
-                PatchFeature::Midi,
-                PatchFeature::Bypass,
-                PatchFeature::CablePresentation,
-                PatchFeature::Macro,
-                PatchFeature::Automation,
-            ],
-        )
+        .build_topology(16, signalweft_patch_format::NATIVE_PORTABLE_FEATURES)
         .map_err(|e| format!("Native patch capability check: {e:?}"))?;
     let settings = doc.scalar_settings(&prepared.ids)?;
     let mut a = compile_timeline(
@@ -357,5 +326,85 @@ mod save_tests {
         })();
         std::fs::remove_dir_all(folder).unwrap();
         test.unwrap();
+    }
+}
+
+#[cfg(test)]
+mod native_portable_roundtrip_tests {
+    use super::*;
+    use signalweft_dsp::rack::ModuleKind;
+    fn code(kind: ModuleKind) -> usize {
+        ModuleKind::ALL.iter().position(|k| *k == kind).unwrap()
+    }
+    fn fixture() -> serde_json::Value {
+        serde_json::json!({"schema":"signalweft.patch","version":1,"metadata":{"name":"Numerical roundtrip","tags":["local"]},"patch":{"next":100,"nodes":[
+   {"id":11,"code":code(ModuleKind::Constant),"x":0,"y":0,"controls":{"4":0.5}},
+   {"id":19,"code":code(ModuleKind::Gain),"x":100,"y":90,"controls":{"2":0.5},"bypassed":false},
+   {"id":31,"code":code(ModuleKind::MidiMono),"x":8192,"y":200,"controls":{"736":60,"737":440},"tuning":"Numeric\n3\n200.0\n700.0\n2","keyMap":"0 x 2"},
+   {"id":77,"code":code(ModuleKind::StereoOutput),"x":600,"y":8192}],
+   "cables":[{"from":11,"out":0,"to":19,"in":0,"gain":-0.5,"color":"mint","label":"Numeric route"},{"from":19,"out":0,"to":77,"in":0},{"from":31,"out":1,"to":77,"in":1}],
+   "macros":[{"value":0.5,"mappings":[{"id":19,"parameter":2,"from":0.0,"to":1.0,"curve":"linear","invert":false}]},{"value":0,"mappings":[]},{"value":0,"mappings":[]},{"value":0,"mappings":[]}],
+   "automation":[{"slot":0,"seconds":0.001,"value":0.25}],
+   "transport":{"bpm":120,"playing":true,"changes":[{"ms":2,"bpm":180}]},
+   "midi":[{"id":31,"ms":1,"status":144,"a":60,"b":100,"length":3,"time":{"numerator":500000,"ppq":480}},{"id":31,"ms":1,"status":128,"a":60,"b":0,"length":3,"time":{"numerator":520000,"ppq":480}}]}})
+    }
+    #[test]
+    fn supported_native_portable_patch_reexports_exact_canonical_state_and_replays_identically() {
+        let folder = std::env::temp_dir().join(format!(
+            "signalweft-native-roundtrip-{}",
+            std::process::id()
+        ));
+        std::fs::create_dir(&folder).unwrap();
+        let test = (|| -> Result<()> {
+            let source = fixture();
+            let original = decode(&source.to_string())?;
+            let editor = crate::editor::Editor::from_patch(&original)?;
+            let first = folder.join("first.json");
+            save_new(&first, &editor)?;
+            let reopened = read_patch(&first)?;
+            assert_eq!(reopened.features(), original.features());
+            assert_eq!(reopened.timeline(), original.timeline());
+            assert_eq!(reopened.metadata(), original.metadata());
+            assert_eq!(reopened.next(), 100);
+            assert_eq!(
+                reopened
+                    .nodes()
+                    .iter()
+                    .find(|n| n.id == 31)
+                    .unwrap()
+                    .key_map
+                    .as_deref(),
+                Some("0 x 2")
+            );
+            assert!(
+                reopened
+                    .cables()
+                    .iter()
+                    .any(|e| e.label.as_deref() == Some("Numeric route") && e.gain == Some(-0.5))
+            );
+            let second = folder.join("second.json");
+            save_new(&second, &crate::editor::Editor::from_patch(&reopened)?)?;
+            assert_eq!(std::fs::read(first)?, std::fs::read(second)?);
+            for rate in [44100, 48000, 96000] {
+                assert_eq!(verify(&original, rate)?, verify(&reopened, rate)?);
+            }
+            Ok(())
+        })();
+        std::fs::remove_dir_all(folder).unwrap();
+        test.unwrap();
+    }
+    #[test]
+    fn asset_and_group_fields_are_reported_but_never_silently_discarded() {
+        let mut source = fixture();
+        source["patch"]["nodes"].as_array_mut().unwrap().push(serde_json::json!({"id":80,"code":code(ModuleKind::SamplePlayer),"x":12,"y":12,"asset":{"sha256":"0".repeat(64),"bytes":44}}));
+        let doc = decode(&source.to_string()).unwrap();
+        assert!(inspect(&doc).unwrap().contains("Asset"));
+        assert!(crate::editor::Editor::from_patch(&doc).is_err());
+        assert!(verify(&doc, 48000).is_err());
+        let mut source = fixture();
+        source["patch"]["groups"] =
+            serde_json::json!([{"name":"Group","nodes":[11,19],"collapsed":false}]);
+        let doc = decode(&source.to_string()).unwrap();
+        assert!(crate::editor::Editor::from_patch(&doc).is_err());
     }
 }

@@ -666,6 +666,20 @@ pub enum TopologyError {
     NodeLimit,
     Invalid,
 }
+/// Current portable native subset. Macro target support is additionally
+/// validated during plan preparation, not inferred from feature presence alone.
+pub const NATIVE_PORTABLE_FEATURES: &[PatchFeature] = &[
+    PatchFeature::Frequency,
+    PatchFeature::Controls,
+    PatchFeature::Tuning,
+    PatchFeature::KeyboardMap,
+    PatchFeature::Transport,
+    PatchFeature::Midi,
+    PatchFeature::Bypass,
+    PatchFeature::CablePresentation,
+    PatchFeature::Macro,
+    PatchFeature::Automation,
+];
 pub struct PreparedTopology {
     pub rack: Rack,
     pub ids: BTreeMap<u32, NodeId>,

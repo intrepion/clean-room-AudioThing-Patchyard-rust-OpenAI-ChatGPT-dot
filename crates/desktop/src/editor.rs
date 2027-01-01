@@ -3,8 +3,8 @@ use signalweft_dsp::{
     rack::{Cable, ModuleKind, NodeId, Port, Rack},
 };
 use signalweft_patch_format::{
-    AuthoredTimeline, CablePresentationMap, Metadata, PatchFeature, ScalarSettingsMap,
-    ValidatedPatch, compile_timeline,
+    AuthoredTimeline, CablePresentationMap, Metadata, ScalarSettingsMap, ValidatedPatch,
+    compile_timeline,
 };
 use std::collections::BTreeMap;
 pub const W: f32 = 1000.0;
@@ -145,18 +145,7 @@ impl Editor {
         let prepared = doc
             .build_topology(
                 MAX_NATIVE_NODES,
-                &[
-                    PatchFeature::Frequency,
-                    PatchFeature::Controls,
-                    PatchFeature::Tuning,
-                    PatchFeature::KeyboardMap,
-                    PatchFeature::Transport,
-                    PatchFeature::Midi,
-                    PatchFeature::Bypass,
-                    PatchFeature::CablePresentation,
-                    PatchFeature::Macro,
-                    PatchFeature::Automation,
-                ],
+                signalweft_patch_format::NATIVE_PORTABLE_FEATURES,
             )
             .map_err(|e| format!("Native patch capability check: {e:?}"))?;
         let scalars = doc.scalar_settings(&prepared.ids).map_err(str::to_owned)?;
