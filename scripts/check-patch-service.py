@@ -119,3 +119,33 @@ with tempfile.TemporaryDirectory(prefix="signalweft-transfer-") as scratch:
     with server(db) as rpc:
         assert rpc("GetPatch", {"id": "copy"}, read_only=True)[1]["documentJson"] == large
 print("Actual loopback portable transfer: 512 KiB exact document, reader denied import, stale conflict, and restart passed.")
+
+# A numeric tuning and control-only timeline fixture, not a musical passage.
+# Verify exact bytes and revision identity across restarts and role rejection.
+with tempfile.TemporaryDirectory(prefix="signalweft-local-numeric-") as scratch:
+    db = pathlib.Path(scratch) / "patches.sqlite3"
+    authored = json.loads(document("Numeric tuning and exact timing"))
+    kinds = pathlib.Path(root / "crates/dsp/src/rack.rs").read_text().split("pub const ALL:",1)[1].split("];",1)[0]
+    import re
+    catalog = re.findall(r"Self::([A-Za-z0-9_]+)", kinds)
+    assert len(catalog) == 168
+    authored["patch"].update({"next": 20, "nodes": [{"id": 7, "code": catalog.index("MidiMono"), "x": 1, "y": 2,
+        "controls": {"736": 60, "737": 550}, "tuning": "Numeric scale\n3\n200.0\n700.0\n2", "keyMap": "0 x 2"}],
+        "transport": {"bpm": 120, "playing": False, "changes": [{"ms": 2, "bpm": 180}]},
+        "midi": [{"id": 7, "ms": 1, "status": 176, "a": 1, "b": 64, "length": 3,
+                  "time": {"numerator": 500000, "ppq": 480}}]})
+    exact = json.dumps(authored, ensure_ascii=False, separators=(",", ":"))
+    item = {"id": "numeric", "expectedRevision": "0", "documentJson": exact}
+    with server(db) as rpc:
+        assert rpc("PutPatch", item, read_only=True)[0] == 403
+        assert rpc("PutPatch", item)[0] == 200
+        assert rpc("GetPatch", {"id": "numeric"}, read_only=True)[1]["documentJson"] == exact
+        invalid = json.loads(exact)
+        invalid["patch"]["midi"][0]["time"]["ppq"] = 0
+        assert rpc("PutPatch", {**item, "expectedRevision": "1", "documentJson": json.dumps(invalid)})[0] == 400
+        assert rpc("PutPatch", item)[0] == 409
+    with server(db) as rpc:
+        current = rpc("GetPatch", {"id": "numeric"}, read_only=True)[1]
+        assert current["revision"] == "1" and current["documentJson"] == exact
+        assert len(rpc("ListVersions", {"id": "numeric"}, read_only=True)[1]["versions"]) == 1
+print("Exact numeric tuning and rational controller timeline survived local service restart; invalid, stale, and read-only edits rejected.")
