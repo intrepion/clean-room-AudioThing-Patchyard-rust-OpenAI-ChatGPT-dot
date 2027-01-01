@@ -6,7 +6,7 @@ use signalweft_patch_format::{
     AuthoredTimeline, CablePresentationMap, Metadata, ScalarSettingsMap, ValidatedPatch,
     compile_timeline,
 };
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 pub const W: f32 = 1000.0;
 pub const H: f32 = 650.0;
 const CW: f32 = 168.0;
@@ -95,6 +95,11 @@ impl PortableIdentity {
 
 const MAX_EDITOR_HISTORY: usize = 16;
 #[derive(Clone)]
+struct LayoutPreview {
+    signature: String,
+    positions: BTreeMap<NodeId, Point>,
+}
+#[derive(Clone)]
 struct EditorSnapshot {
     rack: Rack,
     positions: BTreeMap<NodeId, Point>,
@@ -126,6 +131,7 @@ pub struct Editor {
     future: VecDeque<EditorSnapshot>,
     drag_before: Option<EditorSnapshot>,
     saved_text: Option<String>,
+    layout_preview: Option<LayoutPreview>,
 }
 impl Default for Editor {
     fn default() -> Self {
@@ -171,6 +177,7 @@ impl Default for Editor {
             future: VecDeque::new(),
             drag_before: None,
             saved_text: None,
+            layout_preview: None,
         };
         editor.mark_clean();
         editor
@@ -179,6 +186,91 @@ impl Default for Editor {
 impl Editor {
     pub fn mark_clean(&mut self) {
         self.saved_text = crate::patch_io::encode_editor(self).ok();
+    }
+    /// A detached, deterministic topological order placed into a bounded grid.
+    /// Feedback cycles are intentionally not auto-laid out; their authored
+    /// routing and coordinates remain unchanged.
+    pub fn preview_layout(&mut self) -> bool {
+        self.layout_preview = None;
+        let Ok(signature) = crate::patch_io::encode_editor(self) else {
+            self.status = "LAYOUT UNAVAILABLE".into();
+            return false;
+        };
+        let mut indegree = self
+            .rack
+            .nodes()
+            .map(|(id, _)| (id, 0usize))
+            .collect::<BTreeMap<_, _>>();
+        let mut adjacency = BTreeMap::<NodeId, Vec<NodeId>>::new();
+        for cable in self.rack.cables() {
+            *indegree.get_mut(&cable.destination.node).unwrap() += 1;
+            adjacency
+                .entry(cable.source.node)
+                .or_default()
+                .push(cable.destination.node);
+        }
+        let mut ready = indegree
+            .iter()
+            .filter(|(_, degree)| **degree == 0)
+            .map(|(&id, _)| id)
+            .collect::<BTreeSet<_>>();
+        let mut positions = BTreeMap::new();
+        while let Some(id) = ready.pop_first() {
+            let i = positions.len();
+            positions.insert(
+                id,
+                Point::new(242. + (i % 4) as f32 * 185., 115. + (i / 4) as f32 * 115.),
+            );
+            if let Some(next) = adjacency.get(&id) {
+                for target in next {
+                    let count = indegree.get_mut(target).unwrap();
+                    *count -= 1;
+                    if *count == 0 {
+                        ready.insert(*target);
+                    }
+                }
+            }
+        }
+        if positions.len() != indegree.len() {
+            self.status = "LAYOUT PREVIEW REQUIRES ACYCLIC GRAPH".into();
+            return false;
+        }
+        self.layout_preview = Some(LayoutPreview {
+            signature,
+            positions,
+        });
+        self.status = "LAYOUT PREVIEW - SHIFT+F6 APPLIES".into();
+        true
+    }
+    pub fn apply_layout(&mut self) -> bool {
+        let Some(preview) = self.layout_preview.take() else {
+            self.status = "PREVIEW LAYOUT WITH F6 FIRST".into();
+            return false;
+        };
+        if crate::patch_io::encode_editor(self).ok().as_deref() != Some(preview.signature.as_str())
+        {
+            self.status = "LAYOUT REVIEW CHANGED".into();
+            return false;
+        }
+        if preview.positions == self.positions {
+            return false;
+        }
+        self.cancel_pointer();
+        let before = self.snapshot();
+        self.remember(before);
+        self.positions = preview.positions;
+        self.portable.origin = Point::new(0., 0.);
+        self.portable.display_origin = Point::new(0., 0.);
+        self.portable.scale = 1.;
+        self.portable.coordinates = self
+            .positions
+            .iter()
+            .map(|(&id, p)| (id, (p.x.round() as u32, p.y.round() as u32)))
+            .collect();
+        self.viewport = Point::new(0., 0.);
+        self.reveal_selected();
+        self.status = "LAYOUT APPLIED - AUDIO OFF".into();
+        true
     }
     pub fn dirty(&self) -> bool {
         match (
@@ -201,6 +293,7 @@ impl Editor {
         }
     }
     fn remember(&mut self, before: EditorSnapshot) {
+        self.layout_preview = None;
         self.future.clear();
         if self.history.len() == MAX_EDITOR_HISTORY {
             self.history.pop_front();
@@ -218,6 +311,7 @@ impl Editor {
         self.pending = None;
         self.dragging = None;
         self.drag_before = None;
+        self.layout_preview = None;
         self.reveal_selected();
     }
     pub fn undo(&mut self) -> bool {
@@ -1170,6 +1264,19 @@ impl Mesh {
                 self.line(a, b, GOLD);
             }
         }
+        if let Some(preview) = &editor.layout_preview {
+            for p in preview.positions.values() {
+                let x = p.x - editor.viewport.x;
+                let y = p.y - editor.viewport.y;
+                if x < 232. || y < 100. || x > W - CW - 10. || y > 565. - CH {
+                    continue;
+                }
+                self.rect(x, y, CW, 2., GOLD);
+                self.rect(x, y + CH - 2., CW, 2., GOLD);
+                self.rect(x, y, 2., CH, GOLD);
+                self.rect(x + CW - 2., y, 2., CH, GOLD);
+            }
+        }
         self.rect(0., 574., W, 76., BAR);
         self.text(15., 588., &editor.status, 1.6, GREEN);
         self.text(585., 634., &editor.control_description(), 1.25, GREEN);
@@ -1791,5 +1898,30 @@ mod catalog_viewport_tests {
         assert!(e.visible_point(e.selected.unwrap()).is_some());
         e.select_edge(false);
         assert!(e.visible_point(e.selected.unwrap()).is_some());
+    }
+}
+
+#[cfg(test)]
+mod native_layout_preview_tests {
+    use super::*;
+    #[test]
+    fn native_topological_layout_is_explicit_deterministic_and_one_undo() {
+        let mut e = Editor::default();
+        let before = e.portable.coordinates.clone();
+        let ids = e.portable.ids.clone();
+        assert!(e.preview_layout());
+        assert_eq!(e.portable.coordinates, before);
+        let proposed = e.layout_preview.as_ref().unwrap().positions.clone();
+        assert!(e.preview_layout());
+        assert_eq!(e.layout_preview.as_ref().unwrap().positions, proposed);
+        assert!(e.apply_layout());
+        assert_ne!(e.portable.coordinates, before);
+        assert_eq!(e.portable.ids, ids);
+        assert!(e.undo());
+        assert_eq!(e.portable.coordinates, before);
+        assert!(e.preview_layout());
+        e.selected = Some(e.portable.ids[&1]);
+        e.move_selected(7., 0.);
+        assert!(!e.apply_layout());
     }
 }

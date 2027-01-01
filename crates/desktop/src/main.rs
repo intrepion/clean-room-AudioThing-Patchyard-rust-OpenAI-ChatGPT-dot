@@ -575,6 +575,19 @@ impl ApplicationHandler<UserEvent> for App {
                         self.editor.select_edge(true);
                         false
                     }
+                    Key::Named(NamedKey::F6) if !event.repeat => {
+                        if self.modifiers.shift_key() {
+                            if self.audio.is_some() {
+                                self.editor.status = "STOP AUDIO TO APPLY LAYOUT".into();
+                                false
+                            } else {
+                                self.editor.apply_layout()
+                            }
+                        } else {
+                            self.editor.preview_layout();
+                            false
+                        }
+                    }
                     Key::Named(NamedKey::F5) if !event.repeat => {
                         if self.audio.is_some() {
                             self.editor.status = "STOP AUDIO BEFORE RELOADING".into();
