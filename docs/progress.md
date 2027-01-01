@@ -2,6 +2,6 @@
 
 Target: v0.512.0. Branch: dev/v0.128. No PR before all 512 milestones are implemented and verified. Work on Omarchy, serial builds, bounded disk. No cloud resources, system installs, or publication without authorization.
 
-Current: v0.485.0 — Independent verifier rejects wrong archive paths, duplicate entries, unexpected files, stale manifest, and digest mismatch, using generated synthetic artifacts.. Bounded no-extraction archive validation, path and checksum rejection tests, exact prior desktop and CLAP artifacts.
+Current: v0.486.0 — Web static bundle size budget with exact root/Pages deployment layout, immutable content-hashed assets, no external media.. Independent static manifest verification for root and Pages layouts, digest and no-media budgets.
 
-Next: v0.486.0 — Web static bundle size budget with exact root/Pages deployment layout, immutable content-hashed assets, no external media..
+Next: v0.487.0 — Reproducible web/offline cold-start and warm-start workload on localhost, browser resource/request budgets; non-destructive cache policy..
