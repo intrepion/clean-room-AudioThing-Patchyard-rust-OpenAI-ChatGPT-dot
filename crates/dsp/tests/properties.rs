@@ -2064,3 +2064,30 @@ fn declared_path_packed_encoding_is_exact_and_keeps_sentinels_distinct() {
     assert_eq!(Unknown.packed(), -1);
     assert_eq!(Disconnected.packed(), -2);
 }
+
+#[test]
+fn shared_authored_control_dispatch_keeps_scalar_target_and_bounds_exact() {
+    let mut r = Rack::default();
+    let dc = r.add(ModuleKind::Constant).unwrap();
+    let out = r.add(ModuleKind::StereoOutput).unwrap();
+    r.connect(edge(dc, 0, out, 0)).unwrap();
+    let mut a = RenderPlan::compile(&r, 48000).unwrap();
+    let mut b = a.clone();
+    assert!(a.set_authored_control(dc, 4, 0.5));
+    assert!(b.set_constant(dc, 0.5));
+    assert!(a.set_monitor(0.1));
+    assert!(b.set_monitor(0.1));
+    for _ in 0..128 {
+        assert_eq!(a.sample_stereo(), b.sample_stereo());
+    }
+    assert!(!a.set_authored_control(dc, 4, f64::NAN));
+    assert!(!a.set_authored_control(dc, 0, 440.));
+    assert!(!a.set_authored_control(dc, 3, 0.5));
+    assert!(!a.set_authored_control(dc, u32::MAX, 0.));
+    // Every public stable identifier must reject an absent target before modifying state.
+    let absent = NodeId::from_raw(1_000_000).unwrap();
+    for parameter in 0..=737 {
+        assert!(!a.set_authored_control(absent, parameter, 0.));
+        assert!(!a.set_authored_control(absent, parameter, 1.));
+    }
+}
