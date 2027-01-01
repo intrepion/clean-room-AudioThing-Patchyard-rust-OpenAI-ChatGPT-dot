@@ -36,4 +36,5 @@ tar -xzf "$work/$name.tar.gz" -C "$work/extract"
 )
 mv "$work/$name.tar.gz" "$out/$name.tar.gz"
 (cd "$out"; sha256sum "$name.tar.gz" > "$name.tar.gz.sha256"; sha256sum -c "$name.tar.gz.sha256")
+python3 scripts/verify-linux-archive.py "$out/$name.tar.gz"
 printf 'Private package: %s bytes, %s\n' "$(stat -c%s "$out/$name.tar.gz")" "$arch"

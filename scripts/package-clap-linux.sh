@@ -36,4 +36,5 @@ scripts/check-clap-validator.sh --exact-self-built "$binary"
 (cd "$work/extract/$name"; sha256sum -c SHA256SUMS)
 mv "$work/$name.tar.gz" "$out/$name.tar.gz"
 (cd "$out"; sha256sum "$name.tar.gz" > "$name.tar.gz.sha256";sha256sum -c "$name.tar.gz.sha256")
+python3 scripts/verify-linux-archive.py "$out/$name.tar.gz"
 printf 'Private CLAP candidate: %s binary bytes, %s archive bytes\n' "$(stat -c%s "$binary")" "$(stat -c%s "$out/$name.tar.gz")"
