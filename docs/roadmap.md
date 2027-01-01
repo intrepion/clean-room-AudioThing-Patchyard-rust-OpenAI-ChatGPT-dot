@@ -512,7 +512,7 @@ The first 128 milestones remain an internal checkpoint. Use documented capabilit
 - [x] v0.496.0 — Internal integration and exact prior offline upgrade from v0.480; verify release package prototypes and all checks without publishing.
 - [x] v0.497.0 — Audit user-facing module catalog descriptors, controls, ports, and documentation against actual implemented engine; fix mismatches.
 - [x] v0.498.0 — Audit unsupported features, platform limitations, opt-in audio/device behavior and permissions in README/help; distinguish builds from actual device tests.
-- [ ] v0.499.0 — Original numerical diagnostic fixture library and documented test-only workflows; no copyrighted compositions or external sample fetching.
+- [x] v0.499.0 — Original numerical diagnostic fixture library and documented test-only workflows; no copyrighted compositions or external sample fetching.
 - [ ] v0.500.0 — Real end-to-end browser authoring, render receipt, export/import, sparse maps, MIDI events, and undo, with synthetic data and no audio recordings.
 - [ ] v0.501.0 — Same-origin sibling-app coexistence in disposable test profile, verify separate cache scopes and drafts without touching user browser storage.
 - [ ] v0.502.0 — Standalone network-offline acceptance for exact root and Pages outputs, service worker migration from previous verified artifact.

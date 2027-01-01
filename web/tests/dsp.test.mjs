@@ -3793,3 +3793,19 @@ test('all named control panels address unique real catalog modules and coherent 
   }
  }
 });
+
+test('original diagnostic patch files decode and produce only the specified numeric behavior',async()=>{
+ const {instance}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url))),dsp=instance.exports,modules=catalog(dsp);
+ for(const name of ['stereo-polarity','controller-timing']){
+  const raw=await readFile(new URL('../../fixtures/diagnostics/'+name+'.signalweft.json',import.meta.url),'utf8');
+  const parsed=decodePatch(raw,modules,p=>compilePatch(dsp,p,48000));
+  compilePatch(dsp,parsed.patch,48000);assert.equal(dsp.patch_level(.1),1);
+  for(let i=0;i<4096;i++)dsp.patch_left();
+  if(name==='stereo-polarity'){
+   assert.ok(Math.abs(dsp.patch_left()-.025)<1e-7);assert.ok(Math.abs(dsp.patch_right()+.025)<1e-7);
+  }else{
+   assert.equal(dsp.patch_left(),0);assert.equal(dsp.patch_right(),0);
+   assert.deepEqual(parsed.patch.midi[0].time,{numerator:500000,ppq:480});
+  }
+ }
+});
