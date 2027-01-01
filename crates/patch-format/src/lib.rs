@@ -1632,6 +1632,14 @@ impl AuthoredTimeline {
         }
     }
 }
+impl MidiPoint {
+    pub fn reference_frame(&self, rate: u32) -> Result<u64, String> {
+        let (num, den) = midi_timestamp(self)?;
+        let time =
+            signalweft_dsp::smf::SmfTime::from_micros_ratio(num, den).ok_or("Invalid MIDI time")?;
+        time.frame(rate).ok_or_else(|| "Invalid MIDI frame".into())
+    }
+}
 fn midi_timestamp(e: &MidiPoint) -> Result<(u64, u16), String> {
     if let Some(t) = &e.time {
         let den = u64::from(t.ppq);
@@ -1794,9 +1802,7 @@ pub fn compile_timeline(
             else {
                 return Err("Invalid MIDI packet".into());
             };
-            let time = signalweft_dsp::smf::SmfTime::from_micros_ratio(num, den)
-                .ok_or("Invalid MIDI time")?;
-            let frame = time.frame(rate).ok_or("Invalid MIDI frame")?;
+            let frame = e.reference_frame(rate)?;
             if !plan.schedule_midi_event(id, frame, event) {
                 return Err("MIDI event rejected".into());
             }

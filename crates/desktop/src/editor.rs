@@ -750,6 +750,45 @@ impl Editor {
         self.inspect_buffering(self.buffering_rate);
     }
     /// Stopped-only declared buffering at a reference rate, not device latency.
+    pub fn inspect_timeline(&mut self) {
+        let timeline = &self.portable.timeline;
+        let author = self.selected.and_then(|id| {
+            self.portable
+                .ids
+                .iter()
+                .find(|(_, runtime)| **runtime == id)
+                .map(|(&id, _)| id)
+        });
+        let events = timeline.midi.as_deref().unwrap_or(&[]);
+        let mut count = 0;
+        let mut earliest = None::<u64>;
+        let mut latest = None::<u64>;
+        for event in events
+            .iter()
+            .filter(|event| author.is_none_or(|id| event.id == id))
+        {
+            let Ok(frame) = event.reference_frame(self.buffering_rate) else {
+                self.status = "TIMELINE TIME UNAVAILABLE".into();
+                return;
+            };
+            count += 1;
+            earliest = Some(earliest.map_or(frame, |a| a.min(frame)));
+            latest = Some(latest.map_or(frame, |a| a.max(frame)));
+        }
+        let tempo = timeline.transport.as_ref().map_or(120., |t| t.bpm);
+        let changes = timeline.transport.as_ref().map_or(0, |t| t.changes.len());
+        let target = author.map_or("ALL".into(), |id| format!("#{id}"));
+        let range = earliest
+            .zip(latest)
+            .map_or("NONE".into(), |(a, b)| format!("{a}-{b}"));
+        self.status = format!(
+            "{target} MIDI {count}/{} F {range} AT {} HZ T {:.0}/{changes} A {}",
+            events.len(),
+            self.buffering_rate,
+            tempo,
+            timeline.automation.len()
+        );
+    }
     pub fn inspect_buffering(&mut self, rate: u32) {
         use signalweft_dsp::plan::DeclaredPathLatency::{Disconnected, Known, Unknown};
         let Some(id) = self.selected else {
@@ -1923,5 +1962,46 @@ mod native_layout_preview_tests {
         e.selected = Some(e.portable.ids[&1]);
         e.move_selected(7., 0.);
         assert!(!e.apply_layout());
+    }
+}
+
+#[cfg(test)]
+mod native_timeline_inspector_tests {
+    use super::*;
+    #[test]
+    fn native_timeline_inspector_uses_authored_ids_and_exact_reference_frames() {
+        let mut e = Editor::default();
+        e.portable.timeline.midi = Some(vec![
+            signalweft_patch_format::MidiPoint {
+                id: 1,
+                ms: 1,
+                status: 176,
+                a: 7,
+                b: 0,
+                length: 3,
+                time: Some(signalweft_patch_format::MidiTime {
+                    numerator: 500000,
+                    ppq: 480,
+                }),
+            },
+            signalweft_patch_format::MidiPoint {
+                id: 2,
+                ms: 3,
+                status: 176,
+                a: 7,
+                b: 0,
+                length: 3,
+                time: None,
+            },
+        ]);
+        e.selected = Some(e.portable.ids[&1]);
+        e.inspect_timeline();
+        assert!(e.status.contains("#1 MIDI 1/2 F 50-50 AT 48000 HZ"));
+        e.buffering_rate = 96000;
+        e.inspect_timeline();
+        assert!(e.status.contains("100-100 AT 96000 HZ"));
+        e.selected = None;
+        e.inspect_timeline();
+        assert!(e.status.contains("ALL MIDI 2/2 F 100-288"));
     }
 }

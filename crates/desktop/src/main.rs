@@ -575,6 +575,14 @@ impl ApplicationHandler<UserEvent> for App {
                         self.editor.select_edge(true);
                         false
                     }
+                    Key::Named(NamedKey::F7) if !event.repeat => {
+                        if self.audio.is_some() {
+                            self.editor.status = "STOP AUDIO TO INSPECT TIMELINE".into();
+                        } else {
+                            self.editor.inspect_timeline();
+                        }
+                        false
+                    }
                     Key::Named(NamedKey::F6) if !event.repeat => {
                         if self.modifiers.shift_key() {
                             if self.audio.is_some() {
