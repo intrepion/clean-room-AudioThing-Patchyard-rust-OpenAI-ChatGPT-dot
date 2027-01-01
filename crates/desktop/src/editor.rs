@@ -117,6 +117,7 @@ pub struct Editor {
     history: VecDeque<EditorSnapshot>,
     future: VecDeque<EditorSnapshot>,
     drag_before: Option<EditorSnapshot>,
+    saved_text: Option<String>,
 }
 impl Default for Editor {
     fn default() -> Self {
@@ -140,7 +141,7 @@ impl Default for Editor {
             },
             coordinates,
         );
-        Self {
+        let mut editor = Self {
             rack,
             positions,
             portable,
@@ -157,10 +158,25 @@ impl Default for Editor {
             history: VecDeque::new(),
             future: VecDeque::new(),
             drag_before: None,
-        }
+            saved_text: None,
+        };
+        editor.mark_clean();
+        editor
     }
 }
 impl Editor {
+    pub fn mark_clean(&mut self) {
+        self.saved_text = crate::patch_io::encode_editor(self).ok();
+    }
+    pub fn dirty(&self) -> bool {
+        match (
+            self.saved_text.as_deref(),
+            crate::patch_io::encode_editor(self),
+        ) {
+            (Some(saved), Ok(current)) => saved != current,
+            _ => true,
+        }
+    }
     fn snapshot(&self) -> EditorSnapshot {
         EditorSnapshot {
             rack: self.rack.clone(),
@@ -246,13 +262,15 @@ impl Editor {
             .copied()
             .map(|id| (id, portable.display(id)))
             .collect();
-        Ok(Self {
+        let mut editor = Self {
             rack: prepared.rack,
             positions,
             portable,
             status: "PATCH OPENED - AUDIO OFF".into(),
             ..Self::default()
-        })
+        };
+        editor.mark_clean();
+        Ok(editor)
     }
     pub fn compile_plan(&self, rate: u32) -> Result<RenderPlan, String> {
         compile_timeline(

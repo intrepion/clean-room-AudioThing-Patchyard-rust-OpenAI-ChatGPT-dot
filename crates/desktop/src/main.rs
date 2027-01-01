@@ -224,6 +224,7 @@ struct App {
     audio_buffer: Option<u32>,
     editor: Editor,
     output_patch: Option<std::path::PathBuf>,
+    input_patch: Option<std::path::PathBuf>,
     cursor: Point,
     modifiers: ModifiersState,
     last_meter_draw: std::time::Instant,
@@ -540,6 +541,23 @@ impl ApplicationHandler<UserEvent> for App {
                         self.editor.select_edge(true);
                         false
                     }
+                    Key::Named(NamedKey::F5) if !event.repeat => {
+                        if self.audio.is_some() {
+                            self.editor.status = "STOP AUDIO BEFORE RELOADING".into();
+                        } else if let Some(path) = &self.input_patch {
+                            self.editor.status = match patch_io::reload_editor(
+                                &mut self.editor,
+                                path,
+                                self.modifiers.shift_key(),
+                            ) {
+                                Ok(()) => "PATCH RELOADED - AUDIO OFF".into(),
+                                Err(e) => e.to_string(),
+                            };
+                        } else {
+                            self.editor.status = "NO EXPLICIT INPUT PATCH".into();
+                        }
+                        false
+                    }
                     Key::Named(NamedKey::F1) => {
                         self.editor.status="Tab/Shift-Tab select, Home/End first/last, arrows move, I/O sockets, C connect, X cancel, L stereo, S save to new file, Ctrl Z/Y undo/redo, Delete remove, Backspace disconnect".into();
                         false
@@ -622,9 +640,18 @@ impl ApplicationHandler<UserEvent> for App {
                         if self.audio.is_some() {
                             self.editor.status = "STOP AUDIO BEFORE SAVING".into();
                         } else if let Some(path) = &self.output_patch {
-                            self.editor.status = match patch_io::save_new(path, &self.editor) {
-                                Ok(()) => "PATCH SAVED TO NEW FILE".into(),
-                                Err(e) => format!("SAVE REJECTED: {e}"),
+                            let result = if self.modifiers.shift_key() {
+                                patch_io::save_revision(path, &self.editor)
+                            } else {
+                                patch_io::save_new(path, &self.editor).map(|_| path.clone())
+                            };
+                            self.editor.status = match result {
+                                Ok(saved) => {
+                                    self.input_patch = Some(saved);
+                                    self.editor.mark_clean();
+                                    "PATCH SAVED TO NEW FILE".into()
+                                }
+                                Err(e) => format!("SAVE REJECTED: {e}; SHIFT+S NEW REVISION"),
                             };
                         } else {
                             self.editor.status = "SET AN EXPLICIT --output-patch NEW_PATH".into();
@@ -970,11 +997,15 @@ fn main() -> Result<()> {
         println!("Portable topology saved to new file. No devices opened.");
         return Ok(());
     }
-    let (initial_editor, output_patch) =
+    let (initial_editor, output_patch, input_patch) =
         if let Some((path, output)) = patch_io::open_argument(&os_args)? {
-            (Editor::from_patch(&patch_io::read_patch(&path)?)?, output)
+            (
+                Editor::from_patch(&patch_io::read_patch(&path)?)?,
+                output,
+                Some(path),
+            )
         } else {
-            (Editor::default(), None)
+            (Editor::default(), None, None)
         };
     let _silent = RenderPlan::compile(&starter_rack(), 48000).map_err(|e| format!("{e:?}"))?;
     if os_args.iter().any(|arg| arg == "--verify-buffering") {
@@ -1017,6 +1048,7 @@ fn main() -> Result<()> {
         audio_buffer,
         editor: initial_editor,
         output_patch,
+        input_patch,
         cursor: Point::new(0., 0.),
         modifiers: ModifiersState::empty(),
         last_meter_draw: std::time::Instant::now(),

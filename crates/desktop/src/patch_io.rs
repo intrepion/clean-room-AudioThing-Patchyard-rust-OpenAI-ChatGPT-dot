@@ -228,18 +228,7 @@ fn save_new_after_stage(
         sync::atomic::{AtomicU64, Ordering},
     };
     static SERIAL: AtomicU64 = AtomicU64::new(0);
-    let identity = &editor.portable;
-    let text = signalweft_patch_format::encode_timeline(
-        &editor.rack,
-        &identity.coordinates,
-        &identity.ids,
-        identity.next,
-        &identity.metadata,
-        &identity.scalars,
-        &identity.timeline,
-    )?;
-    let text =
-        signalweft_patch_format::encode_presentation(&text, &identity.ids, &identity.presentation)?;
+    let text = encode_editor(editor)?;
     let parent = path
         .parent()
         .filter(|p| !p.as_os_str().is_empty())
@@ -406,5 +395,100 @@ mod native_portable_roundtrip_tests {
             serde_json::json!([{"name":"Group","nodes":[11,19],"collapsed":false}]);
         let doc = decode(&source.to_string()).unwrap();
         assert!(crate::editor::Editor::from_patch(&doc).is_err());
+    }
+}
+
+pub fn encode_editor(editor: &crate::editor::Editor) -> Result<String> {
+    let identity = &editor.portable;
+    let text = signalweft_patch_format::encode_timeline(
+        &editor.rack,
+        &identity.coordinates,
+        &identity.ids,
+        identity.next,
+        &identity.metadata,
+        &identity.scalars,
+        &identity.timeline,
+    )?;
+    Ok(signalweft_patch_format::encode_presentation(
+        &text,
+        &identity.ids,
+        &identity.presentation,
+    )?)
+}
+/// Explicit alternate filename under the caller-selected output directory.
+/// Each attempt remains atomic/non-overwriting, even if another process races.
+pub fn save_revision(base: &Path, editor: &crate::editor::Editor) -> Result<PathBuf> {
+    let stem = base.file_stem().ok_or("Choose a filename")?;
+    for n in 1..=99 {
+        let mut name = stem.to_os_string();
+        name.push(format!("-{n}"));
+        if let Some(ext) = base.extension() {
+            name.push(".");
+            name.push(ext);
+        }
+        let path = base.with_file_name(name);
+        match save_new(&path, editor) {
+            Ok(()) => return Ok(path),
+            Err(e)
+                if e.downcast_ref::<std::io::Error>()
+                    .is_some_and(|e| e.kind() == std::io::ErrorKind::AlreadyExists) =>
+            {
+                continue;
+            }
+            Err(e) => return Err(e),
+        }
+    }
+    Err("No unused revision filename; select another output path".into())
+}
+/// Read/validate candidate before replacing the current stopped editor.
+pub fn reload_editor(editor: &mut crate::editor::Editor, path: &Path, discard: bool) -> Result<()> {
+    if editor.dirty() && !discard {
+        return Err("Unsaved edits. Save a new file or explicitly Shift+F5 to discard.".into());
+    }
+    let next = crate::editor::Editor::from_patch(&read_patch(path)?)?;
+    *editor = next;
+    Ok(())
+}
+#[cfg(test)]
+mod dirty_revision_tests {
+    use super::*;
+    #[test]
+    fn dirty_state_follows_authored_history_and_reload_prevents_implicit_discard() {
+        let folder =
+            std::env::temp_dir().join(format!("signalweft-revision-test-{}", std::process::id()));
+        std::fs::create_dir(&folder).unwrap();
+        let test = (|| -> Result<()> {
+            let mut editor = crate::editor::Editor::default();
+            assert!(!editor.dirty());
+            let base = folder.join("patch.json");
+            save_new(&base, &editor)?;
+            let first = std::fs::read(&base)?;
+            editor.selected = Some(editor.portable.ids[&1]);
+            assert!(editor.adjust_control(1, false));
+            assert!(editor.dirty());
+            assert!(reload_editor(&mut editor, &base, false).is_err());
+            assert!(editor.dirty());
+            assert!(editor.undo());
+            assert!(!editor.dirty());
+            assert!(editor.redo());
+            assert!(editor.dirty());
+            assert!(save_new(&base, &editor).is_err());
+            let revision = save_revision(&base, &editor)?;
+            assert_eq!(revision.file_name().unwrap(), "patch-1.json");
+            assert_eq!(std::fs::read(&base)?, first);
+            editor.mark_clean();
+            assert!(!editor.dirty());
+            editor.selected = Some(editor.portable.ids[&1]);
+            assert!(editor.adjust_control(1, false));
+            assert!(reload_editor(&mut editor, &revision, true).is_ok());
+            assert!(!editor.dirty());
+            let invalid = folder.join("invalid.json");
+            std::fs::write(&invalid, "invalid")?;
+            assert!(reload_editor(&mut editor, &invalid, false).is_err());
+            assert!(!editor.dirty());
+            Ok(())
+        })();
+        std::fs::remove_dir_all(folder).unwrap();
+        test.unwrap();
     }
 }
