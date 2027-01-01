@@ -3775,3 +3775,21 @@ test('exact imported rational MIDI time dispatches at the correct frame rather t
  }
  const legacy={...model,midi:[{id:1,ms:1,status:0x90,a:69,b:100,length:3},{id:1,ms:2,status:0x80,a:69,b:0,length:3}]};compilePatch(dsp,legacy,48000);dsp.patch_level(.1);for(let frame=0;frame<100;frame++)assert.ok(Math.abs(dsp.patch_left()-(frame>=48&&frame<96?.1*(1-Math.pow(239/240,frame+1)):0))<1e-7);
 });
+
+test('all named control panels address unique real catalog modules and coherent descriptors',async()=>{
+ const {controlPanelNames}=await import('../public/module-controls.js');
+ const {instance}=await WebAssembly.instantiate(await readFile(new URL('../public/generated/dsp.wasm',import.meta.url))),dsp=instance.exports,modules=catalog(dsp);
+ assert.equal(new Set(modules.map(m=>m.name)).size,modules.length);
+ assert.equal(new Set(modules.map(m=>m.code)).size,modules.length);
+ for(const name of controlPanelNames())assert(modules.some(m=>m.name===name),name);
+ for(const m of modules){
+  assert(m.inputs>=0&&m.inputs<=30&&m.outputs>=0&&m.outputs<=30,m.name);
+  const panel=controlsFor(m.name);assert.equal(new Set(panel.map(c=>c.id)).size,panel.length,m.name);
+  for(const c of panel){
+   assert(Number.isInteger(c.id)&&c.id>=0&&c.label.trim()&&Number.isFinite(c.value),m.name);
+   if(c.toggle)assert(c.value===0||c.value===1,m.name);
+   else {assert(Number.isFinite(c.min)&&Number.isFinite(c.max)&&Number.isFinite(c.step)&&c.min<c.max&&c.step>0&&c.min<=c.value&&c.value<=c.max,m.name);
+    if(c.integer)assert([c.min,c.max,c.step,c.value].every(Number.isInteger),m.name);}
+  }
+ }
+});

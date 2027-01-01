@@ -529,3 +529,5 @@ Omarchy target-specific v0.491 local inventories: signalweft-desktop: 120 extern
 A disposable browser regression injects a quota write refusal after two valid draft revisions, checks that both persisted bytes remain identical, rejects an unsupported document version without replacing the current rack, and verifies reload returns to the last valid saved revision. It does not modify user storage.
 
 The loopback-only service acceptance retains exact authored scale/reference/map and rational controller timestamp fields across SQLite restart, rejects invalid denominator, stale writes, and read-only mutation, and verifies no unintended revision. This fixture contains only numeric controller data and never opens a device.
+
+Catalog consistency tests now validate every named control panel against the actual Rust/WASM catalog, unique module identities and per-module control IDs, meaningful bounds, and descriptor defaults. Existing tests separately exercise authored minimum/maximum values through the engine.
