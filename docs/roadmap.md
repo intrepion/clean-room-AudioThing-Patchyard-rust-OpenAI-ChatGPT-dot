@@ -500,7 +500,7 @@ The first 128 milestones remain an internal checkpoint. Use documented capabilit
 - [x] v0.484.0 — Native packaging machine-readable manifest: included files, architecture, SHA256, build commit, target/feature flags, and runtime requirements.
 - [x] v0.485.0 — Independent verifier rejects wrong archive paths, duplicate entries, unexpected files, stale manifest, and digest mismatch, using generated synthetic artifacts.
 - [x] v0.486.0 — Web static bundle size budget with exact root/Pages deployment layout, immutable content-hashed assets, no external media.
-- [ ] v0.487.0 — Reproducible web/offline cold-start and warm-start workload on localhost, browser resource/request budgets; non-destructive cache policy.
+- [x] v0.487.0 — Reproducible web/offline cold-start and warm-start workload on localhost, browser resource/request budgets; non-destructive cache policy.
 - [ ] v0.488.0 — Native startup/idle CPU/RSS and headless frame-time benchmark, no unrelated process sampling or physical audio.
 - [ ] v0.489.0 — CLAP binary and render resource measurements in uninstrumented release mode; compare against exact prior baseline.
 - [ ] v0.490.0 — Whole-project Rust dependency inventory and license review for supported distributable artifacts, direct/indirect distinction and justified exceptions.

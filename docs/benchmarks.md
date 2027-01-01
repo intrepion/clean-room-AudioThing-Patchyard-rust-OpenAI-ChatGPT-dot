@@ -319,3 +319,9 @@ Exact v0.464 Linux ARM64 native portable acceptance binary: 6,574,712 bytes (+8.
 ### Exact web distribution budget
 
 After each root or Pages build, run `npm run verify:dist` with the same base. It independently hashes the complete static shell and verifies the generated worker's exact file list and build digest, verifies the Astro asset URLs, and enforces a 2 MiB uncompressed total, 1.25 MiB WASM, 1 MiB other member, and 128-file budget. The optional JSON receipt is emitted outside the built distribution, not recursively cached. No media payloads are included in the distributable app. Physical audio, GPU, and browser offline behavior are separate checks.
+
+### Browser cold and offline warm startup
+
+After the exact static build, run `SIGNALWEFT_CHROMIUM=/path/to/chromium node bench-startup.mjs` inside web with the same base path. Five independent disposable browser contexts measure navigation start to the ready, silent engine, followed by an offline reload once the service worker controls the page. The tool checks all page-owned request URLs are in scope, request count is bounded, and the default rack is intact. It reports individual elapsed times, median, unique page-owned request count, and resource timing encoded/transfer-byte totals; service worker background cache prefetch may not appear in page resource timing. Browser launch, live sound, physical sound devices, and a real GPU are not measured.
+
+Omarchy ARM64 v0.487: root: cold median 94.11 ms, offline warm median 68.74 ms, maximum observed requests 37. pages: cold median 85.02 ms, offline warm median 69.35 ms, maximum observed requests 37. Shared machine, not a dedicated performance lab.
