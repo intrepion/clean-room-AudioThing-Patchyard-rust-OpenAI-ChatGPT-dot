@@ -1,0 +1,7 @@
+# v0.512 publication sequence
+
+The first pull request is held until all 512 milestones are verified. Only a regular merge of the verified exact PR head is permitted; rebase/squash would lose the intended milestone history. Verify the main merge tree and successful Pages run, then independently compare the actual served bytes and offline behavior. The Pages workflow only deploys from main. Enable GitHub Actions-based Pages when ready to merge, not an earlier branch deploy.
+
+The optional main-only Linux x64 candidate workflow uploads exact verified archives and adjacent hashes, not a release. Independently inspect downloaded archive manifests and exact source commit after CI succeeds. ARM64 is locally verified on Omarchy; publish only artifacts verified for their actual architecture and the final source tree. Do not claim native Windows/macOS/mobile packages, hardware acceptance, signed binaries, or DAW interoperability from cross-target type checks.
+
+PR gates include rustfmt, workspace/default and optional CLAP lint/test, semantic mutations, DSP coverage, web editor gates, six additional component coverage regression jobs, Node and both browser URL layouts, pinned cargo-audit and npm dependency audits, and Linux software GL package verification. The final exact package and live Pages checks are separate. Supported local numerical fixtures, no third-party media or code, and opt-in audio apply throughout.
