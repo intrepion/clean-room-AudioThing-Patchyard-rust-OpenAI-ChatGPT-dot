@@ -43,3 +43,5 @@ The iOS controller stops and invalidates the active lease on interruption begin,
 - Touch and accessible non-gesture selection, connection, drag, removal, and rejected-cycle feedback; actual edited stereo output.
 - Inspect architecture, manifest, signing status, checksums, and archive sizes. Verify exact final downloaded packages separately.
 - No physical output, input, MIDI, external recordings, simulator launch, or signing service without appropriate authorization.
+
+The shared mobile C ABI supports a separate immutable local portable patch review handle. It accepts only explicitly caller-supplied UTF-8 bytes up to 512 KiB, validates the same shared format, and exposes authored IDs, coordinates, exact controls, signed cable gain, and feature counts. The review object never starts playback, changes an engine, reads an attachment, or opens a network connection. Invalid inputs and indices have explicit null/sentinel outcomes.

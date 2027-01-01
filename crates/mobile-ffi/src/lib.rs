@@ -381,3 +381,192 @@ mod mobile_buffering_tests {
         }
     }
 }
+
+/// Independent, read-only portable review. Never opens a device, file, or
+/// network connection; the caller owns the explicit bounded input bytes.
+pub struct SignalweftPatchReview {
+    doc: signalweft_patch_format::ValidatedPatch,
+}
+/// # Safety
+/// bytes must point to a readable len-byte region until this call returns.
+/// A null pointer or oversized length is rejected before dereferencing.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sw_patch_review_create(
+    bytes: *const u8,
+    len: usize,
+) -> *mut SignalweftPatchReview {
+    if bytes.is_null() || len == 0 || len > signalweft_patch_format::MAX_PATCH_BYTES {
+        return std::ptr::null_mut();
+    }
+    let bytes = unsafe { std::slice::from_raw_parts(bytes, len) };
+    let Ok(text) = std::str::from_utf8(bytes) else {
+        return std::ptr::null_mut();
+    };
+    let Ok(doc) = signalweft_patch_format::decode(text) else {
+        return std::ptr::null_mut();
+    };
+    Box::into_raw(Box::new(SignalweftPatchReview { doc }))
+}
+/// # Safety
+/// review is null or uniquely owned live handle. No concurrent query during destroy.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sw_patch_review_destroy(review: *mut SignalweftPatchReview) {
+    if !review.is_null() {
+        drop(unsafe { Box::from_raw(review) });
+    }
+}
+/// # Safety
+/// review is null or a live immutable review handle; no concurrent destruction.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sw_patch_review_info(
+    review: *const SignalweftPatchReview,
+    field: u32,
+) -> u32 {
+    let Some(r) = (unsafe { review.as_ref() }) else {
+        return 0;
+    };
+    match field {
+        0 => r.doc.nodes().len() as u32,
+        1 => r.doc.cables().len() as u32,
+        2 => r.doc.features().len() as u32,
+        3 => r.doc.next(),
+        _ => 0,
+    }
+}
+/// # Safety
+/// review is null or a live immutable review handle.
+/// Unknown index/field returns u32::MAX, including zero-valued coordinates.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sw_patch_review_node(
+    review: *const SignalweftPatchReview,
+    index: u32,
+    field: u32,
+) -> u32 {
+    let Some(n) = (unsafe { review.as_ref() }).and_then(|r| r.doc.nodes().get(index as usize))
+    else {
+        return u32::MAX;
+    };
+    match field {
+        0 => n.id,
+        1 => n.code as u32,
+        2 => n.x,
+        3 => n.y,
+        4 => n.controls.as_ref().map_or(0, |c| c.len() as u32),
+        _ => u32::MAX,
+    }
+}
+/// # Safety
+/// review is null or live and immutable.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sw_patch_review_control_id(
+    review: *const SignalweftPatchReview,
+    node: u32,
+    index: u32,
+) -> u32 {
+    let Some(n) = (unsafe { review.as_ref() }).and_then(|r| r.doc.nodes().get(node as usize))
+    else {
+        return u32::MAX;
+    };
+    n.controls
+        .as_ref()
+        .and_then(|c| c.keys().nth(index as usize))
+        .and_then(|k| k.parse().ok())
+        .unwrap_or(u32::MAX)
+}
+/// # Safety
+/// review is null or live and immutable. NaN is the unavailable sentinel.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sw_patch_review_control_value(
+    review: *const SignalweftPatchReview,
+    node: u32,
+    index: u32,
+) -> f64 {
+    (unsafe { review.as_ref() })
+        .and_then(|r| r.doc.nodes().get(node as usize))
+        .and_then(|n| n.controls.as_ref())
+        .and_then(|c| c.values().nth(index as usize))
+        .copied()
+        .unwrap_or(f64::NAN)
+}
+/// # Safety
+/// review is null or live and immutable. NaN means absent/unavailable.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sw_patch_review_frequency(
+    review: *const SignalweftPatchReview,
+    node: u32,
+) -> f64 {
+    (unsafe { review.as_ref() })
+        .and_then(|r| r.doc.nodes().get(node as usize))
+        .and_then(|n| n.hz)
+        .unwrap_or(f64::NAN)
+}
+/// # Safety
+/// review is null or live and immutable.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sw_patch_review_cable(
+    review: *const SignalweftPatchReview,
+    index: u32,
+    field: u32,
+) -> u32 {
+    let Some(c) = (unsafe { review.as_ref() }).and_then(|r| r.doc.cables().get(index as usize))
+    else {
+        return u32::MAX;
+    };
+    match field {
+        0 => c.from,
+        1 => u32::from(c.out),
+        2 => c.to,
+        3 => u32::from(c.input),
+        _ => u32::MAX,
+    }
+}
+/// # Safety
+/// review is null or live and immutable. NaN means unavailable.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sw_patch_review_gain(
+    review: *const SignalweftPatchReview,
+    index: u32,
+) -> f64 {
+    (unsafe { review.as_ref() })
+        .and_then(|r| r.doc.cables().get(index as usize))
+        .map_or(f64::NAN, |c| c.gain.unwrap_or(1.))
+}
+#[cfg(test)]
+mod portable_review_tests {
+    use super::*;
+    #[test]
+    fn bounded_local_review_preserves_authored_ids_and_control_data_without_engine() {
+        let osc = ModuleKind::ALL
+            .iter()
+            .position(|k| *k == ModuleKind::Sine)
+            .unwrap();
+        let sink = ModuleKind::ALL
+            .iter()
+            .position(|k| *k == ModuleKind::StereoOutput)
+            .unwrap();
+        let text=r#"{"schema":"signalweft.patch","version":1,"metadata":{"name":"Numeric","tags":[]},"patch":{"next":99,"nodes":[{"id":17,"code":OSC,"x":0,"y":8192,"hz":220,"controls":{"0":440}},{"id":9,"code":SINK,"x":22,"y":33}],"cables":[{"from":17,"out":0,"to":9,"in":0,"gain":-0.5}],"macros":[{"value":0,"mappings":[]},{"value":0,"mappings":[]},{"value":0,"mappings":[]},{"value":0,"mappings":[]}],"automation":[]}}"#.replace("OSC",&osc.to_string()).replace("SINK",&sink.to_string());
+        unsafe {
+            assert!(sw_patch_review_create(std::ptr::null(), 20).is_null());
+            assert!(sw_patch_review_create(text.as_ptr(), usize::MAX).is_null());
+            assert!(sw_patch_review_create(b"invalid".as_ptr(), 7).is_null());
+            let r = sw_patch_review_create(text.as_ptr(), text.len());
+            assert!(!r.is_null());
+            assert_eq!(sw_patch_review_info(r, 0), 2);
+            assert_eq!(sw_patch_review_info(r, 1), 1);
+            assert_eq!(sw_patch_review_info(r, 2), 2);
+            assert_eq!(sw_patch_review_info(r, 3), 99);
+            assert_eq!(sw_patch_review_node(r, 0, 0), 17);
+            assert_eq!(sw_patch_review_node(r, 0, 2), 0);
+            assert_eq!(sw_patch_review_node(r, 0, 3), 8192);
+            assert_eq!(sw_patch_review_control_id(r, 0, 0), 0);
+            assert_eq!(sw_patch_review_control_value(r, 0, 0), 440.);
+            assert_eq!(sw_patch_review_frequency(r, 0), 220.);
+            assert_eq!(sw_patch_review_cable(r, 0, 2), 9);
+            assert_eq!(sw_patch_review_gain(r, 0), -0.5);
+            assert!(sw_patch_review_gain(r, 1).is_nan());
+            assert_eq!(sw_patch_review_node(r, 3, 0), u32::MAX);
+            sw_patch_review_destroy(r);
+            sw_patch_review_destroy(std::ptr::null_mut());
+        }
+    }
+}

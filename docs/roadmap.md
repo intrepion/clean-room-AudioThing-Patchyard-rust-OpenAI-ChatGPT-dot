@@ -486,7 +486,7 @@ The first 128 milestones remain an internal checkpoint. Use documented capabilit
 - [x] v0.470.0 — Native catalog search/filter and viewport navigation large-rack visibility within measured resource limits; preserve keyboard and full port reach.
 - [x] v0.471.0 — Native layout preview for supported topology, bounded movement and undo, no change until explicit application; compare renderer snapshots.
 - [x] v0.472.0 — Native numeric MIDI/transport status preview while stopped, with lane/count/known duration and no physical device enumeration by default.
-- [ ] v0.473.0 — Mobile shared bridge exposes validated patch topology/current numeric controls via bounded local payload, no networking or audio activation.
+- [x] v0.473.0 — Mobile shared bridge exposes validated patch topology/current numeric controls via bounded local payload, no networking or audio activation.
 - [ ] v0.474.0 — Mobile bridge exact authored patch import/serialization and unsupported-feature report; atomic replacement and old simple state migration.
 - [ ] v0.475.0 — Swift host-side tests for explicit offline file selection/review path and portable draft, with no claim of device testing.
 - [ ] v0.476.0 — Kotlin host-side tests for explicit offline file selection/review path and portable draft, no claim of actual device testing.

@@ -28,4 +28,19 @@ uint32_t sw_monitor(const SignalweftEngine *e,double gain);
    Stop and join the render callback before graph edits or destruction. */
 uint32_t sw_render_planar(const SignalweftEngine *e,float *left,float *right,size_t frames);
 uint32_t sw_render_interleaved(const SignalweftEngine *e,float *output,size_t frames);
+/* Local portable review: bytes are copied/decoded within this call.
+   Review handles are immutable; destroy only when no queries are active. */
+typedef struct SignalweftPatchReview SignalweftPatchReview;
+SignalweftPatchReview *sw_patch_review_create(const uint8_t *bytes,size_t len);
+void sw_patch_review_destroy(SignalweftPatchReview *review);
+/* info: 0 nodes, 1 cables, 2 authored feature count, 3 next id. */
+uint32_t sw_patch_review_info(const SignalweftPatchReview *review,uint32_t field);
+/* node: 0 authored id, 1 code, 2 x, 3 y, 4 explicit control count. */
+uint32_t sw_patch_review_node(const SignalweftPatchReview *review,uint32_t index,uint32_t field);
+uint32_t sw_patch_review_control_id(const SignalweftPatchReview *review,uint32_t node,uint32_t index);
+double sw_patch_review_control_value(const SignalweftPatchReview *review,uint32_t node,uint32_t index);
+double sw_patch_review_frequency(const SignalweftPatchReview *review,uint32_t node);
+/* cable: 0 from, 1 out, 2 to, 3 in; invalid integer queries return UINT32_MAX. */
+uint32_t sw_patch_review_cable(const SignalweftPatchReview *review,uint32_t index,uint32_t field);
+double sw_patch_review_gain(const SignalweftPatchReview *review,uint32_t index);
 #endif

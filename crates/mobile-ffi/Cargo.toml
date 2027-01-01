@@ -10,3 +10,4 @@ crate-type = ["rlib", "staticlib", "cdylib"]
 
 [dependencies]
 signalweft-dsp.workspace = true
+signalweft-patch-format.workspace = true
