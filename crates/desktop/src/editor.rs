@@ -101,6 +101,7 @@ pub struct Editor {
     pub dragging: Option<(NodeId, Point)>,
     pub link_stereo: bool,
     pub buffering_rate: u32,
+    control_cursor: usize,
 }
 impl Default for Editor {
     fn default() -> Self {
@@ -137,6 +138,7 @@ impl Default for Editor {
             dragging: None,
             link_stereo: false,
             buffering_rate: 48000,
+            control_cursor: 0,
         }
     }
 }
@@ -244,6 +246,7 @@ impl Editor {
         self.portable.next += 1;
         self.portable.move_to(id, point);
         self.selected = Some(id);
+        self.control_cursor = 0;
         self.input_cursor = 0;
         self.output_cursor = 0;
         self.status = "MODULE ADDED".into();
@@ -272,6 +275,7 @@ impl Editor {
         }
         self.portable.ids.retain(|_, runtime| *runtime != id);
         self.selected = None;
+        self.control_cursor = 0;
         self.input_cursor = 0;
         self.output_cursor = 0;
         self.pending = None;
@@ -301,9 +305,50 @@ impl Editor {
         self.selection_changed();
     }
     fn selection_changed(&mut self) {
+        self.control_cursor = 0;
         self.input_cursor = 0;
         self.output_cursor = 0;
         self.status = self.focus_description();
+    }
+    pub fn selected_control(
+        &self,
+    ) -> Option<(NodeId, signalweft_patch_format::NativeControl, f64)> {
+        let id = self.selected?;
+        let controls = signalweft_patch_format::native_controls(self.rack.kind(id)?);
+        let control = *controls.get(self.control_cursor)?;
+        let value = self
+            .portable
+            .scalars
+            .get(&id)
+            .and_then(|set| {
+                set.controls
+                    .as_ref()
+                    .and_then(|m| m.get(&control.id).copied())
+                    .or_else(|| if control.id == 0 { set.hz } else { None })
+            })
+            .unwrap_or(control.default);
+        Some((id, control, value))
+    }
+    pub fn cycle_control(&mut self) {
+        let count = self
+            .selected
+            .and_then(|id| self.rack.kind(id))
+            .map_or(0, |kind| {
+                signalweft_patch_format::native_controls(kind).len()
+            });
+        if count == 0 {
+            self.status = "NO EDITABLE CONTROLS FOR SELECTED MODULE".into();
+            return;
+        }
+        self.control_cursor = (self.control_cursor + 1) % count;
+        self.status = self.control_description();
+    }
+    pub fn control_description(&self) -> String {
+        if let Some((_id, control, value)) = self.selected_control() {
+            format!("U CTRL {} {:.2}", control.label, value)
+        } else {
+            "U CTRL - SELECT SUPPORTED MODULE".into()
+        }
     }
     pub fn cycle_buffering_rate(&mut self) {
         self.buffering_rate = match self.buffering_rate {
@@ -550,6 +595,7 @@ impl Editor {
                 continue;
             }
             if self.selected != Some(id) {
+                self.control_cursor = 0;
                 self.input_cursor = 0;
                 self.output_cursor = 0;
             }
@@ -797,6 +843,7 @@ impl Mesh {
         }
         self.rect(0., 574., W, 76., BAR);
         self.text(15., 588., &editor.status, 1.6, GREEN);
+        self.text(585., 634., &editor.control_description(), 1.25, GREEN);
         self.text(
             15.,
             612.,
@@ -1228,5 +1275,31 @@ mod portable_editor_tests {
         assert!(e.add());
         assert!(e.portable.ids.contains_key(&99));
         assert_eq!(e.portable.next, 100);
+    }
+}
+
+#[cfg(test)]
+mod native_control_inspector_tests {
+    use super::*;
+    #[test]
+    fn native_selected_control_has_stable_bounds_and_authored_value() {
+        let mut e = Editor::default();
+        e.selected = Some(e.portable.ids[&1]);
+        let (id, control, value) = e.selected_control().unwrap();
+        assert_eq!(control.id, 0);
+        assert_eq!(value, 220.);
+        e.portable.scalars.insert(
+            id,
+            signalweft_patch_format::ScalarSettings {
+                hz: Some(330.),
+                ..Default::default()
+            },
+        );
+        assert_eq!(e.selected_control().unwrap().2, 330.);
+        e.portable.scalars.get_mut(&id).unwrap().controls = Some(BTreeMap::from([(0, 660.)]));
+        assert_eq!(e.selected_control().unwrap().2, 660.);
+        assert!(e.control_description().contains("660.00"));
+        e.select_edge(true);
+        assert!(e.selected_control().is_none());
     }
 }

@@ -2193,3 +2193,72 @@ mod portable_macro_tests {
         assert!(compile_timeline(&rack, &settings, &ids, &t, 8000).is_err());
     }
 }
+
+/// Explicit editable native subset with browser-matched bounds, steps, and defaults.
+/// Other authored controls are preserved but not presented as editable.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct NativeControl {
+    pub id: u32,
+    pub label: &'static str,
+    pub min: f64,
+    pub max: f64,
+    pub step: f64,
+    pub default: f64,
+}
+impl NativeControl {
+    const fn new(
+        id: u32,
+        label: &'static str,
+        min: f64,
+        max: f64,
+        step: f64,
+        default: f64,
+    ) -> Self {
+        Self {
+            id,
+            label,
+            min,
+            max,
+            step,
+            default,
+        }
+    }
+}
+pub fn native_controls(kind: ModuleKind) -> &'static [NativeControl] {
+    use ModuleKind::*;
+    use NativeControl as C;
+    match kind {
+        Sine | Saw | Triangle => const { &[C::new(0, "FREQUENCY", 40., 2000., 1., 220.)] },
+        Pulse => {
+            const {
+                &[
+                    C::new(0, "FREQUENCY", 40., 2000., 1., 220.),
+                    C::new(1, "PULSE WIDTH", 0.01, 0.99, 0.01, 0.5),
+                ]
+            }
+        }
+        Gain => {
+            const {
+                &[
+                    C::new(2, "GAIN", 0., 2., 0.01, 1.),
+                    C::new(3, "MUTE", 0., 1., 1., 0.),
+                ]
+            }
+        }
+        Constant => const { &[C::new(4, "VALUE", -10., 10., 0.01, 0.)] },
+        Vca => const { &[C::new(5, "LEVEL", 0., 2., 0.01, 1.)] },
+        StereoWidth => const { &[C::new(11, "WIDTH", 0., 2., 0.01, 1.)] },
+        StereoLatencyAlign => const { &[C::new(641, "ALIGN FRAMES", 0., 16384., 1., 1024.)] },
+        MidiMono | PolySynth => {
+            const {
+                &[
+                    C::new(344, "DEGREE OFFSET", -12., 12., 0.01, 0.),
+                    C::new(345, "EQUAL DIVISIONS", 1., 128., 1., 12.),
+                    C::new(736, "REF MIDI NOTE", 0., 127., 1., 69.),
+                    C::new(737, "REF HZ", 220., 880., 1., 440.),
+                ]
+            }
+        }
+        _ => const { &[] },
+    }
+}
