@@ -19,7 +19,8 @@ install -m 755 "$target/release/libsignalweft_plugin.so" "$work/$name/Signalweft
 install -m 644 LICENSE "$work/$name/LICENSE"
 install -m 644 docs/plugin-contract.md "$work/$name/README.md"
 install -m 644 licenses/clap-sys/* "$work/$name/licenses/"
-(cd "$work/$name"; sha256sum LICENSE README.md Signalweft.clap licenses/* > SHA256SUMS)
+python3 scripts/dependency-notices.py --package signalweft-plugin --target "$arch-unknown-linux-gnu" --features clap --output "$work/$name/notices"
+(cd "$work/$name"; find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
 tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -C "$work" -cf - "$name" | gzip -n > "$work/$name.tar.gz"
 tar -xzf "$work/$name.tar.gz" -C "$work/extract"
 (cd "$work/extract/$name"; sha256sum -c SHA256SUMS)
@@ -28,6 +29,9 @@ if [[ "$arch" == aarch64 ]]; then readelf -h "$binary" | grep -q 'AArch64'; else
 readelf -h "$binary" | grep -q 'DYN'
 cc -std=c11 -Wall -Wextra -Werror -I "$CLAP_SPEC_DIR/include" crates/plugin/tests/abi_smoke.c -ldl -lm -o "$work/abi-smoke"
 "$work/abi-smoke" "$binary"
+: "${CLAP_VALIDATOR_SOURCE:?Pinned independent validator source required for exact package}"
+scripts/check-clap-validator.sh --exact-self-built "$binary"
+(cd "$work/extract/$name"; sha256sum -c SHA256SUMS)
 mv "$work/$name.tar.gz" "$out/$name.tar.gz"
 (cd "$out"; sha256sum "$name.tar.gz" > "$name.tar.gz.sha256";sha256sum -c "$name.tar.gz.sha256")
 printf 'Private CLAP candidate: %s binary bytes, %s archive bytes\n' "$(stat -c%s "$binary")" "$(stat -c%s "$out/$name.tar.gz")"

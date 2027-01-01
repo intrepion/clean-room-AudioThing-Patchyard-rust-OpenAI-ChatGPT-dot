@@ -16,7 +16,14 @@ target="$(cargo metadata --locked --no-deps --format-version 1 | python3 -c 'imp
 work="$(mktemp -d "${TMPDIR:-/tmp}/signalweft-validator.XXXXXXXX")"
 mkdir -p "$work/home" "$work/cache" "$work/config" "$work/data" "$work/tmp"
 printf '[test]\n' > "$work/allow-all.toml"
-install -m 755 "$target/release/libsignalweft_plugin.so" "$work/Signalweft.clap"
+candidate="$target/release/libsignalweft_plugin.so"
+if [[ "$#" != 0 ]];then
+    [[ "$#" == 2 && "$1" == --exact-self-built && -f "$2" && ! -L "$2" ]]
+    cmp -- "$candidate" "$2" # only exact independently built first-party bytes may load
+    candidate="$2"
+fi
+install -m 755 "$candidate" "$work/Signalweft.clap"
+cmp -- "$candidate" "$work/Signalweft.clap"
 sha256sum "$work/Signalweft.clap" > "$work/plugin.sha256"
 printf 'Private report directory: %s\n' "$work"
 status=0

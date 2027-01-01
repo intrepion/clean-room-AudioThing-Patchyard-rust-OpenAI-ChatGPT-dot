@@ -52,7 +52,9 @@ def collect(package,target,features,out):
     command=["cargo","tree","--locked","--offline","--target",target,"-p",package,"--edges","normal","--prefix","none","--format","{p}"]
     if features:command.extend(["--features",features])
     ids=tree_identities(subprocess.check_output(command,cwd=ROOT,text=True))
-    md=json.loads(subprocess.check_output(["cargo","metadata","--locked","--offline","--format-version","1","--filter-platform",target],cwd=ROOT))
+    metadata_command=["cargo","metadata","--locked","--offline","--format-version","1","--filter-platform",target]
+    if features:metadata_command.extend(["--features",",".join(f"{package}/{feature}" for feature in features.split(",") if feature)])
+    md=json.loads(subprocess.check_output(metadata_command,cwd=ROOT))
     entries=[];payload={};total=0
     for name,version in sorted(ids):
         matches=[p for p in md["packages"] if p["name"]==name and p["version"]==version]
