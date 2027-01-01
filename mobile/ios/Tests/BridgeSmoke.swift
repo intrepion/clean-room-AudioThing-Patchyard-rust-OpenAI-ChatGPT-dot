@@ -1,3 +1,4 @@
+import Foundation
 @main struct BridgeSmoke {
     static func main() {
         precondition(RackEngine(sampleRate: 1) == nil)
@@ -15,6 +16,23 @@
         precondition(engine.connect(node,0,2,0))
         precondition(engine.declaredBuffering(2) == .known(earliest:0,latest:1024))
         precondition(engine.remove(node))
+        // Separate explicit local-file review; no engine/device starts by itself.
+        let portable=RackEngine(sampleRate:48000)!
+        precondition(portable.setFrequency(1,330))
+        let saved=portable.exportPortable()!
+        let folder=FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString,isDirectory:true)
+        try! FileManager.default.createDirectory(at:folder,withIntermediateDirectories:false)
+        defer{try? FileManager.default.removeItem(at:folder)}
+        let url=folder.appendingPathComponent("numeric.json")
+        try! saved.write(to:url,options:.withoutOverwriting)
+        let review=try! PortablePatchReview.localFile(url)
+        precondition(review.nodes.count==2&&review.cables.count==2&&review.nodes.first?.frequency==330)
+        precondition(portable.importPortable(review))
+        precondition(portable.runtimeID(authored:1) != nil)
+        precondition(portable.exportPortable()==saved)
+        precondition(portable.add(0)==nil)
+        precondition(PortablePatchReview(data:Data("invalid".utf8))==nil)
+        precondition(portable.clear())
         var left = [Float](repeating: 0, count: 777)
         var right = left
         func render() {

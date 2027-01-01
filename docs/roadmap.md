@@ -488,7 +488,7 @@ The first 128 milestones remain an internal checkpoint. Use documented capabilit
 - [x] v0.472.0 — Native numeric MIDI/transport status preview while stopped, with lane/count/known duration and no physical device enumeration by default.
 - [x] v0.473.0 — Mobile shared bridge exposes validated patch topology/current numeric controls via bounded local payload, no networking or audio activation.
 - [x] v0.474.0 — Mobile bridge exact authored patch import/serialization and unsupported-feature report; atomic replacement and old simple state migration.
-- [ ] v0.475.0 — Swift host-side tests for explicit offline file selection/review path and portable draft, with no claim of device testing.
+- [x] v0.475.0 — Swift host-side tests for explicit offline file selection/review path and portable draft, with no claim of device testing.
 - [ ] v0.476.0 — Kotlin host-side tests for explicit offline file selection/review path and portable draft, no claim of actual device testing.
 - [ ] v0.477.0 — Mobile native preview can show authored topology and selected controls without WebView; route/interrupt safety remains explicit stop.
 - [ ] v0.478.0 — CLAP first-party state/parameter compatibility with shared format: independent ABI test for existing fixed effect, no claim of arbitrary graph hosting.
