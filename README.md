@@ -2,7 +2,9 @@
 
 An independently designed modular audio instrument and effects rack in Rust, inspired by the documented workflows of AudioThing Patchyard. Not affiliated with AudioThing. No proprietary source code, presets, artwork, or audio assets are used.
 
-Development is on a single milestone branch through v0.512. The initial public-facing implementation will be reviewed in one pull request at that point.
+The first consolidated implementation is reviewed through v0.512. See the [preview release notes](docs/release-v0.512.md) for scope and limitations.
+
+[Open Signalweft on GitHub Pages](https://intrepion.github.io/clean-room-AudioThing-Patchyard-rust-OpenAI-ChatGPT-dot/) (available once the checked main deployment succeeds).
 
 ## Development
 
