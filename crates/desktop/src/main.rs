@@ -541,7 +541,7 @@ impl ApplicationHandler<UserEvent> for App {
                         false
                     }
                     Key::Named(NamedKey::F1) => {
-                        self.editor.status="Tab/Shift-Tab select, Home/End first/last, arrows move, I/O sockets, C connect, X cancel, L stereo, S save to new file, Delete remove, Backspace disconnect".into();
+                        self.editor.status="Tab/Shift-Tab select, Home/End first/last, arrows move, I/O sockets, C connect, X cancel, L stereo, S save to new file, Ctrl Z/Y undo/redo, Delete remove, Backspace disconnect".into();
                         false
                     }
                     Key::Named(NamedKey::ArrowLeft) => {
@@ -649,6 +649,15 @@ impl ApplicationHandler<UserEvent> for App {
                                 key.as_str() == "0",
                             )
                         }
+                    }
+                    Key::Character(ref key)
+                        if !event.repeat
+                            && (self.modifiers.control_key() || self.modifiers.super_key())
+                            && (key.as_str().eq_ignore_ascii_case("y")
+                                || (key.as_str().eq_ignore_ascii_case("z")
+                                    && self.modifiers.shift_key())) =>
+                    {
+                        self.editor.redo()
                     }
                     Key::Character(ref key)
                         if !event.repeat

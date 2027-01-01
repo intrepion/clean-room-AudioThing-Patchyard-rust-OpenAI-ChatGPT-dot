@@ -115,6 +115,7 @@ pub struct Editor {
     pub buffering_rate: u32,
     control_cursor: usize,
     history: VecDeque<EditorSnapshot>,
+    future: VecDeque<EditorSnapshot>,
     drag_before: Option<EditorSnapshot>,
 }
 impl Default for Editor {
@@ -154,6 +155,7 @@ impl Default for Editor {
             buffering_rate: 48000,
             control_cursor: 0,
             history: VecDeque::new(),
+            future: VecDeque::new(),
             drag_before: None,
         }
     }
@@ -171,6 +173,7 @@ impl Editor {
         }
     }
     fn remember(&mut self, before: EditorSnapshot) {
+        self.future.clear();
         if self.history.len() == MAX_EDITOR_HISTORY {
             self.history.pop_front();
         }
@@ -194,8 +197,25 @@ impl Editor {
             self.status = "NO EDIT TO UNDO".into();
             return false;
         };
+        let current = self.snapshot();
+        self.future.push_back(current);
         self.restore_snapshot(before);
         self.status = "PATCH EDIT UNDONE - AUDIO OFF".into();
+        true
+    }
+    pub fn redo(&mut self) -> bool {
+        self.cancel_pointer();
+        let Some(next) = self.future.pop_back() else {
+            self.status = "NO EDIT TO REDO".into();
+            return false;
+        };
+        let current = self.snapshot();
+        if self.history.len() == MAX_EDITOR_HISTORY {
+            self.history.pop_front();
+        }
+        self.history.push_back(current);
+        self.restore_snapshot(next);
+        self.status = "PATCH EDIT REDONE - AUDIO OFF".into();
         true
     }
     pub fn from_patch(doc: &ValidatedPatch) -> Result<Self, String> {
@@ -1520,5 +1540,63 @@ mod native_history_tests {
             e.adjust_control(1, false);
         }
         assert_eq!(e.history.len(), MAX_EDITOR_HISTORY);
+    }
+}
+
+#[cfg(test)]
+mod native_redo_tests {
+    use super::*;
+    #[test]
+    fn native_drag_records_one_position_edit_and_noop_is_not_history() {
+        let mut e = Editor::default();
+        let id = e.portable.ids[&1];
+        let start = e.positions[&id];
+        let original = e.portable.coordinates.clone();
+        e.press(Point::new(start.x + 40., start.y + 12.));
+        e.cancel_pointer();
+        assert!(e.history.is_empty());
+        e.press(Point::new(start.x + 40., start.y + 12.));
+        assert!(e.drag(Point::new(start.x + 65., start.y + 22.)));
+        assert!(e.drag(Point::new(start.x + 85., start.y + 32.)));
+        assert!(e.history.is_empty());
+        e.cancel_pointer();
+        assert_eq!(e.history.len(), 1);
+        let moved = e.portable.coordinates.clone();
+        assert_ne!(moved, original);
+        assert!(e.undo());
+        assert_eq!(e.portable.coordinates, original);
+        assert_eq!(e.positions[&id], start);
+        assert!(!e.undo());
+        assert!(e.redo());
+        assert_eq!(e.portable.coordinates, moved);
+        assert!(!e.redo());
+    }
+    #[test]
+    fn redo_restores_snapshot_and_new_edits_invalidate_stale_future_and_gestures() {
+        let mut e = Editor::default();
+        let original = e.portable.ids.clone();
+        assert!(e.add());
+        let added = e.selected.unwrap();
+        let added_ids = e.portable.ids.clone();
+        assert!(e.undo());
+        assert_eq!(e.portable.ids, original);
+        assert!(e.redo());
+        assert_eq!(e.portable.ids, added_ids);
+        assert_eq!(e.selected, Some(added));
+        e.pending = Some(Port {
+            node: added,
+            index: 0,
+        });
+        assert!(e.undo());
+        assert!(e.pending.is_none());
+        assert!(e.redo());
+        assert!(e.pending.is_none());
+        assert!(e.undo());
+        let id = e.portable.ids[&1];
+        e.selected = Some(id);
+        assert!(e.adjust_control(1, false));
+        assert!(!e.redo());
+        assert_eq!(e.selected_control().unwrap().2, 221.);
+        assert!(e.history.len() + e.future.len() <= MAX_EDITOR_HISTORY);
     }
 }

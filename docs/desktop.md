@@ -87,3 +87,5 @@ The native selected-module control readout shows an explicit supported parameter
 While stopped, U selects a supported control, +/− changes it by the documented step, and 0 resets to the default. Changes validate a detached full plan before replacing authored scalar state; rejected or macro-owned controls stay untouched. The equal-divisions slider cannot misleadingly override an explicitly authored scale. Rebuilding the patch never starts audio automatically.
 
 Ctrl/Command+Z restores a bounded native snapshot of the graph, authored IDs, coordinates, controls, and selection; playback remains stopped. The last 16 successful edits are retained. Pointer movement is coalesced into one snapshot when a drag ends, no-op/rejected edits are not recorded, and pending cable gestures are cancelled rather than restored against stale nodes.
+
+Ctrl/Command+Y or Ctrl/Command+Shift+Z redoes a stopped edit. A successful new edit invalidates redo, while selection and socket/control cursors follow the restored snapshot and pending gestures are cancelled. Undo and redo share the same bounded 16-edit history rather than accumulating an additional unbounded stack.
