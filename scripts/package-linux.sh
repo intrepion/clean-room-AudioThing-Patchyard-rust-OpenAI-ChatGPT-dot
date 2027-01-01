@@ -19,6 +19,7 @@ install -m 644 LICENSE "$work/$name/LICENSE"
 install -m 644 docs/desktop.md "$work/$name/README.md"
 python3 scripts/dependency-notices.py --package signalweft-desktop --target "$arch-unknown-linux-gnu" --output "$work/$name/notices"
 readelf -d "$work/$name/signalweft-desktop" | awk '/NEEDED/{print $NF}' > "$work/$name/RUNTIME.txt"
+python3 scripts/artifact-manifest.py "$work/$name" desktop "$arch-unknown-linux-gnu" "$version"
 (
  cd "$work/$name"
  find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS

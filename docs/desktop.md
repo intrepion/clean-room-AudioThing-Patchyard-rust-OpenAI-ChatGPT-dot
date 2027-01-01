@@ -105,3 +105,7 @@ Linux packages carry a sorted Cargo normal-edge inventory for their exact target
 ### Linux x64 verification
 
 The hosted Linux PR runner prepares and verifies the host-native Linux package with a software GL headless workload and no physical audio or MIDI devices. This is not a cross-compiled ARM64 package and does not prove a particular x64 GPU or sound device. Omarchy's local host is ARM64; the x64 package gate is configured pending exact hosted PR execution. Do not list an x64 release asset until its exact archive checks pass.
+
+### Package manifest
+
+Private Linux desktop and CLAP archives include a deterministic JSON manifest of member names, sizes, SHA-256 digests, executable flags, native target, enabled features, runtime dynamic-library names, and build source identity. A package built from a modified checkout explicitly records a non-clean worktree; this is not a clean-release provenance claim. The manifest excludes itself and the checksum list to avoid recursive hashes; the outer archive checksum and internal SHA256SUMS include the manifest.

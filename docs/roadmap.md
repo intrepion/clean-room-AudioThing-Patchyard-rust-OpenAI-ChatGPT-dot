@@ -497,7 +497,7 @@ The first 128 milestones remain an internal checkpoint. Use documented capabilit
 - [x] v0.481.0 — Reproducible Linux ARM64 desktop package with complete dependency inventory/notice and exact archive extraction, --verify-render/--verify-patch.
 - [x] v0.482.0 — Cross-build Linux x64 if toolchain/checks already available; otherwise explicit target CI verification and no untested release asset.
 - [x] v0.483.0 — Reproducible Linux CLAP archive + independent pinned validator for supported architecture, exact extracted artifact and C host smoke.
-- [ ] v0.484.0 — Native packaging machine-readable manifest: included files, architecture, SHA256, build commit, target/feature flags, and runtime requirements.
+- [x] v0.484.0 — Native packaging machine-readable manifest: included files, architecture, SHA256, build commit, target/feature flags, and runtime requirements.
 - [ ] v0.485.0 — Independent verifier rejects wrong archive paths, duplicate entries, unexpected files, stale manifest, and digest mismatch, using generated synthetic artifacts.
 - [ ] v0.486.0 — Web static bundle size budget with exact root/Pages deployment layout, immutable content-hashed assets, no external media.
 - [ ] v0.487.0 — Reproducible web/offline cold-start and warm-start workload on localhost, browser resource/request budgets; non-destructive cache policy.

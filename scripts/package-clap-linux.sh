@@ -20,6 +20,8 @@ install -m 644 LICENSE "$work/$name/LICENSE"
 install -m 644 docs/plugin-contract.md "$work/$name/README.md"
 install -m 644 licenses/clap-sys/* "$work/$name/licenses/"
 python3 scripts/dependency-notices.py --package signalweft-plugin --target "$arch-unknown-linux-gnu" --features clap --output "$work/$name/notices"
+readelf -d "$work/$name/Signalweft.clap" | awk '/NEEDED/{print $NF}' > "$work/$name/RUNTIME.txt"
+python3 scripts/artifact-manifest.py "$work/$name" clap "$arch-unknown-linux-gnu" "$version"
 (cd "$work/$name"; find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
 tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -C "$work" -cf - "$name" | gzip -n > "$work/$name.tar.gz"
 tar -xzf "$work/$name.tar.gz" -C "$work/extract"
